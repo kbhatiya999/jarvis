@@ -40,7 +40,7 @@ private class ReviewStep(val phase: String, val name: String, val ask: String)
 
 private val STEPS = listOf(
     ReviewStep("Get clear", "Mind sweep", "Anything on your mind that isn't written down? One per line; each goes to the In-Tray."),
-    ReviewStep("Get clear", "In-Tray to zero", "Clarify every capture: what is it, and what is the next action?"),
+    ReviewStep("Get clear", "Sort everything", "Sort every note: what is it, and what is the next action?"),
     ReviewStep("Get current", "Last two weeks' calendar", "Anything left over from these? Capture it."),
     ReviewStep("Get current", "Next four weeks", "Anything to prepare for these? Capture it."),
     ReviewStep("Get current", "Next actions", "Still true? Slide right if done, left to give it another place."),
@@ -48,7 +48,7 @@ private val STEPS = listOf(
     ReviewStep("Get current", "Projects", "Every project needs a next action. Fix the stalled ones."),
     ReviewStep("Get current", "Areas of focus", "Is each area at its standard? Mark it reviewed."),
     ReviewStep("Get current", "Checklists", "Anything due from your checklists?"),
-    ReviewStep("Get creative", "Someday / Maybe", "Anything to start now? Open it to make it active."),
+    ReviewStep("Get creative", "Maybe later", "Anything to start now? Open it to make it active."),
     ReviewStep("Get creative", "Be creative", "Any new ideas or projects? Capture them, then finish."),
 )
 
@@ -142,13 +142,13 @@ private fun CaptureStep(host: LivingHost, hint: String, sweep: Boolean) {
             style = LivingType.small, color = look.muted, modifier = Modifier.padding(bottom = 8.dp))
         LivingField(text, { text = it }, hint, lines = 4)
         LivingButtons {
-            LivingButton("Add to In-Tray", tone = LivingTone.GO) {
+            LivingButton("Add to To sort", tone = LivingTone.GO) {
                 val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
                 lines.forEach { host.note(host.actions.capture(it)) }
                 added += lines.size; text = ""
             }
         }
-        if (added > 0) Text("$added added to the In-Tray.", style = LivingType.small, color = look.muted)
+        if (added > 0) Text("$added added to To sort.", style = LivingType.small, color = look.muted)
     }
 }
 
@@ -158,8 +158,8 @@ private fun InTrayStep(host: LivingHost) {
     val stamp = LocalDataStamp.current
     val count = remember(stamp) { host.reads.inboxCount() }
     StepScroll {
-        Text(if (count == 0) "In-Tray is at 0" else "$count to clarify", style = LivingType.title, color = if (count == 0) look.go else look.text)
-        if (count > 0) LivingButtons { LivingButton("Clarify now", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.InTray) } }
+        Text(if (count == 0) "Nothing left to sort" else "$count to sort", style = LivingType.title, color = if (count == 0) look.go else look.text)
+        if (count > 0) LivingButtons { LivingButton("Sort now", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.InTray) } }
         Text("The review keeps your place: come back and it opens on this step.", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }

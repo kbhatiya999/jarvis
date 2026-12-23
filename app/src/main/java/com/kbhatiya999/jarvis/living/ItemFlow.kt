@@ -20,7 +20,7 @@ import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import kotlinx.coroutines.launch
 
-private val HORIZONS = listOf("today" to "Today", "week" to "Week", "month" to "Month", "future" to "Someday")
+private val HORIZONS = listOf("today" to "Today", "week" to "Week", "month" to "Month", "future" to "Maybe later")
 private val FITS = listOf("desk" to "@desk", "home" to "@home", "calls" to "@calls", "errands" to "@errands", "anywhere" to "@anywhere")
 
 /** 84/9.5 One item: what it is, its dates, waiting and pause, what blocks it, its next actions and its history. */
@@ -212,7 +212,7 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
             } else {
                 detail.childTasks.isEmpty()
             }
-            if (stalled) small("Stalled: ${HardRules.STALLED_REASON.lowercase()}.", true)
+            if (stalled) small("No next step: ${HardRules.STALLED_REASON.lowercase()}.", true)
             detail.childTasks.forEach { child ->
                 LivingRow(child.title, child.status?.takeIf { it != "active" }, null) { host.open(LivingRoute.Item(child.id)) }
             }

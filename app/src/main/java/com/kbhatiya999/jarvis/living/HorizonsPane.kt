@@ -122,12 +122,12 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                         Text(p.title, style = LivingType.body, color = look.text)
                         if (!p.stalled) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
                     }
-                    if (p.stalled) Text("Stalled · ${HardRules.STALLED_REASON}", style = LivingType.small, color = look.amber,
+                    if (p.stalled) Text("No next step · ${HardRules.STALLED_REASON}", style = LivingType.small, color = look.amber,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(look.amber.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }
         }
-        section("Someday / Maybe", openSomeday, { openSomeday = !openSomeday }) {
+        section("Maybe later", openSomeday, { openSomeday = !openSomeday }) {
             if (someday.isEmpty()) Text("Nothing incubating.", style = LivingType.small, color = look.muted)
             someday.forEach { s ->
                 Row(
@@ -181,14 +181,14 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         LayerTag(Layer.IN_TRAY)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            LivingFilterChip("Clarify", selected = !syncView) { syncView = false }
+            LivingFilterChip("Sort", selected = !syncView) { syncView = false }
             LivingFilterChip("Waiting to sync", selected = syncView) { syncView = true }
         }
         if (syncView) { com.kbhatiya999.jarvis.QueueSheet(vm) { syncView = false }; return@Column }
         val item = left.firstOrNull()
         if (item == null) {
             LaunchedEffect(Unit) { if (items.isNotEmpty()) host.react(Cue.CELEBRATION) }
-            Text("In-Tray is clear", style = LivingType.heading, color = look.text)
+            Text("All sorted", style = LivingType.heading, color = look.text)
             Text("Everything has a place.", style = LivingType.body, color = look.muted)
             return@Column
         }
@@ -225,7 +225,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             TrayStep.ASK, TrayStep.YES, TrayStep.NO -> {
                 // 92/3.24 binary Actionable / Not Actionable switch: choosing nothing shows only the toggle
                 Row(Modifier.fillMaxWidth().livingOutline(look.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
-                    listOf(TrayStep.YES to "Actionable", TrayStep.NO to "Not Actionable").forEach { (s, label) ->
+                    listOf(TrayStep.YES to "Something to do", TrayStep.NO to "Nothing to do").forEach { (s, label) ->
                         val on = step == s
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) look.go else Color.Transparent)
                             .clickable(role = Role.Tab, onClickLabel = label) { step = if (on) TrayStep.ASK else s }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
@@ -234,7 +234,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     }
                 }
                 if (step == TrayStep.YES) {
-                    Text("Actionable Options", style = LivingType.small, color = look.muted)
+                    Text("What to do with it", style = LivingType.small, color = look.muted)
                     // 92/2.2 the two-minute rule comes first: done now, it leaves with nothing to track
                     opt("ϟ", "Do it now · under 2 min, then done", Modifier.fillMaxWidth(), go = true) { route(Clarified(ClarifyRoute.DO_NOW)) }
                     pair({ m -> opt("→", "Next Action", m) { step = TrayStep.CONTEXT } },
@@ -244,8 +244,8 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 }
                 if (step == TrayStep.NO) {
                     Text("Organizing Options", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 6.dp))
-                    pair({ m -> opt("◷", "Tickler (Defer)", m) { step = TrayStep.TICKLER } },
-                         { m -> opt("☾", "Someday/Maybe", m) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
+                    pair({ m -> opt("◷", "Bring back on a date", m) { step = TrayStep.TICKLER } },
+                         { m -> opt("☾", "Maybe later", m) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
                     // 92/3.24 replaced "Reference" with "File to PARA"
                     pair({ m -> opt("≣", "File it away", m) { step = TrayStep.REFERENCE } },
                          { m -> opt("✕", "Trash", m) { step = TrayStep.TRASH } })
@@ -310,7 +310,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 LivingField(a, { a = it }, "Garage cleared and sold")
                 Text("First next action", style = LivingType.small, color = look.muted)
                 LivingField(b, { b = it }, "Photograph the bike")
-                Text("A project needs a next action before it leaves the In-Tray.", style = LivingType.small, color = look.muted)
+                Text("A project needs a next action before it leaves To sort.", style = LivingType.small, color = look.muted)
                 LivingButtons {
                     LivingButton("Save project", primary = true, tone = LivingTone.GO) { if (a.isNotBlank() && b.isNotBlank()) route(Clarified(ClarifyRoute.PROJECT, outcome = a.trim(), firstAction = b.trim())) }
                     LivingButton("Back") { step = TrayStep.YES }

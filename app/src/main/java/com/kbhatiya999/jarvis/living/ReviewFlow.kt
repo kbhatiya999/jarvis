@@ -108,12 +108,12 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     kicker("Routine and alignment gaps (${gaps.size})")
                     (if (showAll) gaps else gaps.take(8)).forEach { gap ->
                         val label = when (gap.kind) {
-                            AttentionKind.NUANCE_FOLLOWUP -> "Clarify"
+                            AttentionKind.NUANCE_FOLLOWUP -> "Sort"
                             AttentionKind.ESSENTIAL_UNSET -> "Essential unset"
                             AttentionKind.WINDOW_BROKEN -> "Broken window"
                             AttentionKind.WINDOW_MISSING -> "No window"
-                            AttentionKind.ALIGNMENT_DRIFT -> "Drift"
-                            AttentionKind.FORMING_STALLED -> "Stalled forming"
+                            AttentionKind.ALIGNMENT_DRIFT -> "Off track"
+                            AttentionKind.FORMING_STALLED -> "No next step yet"
                             AttentionKind.HARD_DEADLINE_SLIPPING -> if (gap.rescue) "Rescue" else "Slipping"
                             AttentionKind.POST_EVENT -> if (gap.rescue) "Rescue" else "Post-event"
                             AttentionKind.TRANSITION -> "Transition"
@@ -167,7 +167,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     warnings.forEach { (day, flag) -> small("${review.dayName(day)} · ${flag.kind.noun}: ${flag.text}", true) }
                 }
                 if (stalled.isNotEmpty()) LivingCard {
-                    kicker("Stalled projects (${stalled.size})")
+                    kicker("No next step (${stalled.size})")
                     stalled.forEach { p ->
                         item(p.id, p.title, listOfNotNull(codeTag(p.code, p.id), p.dueMs?.let { "Due ${clock.describe(it)}" }, "needs a next step").joinToString(" · "))
                         LivingButtons { LivingButton("+ Active") { run { review.setHorizon(p.id, "today").text } } }
@@ -176,7 +176,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             }
             else -> {
                 LivingCard {
-                    kicker("Someday and maybe (${someday.size})")
+                    kicker("Maybe later (${someday.size})")
                     if (someday.isEmpty()) small("Nothing parked yet.")
                     someday.forEach { e ->
                         item(e.id, e.title, listOfNotNull(codeTag(e.code, e.id), e.home).joinToString(" · "))

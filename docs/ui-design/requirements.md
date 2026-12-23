@@ -307,6 +307,14 @@ names still work. Help and notifications say **Hand over**, never a tab.
   which returns the next day at the soonest. The whole list is under "Set up step by step".
 - These replace §Settings' six-entry landing and the "Finish setup" gate.
 
+### 9m. Calm and plain (`145/40.10`, T83, T92, T100, T82b, T76b)
+
+- Red is only for a deadline at risk or a failed save. Old or many items to send stay calm ("Not sent for 2 days. Nothing is lost.").
+- The weekly look-back is one question, "Want to look at your week?", with **Start** and **Not now** (asks again tomorrow).
+- Waiting for has **It arrived** and **Nudge** (a reminder to you, tomorrow 9 am; nothing is sent to anyone).
+- Finishing a project says "Finished. Keep anything from it?"; nothing is deleted.
+- Screen words: To sort, Sort, Maybe later, Bring back on a date, No next step, Off track, Something to do, Always listening.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

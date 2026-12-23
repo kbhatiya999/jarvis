@@ -43,7 +43,7 @@ private val MOVE_HORIZONS = listOf(
     "today" to "Today",
     "week" to "Week",
     "month" to "Month",
-    "future" to "Someday",
+    "future" to "Maybe later",
 )
 
 private val SNOOZE_PRESETS = listOf(

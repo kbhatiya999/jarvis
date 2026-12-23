@@ -613,10 +613,10 @@ private fun TopBar(
             // 87/1.1 the In-Tray badge, gone at zero; the sync queue lives inside the In-Tray
             if (tray > 0 && route != LivingRoute.InTray) Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(99.dp)).background(look.go.copy(alpha = 0.14f)).border(1.dp, look.go.copy(alpha = 0.6f), RoundedCornerShape(99.dp))
-                    .clickable(role = Role.Button, onClickLabel = "Open the In-Tray") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    .clickable(role = Role.Button, onClickLabel = "Open To sort") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text("In-Tray", style = LivingType.small, color = look.go)
+                Text("To sort", style = LivingType.small, color = look.go)
                 Box(Modifier.size(22.dp).clip(CircleShape).background(look.go), contentAlignment = Alignment.Center) { Text("$tray", fontSize = 13.sp, color = look.onGo, fontWeight = FontWeight.Medium) }
             }
             if (route.fullScreen) LivingCompactButton("Close") { host.back() }

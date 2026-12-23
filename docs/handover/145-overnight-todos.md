@@ -357,3 +357,8 @@ Display names only, in `LivingShell.kt`, `Breadcrumb.kt`, `Pillar.plain`; page n
 
 `OrbPanel.kt` six rows plus More; `SettingsScreen.kt` is the five daily things and `SetupRepairScreen` (`set-repair`) the old landing regrouped;
 `MainActivity.kt` no longer puts `SetupGateScreen` in front (it is `set-gate`). `setupGate` still drives what counts as missing. Not tested or tried.
+
+### 145/40.10 Calm and plain (T83, T92, T100, T82b, T76b)
+
+`QueueView` levels changed (its table tests will need the new rule), review offer in `CalendarPane.kt`, Waiting actions in `EngagePane.kt`,
+words in the living screens. Not tested or tried.

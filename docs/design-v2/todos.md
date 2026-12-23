@@ -833,6 +833,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76b"></a>
 **T76b · The listening names are plain** · S · F6, F9
+- Status: part built: "Always listening" in the app; the quick tiles and "Put buttons back" not done (145/40.10).
 - Human: yes, with catch: "let me switch it off right there, and show me that it is off"
 - Also: where always-listening shows, one tap switches it off in place, and the screen then says it is off.
 - **You notice:** "Always listening" instead of "Hyper", and "Put buttons back" if you moved them.
@@ -950,6 +951,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t82b"></a>
 **T82b · Everyday words inside the screens** · M · F6
+- Status: part built: the living screens' labels; the settings forms (Contract, Core Kernel) unchanged (145/40.10).
 - Human: yes
 - **You notice:** no word you have to look up.
 - Do: `HorizonsPane.kt`, `QueueSheet.kt`, `EngagePane.kt`, `ParaPane.kt`, `ReviewFlow.kt`: the plain names in "The new shape", Drift "Off
@@ -970,6 +972,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t83"></a>
 **T83 · Nothing alarms or nags** · S · F7, F8, F15
+- Status: built in part: red only for a deadline at risk or a failed save, the look-back is one question; "every warning has its fix button" not checked (145/40.10).
 - Human: yes, with catch: "calm, but a bill or a school date must still stand out"
 - Also: a bill or dated school thing stays clearly marked; calm does not mean hidden.
 - **You notice:** old changes read "Not sent since Tuesday. Nothing is lost." in a calm colour; the weekly look-back is one question,
@@ -1075,6 +1078,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t92"></a>
 **T92 · To do is easy to act on** · M · F3
+- Status: built in part: Waiting for has "It arrived" and "Nudge"; Next keeps its swipe for "Not now" (145/40.10).
 - Human: yes
 - Also: Waiting for shows what hangs on someone else and who owes you a reply.
 - **You notice:** tick, Not now, Undo; who you are waiting for and since when.
@@ -1153,6 +1157,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t100"></a>
 **T100 · Finishing something keeps what is useful** · S · F13
+- Status: built in part: plain words on the existing flow; not offered at every place you finish (145/40.10).
 - Human: yes, with catch: "finished things must never vanish"
 - Also: nothing is deleted on finishing; it can be found and brought back.
 - **You notice:** "Finished. Keep anything from it?", then it moves to Finished and old.

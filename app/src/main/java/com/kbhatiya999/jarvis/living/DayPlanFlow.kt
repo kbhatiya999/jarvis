@@ -245,7 +245,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             projects.forEach { e ->
                 pick(e.id, e.title, listOfNotNull(pendingTag(e.id), e.nextTask?.let { "Next: $it" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
-            stalled.forEach { p -> LivingRow(p.title, "Stalled · ${HardRules.STALLED_REASON}", null) { host.open(LivingRoute.Item(p.id)) } }
+            stalled.forEach { p -> LivingRow(p.title, "No next step · ${HardRules.STALLED_REASON}", null) { host.open(LivingRoute.Item(p.id)) } }
         }
         LivingCard {
             kicker("Coach and revise")

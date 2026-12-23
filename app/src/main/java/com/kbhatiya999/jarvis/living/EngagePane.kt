@@ -53,6 +53,8 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
     val view = EngageView.entries[pages.currentPage.coerceIn(0, EngageView.entries.lastIndex)]
     val pointed = LocalPointed.current
     var context by rememberSaveable { mutableStateOf<String?>(null) }
+    val appContext = androidx.compose.ui.platform.LocalContext.current
+    var nudged by remember { mutableStateOf(setOf<String>()) }
     var quick by rememberSaveable { mutableStateOf(false) }
     var filter by remember { mutableStateOf(EngageFilter()) }
     var filterOpen by remember { mutableStateOf(false) }
@@ -127,7 +129,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                     (context == null || it.context == context || it.context == null || it.context == "anywhere") &&
                         (!quick || (it.minutes ?: 0) <= 5) && filter.keeps(it)
                 }
-                if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Clarify the In-Tray to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
+                if (shown.isEmpty()) LivingCard { Text(if (rows.isEmpty()) "No next actions. Sort your notes to make some." else "Nothing here for this context.", style = LivingType.body, color = look.muted) }
                 shown.forEach { r ->
                     Row(
                         Modifier.fillMaxWidth().pointed(r.id)
@@ -156,7 +158,16 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                         Text(w.title, style = LivingType.body, color = look.text)
                         val meta = listOfNotNull(w.who, w.sinceMs?.let { "since ${shortDay(it)}" }).joinToString(" · ")
                         if (meta.isNotEmpty()) Text(meta, style = LivingType.small, color = look.muted)
-                        LivingButtons { LivingButton("Follow up", tone = LivingTone.MOVE) { host.open(LivingRoute.Item(w.id)) } }
+                        LivingButtons {
+                            LivingButton("It arrived") { host.done(TaskRow(w.id, w.title)); tick++ }
+                            // a reminder to you to ask; nothing is sent to anyone
+                            if (w.id in nudged) Text("I will remind you tomorrow at 9.", style = LivingType.small, color = look.muted)
+                            else LivingButton("Nudge") {
+                                val at = java.util.Calendar.getInstance().apply { add(java.util.Calendar.DAY_OF_MONTH, 1); set(java.util.Calendar.HOUR_OF_DAY, 9); set(java.util.Calendar.MINUTE, 0) }.timeInMillis
+                                com.kbhatiya999.jarvis.AndroidPlatform.jarvis(appContext).agent.timedReminders.armForStep("Ask ${w.who ?: "about"}: ${w.title}", at, null, "waiting-nudge")
+                                nudged = nudged + w.id
+                            }
+                        }
                     }
                 }
             }

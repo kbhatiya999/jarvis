@@ -343,15 +343,24 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                 }
             }
         }
-        reviewDue?.let { due ->
-            LivingCard(highlight = true, onClick = { host.open(LivingRoute.Review) }) {
-                LayerTag(Layer.WEEKLY_REVIEW)
-                Text(due.label, style = LivingType.small, color = look.muted)
-                Spacer(Modifier.height(4.dp))
-                Text(due.detail, style = LivingType.body, color = look.text)
-                LivingButtons { LivingButton("Review", primary = true, tone = LivingTone.GO) { host.open(LivingRoute.Review) } }
+        // T83 the look-back is one question; "Not now" offers it again tomorrow
+        val later = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE)
+        var offered by remember { androidx.compose.runtime.mutableStateOf(later.getString("later_review", null) != java.time.LocalDate.now().toString()) }
+        var said by remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+        if (reviewDue != null && offered) {
+            LivingCard {
+                Text("Want to look at your week?", style = LivingType.body, color = look.text)
+                LivingButtons {
+                    LivingButton("Start") { host.open(LivingRoute.Review) }
+                    LivingButton("Not now") {
+                        later.edit().putString("later_review", java.time.LocalDate.now().toString()).apply()
+                        offered = false
+                        said = "I will ask again tomorrow."
+                    }
+                }
             }
         }
+        said?.let { Text(it, style = LivingType.small, color = look.muted) }
         }
         Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
@@ -365,7 +374,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         val back = remember(selectedDay, stamp) { LivingV2.reads.ticklers(selectedDay.toString()) }
         if (info.isNotEmpty() || back.isNotEmpty()) Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             info.forEach { LivingCompactButton(it.title) {} }
-            back.forEach { t -> LivingCompactButton("Tickler: ${t.title}") { host.open(LivingRoute.InTray) } }
+            back.forEach { t -> LivingCompactButton("Back today: ${t.title}") { host.open(LivingRoute.InTray) } }
         }
 
         // Date header (tapping opens month/week jumper) + "+ Appointment" button

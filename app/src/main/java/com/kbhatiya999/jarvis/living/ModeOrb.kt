@@ -124,7 +124,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                 }
                 Text("Listening", style = LivingType.body, color = look.text)
                 LivingButtons {
-                    listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper").forEach { (m, label) ->
+                    listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening").forEach { (m, label) ->
                         LivingButton(label, primary = active.mode == m) { active.choose(m); open = false }
                     }
                 }
@@ -136,7 +136,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
         }
 
         val tint = if (quiet) look.amber else if (active.mode == ListenMode.OFF) look.muted else look.go
-        val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Hyper" }
+        val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always listening" }
         Box(
             Modifier.align(Alignment.BottomStart).padding(start = baseX - MODE_ORB / 2).navigationBarsPadding()
                 .padding(bottom = ORB_LIFT + 5.dp) // centred on the main orb's height
@@ -184,7 +184,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                         add(CustomAccessibilityAction("Quiet 1 hour") { hush(Memory.QuietFor.HOUR); true })
                         add(CustomAccessibilityAction("Quiet till 6 pm") { hush(Memory.QuietFor.EVENING); true })
                         add(CustomAccessibilityAction("Quiet till 7 am") { hush(Memory.QuietFor.TOMORROW); true })
-                        listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper").forEach { (m, l) ->
+                        listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening").forEach { (m, l) ->
                             add(CustomAccessibilityAction("Listening $l") { active.choose(m); open = false; true })
                         }
                         add(CustomAccessibilityAction("Payment mode") { open = false; onPayment(); true })

@@ -179,8 +179,8 @@ object QueueView {
         val level = when {
             totalCount == 0 && reviewCount == 0 -> AttentionLevel.HIDDEN
             // 76/4.1 Rule 26: red for overdue or hard-cutoff items, failed syncs, or 10 or more queued; gold for 5 to 9 (or an old or unanswered one); neutral for 1 to 4.
-            totalCount >= URGENT_COUNT || oldestAgeMs >= TWELVE_HOURS_MS || hasHardDeadline || failedWrites > 0 -> AttentionLevel.URGENT
-            totalCount in WARM_COUNT until URGENT_COUNT || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 || reviewCount >= 1 -> AttentionLevel.WARM
+            hasHardDeadline || failedWrites > 0 -> AttentionLevel.URGENT // T83 age and count alone never alarm
+            totalCount >= WARM_COUNT || oldestAgeMs >= FOUR_HOURS_MS || needsAskingCount >= 1 || reviewCount >= 1 -> AttentionLevel.WARM
             else -> AttentionLevel.CALM
         }
         return View(
@@ -202,10 +202,11 @@ object QueueView {
         if (!view.any) return null
         val hours = (view.oldestAgeMs / 3_600_000L).toInt()
         return when (view.attentionLevel) {
-            AttentionLevel.URGENT -> "In-Tray full: ${view.count} item${if (view.count == 1) "" else "s"} · Process now"
+            AttentionLevel.URGENT -> "${view.count} to send · a date is at risk or a save failed"
             AttentionLevel.WARM -> when {
                 view.needsAskingCount >= 1 -> "${view.needsAskingCount} waiting on your answer"
-                hours > 0 -> "${view.count} queued · oldest ${hours}h"
+                hours >= 24 -> "Not sent for ${hours / 24} day${if (hours >= 48) "s" else ""}. Nothing is lost."
+                hours > 0 -> "${view.count} to send"
                 else -> "${view.count} queued"
             }
             AttentionLevel.CALM, AttentionLevel.HIDDEN -> null

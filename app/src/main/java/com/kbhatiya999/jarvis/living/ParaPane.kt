@@ -37,7 +37,7 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 87/2.3 PARA (information vault): four pillars of flat folders. A folder holds notes and links and nothing deeper. Moves are queued for
- * Gemini and show as pending; a project going to Archive first asks what to keep (Complete and extract).
+ * Gemini and show as pending; a project going to Archive first asks what to keep (Finish).
  */
 @Composable
 fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String? = null) {
@@ -164,7 +164,7 @@ private fun FolderSheet(f: FolderRow, host: LivingHost, onMove: () -> Unit, onEx
             LivingButton("Add note") { adding = false }
             LivingButton("Add link") { adding = true }
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
-            if (f.pillar == Pillar.PROJECTS) LivingButton("Complete and extract", tone = LivingTone.MOVE, onClick = onExtract)
+            if (f.pillar == Pillar.PROJECTS) LivingButton("Finish", tone = LivingTone.MOVE, onClick = onExtract)
         }
     }
 }
@@ -178,11 +178,11 @@ internal fun MoveSheet(f: FolderRow, onPick: (Pillar) -> Unit, onClose: () -> Un
         Text("Move ${f.title} to", style = LivingType.title, color = look.text)
         LivingButtons {
             Pillar.entries.forEach { p ->
-                if (p == f.pillar) LivingCompactButton("${p.label} · here") {} // the current pillar cannot be picked
-                else LivingButton(p.label, tone = LivingTone.MOVE) { onPick(p) }
+                if (p == f.pillar) LivingCompactButton("${p.plain} · here") {} // the current pillar cannot be picked
+                else LivingButton(p.plain, tone = LivingTone.MOVE) { onPick(p) }
             }
         }
-        if (f.pillar == Pillar.PROJECTS) Text("A project going to Archive first asks what to keep (Complete and extract).", style = LivingType.small, color = look.muted)
+        if (f.pillar == Pillar.PROJECTS) Text("A project being finished first asks what to keep (Finish).", style = LivingType.small, color = look.muted)
         Text("Gemini makes the move at the next hand-over; it shows here as pending now.", style = LivingType.small, color = look.muted)
     }
 }
@@ -195,8 +195,8 @@ private fun ExtractSheet(f: FolderRow, host: LivingHost, onClose: () -> Unit) {
     var keep by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     ParaSheet(onClose) {
         LayerTag(Layer.PROJECT)
-        Text("Complete and extract", style = LivingType.title, color = look.text)
-        Text("Keep anything reusable before ${f.title} goes to Archive. Each note can go to its own place.", style = LivingType.small, color = look.muted)
+        Text("Finish", style = LivingType.title, color = look.text)
+        Text("Finished. Keep anything from it? ${f.title} moves to Finished and old; nothing is deleted.", style = LivingType.small, color = look.muted)
         items.forEach { item ->
             Text(item.title, style = LivingType.body, color = look.text)
             LivingChips(listOf<Pair<String?, String>>(null to "Leave in folder") + targets.map { it.id to "${it.pillar.label}: ${it.title}" }, { it == keep[item.id] }) { to ->

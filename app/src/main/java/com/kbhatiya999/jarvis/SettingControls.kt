@@ -86,8 +86,8 @@ internal object SettingCatalog {
             val sw = rememberActiveSwitch(vm)
             val gate = rememberPreflightGate(vm)
             ChoiceRow(
-                "Listening", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Hyper: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
-                listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper"),
+                "Listening", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Always listening: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
+                listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening"),
                 sw.mode,
                 last,
                 below = if (sw.enabled || vm.settings.activeEnabled) ({ PreflightInlineWarning(if (sw.hyper || vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,

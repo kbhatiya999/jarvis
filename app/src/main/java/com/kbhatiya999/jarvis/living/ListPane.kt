@@ -183,7 +183,7 @@ internal fun NotThisSheet(
                 }
 
                 NotThisStep.MOVE -> {
-                    Text("Move to a date or Someday", style = LivingType.small, color = look.accent)
+                    Text("Move to a date or Maybe later", style = LivingType.small, color = look.accent)
                     LivingButtons {
                         LivingButton("Tomorrow", tone = LivingTone.MOVE) {
                             host.note(host.actions.pickDate(row.id, dayOffsetMs(1, 9)))
@@ -200,7 +200,7 @@ internal fun NotThisSheet(
                             onUpdated()
                             onClose()
                         }
-                        LivingButton("Someday", tone = LivingTone.MOVE) {
+                        LivingButton("Maybe later", tone = LivingTone.MOVE) {
                             host.note(host.actions.move(row.id, "future"))
                             onUpdated()
                             onClose()

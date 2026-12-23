@@ -122,8 +122,8 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
                 else -> {
                     Text("Not now? Give it a real place.", style = LivingType.small, color = look.muted)
                     LivingButtons {
-                        LivingButton("Tickler (a date)") { picking = "tickler" }
-                        LivingButton("Someday / Maybe") { host.note(host.actions.move(id, "future")); onDone() }
+                        LivingButton("Bring back on a date") { picking = "tickler" }
+                        LivingButton("Maybe later") { host.note(host.actions.move(id, "future")); onDone() }
                         LivingButton("Waiting for") { picking = "waiting" }
                         LivingButton("Calendar (a date)") { picking = "calendar" }
                     }
@@ -170,7 +170,7 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = LivingType.body, color = look.text)
                         val line = when {
-                            p.stalled -> "Stalled · ${HardRules.STALLED_REASON}"
+                            p.stalled -> "No next step · ${HardRules.STALLED_REASON}"
                             else -> listOfNotNull(p.next?.let { "next: $it" }, p.area, if (!p.hasFolder) "no folder" else null).joinToString(" · ")
                         }
                         line?.let { Text(it, style = LivingType.small, color = if (p.stalled) look.amber else look.muted) }
@@ -184,7 +184,7 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LivingFilterChip("All", selected = show == "all") { show = "all" }
             LivingFilterChip("★ Focus ${all.count { it.focus }}", selected = show == "focus") { show = "focus" }
-            LivingFilterChip("Stalled ${all.count { it.stalled }}", selected = show == "stalled") { show = "stalled" }
+            LivingFilterChip("No next step ${all.count { it.stalled }}", selected = show == "stalled") { show = "stalled" }
         }
         if (!embedded) Spacer(Modifier.height(PILL_ROOM))
     }
@@ -229,7 +229,7 @@ fun SomedayPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Boole
     var tick by remember { mutableIntStateOf(0) }
     val items = remember(stamp, tick) { host.reads.somedayItems() }
     Column(modifier.verticalScroll(rememberScrollState())) {
-        if (!embedded) Text("Someday / Maybe", style = LivingType.title, color = look.text)
+        if (!embedded) Text("Maybe later", style = LivingType.title, color = look.text)
         Text("${items.size} incubating", style = LivingType.small, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
         if (items.isEmpty()) Text("Nothing incubating.", style = LivingType.body, color = look.muted)
         items.forEach { s ->

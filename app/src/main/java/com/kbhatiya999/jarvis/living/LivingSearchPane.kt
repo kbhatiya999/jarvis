@@ -125,13 +125,13 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
             val emptyMessage = if (syncBlocker != null) {
                 "No local match for $shownQuery. Sync is paused ($syncBlocker), so newer memory items are not here yet."
             } else {
-                "Nothing matched $shownQuery in active items or Archive. Capture it to In-Tray?"
+                "Nothing matched $shownQuery in active items or Archive. Keep it to sort?"
             }
             LivingCard {
                 Text(emptyMessage, style = LivingType.body, color = look.muted)
                 if (capturedQuery == trimmed) {
                     Text(
-                        "Captured to In-Tray.",
+                        "Kept to sort.",
                         style = LivingType.small,
                         color = look.go,
                         modifier = Modifier.padding(top = 8.dp),

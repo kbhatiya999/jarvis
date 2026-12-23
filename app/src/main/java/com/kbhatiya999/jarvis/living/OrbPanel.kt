@@ -135,7 +135,7 @@ internal fun OrbPanel(
         ))
         add(PanelRow("Settings") { leave { vm.open("settings", null) } })
         sectors.forEach { s -> more(PanelRow(s.label, if (s.count > 0) "${s.count}" else "", warn = s.count > 0, choices = s.items.map(::arc))) }
-        val modes = listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper")
+        val modes = listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening")
         more(PanelRow("Listening", modes.first { it.first == listening.mode }.second,
             choices = modes.map { (m, l) -> PanelChoice(l, on = listening.mode == m) { set { listening.choose(m) } } }))
         more(PanelRow("Speak aloud", active.speakAloud.label.removeSuffix(" only"),

@@ -359,7 +359,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 val open = p.nextActions ?: p.openTasks ?: 0
                 val stalled = StalledProjects.isStalled(p, openChildIds, datedIds)
                 val trailing = when {
-                    stalled -> "Stalled · ${HardRules.STALLED_REASON}"
+                    stalled -> "No next step · ${HardRules.STALLED_REASON}"
                     open > 0 -> "$open open"
                     else -> null
                 }
@@ -451,10 +451,10 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val overdueCount = calendarDay(clock.localDate(nowMs)).missedHardDeadlines.size
         val staleCount = memory.staleClarifyItems().size
         return if (trayCount == 0 && overdueCount == 0 && staleCount == 0) {
-            "In-Tray clear"
+            "Nothing to sort"
         } else {
             listOfNotNull(
-                "$trayCount in In-Tray",
+                "$trayCount to sort",
                 "some still open".takeIf { overdueCount > 0 },
                 "$staleCount stale".takeIf { staleCount > 0 },
             ).joinToString(" · ")
@@ -473,7 +473,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 val open = p.nextActions ?: p.openTasks ?: 0
                 val stalled = StalledProjects.isStalled(p, openChildIds, datedIds)
                 val trailing = when {
-                    stalled -> "Stalled · ${HardRules.STALLED_REASON}"
+                    stalled -> "No next step · ${HardRules.STALLED_REASON}"
                     p.dueMs != null -> if (open > 0) "$open open · ${shortWhen(p.dueMs!!, nowMs)}" else shortWhen(p.dueMs!!, nowMs)
                     open > 0 -> "$open open"
                     else -> null
@@ -742,7 +742,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 val sections = buildList {
                     if (projects.isNotEmpty()) add(ListSection("Projects", projects))
                     if (areas.isNotEmpty()) add(ListSection("Areas", areas))
-                    if (future.isNotEmpty()) add(ListSection("Someday / Horizon", future))
+                    if (future.isNotEmpty()) add(ListSection("Maybe later", future))
                 }
                 ListPage(
                     kind = ListKind.HORIZONS,
@@ -762,11 +762,11 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 }
                 val readiness = memory.readinessItems().take(12).map { r ->
                     val kindTag = when (r.kind) {
-                        AttentionKind.NUANCE_FOLLOWUP -> "Clarify"
+                        AttentionKind.NUANCE_FOLLOWUP -> "Sort"
                         AttentionKind.ESSENTIAL_UNSET -> "Essential unset"
                         AttentionKind.WINDOW_BROKEN -> "Broken window"
                         AttentionKind.WINDOW_MISSING -> "No window"
-                        AttentionKind.ALIGNMENT_DRIFT -> "Drift"
+                        AttentionKind.ALIGNMENT_DRIFT -> "Off track"
                         AttentionKind.FORMING_STALLED -> "Forming"
                         AttentionKind.HARD_DEADLINE_SLIPPING -> if (r.rescue) "Rescue" else "Slipping"
                         AttentionKind.POST_EVENT -> if (r.rescue) "Rescue" else "Follow-up"
@@ -784,14 +784,14 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                         id = p.id,
                         title = p.title,
                         detail = listOfNotNull(p.home, "No next step").joinToString(" · "),
-                        trailing = "Stalled",
+                        trailing = "No next step",
                         opensProject = true,
                     )
                 }
                 val sections = buildList {
                     if (stages.isNotEmpty()) add(ListSection("Weekly review stages", stages))
                     if (readiness.isNotEmpty()) add(ListSection("Needs clarifying", readiness))
-                    if (stalled.isNotEmpty()) add(ListSection("Stalled projects", stalled))
+                    if (stalled.isNotEmpty()) add(ListSection("No next step", stalled))
                 }
                 ListPage(
                     kind = ListKind.REVIEW,

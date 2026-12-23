@@ -438,7 +438,7 @@ object StandIn : LivingReads, LivingActions {
 
     // 92/3.24 Reference omitted from normal hub navigation
     override fun hub() = listOf(
-        HubRow(ListKind.INBOX, 2, "2 to clarify"), HubRow(ListKind.NEXT_ACTIONS, 14, "By place, time and energy"),
+        HubRow(ListKind.INBOX, 2, "2 to sort"), HubRow(ListKind.NEXT_ACTIONS, 14, "By place, time and energy"),
         HubRow(ListKind.CALENDAR, 2, "2 dated"), HubRow(ListKind.WAITING, 2, "Oldest 9 days"),
         HubRow(ListKind.HORIZONS, 11, "6 projects, 5 areas"), HubRow(ListKind.REVIEW, null, "Due Sunday"),
     )
@@ -448,7 +448,7 @@ object StandIn : LivingReads, LivingActions {
         ListKind.NEXT_ACTIONS -> ListPage(kind, listOf(ListSection("desk", listOf(ListRow("t5", "Write the pitch", "Hackathon"))), ListSection("calls", listOf(ListRow("t3", "Call landlord")))), "Nothing to do right now.")
         ListKind.CALENDAR -> ListPage(kind, listOf(ListSection("Dates", listOf(ListRow("a1", "Dentist", "Thursday"), ListRow("a2", "Renew insurance", "Next Tuesday")))), "No dates ahead.")
         ListKind.WAITING -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("w1", "Feedback on the demo", "Priya", "4 days"), ListRow("w2", "New card", "Bank", "9 days")))), "Waiting on nobody.")
-        ListKind.HORIZONS -> ListPage(kind, listOf(ListSection("Projects", listOf(ListRow("p1", "Demo a working prototype", "Hackathon, in Career", "Friday", opensProject = true), ListRow("p2", "Flat move", "4 open", opensProject = true))), ListSection("Areas", listOf(ListRow("ar1", "Career"), ListRow("ar2", "Health", "Reviewed 6 days ago"))), ListSection("Someday", listOf(ListRow("s1", "Learn tabla")))), "No projects yet.")
+        ListKind.HORIZONS -> ListPage(kind, listOf(ListSection("Projects", listOf(ListRow("p1", "Demo a working prototype", "Hackathon, in Career", "Friday", opensProject = true), ListRow("p2", "Flat move", "4 open", opensProject = true))), ListSection("Areas", listOf(ListRow("ar1", "Career"), ListRow("ar2", "Health", "Reviewed 6 days ago"))), ListSection("Maybe later", listOf(ListRow("s1", "Learn tabla")))), "No projects yet.")
         ListKind.REVIEW -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("rv1", "1. Get clear", "2 in the inbox"), ListRow("rv2", "2. Get current", "1 slipping, 1 stalled"), ListRow("rv3", "3. Get creative", "Look at someday")))), "")
         ListKind.REFERENCE -> ListPage(kind, listOf(ListSection(null, listOf(ListRow("n1", "Interview notes", "Resource"), ListRow("j1", "Journal", "Last night"), ListRow("x1", "Old flat", "Archive")))), "Nothing filed yet.")
     }
