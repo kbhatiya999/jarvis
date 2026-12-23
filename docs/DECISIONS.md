@@ -226,3 +226,17 @@ remains: some payment apps object to the permission being granted at all, and it
 - **Not covered by the proxy:** tests, installs, pushes, releases, deleting data, phone and account steps, the crisis helper and number.
 - **Why:** Open questions should not stall the work.
 - **Tradeoff:** The proxy is a persona, not the owner, and answered from a short description.
+
+## ADR-029 · Screen redesign choices, decided by proxy (2026-12-24)
+
+The owner said "human is my proxy" when asked to approve the redesign (T74-T100). The `human` agent chose:
+
+1. Build now: T74 and T75 first (they look broken), then the one box, then today and the next thing, then the hand over.
+2. The first screen's "Full talk" and "Calendar" buttons go, only once the box and today's lines work. Today's lines open the whole day.
+3. The second round button folds into the first. Listening is always visible and stops in one tap.
+4. "Show all" is six rows (Add, Today, To do, Search, Quiet, Settings); the rest sits under "More" at the bottom.
+5. Settings shows Quiet, Listening, Speak aloud, My day, Stop everything. "Stop everything" stands apart; "Speak aloud" and "Quiet" get names that cannot be mixed up.
+6. No set-up wall: straight in, one question at a time when needed, with why and "Later".
+7. Tag item, order projects, copy a project's layout and write a team guide leave the screens. If in doubt, hide rather than delete; no data is deleted.
+
+All reversible. Not covered: tests, installs, pushes, releases, deleting data, phone or account steps.
