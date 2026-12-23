@@ -224,7 +224,7 @@ fun LivingShell(vm: JarvisViewModel) {
         fun recentIn(p: Pillar) = LivingV2.reads.folders(p).filter { it.id in recent }.sortedBy { recent.indexOf(it.id) }.take(5)
             .map { f -> ArcItem(f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
         listOf(
-            ArcSector("Today", 0, listOf(place("Today", LivingRoute.Calendar), page(S.LISTS, "Next", contexts, "To do"), page(S.LISTS, "Waiting", label = "Waiting for"), page(S.LISTS, "Checklists", label = "Lists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
+            ArcSector("My day", 0, listOf(place("My day", LivingRoute.Home), place("Coming up", LivingRoute.Calendar), page(S.LISTS, "Next", contexts, "To do"), page(S.LISTS, "Waiting", label = "Waiting for"), page(S.LISTS, "Checklists", label = "Lists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
             ArcSector("To sort", LivingData.reads.inboxCount(), listOf(place("To sort", LivingRoute.InTray), place("Hand over", LivingRoute.Handover), ArcItem("To send") { host.openQueue() })),
             ArcSector("Working on", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
                 place("Weekly look-back", LivingRoute.Review), place("Working on", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
@@ -483,8 +483,8 @@ fun LivingShell(vm: JarvisViewModel) {
                     )
                     // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
                     if (!REDRAW) ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
-                    // 92/3.35 over both orbs, so nothing under it can be touched by mistake
-                    if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false })
+                    // T127 Everything opens as one full page with six plain rows
+                    if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false }, onSources = { sourcesOpen = true }, paymentOn = payment)
                 }
             }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }

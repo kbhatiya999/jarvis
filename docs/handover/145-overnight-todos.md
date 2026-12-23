@@ -516,3 +516,7 @@ Added `FanExtras.neverOverApps` / `blockApp` (merged into `paymentApps` in `whyP
 ### 40.38 Songs pause during voice, calm offer after swamped, voice/text controls (T125)
 
 Added `FreeWords.MusicAction` / `FreeWords.Want.Music` for play, pause, resume, next, stop, relax, and motivate phrases; wired into `VoiceQuickCommands.handle` (shared by `JarvisViewModel`, `ActiveModeService`, and `Redraw.told`). Added `SongPlaybackService.playMoodOrNotify` (shows a plain Toast when a folder is empty) and guarded `SongPlaybackService.pause` on `SongPlaybackState.isPlaying`. Paused songs when Jarvis starts listening or speaking in `JarvisViewModel.kt` and `ActiveModeService.kt`. Added **Play something calm** (never autoplayed) in the swamped card in `TodayNext.kt`. Not run or tried on a phone.
+
+### 40.39 Everything is one page (T127, ADR-038)
+
+Restyled `OrbPanel.kt` into a single full-page **Everything** view (`Where to?` with `ListeningWord`) showing the six plain rows (**My day**, **To do**, **Coming up**, **Working on**, **To sort** with count, **Settings**) plus an **Also** section keeping **Add note**, **Ask**, **Hand over**, **Payment mode**, **Fan corner**, **Sources**, and **Weekly look-back** reachable in two taps. Unified "Today" to **"My day"** in `OrbPanel` and `LivingShell`'s first arc sector (ADR-038). Kept `OrbPanelSwitch`, `ThumbOrb`, and `LivingSettingsSheet` untouched (nothing deleted). Not compiled or tried on a phone.

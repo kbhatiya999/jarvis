@@ -3,74 +3,43 @@ package com.kbhatiya999.jarvis.living
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
-import com.kbhatiya999.jarvis.QuietMode
-import com.kbhatiya999.jarvis.core.HourRange
-import com.kbhatiya999.jarvis.core.ListenMode
-import com.kbhatiya999.jarvis.core.SettingsMerged
-import com.kbhatiya999.jarvis.core.memory.Memory
-import com.kbhatiya999.jarvis.rememberActiveSwitch
-import com.kbhatiya999.jarvis.rememberPermissionStatus
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-/** One choice of a row: its own list ([subs]) replaces the column; otherwise [act] runs. */
-private class PanelChoice(val label: String, val on: Boolean = false, val subs: List<PanelChoice> = emptyList(), val act: () -> Unit = {})
-
-/** One line of the vertical list: what it is, what it is set to now, and either choices or somewhere to go. */
-private class PanelRow(val label: String, val value: String = "", val warn: Boolean = false, val choices: List<PanelChoice> = emptyList(), val go: (() -> Unit)? = null)
-
-private val ROW = 44.dp
-private val GAP = 4.dp
-
-private fun hour(h: Int) = "%02d:00".format(h)
 
 /**
- * 92/3.35 "Show all": everything the orb reaches, held open. A straight vertical list on the right, every row showing what it is set to;
- * the choices of the row under your thumb open on its left (touch or slide down the list). Changing a setting keeps the panel open, so
- * the new value is seen; going somewhere closes it. Tapping outside, Back or "Hide all" leaves. It removes nothing: the arc stays.
+ * T127 Everything: one plain page reached from the bar's Everything button.
+ * Six everyday rows first (ADR-038: "My day" everywhere, never mixed with "Today"),
+ * then an "Also" section keeping Add note, Ask, Hand over, Payment mode, Fan corner
+ * and Sources reachable in two taps without deleting ThumbOrb or LivingSettingsSheet.
  */
 @Composable
 internal fun OrbPanel(
@@ -79,144 +48,115 @@ internal fun OrbPanel(
     sectors: List<ArcSector>,
     onPayment: () -> Unit,
     onClose: () -> Unit,
+    onSources: () -> Unit = {},
+    paymentOn: Boolean = false,
 ) {
     val look = LocalLook.current
-    val context = LocalContext.current
-    val density = LocalDensity.current
-    val shell = vm.jarvis.app.shell
-    val choices = vm.jarvis.app.choices
-    val active = vm.jarvis.active
-    val listening = rememberActiveSwitch(vm)
-    val (permissions, _) = rememberPermissionStatus()
-    var changed by remember { mutableIntStateOf(0) } // the settings below are not observable: a change redraws the values
-    var selected by remember { mutableStateOf("Quiet") }
-    var deeper by remember { mutableStateOf<List<PanelChoice>?>(null) }
-    BackHandler { if (deeper != null) deeper = null else onClose() }
+    val stamp = LocalDataStamp.current
+    val trayCount = remember(stamp) { host.reads.inboxCount() }
+    BackHandler { onClose() }
 
-    fun set(change: () -> Unit) { change(); changed++ }
     fun leave(go: () -> Unit) { onClose(); go() }
-    changed // read, so the rows are rebuilt after a change
-
-    fun arc(item: ArcItem): PanelChoice = PanelChoice(
-        item.label,
-        subs = if (item.subs.isEmpty()) emptyList() else listOf(PanelChoice("All ${item.label}") { leave(item.go) }) + item.subs.map(::arc),
-    ) { leave(item.go) }
-
-    val quietUntil = choices.quietUntil
-    val quiet = quietUntil > System.currentTimeMillis()
-    fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
-
-    val ranges = active.quietRanges.ifEmpty { listOf(HourRange.NIGHT) }
-    val range = ranges.first()
-    fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r) + ranges.drop(1); shell.planNextWake() }
-    val free = choices.freeFromHour
-
-    // T84 six rows understood without opening them; everything else sits under More, nothing removed
-    val rows = buildList {
-        val folded = mutableListOf<PanelChoice>()
-        add(PanelRow("Add") { leave { host.capture() } })
-        add(PanelRow("Today") { leave { host.open(LivingRoute.Calendar) } })
-        add(PanelRow("To do") { leave { host.open(LivingRoute.Engage) } })
-        add(PanelRow("Ask") { leave { host.open(LivingRoute.Search) } })
-        add(PanelRow(
-            "Quiet", if (quiet) "till ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(quietUntil))}" else "Off", warn = quiet,
-            choices = listOf(
-                PanelChoice("1 hour") { hush(Memory.QuietFor.HOUR) },
-                PanelChoice("Till 6 pm") { hush(Memory.QuietFor.EVENING) },
-                PanelChoice("Till 7 am") { hush(Memory.QuietFor.TOMORROW) },
-                PanelChoice("Off", on = !quiet) { set { shell.clearQuiet() } },
-            ),
-        ))
-        add(PanelRow("Settings") { leave { vm.open("settings", null) } })
-        // row 83: More is only places to go; anything in Settings is only in Settings
-        sectors.forEach { s ->
-            val places = s.items.filter { it.label != "Settings" && it.label != "Payment" }
-            if (places.isNotEmpty()) folded += PanelChoice(if (s.count > 0) "${s.label}: ${s.count}" else s.label, subs = places.map(::arc))
-        }
-        add(PanelRow("More", choices = folded))
-    }
 
     Box(
-        Modifier.fillMaxSize().background(look.sheet.copy(alpha = 0.94f))
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Hide all") { onClose() },
+        Modifier.fillMaxSize().background(look.sheet)
+            .statusBarsPadding().navigationBarsPadding(),
     ) {
-        BoxWithConstraints(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(12.dp)) {
-            // every row fits: on a short screen they get thinner rather than scroll, so sliding down the list only picks
-            val listHeight = maxHeight - 60.dp
-            val rowHeight = minOf(ROW, (listHeight - GAP * (rows.size - 1)) / rows.size)
-            val step = with(density) { (rowHeight + GAP).toPx() }
-            val top = listHeight - rowHeight * rows.size - GAP * (rows.size - 1)
-            val now by rememberUpdatedState(rows)
-            val listWidth = minOf(220.dp, maxWidth * 0.55f)
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("You opened Everything", style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+                ListeningWord(vm)
+            }
+            Text(
+                "Where to?",
+                fontFamily = FontFamily.Serif,
+                fontSize = 32.sp,
+                lineHeight = 38.sp,
+                color = look.text,
+                modifier = Modifier.padding(top = 8.dp, bottom = 18.dp),
+            )
 
-            Column(
-                Modifier.align(Alignment.TopEnd).offset(y = top).width(listWidth)
-                    .pointerInput(step) {
-                        awaitEachGesture {
-                            var y = awaitFirstDown().also { it.consume() }.position.y
-                            fun at() = now.getOrNull((y / step).toInt().coerceIn(0, now.lastIndex))
-                            fun pick() { at()?.let { if (it.label != selected) { selected = it.label; deeper = null } } }
-                            pick()
-                            while (true) {
-                                val ch = awaitPointerEvent().changes.firstOrNull() ?: break
-                                ch.consume()
-                                if (!ch.pressed) { at()?.go?.invoke(); break }
-                                y = ch.position.y
-                                pick()
-                            }
-                        }
-                    },
-                verticalArrangement = Arrangement.spacedBy(GAP),
-            ) {
-                rows.forEach { row ->
-                    val on = row.label == selected
-                    val shape = RoundedCornerShape(12.dp)
-                    Row(
-                        Modifier.fillMaxWidth().height(rowHeight).clip(shape).background(if (on) look.accent.copy(alpha = 0.22f) else look.card)
-                            .livingOutline(if (on) look.accent else look.line, shape).padding(horizontal = 12.dp)
-                            .semantics(mergeDescendants = true) { onClick { selected = row.label; deeper = null; row.go?.invoke(); true } },
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(row.label, style = LivingType.body, color = look.text, maxLines = 1)
-                        Text(row.value, style = LivingType.small, color = if (row.warn) look.amber else look.muted, maxLines = 1)
-                    }
+            EverythingRow("My day", "what is set and what is due") {
+                leave { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) }
+            }
+            EverythingRow("To do", "by where you are") {
+                leave { host.open(LivingRoute.Engage) }
+            }
+            EverythingRow("Coming up", "the next weeks") {
+                leave { host.open(LivingRoute.Calendar) }
+            }
+            EverythingRow("Working on", "bigger things") {
+                leave { host.open(LivingRoute.Para) }
+            }
+            val trayHint = when {
+                trayCount == 0 -> "nothing to sort"
+                trayCount == 1 -> "1 note"
+                else -> "$trayCount notes"
+            }
+            EverythingRow("To sort", trayHint) {
+                leave { host.open(LivingRoute.InTray) }
+            }
+            EverythingRow("Settings", "quiet, voice, your data") {
+                leave { vm.open("settings", null) }
+            }
+
+            Spacer(Modifier.height(22.dp))
+            Text("Also", style = LivingType.small, color = look.muted, modifier = Modifier.padding(bottom = 6.dp))
+
+            EverythingRow("Add note", "capture a thought or task") {
+                leave { host.capture() }
+            }
+            EverythingRow("Ask", "search notes, tasks and archive") {
+                leave { host.open(LivingRoute.Search) }
+            }
+            EverythingRow("Hand over", "review and send to Gemini") {
+                leave { host.open(LivingRoute.Handover) }
+            }
+            EverythingRow("Payment mode", if (paymentOn) "on — Jarvis is paused" else "pause for banking or paying") {
+                leave { onPayment() }
+            }
+            EverythingRow("Fan corner", "clips, songs and persona extras") {
+                leave { vm.open("fan", null) }
+            }
+            EverythingRow("Sources", "credits and licences") {
+                leave { onSources() }
+            }
+            if (sectors.isNotEmpty()) {
+                EverythingRow("Weekly look-back", "check open loops") {
+                    leave { host.open(LivingRoute.Review) }
                 }
             }
 
-            val index = rows.indexOfFirst { it.label == selected }
-            val choices = deeper ?: rows.getOrNull(index)?.choices.orEmpty()
-            if (choices.isNotEmpty()) {
-                // level with the row they belong to, moved up as far as needed to stay on screen
-                val wanted = top + (rowHeight + GAP) * index
-                val height = 48.dp * (choices.size + if (deeper != null) 1 else 0)
-                val y = minOf(wanted, listHeight - height).coerceAtLeast(0.dp)
-                Column(
-                    Modifier.align(Alignment.TopEnd).offset(x = -(listWidth + 10.dp), y = y)
-                        .widthIn(max = maxWidth - listWidth - 10.dp).heightIn(max = listHeight - y).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(GAP),
-                ) {
-                    if (deeper != null) PanelChip("‹ Back", false) { deeper = null }
-                    choices.forEach { c ->
-                        PanelChip(c.label + if (c.subs.isNotEmpty()) " ›" else "", c.on) { if (c.subs.isNotEmpty()) deeper = c.subs else { c.act(); deeper = null } }
-                    }
-                }
+            Spacer(Modifier.height(20.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                LivingCompactButton("\u2039 Back") { onClose() }
             }
-
-            OrbPanelSwitch("Hide all", Modifier.align(Alignment.BottomEnd), onClose)
+            Spacer(Modifier.height(12.dp))
         }
     }
 }
 
 @Composable
-private fun PanelChip(label: String, on: Boolean, tap: () -> Unit) {
+private fun EverythingRow(title: String, hint: String, onClick: () -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(99.dp)
-    Box(
-        Modifier.heightIn(min = 44.dp).clip(shape).background(if (on) look.text.copy(alpha = 0.18f) else look.card).livingOutline(if (on) look.text.copy(alpha = 0.7f) else look.line, shape)
-            .clickable { tap() }.padding(horizontal = 16.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = LivingType.body.copy(fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = look.text, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    Column(Modifier.fillMaxWidth()) {
+        HorizontalDivider(color = look.line)
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                .clickable(role = Role.Button) { onClick() }
+                .padding(vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = LivingType.body.copy(fontSize = 17.sp, fontWeight = FontWeight.Normal), color = look.text, maxLines = 1)
+                if (hint.isNotEmpty()) {
+                    Text(hint, style = LivingType.small, color = look.muted, maxLines = 1)
+                }
+            }
+            Text("\u203a", fontSize = 22.sp, color = look.muted, modifier = Modifier.padding(start = 12.dp))
+        }
     }
 }
 
