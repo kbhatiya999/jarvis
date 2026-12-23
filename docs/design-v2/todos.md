@@ -833,7 +833,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t76b"></a>
 **T76b · The listening names are plain** · S · F6, F9
-- Status: part built: "Always listening" in the app; the quick tiles and "Put buttons back" not done (145/40.10).
+- Status: part built: "Always listening" in the app and on the tile and shortcut, "Put buttons back"; the label beside each circle not done (145/40.16).
 - Human: yes, with catch: "let me switch it off right there, and show me that it is off"
 - Also: where always-listening shows, one tap switches it off in place, and the screen then says it is off.
 - **You notice:** "Always listening" instead of "Hyper", and "Put buttons back" if you moved them.
@@ -1027,7 +1027,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t87"></a>
 **T87 · First run asks one thing at a time** · M · owner: yes to change the gate · F4
-- Status: built in part: no gate and "Later"; the sentence about what Jarvis does with what it hears is not added (145/40.9).
+- Status: built, compiled, not tried: no gate, "Later", and the sentence by the box until first use (145/40.9, 145/40.16).
 - Human: yes, with catch: "Later must not mean again in an hour"
 - Also: "Later" does not come back within hours (next day at the soonest). One plain sentence says what Jarvis does with what it hears, the
   same truth as T60, and it is shown by the box the first time too.

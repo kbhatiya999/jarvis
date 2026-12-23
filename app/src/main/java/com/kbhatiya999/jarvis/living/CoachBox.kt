@@ -56,7 +56,15 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
         vm.sendText(text)
     }
 
+    // T87 said once by the box, before you first use it: the same truth as the privacy screen
+    val told = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE)
+    var tellHearing by remember { mutableStateOf(!told.getBoolean("told_hearing", false)) }
+    fun heardIt() { if (tellHearing) told.edit().putBoolean("told_hearing", true).apply() }
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (tellHearing) Text(
+            "Your voice goes to Google to become text. Other companies' models get none of your words unless you allow it; background check-ins may send them a short summary.",
+            style = LivingType.small, color = LocalLook.current.muted,
+        )
         if (sentAfter >= 0 && (reply != null || saved != null || vm.asking)) LivingCard {
             Column(
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open the conversation") { host.open(LivingRoute.Coach) },
@@ -89,6 +97,7 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
         )
         LivingButtons {
             LivingButton("Add", primary = input.isNotBlank()) {
+                heardIt()
                 if (input.isNotBlank()) {
                     send(input)
                     input = ""
@@ -96,6 +105,7 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
             }
             LivingButton("What did I say?") { input = "What did I say about " }
             LivingButton(if (vm.listening) "Stop" else "Talk") {
+                heardIt()
                 if (vm.listening) vm.toggleVoice()
                 else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) vm.talkNow()
                 else mic.launch(Manifest.permission.RECORD_AUDIO)

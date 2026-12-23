@@ -7,10 +7,10 @@
     <string name="active_mode_tile_label">Jarvis Active Mode</string>
     <string name="active_mode_shortcut_short_label">Active Mode</string>
     <string name="active_mode_shortcut_long_label">Start Active Mode</string>
-    <string name="hyper_mode_tile_label">Jarvis Hyper Mode</string>
+    <string name="hyper_mode_tile_label">Jarvis always listening</string>
     <string name="payment_mode_tile_label">Payment mode</string>
-    <string name="hyper_mode_shortcut_short_label">Hyper Mode</string>
-    <string name="hyper_mode_shortcut_long_label">Start Hyper Mode</string>
+    <string name="hyper_mode_shortcut_short_label">Always listen</string>
+    <string name="hyper_mode_shortcut_long_label">Start always listening</string>
     <string name="talk_launcher_label">Jarvis Talk</string>
     <string name="routine_listener_label">Hey Jarvis (Google Home routine)</string>
     <string-array name="active_mode_feature_synonyms">

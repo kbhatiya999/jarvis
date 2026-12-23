@@ -385,3 +385,8 @@ Not tested or tried.
 
 `AreaPane.kt` adds Waiting for and Kept (`AreaDetail.waiting`, filled in `LivingPhoneData.kt`); `JournalFlow.kt` keeps the draft in `screens` prefs.
 Not tested or tried.
+
+### 145/40.16 The hearing sentence and plain tile names (T87, T76b part)
+
+`CoachBox.kt` sentence until first Add or Talk; `strings.xml` tile and shortcut labels (voice synonyms kept); `LivingSettingsSheet.kt` button name.
+Not tested or tried.

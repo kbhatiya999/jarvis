@@ -35,7 +35,7 @@ fun LivingSettingsSheet(vm: JarvisViewModel, onClose: () -> Unit, modifier: Modi
         LivingCard {
             Text("Orb and orbit", style = LivingType.body, color = look.text)
             Text("To move an orb, hold until it buzzes twice, then drag; to move the orbit line, hold about a second until it buzzes, then drag. With two fingers on the orbit line, pinch to resize and twist to rotate. The small orb on the left sets quiet and listening.", style = LivingType.small, color = look.muted)
-            if (OrbSpot.changes.intValue >= 0 && OrbSpot.moved(context)) LivingButtons { LivingButton("Put it back") { OrbSpot.reset(context) } }
+            if (OrbSpot.changes.intValue >= 0 && OrbSpot.moved(context)) LivingButtons { LivingButton("Put buttons back") { OrbSpot.reset(context) } }
         }
 
         LivingButtons {
