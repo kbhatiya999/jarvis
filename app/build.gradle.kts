@@ -93,6 +93,7 @@ dependencies {
     // 84/1.1 one continuous video player for the persona's clips, and the fold's posture (tabletop, hinge).
     implementation("androidx.media3:media3-exoplayer:1.5.1")
     implementation("androidx.media3:media3-ui:1.5.1")
+    implementation("androidx.media3:media3-session:1.5.1")
     implementation("androidx.window:window:1.3.0")
     // 111/1.8 On-device voice converter runtime (models are pushed separately, never bundled in the APK).
     // 111/1.33 Two ONNX Runtime copies clashed (OrtGetApiBase not found); sherpa-onnx now comes statically linked, so this one is the only libonnxruntime.so.

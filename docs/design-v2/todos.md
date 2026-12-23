@@ -1405,7 +1405,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t125"></a>
 **T125 · Songs to relax or to get going** · L · owner: phone · ADR-032, ADR-034, ADR-035
-- Status: not started.
+- Status: built in part (uncompiled, not tried): `SongLibrary.kt` (Relax & Motivate SAF folders + `moodFromWords`), `SongPlaybackService.kt` (Media3 `MediaSessionService`, `mediaPlayback` foreground service, audio focus, becoming-noisy stop, Payment mode stop, 30-minute auto-stop; added `media3-session:1.5.1`), and Songs block in `FanCornerScreen.kt`. Not wired yet: pausing while Jarvis talks/hears, offering "Play something calm" after "I'm swamped", and voice trigger (145/40.32).
 - Human: not judged yet.
 - Also: check on the phone that a song does not wake the always-listening word.
 - **You notice:** two lists, play and pause under your thumb, still playing with the screen off.

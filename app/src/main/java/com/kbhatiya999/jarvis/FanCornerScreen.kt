@@ -1,7 +1,11 @@
 package com.kbhatiya999.jarvis
 
 import android.media.MediaPlayer
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
@@ -85,7 +89,50 @@ fun FanCornerScreen(vm: JarvisViewModel) {
                 }
             }
         }
+        SongsBlock()
         AppButton("Sources", ButtonKind.Text) { sources = true }
         AppButton("Packs and import", ButtonKind.Text) { vm.open("persona-plugins", "fan") }
+    }
+}
+
+/** T125 Relax and Motivate folders, track list and Stop / Next / Play-Pause controls. Never autoplays. */
+@Composable
+private fun SongsBlock() {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    var mood by remember { mutableStateOf(SongLibrary.Mood.RELAX) }
+    var refresh by remember { mutableStateOf(0) }
+    val tracks = remember(mood, refresh) { SongLibrary.tracks(context, mood) }
+    val hasFolder = remember(mood, refresh) { !SongLibrary.folderUri(context, mood).isNullOrBlank() }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            SongLibrary.setFolder(context, mood, uri)
+            refresh++
+        }
+    }
+    Block("Songs") {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SongLibrary.Mood.entries.forEach { m ->
+                AppButton(m.label, if (m == mood) ButtonKind.Done else ButtonKind.Secondary) { mood = m }
+            }
+        }
+        if (tracks.isEmpty()) {
+            Text("No ${mood.label.lowercase()} songs yet. Pick a folder on this phone.", color = look.muted)
+        } else {
+            tracks.forEachIndexed { idx, track ->
+                AppButton("▶ ${track.title}", ButtonKind.Secondary) {
+                    SongPlaybackService.play(context, mood, idx)
+                }
+            }
+            Text("Stops automatically after 30 minutes.", color = look.muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AppButton("Stop", ButtonKind.Text) { SongPlaybackService.stop(context) }
+                AppButton("Next", ButtonKind.Secondary) { SongPlaybackService.next(context) }
+                AppButton("Pause", ButtonKind.Secondary) { SongPlaybackService.pause(context) }
+            }
+        }
+        AppButton(if (hasFolder) "Change ${mood.label} folder" else "Pick ${mood.label} folder", ButtonKind.Text) {
+            picker.launch(null)
+        }
     }
 }
