@@ -168,6 +168,7 @@ In order of harm. None waits for the redesign.
   (checked), so show them as missed; alarms are not set up before the first unlock (checked); add the phone maker's autostart step (none
   found); log late firings. Nothing may suppress a calendar entry or dated reminder (D-107). A spoken catch-up after Payment mode only if T3.5 says yes.
 - Proof: on the phone: overnight, doze, restart, swipe away, Payment mode, airplane mode, and a Friday reminder with the app closed and offline.
+- Status: built, not tried (`6fb1a23`); before-first-unlock alarms not done.
 
 <a id="t11"></a>
 **T11 · Nothing you say is lost offline** · M · W1
@@ -184,6 +185,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** a call, another app, screen lock, Back or Cancel does not wipe what you were typing.
 - Do: `CaptureSheet.kt` keeps the text only while the sheet is open (checked).
 - Proof: type, leave each way, return.
+- Status: built, not compiled (`23fca15`).
 
 <a id="t13"></a>
 **T13 · "Saved", "waiting" or "didn't catch that", truthfully** · S · W1
@@ -191,6 +193,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** Jarvis never says "saved" when it is not.
 - Do: voice replies in `VoiceToolsUseCase.kt`, `NowActionUseCase.kt`; the journal offers a private vault by voice and then refuses it.
 - Proof: offline, unsupported and unheard cases.
+- Status: built, not tried (`7eb1638`, `0552ee5`).
 
 <a id="t14"></a>
 **T14 · Nothing private shows or speaks in front of family** · M · owner: decide (T3.7) · W3, W5
@@ -264,6 +267,7 @@ In order of harm. None waits for the redesign.
 - Do: Undo vanishes after 8 s; no Edit and no Undo for Reject in the review list (checked, `HandoverPane.kt`). Doubts you never answer go
   quietly to "For your review".
 - Proof: each on the phone.
+- Status: built, not tried (`b437584`, `79eaae0`).
 
 <a id="t23"></a>
 **T23 · One direct change no longer skips review for the whole talk** · S · W1
@@ -348,6 +352,7 @@ In order of harm. None waits for the redesign.
   same job.
 - Do: "+ Next action" only drops unlinked words into the in-tray (checked, `ThumbPages.kt` ~185); attach them to the job; never require it.
 - Proof: done with no follow-up asked; an added line shows under that job. After: T31.
+- Status: built, not compiled (`b4aaa6a`); T31 not built.
 
 <a id="t33"></a>
 **T33 · Just ask for anything, paused or saved** · S · W8
@@ -357,6 +362,7 @@ In order of harm. None waits for the redesign.
   say: paused projects are dropped from project folders (checked, `LivingV2.kt` ~195); those note kinds are filtered out of folders (checked,
   `Catalogue.kt` ~91, `LivingV2.kt` ~144).
 - Proof: each is found by an everyday question. After: T28.
+- Status: screen half built, not compiled (`28eb828`).
 
 <a id="t34"></a>
 **T34 · Filing rules Gemini actually has** · M · owner: phone (paste skill) · W8
@@ -412,6 +418,7 @@ In order of harm. None waits for the redesign.
 - **You notice:** during database set-up the phone stops and asks before pressing "Accept".
 - Do: `GeminiAccountWatcher.kt` `auraSignInStep` presses Accept and Continue itself (checked).
 - Proof: a set-up run stops at consent.
+- Status: built, not compiled (`fe58caf`).
 
 <a id="t42"></a>
 **T42 · Small faults** · S

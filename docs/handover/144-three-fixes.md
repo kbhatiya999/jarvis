@@ -84,3 +84,8 @@ To-do [T33](../design-v2/todos.md#t33).
 | `b437584` | [T22](../design-v2/todos.md#t22) | Edit and undo reject in review | `tilt:build` passed; not on a phone |
 | `0552ee5` | [T13](../design-v2/todos.md#t13) | Unknown blocker fails; offline wording | `tilt:build` passed; not by voice |
 | `79eaae0` | [T22](../design-v2/todos.md#t22) | Suggested reminders' alarms | `tilt:build` passed; not on a phone |
+| `30dc5a5` | [T10](../design-v2/todos.md#t10) | Review notes answered (docs) | docs only |
+| `fe58caf` | [T41](../design-v2/todos.md#t41) | Consent buttons left to the person | not compiled |
+| `23fca15` | [T12](../design-v2/todos.md#t12) | Half-typed note kept | not compiled |
+| `b4aaa6a` | [T32](../design-v2/todos.md#t32) | '+ Next action' attaches to the project | not compiled |
+| `28eb828` | [T33](../design-v2/todos.md#t33) | Paused and reference items shown | not compiled |
