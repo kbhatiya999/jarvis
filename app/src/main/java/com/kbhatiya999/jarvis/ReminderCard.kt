@@ -19,6 +19,7 @@ import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings as SystemSettings
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -27,15 +28,17 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.VideoView
+import android.window.OnBackInvokedDispatcher
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.persona.combo.PersonaCombo
 import com.kbhatiya999.jarvis.core.persona.combo.PersonaCombos
+import com.kbhatiya999.jarvis.domain.FullScreenRule
 import com.kbhatiya999.jarvis.persona.PersonaPackStore
 import java.io.File
 
 /**
- * 112/1.1 A reminder shown over whatever is open: one stored persona combo, the reminder's words, and three buttons. It is a window only while it is
- * on screen, never in Payment mode or on a locked screen. Sound follows the same rules as Jarvis speaking up; when held back, "Hear it" plays on a tap.
+ * 112/1.1 A reminder shown over whatever is open: the words and Done, Open, Not now, Close. A window only while on screen, never in Payment mode or on
+ * a locked screen. T114: a small picture only with Fan extras on, and sound only on Play. T119: the same words filling the screen when the rule allows.
  */
 object ReminderCard {
     private const val TAG = "ReminderCard"
@@ -43,31 +46,32 @@ object ReminderCard {
     private const val KEY_TURN = "turn"
     private const val SHOW_MS = 20_000L
     private const val MAX_SHOW_MS = 60_000L
-    private const val SOUND_DELAY_MS = 700L // let the notification's own sound finish
 
     private val main = Handler(Looper.getMainLooper())
     private var shown: View? = null
     private var player: MediaPlayer? = null
-    private var speaking = false
     private val close = Runnable { dismiss() }
 
     fun allowed(context: Context): Boolean = SystemSettings.canDrawOverlays(context)
 
-    /** Why no card can be shown, or null after asking for it. */
-    fun show(context: Context, title: String, body: String): String? {
+    /** Why no card can be shown, or null after asking for it. [itemId] adds Done; [full] fills the screen (T119). */
+    fun show(context: Context, title: String, body: String, itemId: String? = null, notificationId: Int = 0, private: Boolean = false, full: Boolean = false): String? {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return "Payment mode is on"
         if (!allowed(app)) return "Turn on \"Show over other apps\" in Permissions"
         if (app.getSystemService(PowerManager::class.java)?.isInteractive != true) return "The screen is off"
         if (app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return "The phone is locked"
-        val combos = combos(app)
-        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val turn = prefs.getInt(KEY_TURN, 0)
-        val combo = PersonaCombos.pick(combos, turn) ?: return "This persona has no stored pictures or videos"
-        prefs.edit().putInt(KEY_TURN, turn + 1).apply()
-        main.post { attach(app, combo, title, body) }
+        val combo = if (!FanExtras.small(app, private)) null else {
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val turn = prefs.getInt(KEY_TURN, 0)
+            prefs.edit().putInt(KEY_TURN, turn + 1).apply()
+            PersonaCombos.pick(combos(app), turn)
+        }
+        main.post { attach(app, combo, Item(title, body, itemId, notificationId), full) }
         return null
     }
+
+    private data class Item(val title: String, val body: String, val id: String?, val notificationId: Int)
 
     fun dismiss() {
         main.post {
@@ -96,49 +100,47 @@ object ReminderCard {
         return PersonaCombos.of(videos.map(Uri::fromFile), pictures, audios, plugin.audio?.sampleCatchphrases.orEmpty())
     }
 
-    /** The same policy Jarvis uses to speak up, without needing active mode, plus not-on-ring and media playing. */
-    private fun heldBack(context: Context): String? {
-        val d = com.kbhatiya999.jarvis.core.VoicePolicy.decide(
-            com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.CARD_SOUND),
-            VoiceSnapshot.of(context, needActive = false),
-        )
-        return if (d.allowed) null else d.reason // 116/1.1
-    }
-
-    private fun attach(context: Context, combo: PersonaCombo<Uri>, title: String, body: String) {
+    private fun attach(context: Context, combo: PersonaCombo<Uri>?, item: Item, full: Boolean) {
         dismiss()
         main.post {
             val dp = context.resources.displayMetrics.density
             fun px(v: Int) = (v * dp).toInt()
-            val why = heldBack(context)
+            ThemeStore.init(context)
+            val dark = Ui.palette.dark
+            val ink = if (dark) Color.WHITE else 0xFF17171A.toInt()
+            val faint = if (dark) 0xFFD0D0D6.toInt() else 0xFF55565E.toInt()
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(px(14), px(14), px(14), px(10))
-                background = GradientDrawable().apply { setColor(0xF2141417.toInt()); cornerRadius = px(20).toFloat() }
+                gravity = if (full) Gravity.BOTTOM else Gravity.NO_GRAVITY
+                setPadding(px(14), px(14), px(14), px(if (full) 24 else 10))
+                background = GradientDrawable().apply { setColor(if (dark) 0xFF141417.toInt() else 0xFFFFFFFF.toInt()); if (!full) cornerRadius = px(20).toFloat() }
             }
-            fun text(s: String, size: Float, color: Int = Color.WHITE) = TextView(context).apply { text = s; textSize = size; setTextColor(color); setPadding(0, px(8), 0, 0) }
+            fun text(s: String, size: Float, color: Int = ink) = TextView(context).apply { text = s; textSize = size; setTextColor(color); setPadding(0, px(8), 0, 0) }
 
-            val media = FrameLayout(context)
             var video: VideoView? = null
-            if (combo is PersonaCombo.Video) {
-                video = VideoView(context).apply {
-                    setVideoURI(combo.video)
-                    setOnPreparedListener { mp -> if (why != null) mp.setVolume(0f, 0f); mp.isLooping = false; start() }
-                    setOnCompletionListener { later(2_000L) }
+            if (combo != null) {
+                val media = FrameLayout(context)
+                if (combo is PersonaCombo.Video) {
+                    video = VideoView(context).apply {
+                        setVideoURI(combo.video)
+                        setOnPreparedListener { mp -> mp.setVolume(0f, 0f); mp.isLooping = false; start() }
+                    }
+                    media.addView(video, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
+                } else {
+                    val uri = if (combo is PersonaCombo.PictureAudio) combo.picture else (combo as PersonaCombo.PictureLine).picture
+                    media.addView(picture(context, uri), FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                 }
-                media.addView(video, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT, Gravity.CENTER))
-            } else {
-                val picture = if (combo is PersonaCombo.PictureAudio) combo.picture else (combo as PersonaCombo.PictureLine).picture
-                media.addView(picture(context, picture), FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                card.addView(media, if (full) LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f) else LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(110)))
             }
-            card.addView(media, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, px(220)))
-            card.addView(text(title, 18f))
-            if (body.isNotBlank() && body != title) card.addView(text(body, 14f, 0xFFD0D0D6.toInt()))
-            if (combo is PersonaCombo.PictureLine) card.addView(text("“${combo.line}”", 15f, 0xFFFFD98A.toInt()))
+            card.addView(text(item.title, if (full) 24f else 18f))
+            if (item.body.isNotBlank() && item.body != item.title) card.addView(text(item.body, if (full) 16f else 14f, faint))
 
-            val buttons = LinearLayout(context).apply { gravity = Gravity.END }
-            fun button(label: String, onClick: () -> Unit) = buttons.addView(Button(context).apply { text = label; setOnClickListener { onClick() } })
-            if (why != null) button("Hear it") {
+            val taps = ArrayList<Button>()
+            fun row() = LinearLayout(context).apply { gravity = Gravity.END }
+            fun LinearLayout.button(label: String, onClick: () -> Unit) = Button(context).apply { text = label; setOnClickListener { onClick() } }.also { addView(it); taps += it }
+
+            val extra = row()
+            if (combo is PersonaCombo.PictureAudio || combo is PersonaCombo.Video) extra.button("Play") {
                 if (com.kbhatiya999.jarvis.core.VoicePolicy.decide(
                         com.kbhatiya999.jarvis.core.VoiceRequest(com.kbhatiya999.jarvis.core.VoiceKind.TAPPED),
                         VoiceSnapshot.of(context, needActive = false),
@@ -149,45 +151,85 @@ object ReminderCard {
                     later(MAX_SHOW_MS)
                 }
             }
-            // T95 not now says when it comes back, one tap each
-            val notNow = LinearLayout(context).apply { gravity = Gravity.END } // its own row: six buttons do not fit one
-            comeBack(System.currentTimeMillis()).forEach { (label, at) ->
-                notNow.addView(Button(context).apply {
-                    text = label
-                    setOnClickListener {
-                        AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(title, at, null, "card-snooze")
-                        dismiss()
-                    }
-                })
+            // T95 not now says when it comes back
+            comeBack(System.currentTimeMillis()).take(if (full) 1 else 2).forEach { (label, at) ->
+                extra.button(if (full) "Not now: $label" else label) {
+                    AndroidPlatform.jarvis(context).agent.timedReminders.armForStep(item.title, at, null, "card-snooze")
+                    dismiss()
+                }
             }
-            card.addView(notNow)
-            button("Open") {
+            card.addView(extra)
+            val buttons = row()
+            buttons.button("Close") { dismiss() }
+            buttons.button("Open") {
                 context.startActivity(Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
                 dismiss()
             }
-            button("Close") { dismiss() }
+            item.id?.let { id ->
+                buttons.button("Done") {
+                    context.sendBroadcast(ReminderActions.doneIntent(context, id, item.notificationId))
+                    dismiss()
+                    if (full) finished(context, item.title)
+                }
+            }
             card.addView(buttons)
 
             val frame = FrameLayout(context).apply {
-                setPadding(px(10), px(36), px(10), 0)
-                addView(card, FrameLayout.LayoutParams(minOf(px(420), context.resources.displayMetrics.widthPixels - px(20)), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+                if (full) addView(card, FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT) else {
+                    setPadding(px(10), px(36), px(10), 0)
+                    addView(card, FrameLayout.LayoutParams(minOf(px(420), context.resources.displayMetrics.widthPixels - px(20)), FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL))
+                }
             }
-            val params = WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.WRAP_CONTENT,
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
-            try {
-                context.getSystemService(WindowManager::class.java).addView(frame, params)
-                shown = frame
-                later(SHOW_MS)
-                if (why == null && combo !is PersonaCombo.Video) main.postDelayed({ if (shown === frame) sound(context, combo) }, SOUND_DELAY_MS)
-                if (why != null) JarvisLog.i(TAG, "shown without sound: $why")
-            } catch (e: Exception) {
-                JarvisLog.w(TAG, "could not show the reminder card", e)
+            present(context, frame, full, if (full) SHOW_MS else MAX_SHOW_MS.coerceAtMost(SHOW_MS), taps)
+            if (shown === frame && full) FanExtras.took(context, FullScreenRule.Kind.DUE)
+        }
+    }
+
+    /** T120 a tick after your own Done on a full-screen reminder, once a day; it leaves by itself. */
+    private fun finished(context: Context, title: String) {
+        if (FanExtras.whyPlain(context, FullScreenRule.Kind.FINISHED, false) != null) return
+        main.post {
+            main.post {
+                val view = TextView(context).apply {
+                    text = "✓\n\nDone: $title"
+                    textSize = 24f
+                    gravity = Gravity.CENTER
+                    setTextColor(Color.WHITE)
+                    setBackgroundColor(0xFF10231A.toInt())
+                    setOnClickListener { dismiss() }
+                }
+                present(context, view, true, 4_000L, emptyList())
+                if (shown === view) FanExtras.took(context, FullScreenRule.Kind.FINISHED)
             }
+        }
+    }
+
+    /** Puts [view] over other apps. A full one takes Back; taps are ignored for the first half second; it leaves by itself. */
+    private fun present(context: Context, view: View, full: Boolean, stayMs: Long, taps: List<Button>) {
+        val size = if (full) WindowManager.LayoutParams.MATCH_PARENT else WindowManager.LayoutParams.WRAP_CONTENT
+        val params = WindowManager.LayoutParams(
+            size,
+            size,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+            if (full) 0 else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL }
+        if (full) {
+            view.isFocusableInTouchMode = true
+            view.setOnKeyListener { _, code, _ -> (code == KeyEvent.KEYCODE_BACK).also { if (it) dismiss() } }
+        }
+        try {
+            context.getSystemService(WindowManager::class.java).addView(view, params)
+            shown = view
+            later(stayMs)
+            if (full) {
+                view.requestFocus()
+                if (Build.VERSION.SDK_INT >= 33) view.findOnBackInvokedDispatcher()?.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { dismiss() }
+                taps.forEach { it.isEnabled = false }
+                main.postDelayed({ taps.forEach { it.isEnabled = true } }, 500L)
+            }
+        } catch (e: Exception) {
+            JarvisLog.w(TAG, "could not show the reminder card", e)
         }
     }
 
@@ -226,11 +268,7 @@ object ReminderCard {
             } catch (e: Exception) {
                 JarvisLog.w(TAG, "could not play a persona recording: ${e.message}")
             }
-            is PersonaCombo.PictureLine -> {
-                speaking = true
-                val spec = AndroidPlatform.jarvis(context).memory.settings.activePersonaPlugin().audio
-                Speaker.say(context, combo.line, rate = spec?.ttsRate ?: 1f, pitch = spec?.ttsPitch ?: 1f, utteranceId = "reminder-card") { _, _ -> speaking = false }
-            }
+            is PersonaCombo.PictureLine -> Unit
             is PersonaCombo.Video -> Unit
         }
     }
@@ -243,8 +281,6 @@ object ReminderCard {
     private fun stopSound() {
         player?.let { runCatching { it.stop() }; it.release() }
         player = null
-        if (speaking) Speaker.stop()
-        speaking = false
     }
 }
 

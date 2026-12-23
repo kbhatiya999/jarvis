@@ -1285,7 +1285,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t112"></a>
 **T112 · One plain look, light and dark** · L · owner: yes (a removal) · ADR-032
-- Status: not started.
+- Status: built in part: plain light and dark look, backdrop and figure off while the redraw switch is on (code kept), persona theme override off; requirements §2 to §13 not rewritten, §9x overrides them (145/40.24).
 - Human: not judged yet.
 - **You notice:** calm screens that follow the phone's light or dark; no figure, no persona colours.
 - Do: one app palette; take the backdrop and figure out of `living/LivingShell.kt` (`LivingWorld`, `PersonaLayer`, the persona's line and greetings in `LivingLines`); drop the stage colours (`LivingLook.Stage`, `LivingKit.kt`; `MainActivity` provider) and the persona theme override (`ThemeStore.applyPersonaTheme`, called from `AndroidPlatform` and `PersonaPluginsScreen`). Rewrite requirements §2, §9d, §10, §10a, §11 and §13.
@@ -1294,7 +1294,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t113"></a>
 **T113 · One "Fan extras" switch** · S · ADR-032
-- Status: not started.
+- Status: built: one switch gates the card picture, the done moment, the corner, full screens and the badge in notification titles; the Gemini persona skill and spoken voice are untouched (145/40.24).
 - Human: not judged yet.
 - **You notice:** one switch in Settings, off until you turn it on.
 - Do: one setting every persona moment checks, with Payment mode, locked screen, call, Do Not Disturb, quiet and private items; no model call.
@@ -1303,7 +1303,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t114"></a>
 **T114 · A reminder stays a reminder** · M · ADR-032, ADR-033 (3) as changed by ADR-034
-- Status: not started.
+- Status: built in part: card without pack media, Done, small picture, sound only on Play; nothing marks a reminder urgent yet; not tried (145/40.26).
 - Human: not judged yet.
 - **You notice:** the same card with Done beside Open, with a small picture only when extras are on.
 - Do: `ReminderCard.kt`: show the card without pack media too (today it gives up), add Done, small picture, sound only on **Play**. It is what you get whenever a full-screen view may not appear. An urgent reminder still rings or buzzes through its notification.
@@ -1312,7 +1312,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t115"></a>
 **T115 · A small moment when something is done** · S · ADR-032
-- Status: not started.
+- Status: built in part: only after Done on the My day card; not tried (145/40.25).
 - Human: not judged yet.
 - **You notice:** a tick, and with extras on a small picture and one stored line for a moment.
 - Do: in the free space, never over Undo or replies; no sound; stored lines labelled "Jarvis coach line, not a quote".
@@ -1321,7 +1321,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t116"></a>
 **T116 · The Fan corner** · M · owner: yes (a removal) · ADR-032
-- Status: not started.
+- Status: built in part: Fan corner with picture, sounds, sources and Fill the screen; the Persona plugins screen stays behind "Packs and import"; clips not listed (145/40.25).
 - Human: not judged yet.
 - **You notice:** one place under Everything with the pack's pictures, clips, sounds and sources.
 - Do: replaces the Stage screen (route `stage`, rows in `SettingsScreen.kt` and `SettingsHubs.kt`) and the Persona plugins screen; keep `Sources.kt`, the pack store and import, `StageArt` and the Persona Studio. "Look & persona" becomes "Look".
@@ -1330,7 +1330,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t117"></a>
 **T117 · Appearance has three choices** · S · owner: decide · ADR-032
-- Status: not started.
+- Status: built (145/40.24).
 - Human: not judged yet.
 - **You notice:** Match phone, Light, Dark.
 - Do: retire the other built-in themes, `assets/themes/` and pasted themes (`AppearanceScreen.kt`, `Theme.kt`). If you want to keep them, skip this one.
@@ -1339,7 +1339,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t118"></a>
 **T118 · One rule for when a full-screen view may appear** · M · ADR-034
-- Status: not started.
+- Status: built in part: one rule in domain with reasons and daily counts; no cases written, no hand-picked payment apps (145/40.26).
 - Human: not judged yet.
 - Also: the front app is known only through the accessibility service (`AppWatcher.kt`); driving without car mode or Do Not Disturb cannot be known.
 - **You notice:** nothing yet.
@@ -1349,7 +1349,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t119"></a>
 **T119 · The full-screen reminder, locked and over other apps** · L · owner: phone · ADR-034
-- Status: not started.
+- Status: built, compiled, never seen on a phone: locked full-screen notice and full overlay in use (145/40.26).
 - Human: not judged yet.
 - Also: Android shows only a heads-up notification for a full-screen notice while the phone is in use, hence the two ways; banking apps may hide overlays.
 - **You notice:** a large picture, the reminder, and Done, Not now, Close under your right thumb.
@@ -1359,7 +1359,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t120"></a>
 **T120 · A finished moment, and "fill the screen" when you ask** · S · ADR-034
-- Status: not started.
+- Status: built in part: from the Fan corner and after Done on a full-screen reminder; not after finishing a project, not by voice (145/40.26).
 - Human: not judged yet.
 - **You notice:** a full screen with a tick when something big is finished, and one you call up yourself.
 - Do: finished: big things only, after your own Done, leaving by itself; an ordinary tick stays small; unlocked only. Asked: by voice or from the Fan corner; stays until Close.

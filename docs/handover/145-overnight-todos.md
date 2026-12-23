@@ -424,3 +424,19 @@ asks first). The second circle and the orbit line are off while `REDRAW` is on. 
 ### 145/40.23 Questions answered in place
 
 `HandoverPane.kt`: an answer is captured and goes to Gemini; "Forget this one, change nothing"; "Update Gemini" says what and how long.
+
+## Persona out of the app's screens (T112-T120)
+
+### 145/40.24 One plain look and the Fan extras switch
+
+`living/LivingKit.kt` (`Light`, `Dark`, `plain()`), `living/LivingShell.kt` (no backdrop or figure under `REDRAW`), `Theme.kt` (three choices;
+shipped and pasted themes removed, `assets/themes/forest.json` deleted), `AppearanceScreen.kt`, `FanExtras.kt`, `SettingsHubs.kt`.
+
+### 145/40.25 Fan corner and the done moment
+
+`FanCornerScreen.kt` (screen `fan`), `living/RedrawDay.kt` (`DoneMoment`).
+
+### 145/40.26 Reminder card and full screens
+
+`domain/FullScreenRule.kt`, `ReminderCard.kt`, `FullScreenPersonaAlertActivity.kt`, `CalendarAlarms.kt`, `AppWatcher.kt` (`front`),
+`ReminderActionReceiver.kt` (`doneIntent`). Trap: the front app is known only with accessibility on, so without it no full screen over other apps.

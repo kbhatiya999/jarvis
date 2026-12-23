@@ -163,7 +163,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val settings = AndroidPlatform.jarvis(context).memory.settings
         val plugin = settings.activePersonaPlugin()
         val purpose = explicitPurpose ?: inferStagePurpose(title, text)
-        val shownTitle = if (plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title"
+        val shownTitle = if (!FanExtras.on(context) || plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title"
         val shownText = text
         val isSensitive = sensitive ?: PrivacyPolicy.isSensitive(null, title, text)
         val b = NotificationCompat.Builder(context, CHANNEL)

@@ -23,6 +23,10 @@ internal object ReminderActions {
     const val EXTRA_NOTIFICATION_ID = "notification_id"
     const val NOT_NOW_MINUTES = 60
 
+    /** The same "Done" the notification sends, for the card and the full screen. */
+    fun doneIntent(context: Context, itemId: String, notificationId: Int): Intent =
+        Intent(context, ReminderActionReceiver::class.java).setAction(ACTION_DONE).putExtra(EXTRA_ITEM_ID, itemId).putExtra(EXTRA_NOTIFICATION_ID, notificationId)
+
     fun build(context: Context, itemId: String?, notificationId: Int): List<NotificationCompat.Action> {
         val cleanId = itemId?.trim().orEmpty()
         if (cleanId.isEmpty()) return emptyList()

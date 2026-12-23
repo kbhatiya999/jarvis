@@ -381,6 +381,15 @@ Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of
   what would move, with **Keep today** on each, then Undo; anything else is the normal talk.
 - A question can be answered in place; "Forget this one, change nothing" replaces "Take it back". "Update Gemini" says what you do and how long.
 
+### 9x. Plain look, Fan extras and full screens (`145/40.24`–`40.26`, T112–T120, ADR-032 to ADR-035; overrides §2, §10, §10a, §11 and §13 where they differ)
+
+- **Look:** one plain look, light or dark: Match phone, Light, Dark. Nothing behind the words, no persona colours, no pasted themes.
+- **Fan extras** (Settings, Look), off at first. Off: no persona anywhere on screen. On: a small picture on the reminder card, a small tick moment
+  after Done, the **Fan corner**, and full-screen views over other apps.
+- **Reminder card:** Done, Open, Not now (says when), Close; sound only on **Play**.
+- **Full screen:** a due reminder when locked, or over another app when the app in front is known and is not a payment app or Jarvis. At most two a
+  day, 30 minutes apart. Close and Back leave; it leaves by itself; taps are ignored for half a second; closing completes nothing.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

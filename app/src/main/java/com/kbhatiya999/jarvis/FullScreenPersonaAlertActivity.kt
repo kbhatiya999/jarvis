@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis
 
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.delay
+import com.kbhatiya999.jarvis.domain.FullScreenRule
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -39,116 +42,74 @@ import com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose
 import com.kbhatiya999.jarvis.persona.PersonaPacks
 
 /**
- * Plan 75b (#34): Full-screen lock-screen Stage Alert Activity launched via
- * `NotificationCompat.setFullScreenIntent` (or previewed in Settings -> Persona plugins)
- * when a non-default persona is active.
+ * T119 (ADR-034, ADR-035) The full-screen view on a locked phone, and the one you ask for (T120), in the app's own look: the pack's picture, the words,
+ * and Done, Not now, Close under the right thumb. Closing completes nothing. A due one leaves by itself; an asked-for one stays.
  */
 class FullScreenPersonaAlertActivity : ComponentActivity() {
     @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (AndroidPlatform.paymentOn(this)) { finish(); return } // 107/1.1 Payment mode: nothing is posted
+        val due = intent.getBooleanExtra(EXTRA_DUE, false)
+        val kind = if (due) FullScreenRule.Kind.DUE else FullScreenRule.Kind.ASKED
+        val sensitive = intent.getBooleanExtra(EXTRA_SENSITIVE, false)
+        FanExtras.whyPlain(this, kind, sensitive)?.let { why ->
+            if (!due) Toast.makeText(this, why, Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
             setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON or
-                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
-            )
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
         enableEdgeToEdge()
         ThemeStore.init(this)
+        FanExtras.took(this, kind)
         val jarvis = AndroidPlatform.jarvis(this)
-        val settings = jarvis.memory.settings
-        val plugin = settings.activePersonaPlugin()
-        val purpose = PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE))
+        val plugin = jarvis.memory.settings.activePersonaPlugin()
         // 145/5.2 asked when the screen is shown, not when the notice was posted
-        val hidden = intent.getBooleanExtra(EXTRA_SENSITIVE, false) &&
-            getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-        val preview = com.kbhatiya999.jarvis.domain.PrivacyPolicy.lockScreenPreview(true)
-        val headline = if (hidden) preview.title else intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
-            ?: when (purpose) {
-                PersonaGifPurpose.URGENCY_NUDGE -> "Showtime Countdown"
-                PersonaGifPurpose.WAKE_GREETING -> "${plugin.displayName} Stage Wake"
-                PersonaGifPurpose.CELEBRATION_DONE -> "Standing Ovation!"
-                else -> "${plugin.displayName} Stage Check-In"
-            }
-        val body = if (hidden) preview.text else intent.getStringExtra(EXTRA_BODY)?.takeIf { it.isNotBlank() }
-            ?: plugin.audio?.sampleCatchphrases?.firstOrNull()
-            ?: plugin.uiCopy?.motto?.takeIf { it.isNotBlank() }
-            ?: "Step into the spotlight and lock in your next move."
-
-        val art = PersonaPacks.art(this, plugin.id, purpose.key)
+        val hidden = sensitive && getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val headline = if (hidden) "Important reminder" else title
+        val body = if (hidden) "" else intent.getStringExtra(EXTRA_BODY).orEmpty()
+        val itemId = intent.getStringExtra(EXTRA_ITEM)
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
+        val art = PersonaPacks.art(this, plugin.id, PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE)).key)
+        fun clear() { if (notificationId != 0) getSystemService(NotificationManager::class.java).cancel(notificationId) }
 
         setContent {
-            val palette = Ui.palette
-            MaterialTheme(colorScheme = palette.colorScheme()) {
+            MaterialTheme(colorScheme = Ui.palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
-                    var shuffleTick by remember { mutableIntStateOf(0) }
-                    Box(Modifier.fillMaxSize()) {
-                        // the pack's 9:16 art, the whole screen, cropped from the top; a pack with no still keeps the clip or photo view
-                        val still = art?.still
-                        if (still != null) {
-                            StageArt(still, null, moving = false, loop = false, fade = false, description = plugin.displayName)
-                        } else {
-                            PersonaGifView(
-                                plugin = plugin,
-                                purpose = purpose,
-                                shuffleTick = shuffleTick,
-                                localGifFolderUri = settings.personaGifFolder(plugin.id),
-                                localPhotoFolderUri = settings.personaPhotoFolder(plugin.id),
-                                modifier = Modifier.fillMaxSize(),
-                            ) {
-                                shuffleTick++
-                            }
-                        }
-                    Column(
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Ui.Background.copy(alpha = 0f), Ui.Background.copy(alpha = 0.85f), Ui.Background)))
-                            .safeDrawingPadding()
-                            .padding(start = 20.dp, end = 20.dp, top = 48.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        Text(headline, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.Accent)
-                        Text(body, fontSize = 16.sp, color = Ui.Text)
-
-                        AppCard {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                AppButton("Lock It In", ButtonKind.Done) {
-                                    jarvis.memory.markAttentionAction()
-                                    getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
-                                    startActivity(
-                                        Intent(this@FullScreenPersonaAlertActivity, MainActivity::class.java)
-                                            .putExtra(MainActivity.EXTRA_OPEN, "now")
-                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                                    )
-                                    finish()
-                                }
-                                comeBack(System.currentTimeMillis()).forEach { (label, at) ->
-                                    AppButton(label, ButtonKind.Secondary) {
-                                        jarvis.agent.timedReminders.armForStep(
-                                            intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() } ?: headline, at, null, "stage-snooze",
-                                        )
-                                        getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
-                                        Toast.makeText(this@FullScreenPersonaAlertActivity, "Not now: $label", Toast.LENGTH_SHORT).show()
-                                        finish()
-                                    }
-                                }
-                                AppButton("Dismiss", ButtonKind.Text) {
-                                    getSystemService(NotificationManager::class.java).cancel(AndroidProactive.NOTE_TALK)
-                                    finish()
-                                }
-                            }
-                        }
+                    var ready by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        delay(500) // a tap already on its way does nothing
+                        ready = true
+                        if (due) { delay(60_000); finish() }
                     }
+                    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            art?.still?.let { StageArt(it, null, moving = false, loop = false, fade = false, description = plugin.displayName) }
+                        }
+                        Text(headline, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
+                        if (body.isNotBlank() && body != headline) Text(body, fontSize = 16.sp, color = Ui.Text)
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            AppButton("Close", ButtonKind.Text) { if (ready) finish() }
+                            if (due) comeBack(System.currentTimeMillis()).first().let { (label, at) ->
+                                AppButton("Not now: $label", ButtonKind.Secondary) {
+                                    if (!ready) return@AppButton
+                                    jarvis.agent.timedReminders.armForStep(title, at, null, "stage-snooze")
+                                    clear()
+                                    finish()
+                                }
+                            }
+                            if (due && itemId != null) AppButton("Done", ButtonKind.Done) {
+                                if (!ready) return@AppButton
+                                sendBroadcast(ReminderActions.doneIntent(this@FullScreenPersonaAlertActivity, itemId, notificationId))
+                                finish()
+                            }
+                        }
                     }
                 }
             }
@@ -160,12 +121,21 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         const val EXTRA_TITLE = "title"
         const val EXTRA_SENSITIVE = "sensitive"
         const val EXTRA_BODY = "body"
+        const val EXTRA_DUE = "due"
+        const val EXTRA_ITEM = "item"
+        const val EXTRA_NOTIFICATION = "notification"
 
+        /** One you ask for, or a preview. */
         fun intent(context: Context, purpose: PersonaGifPurpose, title: String, body: String): Intent =
             Intent(context, FullScreenPersonaAlertActivity::class.java)
                 .putExtra(EXTRA_PURPOSE, purpose.key)
                 .putExtra(EXTRA_TITLE, title)
                 .putExtra(EXTRA_BODY, body)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
+        /** A reminder whose time has come, for the locked phone. */
+        fun due(context: Context, title: String, body: String, sensitive: Boolean, itemId: String?, notificationId: Int): Intent =
+            intent(context, PersonaGifPurpose.URGENCY_NUDGE, title, body)
+                .putExtra(EXTRA_DUE, true).putExtra(EXTRA_SENSITIVE, sensitive).putExtra(EXTRA_ITEM, itemId).putExtra(EXTRA_NOTIFICATION, notificationId)
     }
 }

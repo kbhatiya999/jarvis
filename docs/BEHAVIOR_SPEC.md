@@ -260,3 +260,9 @@ settled `filed` with `forgotten`, stays searchable and ranks after other talks. 
 - **Starting talks (145/38.2, decided by proxy):** off on a new install.
 
 **Typed recall (`145/40.3`).** A typed "what did I say about X?" is answered from the talk log in one line with its date, or "Nothing found."; a notification reply is not. A typed line that made a change is followed by "Saved: … · where it is".
+
+## Full-screen views and fan extras (ADR-032 to ADR-035)
+
+`domain/FullScreenRule.kt` decides, when the view is about to show, and gives its reason. Plain card or notification when: fan extras off, Payment
+mode, call, car mode, Do Not Disturb, media playing, a private item while unlocked, the front app unknown or a payment app or Jarvis, two
+take-overs today (urgent: three), a due one under 30 minutes after the last, or finished already shown today. Asked-for views skip the caps.

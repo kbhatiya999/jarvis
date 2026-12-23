@@ -149,8 +149,17 @@ object CalendarAlarms {
         val notifId = id.hashCode()
         val actions = ReminderActions.build(context, itemIdOf(id), notifId)
         LockScreenNotifications.apply(context, builder, CHANNEL, sensitive, actions = actions)
+        // T119 the rule is asked now, when the view is about to show
+        val full = FanExtras.whyPlain(context, com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.DUE, sensitive) == null
+        val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
+            context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true
+        if (full && locked && (android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())) {
+            val screen = FullScreenPersonaAlertActivity.due(context, parts[2], parts[1], sensitive, itemIdOf(id), notifId)
+            builder.setFullScreenIntent(PendingIntent.getActivity(context, notifId, screen, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT), true)
+                .setCategory(NotificationCompat.CATEGORY_ALARM)
+        }
         nm.notify(notifId, builder.build())
-        ReminderCard.show(context, parts[2], parts[1]) // 112/1.1
+        ReminderCard.show(context, parts[2], parts[1], itemIdOf(id), notifId, sensitive, full && !locked) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
 
