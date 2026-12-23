@@ -16,3 +16,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T30](../design-v2/todos.md#t30). errands is an accepted context everywhere; Time and Energy filters show only when something carries a value.
 - **Not done:** nothing writes minutes or energy yet; the skill text changed, so paste it into Gemini again (owner step).
 - **Not compiled when committed, not tested.**
+
+### 145/4.1 One rule for a stalled project
+
+[T31](../design-v2/todos.md#t31). a project with a waiting-for or an upcoming appointment is not stalled, decided in one place (StalledProjects).
+- **Not done:** the Gemini skill's own audit query and the Area screen are unchanged.
+- **Not compiled when committed, not tested.**

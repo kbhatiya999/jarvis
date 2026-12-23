@@ -78,6 +78,8 @@ object AreaHealth {
         val projects = activeItems.filter { "Project" in it.kinds }
         val routines = activeItems.filter { "Routine" in it.kinds }
         val tasks = activeItems.filter { "Task" in it.kinds }
+        val openChildIds = StalledProjects.openChildProjectIds(live, now)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(live, now)
 
         val cutoffDay = dayOf(now - MISS_WINDOW_DAYS * DAY_MS)
         val missesByRoutineId = HashMap<String, Int>()
@@ -96,7 +98,7 @@ object AreaHealth {
             val areaRoutines = routines.filter { it.homeId == area.id || it.homeId in projectIds }
             val areaTasks = tasks.filter { it.homeId == area.id || it.homeId in projectIds }
 
-            val stalled = areaProjects.count { (it.nextActions ?: it.openTasks ?: 0) == 0 }
+            val stalled = areaProjects.count { StalledProjects.isStalled(it, openChildIds, datedIds) }
             val misses14d = areaRoutines.sumOf { missesByRoutineId[it.id] ?: 0 }
             val overdueHard = (areaProjects + areaRoutines + areaTasks).count { it.id in overdueHardIds }
 
@@ -153,6 +155,8 @@ object AreaHealth {
 
         val wsDeadlinesById = ws?.deadlines.orEmpty().associateBy { it.id }
         val quietCutoffMs = nowMs - QUIET_DAYS * DAY_MS
+        val openChildIds = StalledProjects.openChildProjectIds(live, nowMs)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(live, nowMs)
 
         return areas.map { area ->
             val allAreaProjects = nonVault.filter { "Project" in it.kinds && (it.servesId == area.id || it.homeId == area.id) }
@@ -179,17 +183,8 @@ object AreaHealth {
                 hard && dueMs != null && dueMs < startOfTodayMs && horizon != "future"
             }
 
-            // Amber 1: active project with no next action.
-            val stalledCount = activeProjects.count { p ->
-                val hasChildNext = live.any { child ->
-                    child.homeId == p.id &&
-                        ("Task" in child.kinds || "Routine" in child.kinds) &&
-                        child.status in listOf(null, "active", "waiting") &&
-                        !Pause.paused(child.status, child.wakeAtMs, nowMs)
-                }
-                val count = p.nextActions ?: p.openTasks
-                if (count != null) count <= 0 && !hasChildNext else !hasChildNext
-            }
+            // Amber 1: active project stalled (no next action, no waiting-for, no upcoming calendar entry).
+            val stalledCount = activeProjects.count { p -> StalledProjects.isStalled(p, openChildIds, datedIds) }
 
             val nextActionCount = liveAreaItems.count { item ->
                 "Task" in item.kinds &&

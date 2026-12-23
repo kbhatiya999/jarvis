@@ -23,6 +23,7 @@ import com.kbhatiya999.jarvis.BandRoutineRow
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.PLAN_BANDS
 import com.kbhatiya999.jarvis.bandForAnchor
+import com.kbhatiya999.jarvis.domain.HardRules
 import com.kbhatiya999.jarvis.bandForMinute
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Candidate
@@ -244,7 +245,7 @@ fun DayPlanPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modi
             projects.forEach { e ->
                 pick(e.id, e.title, listOfNotNull(pendingTag(e.id), e.nextTask?.let { "Next: $it" }, e.dueMs?.let { "Due ${clock.describe(it)}" }).joinToString(" · "))
             }
-            stalled.forEach { p -> LivingRow(p.title, "Stalled · 0 open tasks", null) { host.open(LivingRoute.Item(p.id)) } }
+            stalled.forEach { p -> LivingRow(p.title, "Stalled · ${HardRules.STALLED_REASON}", null) { host.open(LivingRoute.Item(p.id)) } }
         }
         LivingCard {
             kicker("Coach and revise")

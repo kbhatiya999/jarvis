@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.launch
 import com.kbhatiya999.jarvis.core.memory.TrayContext
+import com.kbhatiya999.jarvis.domain.HardRules
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
@@ -121,7 +122,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                         Text(p.title, style = LivingType.body, color = look.text)
                         if (!p.stalled) p.next?.let { Text("Next: $it", style = LivingType.small, color = look.muted) }
                     }
-                    if (p.stalled) Text("Stalled · No next action", style = LivingType.small, color = look.amber,
+                    if (p.stalled) Text("Stalled · ${HardRules.STALLED_REASON}", style = LivingType.small, color = look.amber,
                         modifier = Modifier.clip(RoundedCornerShape(6.dp)).background(look.amber.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 3.dp))
                 }
             }

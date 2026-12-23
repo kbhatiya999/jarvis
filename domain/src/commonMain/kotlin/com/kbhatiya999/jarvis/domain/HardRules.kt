@@ -75,8 +75,18 @@ object HardRules {
     /** Child statuses that count as open for the stalled-project rule. */
     val STALLED_PROJECT_OPEN_STATUSES = listOf("active", "waiting")
 
-    /** Pure stalled-project rule: an active Project with no active/waiting Task or Routine in it is stalled. */
-    fun isProjectStalled(hasOpenChildTaskOrRoutine: Boolean): Boolean = !hasOpenChildTaskOrRoutine
+    /** Plain user-facing reason shown when a Project is stalled (requirements §7, T31). */
+    const val STALLED_REASON = "No next action, waiting, or date"
+
+    /**
+     * Pure stalled-project rule (T31 / Settled): an active Project is stalled only when it has
+     * no open next action (active/waiting Task or Routine), no waiting-for, and no upcoming calendar entry.
+     */
+    fun isProjectStalled(
+        hasOpenChildTaskOrRoutine: Boolean,
+        hasWaitingFor: Boolean = false,
+        hasUpcomingCalendarEntry: Boolean = false,
+    ): Boolean = !hasOpenChildTaskOrRoutine && !hasWaitingFor && !hasUpcomingCalendarEntry
 
     // ---- Buckets, contexts & day bands
 

@@ -2,6 +2,7 @@ package com.kbhatiya999.jarvis.living
 
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.Contract
+import com.kbhatiya999.jarvis.core.memory.StalledProjects
 import com.kbhatiya999.jarvis.core.memory.TrayContext
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 
@@ -224,12 +225,13 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         val areaTitleById = areas.associate { it.id to it.title }
         val areaIdByTitle = areas.associate { it.title to it.id }
         val supportHomes = all.filter { isSupport(it) }.mapNotNull { it.homeId }.toSet()
-        val dated = all.filter { "Appointment" in it.kinds && (it.startsMs ?: 0) > now }.mapNotNull { it.homeId }.toSet()
+        val openChildIds = StalledProjects.openChildProjectIds(all, now)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(all, now)
         val stalledByArea = HashMap<String, Int>()
         val rows = all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && !isPausedProject(it) }.map { p ->
             val areaId = p.servesId ?: p.homeId ?: p.home?.let(areaIdByTitle::get)
             val areaTitle = areaId?.let(areaTitleById::get) ?: p.home
-            val stalled = (p.nextActions ?: p.openTasks ?: 0) == 0 && p.waitingOn == null && p.id !in dated
+            val stalled = StalledProjects.isStalled(p, openChildIds, datedIds)
             if (stalled && areaId != null) stalledByArea[areaId] = (stalledByArea[areaId] ?: 0) + 1
             ProjectIndexRow(p.id, p.title, areaTitle, p.nextTask, p.focus, stalled, p.id in supportHomes)
         }.sortedWith(compareByDescending<ProjectIndexRow> { it.focus }.thenByDescending { it.stalled }.thenBy { it.title.lowercase() })

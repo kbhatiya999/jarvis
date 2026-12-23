@@ -14,6 +14,8 @@ import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.memory.Candidate
 import com.kbhatiya999.jarvis.core.memory.ItemHistory
 import com.kbhatiya999.jarvis.core.memory.LivingDay
+import com.kbhatiya999.jarvis.core.memory.StalledProjects
+import com.kbhatiya999.jarvis.domain.HardRules
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import kotlinx.coroutines.launch
@@ -203,7 +205,13 @@ fun ItemPane(id: String, vm: JarvisViewModel, host: LivingHost, modifier: Modifi
 
         if (detail.kind == "Project" && !detail.archived) LivingCard {
             kicker("Next actions")
-            if (detail.childTasks.isEmpty()) small("Stalled: needs a next action.", true)
+            val projectEntry = catalogue.firstOrNull { it.id == detail.id }
+            val stalled = if (projectEntry != null) {
+                StalledProjects.isStalled(projectEntry, catalogue, platform.nowMillis())
+            } else {
+                detail.childTasks.isEmpty()
+            }
+            if (stalled) small("Stalled: ${HardRules.STALLED_REASON.lowercase()}.", true)
             detail.childTasks.forEach { child ->
                 LivingRow(child.title, child.status?.takeIf { it != "active" }, null) { host.open(LivingRoute.Item(child.id)) }
             }

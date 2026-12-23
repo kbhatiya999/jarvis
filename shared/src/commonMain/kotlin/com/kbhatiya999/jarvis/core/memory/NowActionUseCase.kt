@@ -7,6 +7,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.Agent
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.memory.Memory.EditNowResult
+import com.kbhatiya999.jarvis.domain.HardRules
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.ChangeTarget
@@ -553,7 +554,7 @@ internal class NowActionUseCase(
 
     /**
      * 42/2.3 Reads `dayPlan()` free slots, resolved `LivingDay.bands(...)`, open today routines (plus matching hurdles/ways),
-     * current `today` focus picks, `week` candidates, active Projects' `nextTask`, and stalled Projects (`openTasks == 0`).
+     * current `today` focus picks, `week` candidates, active Projects' `nextTask`, and stalled Projects ([stalledProjects]).
      */
     fun planningCandidates(filter: String? = null): String {
         val f = filter?.trim()?.lowercase()?.ifEmpty { null } ?: "all"
@@ -581,7 +582,7 @@ internal class NowActionUseCase(
             )
         val weekIds = weekItems.map { it.id }.toSet()
         val projectNextTasks = cat.filter { "Project" in it.kinds && it.status == "active" && !it.nextTask.isNullOrBlank() && it.id !in todayIds && it.id !in weekIds }
-        val stalledProjects = cat.filter { "Project" in it.kinds && it.status == "active" && it.openTasks == 0 }
+        val stalledProjects = stalledProjects()
 
         val parts = ArrayList<String>()
         if (f == "all" || f == "today") {
@@ -638,7 +639,7 @@ internal class NowActionUseCase(
         }
         if (f == "all" || f == "stalled") {
             if (stalledProjects.isNotEmpty()) {
-                val sText = stalledProjects.take(8).joinToString("; ") { p -> "${p.title} (id ${p.id}, 0 open tasks)" }
+                val sText = stalledProjects.take(8).joinToString("; ") { p -> "${p.title} (id ${p.id}, ${HardRules.STALLED_REASON.lowercase()})" }
                 parts += "Stalled projects: $sText."
             } else if (f == "stalled") {
                 parts += "No stalled projects."
@@ -647,14 +648,14 @@ internal class NowActionUseCase(
         return parts.joinToString(" ").ifBlank { "No planning candidates found." }
     }
 
-    /** 42/3.2 + 56/1.2 Active Projects with zero active/waiting Task or Routine next actions from cached Catalogue. */
+    /** 42/3.2 + 56/1.2 + T31 Active Projects with no open next action, no waiting-for, and no upcoming linked calendar entry. */
     fun stalledProjects(): List<CatalogueEntry> {
         val all = projectedCatalogue()
         val t = platformNowMillis()
-        // 96/2.7 the one stalled rule: no open next action, no open waiting-for, no upcoming linked calendar event
-        val dated = all.filter { "Appointment" in it.kinds && (it.startsMs ?: 0) > t }.mapNotNull { it.homeId }.toSet()
+        val openChildIds = StalledProjects.openChildProjectIds(all, t)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(all, t)
         return all
-            .filter { !it.archived && it.status == "active" && "Project" in it.kinds && (it.nextActions ?: it.openTasks) == 0 && it.waitingOn == null && it.id !in dated }
+            .filter { !it.archived && it.status == "active" && "Project" in it.kinds && StalledProjects.isStalled(it, openChildIds, datedIds) }
             .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
     }
 
@@ -758,7 +759,7 @@ internal class NowActionUseCase(
                     val warnings = lookaheadWarnings(14).take(6).joinToString("; ") { "${dayName(it.first)}: ${it.second.text}" }
                     if (warnings.isNotEmpty()) append("Warnings: $warnings. ")
                     val stalled = stalledProjects().take(6).joinToString(", ") { it.title }
-                    if (stalled.isNotEmpty()) append("Stalled projects (0 open tasks): $stalled. ")
+                    if (stalled.isNotEmpty()) append("Stalled projects (${HardRules.STALLED_REASON.lowercase()}): $stalled. ")
                     reviewsVisible().firstOrNull { it.kind == Reviews.Kind.WEEK }?.let { due ->
                         settings.markReviewHandled(due.key, t)
                     }

@@ -12,7 +12,9 @@ import com.kbhatiya999.jarvis.core.memory.ParaTree
 import com.kbhatiya999.jarvis.core.memory.ReorgRequest
 import com.kbhatiya999.jarvis.core.memory.Reviews
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
+import com.kbhatiya999.jarvis.core.memory.StalledProjects
 import com.kbhatiya999.jarvis.core.memory.TieredWall
+import com.kbhatiya999.jarvis.domain.HardRules
 import com.kbhatiya999.jarvis.core.memory.Urgency
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
@@ -277,12 +279,19 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
         val areaProjects = cat.filter { "Project" in it.kinds && (it.servesId == cleanId || it.homeId == cleanId) }
         val projectIds = areaProjects.mapTo(HashSet()) { it.id }
+        val openChildIds = StalledProjects.openChildProjectIds(cat, nowMs)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(cat, nowMs)
         val openProjects = areaProjects
             .filter { it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" }
             .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
             .map { p ->
                 val open = p.nextActions ?: p.openTasks ?: 0
-                val trailing = if (open == 0) "Stalled · no next action" else "$open open"
+                val stalled = StalledProjects.isStalled(p, openChildIds, datedIds)
+                val trailing = when {
+                    stalled -> "Stalled · ${HardRules.STALLED_REASON}"
+                    open > 0 -> "$open open"
+                    else -> null
+                }
                 ListRow(
                     id = p.id,
                     title = p.title,
@@ -384,15 +393,19 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     override fun projectsList(): List<ListRow> {
         val nowMs = jarvis.platform.nowMillis()
         val cat = memory.livingCatalogue().filter { !it.archived && it.visibility != "vault" }
+        val openChildIds = StalledProjects.openChildProjectIds(cat, nowMs)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(cat, nowMs)
         return cat
             .filter { "Project" in it.kinds && it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" }
             .sortedWith(compareByDescending<CatalogueEntry> { it.criticality }.thenBy { it.dueMs ?: Long.MAX_VALUE }.thenBy { it.title.lowercase() })
             .map { p ->
                 val open = p.nextActions ?: p.openTasks ?: 0
+                val stalled = StalledProjects.isStalled(p, openChildIds, datedIds)
                 val trailing = when {
-                    open == 0 -> "Stalled · no next action"
-                    p.dueMs != null -> "$open open · ${shortWhen(p.dueMs!!, nowMs)}"
-                    else -> "$open open"
+                    stalled -> "Stalled · ${HardRules.STALLED_REASON}"
+                    p.dueMs != null -> if (open > 0) "$open open · ${shortWhen(p.dueMs!!, nowMs)}" else shortWhen(p.dueMs!!, nowMs)
+                    open > 0 -> "$open open"
+                    else -> null
                 }
                 ListRow(
                     id = p.id,

@@ -92,11 +92,13 @@ object Reviews {
     )
 
     private fun monthSummary(catalogue: List<CatalogueEntry>, now: Long): String {
+        val openChildIds = StalledProjects.openChildProjectIds(catalogue, now)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(catalogue, now)
         val due = catalogue.filter { !it.archived && "Project" in it.kinds && it.status == "active" && it.dueMs != null && (it.dueMs!! - now) / DAY_MS < MONTH_DAYS }
-        val stalled = due.count { it.openTasks == 0 }
+        val stalled = due.count { StalledProjects.isStalled(it, openChildIds, datedIds) }
         val overdue = due.count { it.dueMs!! < now }
         val areasNever = catalogue.count { !it.archived && "Area" in it.kinds && it.reviewedMs == null }
-        val ok = due.count { it.openTasks != 0 && it.dueMs!! >= now }
+        val ok = due.count { !StalledProjects.isStalled(it, openChildIds, datedIds) && it.dueMs!! >= now }
         return listOfNotNull(
             "$ok of ${due.size} on track".takeIf { due.isNotEmpty() },
             "$stalled stalled".takeIf { stalled > 0 },
@@ -109,8 +111,10 @@ object Reviews {
     fun pack(due: Due, i: PackInput): List<String> {
         val cat = i.catalogue.filter { i.privateAllowed || it.visibility == "normal" }
         fun titles(list: List<CatalogueEntry>, n: Int = 5) = list.take(n).joinToString("; ") { "“${it.title}”" } + if (list.size > n) " and ${list.size - n} more" else ""
+        val openChildIds = StalledProjects.openChildProjectIds(cat, i.now)
+        val datedIds = StalledProjects.upcomingAppointmentProjectIds(cat, i.now)
         val projects = cat.filter { !it.archived && "Project" in it.kinds && it.status == "active" }
-        val stalled = projects.filter { it.openTasks == 0 }
+        val stalled = projects.filter { StalledProjects.isStalled(it, openChildIds, datedIds) }
         val overdue = projects.filter { it.dueMs != null && it.dueMs!! < i.now }
         return when (due.kind) {
             Kind.WEEK -> buildList {

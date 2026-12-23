@@ -33,6 +33,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.domain.HardRules
 import kotlinx.coroutines.launch
 
 /** 92/2.1 + 92/2.4 The PARA folders opened most recently, newest first (phone only, at most 12). */
@@ -148,7 +149,7 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
                     Column(Modifier.weight(1f)) {
                         Text(p.title, style = LivingType.body, color = look.text)
                         val line = when {
-                            p.stalled -> "Stalled · no next action"
+                            p.stalled -> "Stalled · ${HardRules.STALLED_REASON}"
                             else -> listOfNotNull(p.next?.let { "next: $it" }, p.area, if (!p.hasFolder) "no folder" else null).joinToString(" · ")
                         }
                         line?.let { Text(it, style = LivingType.small, color = if (p.stalled) look.amber else look.muted) }
