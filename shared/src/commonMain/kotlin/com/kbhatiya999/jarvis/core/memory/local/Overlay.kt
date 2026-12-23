@@ -94,10 +94,12 @@ object Overlay {
     private fun idListed(id: String, listed: Set<String>): Boolean =
         id in listed || (id.startsWith(ChangeTarget.TASK_PREFIX) && ChangeTarget.phoneIdFor(id.removePrefix(ChangeTarget.TASK_PREFIX)) in listed)
 
-    /** 140/1.1 + T59: Only additive `PROPOSED` entries (new targetless dated/urgent `REMIND` or `REORG op=add_task`) apply before approval. */
+    /** 140/1.1 + T59 + T69: Only additive, non-doubtful `PROPOSED` entries (new targetless dated/urgent `REMIND` or `REORG op=add_task`) apply before approval. */
     private fun isAdditiveProposal(c: PhoneChange, op: ReorgRequest.Op?): Boolean =
-        (c.kind == ChangeKind.REMIND && c.target.id == null && (c.long(PhoneChange.AT) ?: c.untilMs) != null) ||
-            (c.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK)
+        c.values[PhoneChange.UNSURE] != "true" && (
+            (c.kind == ChangeKind.REMIND && c.target.id == null && (c.long(PhoneChange.AT) ?: c.untilMs) != null) ||
+                (c.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK)
+            )
 
     /** 141/1.1 Maps legacy `phone:<changeId>` references to `task:<changeId>` whenever the corresponding task id is known. */
     private fun resolveItemId(raw: String?, knownTaskIds: Set<String>): String? {

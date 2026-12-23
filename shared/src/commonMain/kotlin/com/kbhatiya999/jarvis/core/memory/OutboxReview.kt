@@ -145,8 +145,15 @@ object OutboxReview {
         val plannedStep = change.targetId?.let { tid -> intentions.firstOrNull { it.aboutId == tid } }
         val hasPlannedStep = plannedStep != null || targetEntry?.nudgeMs != null
 
+        val doubtful = RemarkPolicy.isDoubtful(
+            text = "${change.what} ${change.quote}",
+            unsure = change.unsure,
+            unsureReason = change.unsureReason,
+        )
         val reviewBase = buildMap<String, String> {
             put(PhoneChange.QUOTE, change.quote)
+            if (doubtful) put(PhoneChange.UNSURE, "true")
+            change.unsureReason?.trim()?.takeIf { it.isNotEmpty() }?.let { put(PhoneChange.UNSURE_REASON, it.take(200)) }
         }
 
         return when (change.op) {
@@ -277,6 +284,8 @@ object OutboxReview {
                             text = "$title ${change.quote}",
                             hasAction = true,
                             hasDate = parsedAtMs != null,
+                            unsure = change.unsure,
+                            unsureReason = change.unsureReason,
                         )
                         val atMs = parsedAtMs
                             ?: if (disposition == RemarkPolicy.Disposition.REVIEW_AND_REMIND) {
@@ -460,6 +469,7 @@ internal class OutboxReviewUseCase(
     private val recomputeView: () -> Unit,
     private val schedulePhoneSend: () -> Unit,
     private val planNextWake: () -> Unit,
+    private val notifyDoubtfulIfDue: (Boolean) -> Unit = {},
 ) {
     /**
      * Evaluates [talk] for holding. When eligible, returns the planned `PROPOSED` entries so the caller
@@ -482,6 +492,7 @@ internal class OutboxReviewUseCase(
     fun commitHeld(entries: List<PhoneChange>) {
         for (entry in entries) changes.add(entry)
         for (entry in entries) if (appliesBeforeApproval(entry)) armProposal(entry)
+        if (entries.any { it.values[PhoneChange.UNSURE] == "true" }) notifyDoubtfulIfDue(true)
         recomputeView()
         planNextWake()
     }
@@ -689,14 +700,16 @@ internal class OutboxReviewUseCase(
         }
     }
 
-    /** T59: A new dated or urgent reminder with no target already rings while waiting for review (`Overlay.isAdditiveProposal`). */
+    /** T59 + T69: Only a non-doubtful new dated or urgent reminder with no target rings while waiting for review (`Overlay.isAdditiveProposal`). */
     private fun appliesBeforeApproval(c: PhoneChange) =
-        c.kind == ChangeKind.REMIND && c.target.id == null && (c.long(PhoneChange.AT) ?: c.untilMs) != null
+        c.values[PhoneChange.UNSURE] != "true" &&
+            c.kind == ChangeKind.REMIND && c.target.id == null && (c.long(PhoneChange.AT) ?: c.untilMs) != null
 
-    /** 144/3.1 The exact phone timer of a suggested reminder or a moved one; arming again replaces the earlier time. */
+    /** 144/3.1 The exact phone timer of a suggested reminder or a moved one; arming again replaces the earlier time. T69: never arm a past time. */
     private fun armProposal(c: PhoneChange) {
         if (c.kind != ChangeKind.REMIND && c.kind != ChangeKind.LATER) return
         val atMs = c.long(PhoneChange.AT) ?: c.untilMs ?: return
+        if (atMs <= now()) return
         val about = c.target.id ?: if (c.kind == ChangeKind.REMIND) ChangeTarget.phoneIdFor(c.id) else return
         armReminder(c.values[PhoneChange.TEXT] ?: c.target.title, atMs, "phone:${c.id}", about)
     }

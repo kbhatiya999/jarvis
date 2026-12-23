@@ -235,3 +235,9 @@ A cut-off checklist is never saved over; "forget X" with no match says so; a bar
 
 [T71](../design-v2/todos.md#t71). Voice prompt: no praise for plans, nothing done on bait.
 - **Not done:** Gemini skill unchanged; not tried.
+
+### 145/34.1 A line you may not mean never rings by itself
+
+[T69](../design-v2/todos.md#t69). doubtful lines wait in review without an alarm; real bills still ring; at most one quiet 'Did you mean this?' a day.
+- **Not done:** which live-voice tones are caught is untried; no tests.
+- **Not compiled when committed, not tested.**

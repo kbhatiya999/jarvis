@@ -1334,6 +1334,16 @@ class MemorySettings(
         get() = store.get("unread_talks_notified_day").orEmpty()
         set(v) { store.set("unread_talks_notified_day", v) }
 
+    /** T69: whether to post at most one quiet daily "Did you mean this?" notice for doubtful held lines. */
+    var doubtfulReviewNotice: Boolean
+        get() = store.get("doubtful_review_notice") != "false"
+        set(v) { store.set("doubtful_review_notice", v.toString()); bump() }
+
+    /** T69: local day (YYYY-MM-DD) when the single "Did you mean this?" notification was last posted. */
+    var doubtfulNotifiedDay: String
+        get() = store.get("doubtful_notified_day").orEmpty()
+        set(v) { store.set("doubtful_notified_day", v) }
+
     /** 16/5.1: give the voice the names from memory to listen for (`customVocabulary`). Fixed on. */
     /** 110/1.1 Fixed: never stored and not offered in Settings; a plain field only so a test can assign it. */
     var voiceVocabulary: Boolean = SettingsDefaults.VOICE_VOCABULARY

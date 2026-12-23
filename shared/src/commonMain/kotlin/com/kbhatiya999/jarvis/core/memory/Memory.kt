@@ -3045,6 +3045,7 @@ class Memory internal constructor(
             recomputeView = { recomputeView() },
             schedulePhoneSend = { schedulePhoneSend() },
             planNextWake = { planNextWake() },
+            notifyDoubtfulIfDue = { hasDoubtful -> notifyDoubtfulIfDue(hasDoubtful) },
         )
     }
 
@@ -3148,6 +3149,29 @@ class Memory internal constructor(
         settings.unreadNotifiedDay = today
         proactiveHost?.offerPrivateTalk(UnreadTalks.NOTICE_TEXT, UnreadTalks.NOTICE_TEXT, "intray")
             ?: jarvis.platform.notifyPrivate(UnreadTalks.NOTICE_TITLE, UnreadTalks.NOTICE_TEXT)
+    }
+
+    /** T69: posts at most one quiet, content-free "Did you mean this?" notice per day while doubtful lines wait in review (hidden in Stealth, can be off). */
+    fun notifyDoubtfulIfDue(
+        hasDoubtful: Boolean = changes.all().any {
+            it.status == ChangeStatus.PROPOSED && it.values[PhoneChange.UNSURE] == "true"
+        },
+    ) {
+        val today = jarvis.agent.clock.localDate(now)
+        if (!com.kbhatiya999.jarvis.domain.RemarkPolicy.shouldNotifyDoubtful(
+                hasDoubtful = hasDoubtful,
+                enabled = settings.doubtfulReviewNotice,
+                stealthOn = settings.paymentMode,
+                alreadyNotifiedToday = settings.doubtfulNotifiedDay == today,
+            )
+        ) {
+            return
+        }
+        settings.doubtfulNotifiedDay = today
+        jarvis.platform.notifyPrivate(
+            com.kbhatiya999.jarvis.domain.RemarkPolicy.DOUBTFUL_NOTICE_TITLE,
+            com.kbhatiya999.jarvis.domain.RemarkPolicy.DOUBTFUL_NOTICE_TEXT,
+        )
     }
 
     private var readingUnread = false

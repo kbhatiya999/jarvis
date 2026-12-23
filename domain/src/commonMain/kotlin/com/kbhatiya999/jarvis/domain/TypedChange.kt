@@ -77,6 +77,9 @@ data class TypedChange(
     val date: ParsedDate?,
     val whenText: String?,
     val quote: String,
+    /** T69: true when the mind or grounding check doubted this proposal. */
+    val unsure: Boolean = false,
+    val unsureReason: String? = null,
 )
 
 /** A raw proposal translated before validation. [parsedDate] must come from code parsing [whenText]. */
@@ -87,6 +90,9 @@ data class TypedChangeCandidate(
     val whenText: String?,
     val parsedDate: ParsedDate?,
     val quote: String?,
+    /** T69: true when the mind or grounding check doubted this proposal. */
+    val unsure: Boolean = false,
+    val unsureReason: String? = null,
 )
 
 /** Outcome of validating a [TypedChangeCandidate]. Anything rejected stays a note with reasons. */
@@ -185,6 +191,8 @@ object TypedChangeValidator {
             )
         }
 
+        val unsureReason = candidate.unsureReason?.trim()?.takeIf { it.isNotEmpty() }
+        val isUnsure = candidate.unsure || unsureReason != null
         return TypedChangeOutcome.Accepted(
             TypedChange(
                 op = op,
@@ -193,6 +201,8 @@ object TypedChangeValidator {
                 date = parsedDate,
                 whenText = whenText,
                 quote = quote,
+                unsure = isUnsure,
+                unsureReason = unsureReason,
             ),
         )
     }

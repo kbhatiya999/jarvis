@@ -180,6 +180,8 @@ data class PhoneChange(
         /** 140/1.1 Outbox review metadata: approval timestamp (ages count from it while `at` stays talk time), quoted sentence, old value for display, and target snapshot fields for rechecking before approval. */
         const val APPROVED_AT = "approved_at"; const val QUOTE = "quote"; const val OLD_VALUE = "old_value"
         const val BASE_UPDATED = "base_updated"; const val BASE_STATUS = "base_status"; const val BASE_DUE = "base_due"; const val BASE_STEP = "base_step"
+        /** T69: Doubt metadata from the mind or RemarkPolicy so doubtful lines never ring before approval. */
+        const val UNSURE = "unsure"; const val UNSURE_REASON = "unsure_reason"
     }
 }
 

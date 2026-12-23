@@ -70,6 +70,7 @@ object OutboxShadow {
         } else {
             null
         }
+        val unsureReason = proposal.why?.trim()?.takeIf { it.isNotEmpty() }
         return TypedChangeCandidate(
             rawOp = rawOp,
             what = proposal.what,
@@ -77,6 +78,8 @@ object OutboxShadow {
             whenText = whenText,
             parsedDate = parsedDate,
             quote = proposal.quote,
+            unsure = !proposal.sure || unsureReason != null,
+            unsureReason = unsureReason,
         )
     }
 

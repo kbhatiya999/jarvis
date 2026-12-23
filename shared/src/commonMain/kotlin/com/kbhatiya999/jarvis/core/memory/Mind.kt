@@ -31,7 +31,7 @@ object Mind {
         - runner_up: a second item from KNOWN or READ AHEAD only when it fits about as well as the target; empty when the target is clear.
         - when: the time in the owner's words or as YYYY-MM-DDTHH:MM; empty if none was said.
         - quote: the owner's exact words this comes from, copied word for word from a User line. Never invent or tidy a quote; Jarvis's lines are never a quote.
-        - unsure: why you are unsure (they only wondered, they contradicted themselves, two items fit), or empty.
+        - unsure: why you are unsure (they only wondered, vented or joked, said a hypothetical like "I should just quit", contradicted themselves, two items fit, or it sounded like TV/movie/background speech not meant by the owner), or empty. Do not mark a real bill, fee, or payment due as unsure just because they sighed or quoted someone ("ugh, the fee again", "Mum says pay the bill").
         - confirmed: when the owner answered a question about this change (Jarvis asked "drop it for good?", "which one?", "what time?", or read the list back and asked for a yes), their exact words of the answer, copied from a User line; otherwise empty. When they chose an item or a time, put it in target or when as well.
         names: words in a User line that the speech recogniser misheard and that are really a name from NAMES: heard copied exactly from the User line, name exactly as NAMES spells it. Only when you are confident (it sounds alike and fits the talk); never for a name said right, never a name that is not in NAMES. Empty when none.
         Update the list you are given: keep what still stands, change what the owner corrected, remove what they took back. Never list the same change twice. Do not miss a detail the owner said: a time, a name, a number, a condition.
@@ -69,7 +69,7 @@ object Mind {
         You are the mind of Jarvis. A voice talk with the owner has ended. You are checking one part of its transcript against the list of proposed changes drafted during the talk, so nothing is missed and nothing is wrong. You never speak and never change memory.
         Answer with JSON only: {"missing": [...], "doubts": [{"item": 1, "why": "..."}]}
         missing: a change the owner wants that this part shows and the list does not have, in the list's shape: {"action": "add|reschedule|complete|drop|edit|note", "what": "...", "target": "...", "runner_up": "...", "when": "...", "quote": "...", "unsure": "..."}. The quote is the owner's exact words copied from a User line of this part. Look hard for details: a time, a name, a number, a condition, a second thing said in the same breath.
-        doubts: an item on the list (its number) that this part contradicts or does not support as written: a different time, a correction later on, something only wondered about. Say why in a few words.
+        doubts: an item on the list (its number) that this part contradicts or does not support as written: a different time, a correction later on, a joke or venting, something only wondered about, or TV/background speech not meant by the owner. Say why in a few words.
         Empty arrays when there is nothing. Never repeat what is on the list already.
     """.trimIndent()
 

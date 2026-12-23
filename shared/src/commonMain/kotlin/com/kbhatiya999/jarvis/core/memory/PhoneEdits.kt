@@ -67,6 +67,10 @@ internal class PhoneEdits(
         val at = if (given != null) given.also { require(it > now()) { "${clock.describe(it)} has already passed" } } else timeOf(PhoneTools.arg(call, "until"))
         val action = intentions.firstOrNull { it.aboutId == c.id }?.action ?: "check-in"
         val what = PhoneTools.arg(call, "reason").ifEmpty { "moved at your request" }
+        // T69: a doubtful direct voice date move keeps the existing alarm until confirmed.
+        if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(what)) {
+            return EditWrites.Applied("Did you mean to move ${title(c)}? I kept the existing reminder for now.", ok = false)
+        }
         val e = record(ChangeKind.LATER, target(c), mapOf(PhoneChange.UNTIL to at.toString(), PhoneChange.ACTION to action), what)
         return EditWrites.Applied(waits("Moved ${title(c)} to ${clock.describe(at)}."), ok = true, planned = Intention(c.id, c.title, at, action, what, "phone:${e.id}", c.visibility, "phone", e.at))
     }
@@ -102,6 +106,10 @@ internal class PhoneEdits(
         val text = PhoneTools.arg(call, "text")
         require(text.isNotEmpty()) { "what should I remind you about" }
         if (ReminderFollowUp.subjectless(text)) return EditWrites.Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
+        // T69: a doubtful line (venting, joke, TV speech) never arms an alarm by itself; real bills still pass.
+        if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(text)) {
+            return EditWrites.Applied("Did you mean to set a reminder for that? I did not arm an alarm yet.", ok = false)
+        }
         val at = timeOf(PhoneTools.arg(call, "at"))
         val about = byId[PhoneTools.arg(call, "about")]?.takeIf { it.kind != "said" }
         val cutoffMs = about?.dueMs ?: at

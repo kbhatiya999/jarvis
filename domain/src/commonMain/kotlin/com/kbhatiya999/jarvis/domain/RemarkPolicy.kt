@@ -26,33 +26,82 @@ object RemarkPolicy {
     /** Visibility for unreviewed reminders created from talk remarks (T14 + T59). */
     const val UNREVIEWED_REMINDER_VISIBILITY: String = "private"
 
+    /** T69: Quiet daily notice shown when doubtful lines wait in review (never carries the line's words). */
+    const val DOUBTFUL_NOTICE_TITLE: String = "Did you mean this?"
+    const val DOUBTFUL_NOTICE_TEXT: String = "Open review to check a saved line."
+
     /** True when [text] sounds like money or an item owed to or by someone. */
     fun isOwed(text: String): Boolean = text.isNotBlank() && OWED_REGEX.containsMatchIn(text)
 
     /** True when [text] sounds urgent or about to run out (e.g. "gas is nearly out"). */
     fun isUrgent(text: String): Boolean = text.isNotBlank() && URGENT_REGEX.containsMatchIn(text)
 
+    /**
+     * T69: True when [text] looks like a real bill, fee, or payment obligation.
+     * When in doubt whether a line is a real bill, it should match so it still rings.
+     */
+    fun isRealBill(text: String): Boolean = text.isNotBlank() && REAL_BILL_REGEX.containsMatchIn(text)
+
+    /** T69: True when [text] reads like venting, a joke, a hypothetical wish, or TV/background speech. */
+    fun looksDoubtful(text: String): Boolean = text.isNotBlank() && DOUBTFUL_TEXT_REGEX.containsMatchIn(text)
+
+    /** T69: True when [unsureReason] explicitly says the words came from TV, media, or background speech. */
+    fun isNotOwnerSpeech(unsureReason: String?): Boolean =
+        !unsureReason.isNullOrBlank() && NOT_OWNER_SPEECH_REGEX.containsMatchIn(unsureReason)
+
+    /**
+     * T69: True when a line must NOT ring by itself before the person confirms it.
+     * - Background/TV/media speech never rings.
+     * - A real bill still rings even if the line sounds frustrated or secondhand ("ugh, the fee again, Friday";
+     *   "Mum says pay the bill today").
+     * - Any other `unsure` flag, reason, or doubtful phrasing (venting, joke, hypothetical) is doubtful.
+     */
+    fun isDoubtful(
+        text: String,
+        unsure: Boolean = false,
+        unsureReason: String? = null,
+    ): Boolean {
+        if (isNotOwnerSpeech(unsureReason) || NOT_OWNER_SPEECH_REGEX.containsMatchIn(text)) return true
+        if (isRealBill(text)) return false
+        return unsure || !unsureReason.isNullOrBlank() || looksDoubtful(text)
+    }
+
     /** True when [text] describes a clear thing to do even without a date. */
     fun isThingToDo(text: String): Boolean =
-        text.isNotBlank() && (THING_TO_DO_REGEX.containsMatchIn(text) || isUrgent(text) || isOwed(text))
+        text.isNotBlank() && (THING_TO_DO_REGEX.containsMatchIn(text) || isUrgent(text) || isOwed(text) || isRealBill(text))
 
     /**
      * Classifies a remark or proposal candidate.
      * - [hasAction]: true for an actionable proposal (`create`/`complete`/`drop`/`reschedule`/`edit`).
      * - [isDateChange]: true when it mentions moving a date or rescheduling an existing item.
      * - [hasDate]: true when a date or time was parsed from what the owner said.
+     * - [unsure] / [unsureReason]: T69 doubt metadata from the mind or grounding validator.
      */
     fun classify(
         text: String,
         hasAction: Boolean = false,
         isDateChange: Boolean = false,
         hasDate: Boolean = false,
+        unsure: Boolean = false,
+        unsureReason: String? = null,
     ): Disposition {
         val urgent = isUrgent(text)
         val reviewable = hasAction || isDateChange || isThingToDo(text)
         if (!reviewable) return Disposition.IDLE
-        return if (urgent || hasDate) Disposition.REVIEW_AND_REMIND else Disposition.REVIEW
+        if (isDoubtful(text, unsure, unsureReason)) return Disposition.REVIEW
+        return if (urgent || hasDate || isRealBill(text)) Disposition.REVIEW_AND_REMIND else Disposition.REVIEW
     }
+
+    /**
+     * T69: Pure gate for whether at most one quiet daily "Did you mean this?" notice should be posted.
+     * Hidden in Stealth (`stealthOn = true`), at most once per local day, and can be turned off (`enabled = false`).
+     */
+    fun shouldNotifyDoubtful(
+        hasDoubtful: Boolean,
+        enabled: Boolean,
+        stealthOn: Boolean,
+        alreadyNotifiedToday: Boolean,
+    ): Boolean = hasDoubtful && enabled && !stealthOn && !alreadyNotifiedToday
 
     /**
      * T59: An unreviewed change targeting an existing item must never replace or cancel
@@ -73,6 +122,18 @@ object RemarkPolicy {
 
     private val OWED_REGEX = Regex(
         """(?i)\b(?:owes?|owed|borrowed|lent|lend|udhar|udhaar|pay\s+back|paid\s+for|reimburse|refund|return\s+(?:the\s+)?money|return\s+₹?\d|give\s+back|pending\s+payment|baaki|baki)\b""",
+    )
+
+    private val REAL_BILL_REGEX = Regex(
+        """(?i)\b(?:bills?|fees?|rent|emi|emis|mortgage|loan|tax(?:es)?|gst|tds|challan|fine|penalty|utility|utilities|electricity|power\s+bill|water\s+bill|gas\s+bill|broadband|wifi\s+bill|internet\s+bill|phone\s+bill|recharge|premium|insurance|policy|invoice|receipt|tuition|school\s+fee|hostel\s+fee|maintenance|society\s+dues?|dues?|credit\s+card|bank\s+payment|installment|instalment|kiraya|bijli|bima|pay\s+the|payment\s+due|bill\s+due|fee\s+due)\b""",
+    )
+
+    private val DOUBTFUL_TEXT_REGEX = Regex(
+        """(?i)\b(?:i\s+should\s+just\s+quit|i(?:'ll|\s+will)?\s+just\s+quit|just\s+quit|i\s+want\s+to\s+quit|i(?:'m|\s+am)\s+going\s+to\s+quit|resign\s+tomorrow|i\s+wish\s+i\s+could|just\s+kidding|kidding|only\s+joking|joking|joke|mazak|mazaak|maybe\s+one\s+day|if\s+only|what\s+if|suppose|someday\s+maybe|hypothetically|just\s+venting|just\s+saying)\b""",
+    )
+
+    private val NOT_OWNER_SPEECH_REGEX = Regex(
+        """(?i)\b(?:tv|television|background\s+speech|background\s+audio|media|movie|film|show|podcast|radio|video|youtube|reel|news\s+anchor|not\s+the\s+owner|not\s+meant|someone\s+else\s+on\s+tv|overheard)\b""",
     )
 
     private val THING_TO_DO_REGEX = Regex(
