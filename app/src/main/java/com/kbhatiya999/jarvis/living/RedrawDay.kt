@@ -1,5 +1,9 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -97,6 +101,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     val empty = drawn.card.kind == NextStep.Kind.ADD && drawn.lines.isEmpty()
     val shown = if (empty) latest else drawn
     var all by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf<String?>(null) }
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
@@ -116,7 +121,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                     if (shown.more > 0 && !all) LivingButtons { LivingButton("and ${shown.more} more today") { all = true } }
                 }
                 if (shown.doors.isNotEmpty()) LivingButtons { shown.doors.forEach { d -> LivingButton(d.label) { host.open(LivingRoute.Handover) } } }
-                NextStepCard(vm, host, fix, onFix, onLater, questions, given = shown.card, swampAsked = Redraw.swampAsked, onActed = { acted++ })
+                NextStepCard(vm, host, fix, onFix, onLater, questions, given = shown.card, swampAsked = Redraw.swampAsked, onActed = { acted++ }, onDone = { finished = it })
+                if (finished != null) DoneMoment(vm, finished!!) { finished = null }
                 // asked once: coming back to the day later does not reopen the proposal
                 androidx.compose.runtime.LaunchedEffect(Redraw.swampAsked) { if (Redraw.swampAsked > 0) Redraw.swampAsked = 0 }
             }
@@ -201,3 +207,26 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
 }
 
 private fun redrawToday(): String = Calendar.getInstance().let { "%04d-%02d-%02d".format(it.get(Calendar.YEAR), it.get(Calendar.MONTH) + 1, it.get(Calendar.DAY_OF_MONTH)) }
+
+private val DONE_LINES = listOf("That one is off your plate.", "Done is done. Nice.", "One less thing to carry.")
+
+/** T115 A tick after your own Done, with a small picture and one stored line when Fan extras allow. Silent, in the free space, gone by itself. */
+@Composable
+private fun DoneMoment(vm: JarvisViewModel, title: String, over: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val look = LocalLook.current
+    val private = remember(title) { com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitive(null, title, "") }
+    val extras = remember(title) { com.kbhatiya999.jarvis.FanExtras.small(context, private) }
+    val still = remember(title) {
+        if (!extras) null else com.kbhatiya999.jarvis.persona.PersonaPacks.art(context, vm.jarvis.app.choices.activePersonaPluginId, com.kbhatiya999.jarvis.core.persona.PersonaGifPurpose.CELEBRATION_DONE.key)?.still
+    }
+    androidx.compose.runtime.LaunchedEffect(title) { kotlinx.coroutines.delay(4_000); over() }
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        still?.let { Box(Modifier.size(56.dp)) { com.kbhatiya999.jarvis.StageArt(it, null, moving = false, loop = false, fade = false, description = "") } }
+        Column {
+            Text("✓ Done", style = LivingType.body, color = look.text)
+            if (extras) Text("${DONE_LINES[title.hashCode().mod(DONE_LINES.size)]} (Jarvis coach line, not a quote)", style = LivingType.small, color = look.muted)
+        }
+    }
+}
+
