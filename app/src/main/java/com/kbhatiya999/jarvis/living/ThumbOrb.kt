@@ -80,8 +80,8 @@ import kotlin.math.sin
  * 92/1.1-1.3 One thumb. Every move starts on the orb, low on the right where a right thumb rests, so nothing needs a reach or a second
  * hand and nothing fights scrolling, row taps or Android's edge gestures:
  *   tap = talk · double-tap = search · hold = capture · slide up = the arc · slide down = back · slide sideways or along the orbit = move along
- * The arc (92/1.2) is the GTD verbs plus PARA and Jarvis. 92/3.32 You go out to a verb, then come back in: its places stand between the
- * verbs and the orb. Letting go on the orb, or where nothing is lit, leaves. Every change ticks.
+ * The arc (92/1.2) is the GTD verbs plus PARA and Jarvis. 92/3.37 The thumb stays low and the choices show high: a short slide toward
+ * a verb picks it by direction, sliding back down steps through its places. Letting go on the orb, or where nothing is lit, leaves.
  */
 
 /** 92/1.2 A place of a verb; [subs] (92/2.1) is its ring 3 scrub list (contexts, Horizons levels, recent folders), first nearest the thumb. */
@@ -358,21 +358,16 @@ internal const val MOVE_HOLD_MS = 1200L
 private const val ORBIT_HOLD_MS = 1000L
 private const val DOUBLE_TAP_MS = 260L
 internal val ORB = 58.dp
-private val CANCEL_R = 60.dp
+private val CANCEL_R = 40.dp
 /**
- * 92/3.32 The verbs stand on [VERB_R]; past [VERB_PICK] the thumb picks a verb, inside it picks one of that verb's places.
- * 92/3.36 The thumb stops well short of the verb it picks, so the verb stays in view.
+ * 92/3.37 The thumb picks a verb by direction once [VERB_PICK] from the orb; the verbs themselves are drawn at the top of the screen,
+ * out of the hand's way. Coming back by [TURN] turns to the places, one per step of [PLACE_MIN] to [PLACE_MAX], all of them between
+ * the furthest point reached and the cancel circle.
  */
-private val VERB_R = 320.dp
-private val VERB_PICK = 236.dp
-/** 92/3.36 A place lights while the thumb is this far below it, so the finger never covers what it is choosing. */
-private val PLACE_LIFT = 64.dp
-/** 92/3.32 The places' grid: two columns, the lowest row clear of the cancel circle, its centre over the orb. */
-private val PLACE_W = 132.dp
-private val PLACE_H = 48.dp
-private val PLACE_LOW = 150.dp
-private val PLACE_LEFT = 0.dp
-private val PLACE_REACH = 58.dp
+private val VERB_PICK = 120.dp
+private val TURN = 16.dp
+private val PLACE_MIN = 11.dp
+private val PLACE_MAX = 22.dp
 private val STEP = 34.dp
 private const val DWELL_MS = 400L
 private val SCRUB = 30.dp
@@ -386,30 +381,12 @@ private val ORBIT_GAP = 64.dp
 private const val FLAT_DEG = 20
 
 /**
- * 92/3.12 The angles (degrees, 90 straight up, 180 left) of [n] places [r] from the orb at [c], fitted to the screen: the widest run of
- * angles where a chip stays on screen that lies nearest the usual fan (up and left), [span] wide at most, first place leftmost.
+ * 92/3.37 The thumb directions (degrees, 90 straight up) of [n] verbs, leftmost first: 100 degrees of the thumb's easy side, kept
+ * above the flat band so a slide toward a verb never reads as sideways. [left] is an orb moved to the left half.
  */
-private fun fan(n: Int, c: Offset, r: Float, area: androidx.compose.ui.geometry.Rect, span: Float): List<Float> {
-    if (n <= 0) return emptyList()
-    fun fits(a: Int) = (c + polar(r, a.toFloat())).let { it.x >= area.left && it.x <= area.right && it.y >= area.top && it.y <= area.bottom }
-    val want = 125f
-    // the best run of fitting angles within [lo]..[hi]
-    fun best(lo: Int, hi: Int): IntRange? {
-        val runs = mutableListOf<IntRange>()
-        var from: Int? = null
-        for (a in lo..hi) {
-            if (fits(a)) { if (from == null) from = a } else from?.let { runs += it until a; from = null }
-        }
-        from?.let { runs += it..hi }
-        return runs.maxByOrNull { minOf(it.last - it.first, span.toInt()) * 4 - abs((it.first + it.last) / 2f - want) }
-    }
-    // 92/3.13 above the flat band, so heading straight for a place never reads as sideways; against a screen edge, where the places
-    // would not fit there, anywhere on screen
-    val run = best(FLAT_DEG, 180 - FLAT_DEG)?.takeIf { it.last - it.first >= (n - 1) * 17 }
-        ?: best(-90, 270) ?: return List(n) { want }
-    val width = minOf(span, (run.last - run.first).toFloat())
-    val mid = want.coerceIn(run.first + width / 2f, run.last - width / 2f)
-    return List(n) { if (n == 1) mid else mid + width / 2f - it * (width / (n - 1)) }
+private fun verbAngles(n: Int, left: Boolean): List<Float> {
+    val first = if (left) 125f else 155f
+    return List(n) { if (n == 1) first - 50f else first - it * (100f / (n - 1)) }
 }
 
 /** The thumb's angle from the orb, -90..270 like [fan]. */
@@ -419,23 +396,6 @@ private fun thumbAngle(v: Offset): Float {
 }
 
 private fun nearest(angle: Float, at: List<Float>) = at.indices.minByOrNull { abs(((at[it] - angle + 540f) % 360f) - 180f) } ?: -1
-
-/**
- * 92/3.32 Where a verb's [n] places stand, between the orb at [c] and the verbs: a grid two wide, read top left first, so chips never
- * overlap. Kept inside a layer [w] pixels wide.
- */
-private fun placesAt(n: Int, c: Offset, w: Float, d: androidx.compose.ui.unit.Density): List<Offset> = with(d) {
-    val col = PLACE_W.toPx()
-    val row = PLACE_H.toPx()
-    val rows = (n + 1) / 2
-    val cx = (c.x - PLACE_LEFT.toPx()).coerceIn(col + 4.dp.toPx(), (w - col - 4.dp.toPx()).coerceAtLeast(col + 4.dp.toPx()))
-    val low = c.y - PLACE_LOW.toPx()
-    List(n) { i ->
-        val alone = i == n - 1 && n % 2 == 1
-        val x = if (alone) cx else cx + (if (i % 2 == 0) -col / 2f else col / 2f)
-        Offset(x, low - (rows - 1 - i / 2) * row)
-    }
-}
 
 private fun polar(r: Float, deg: Float) = Offset(r * cos(Math.toRadians(deg.toDouble())).toFloat(), -r * sin(Math.toRadians(deg.toDouble())).toFloat())
 
@@ -477,6 +437,7 @@ fun ThumbOrbLayer(
     var hover2 by remember { mutableIntStateOf(-1) }
     var scrub by remember { mutableIntStateOf(-1) } // 92/2.1 ring 3 index, -1 when not scrubbing
     var scrubFrom by remember { mutableStateOf(Offset.Zero) }
+    var peak by remember { mutableStateOf(0f) } // 92/3.37 how far out the thumb got on the lit verb, px
     var alongLabel by remember { mutableStateOf<String?>(null) }
     val lastChild = remember { mutableStateMapOf<Int, Int>() } // 92/1.2 each sector reopens where you last were
     var orbCentre by remember { mutableStateOf(Offset.Zero) }
@@ -493,13 +454,9 @@ fun ThumbOrbLayer(
     val capture by rememberUpdatedState(onCapture)
     val back by rememberUpdatedState(onBack)
 
-    val px = with(density) { object { val cancel = CANCEL_R.toPx(); val pick = VERB_PICK.toPx(); val reach = PLACE_REACH.toPx(); val lift = PLACE_LIFT.toPx(); val step = STEP.toPx(); val down = 40.dp.toPx(); val lift1 = 70.dp.toPx(); val lift2 = 140.dp.toPx(); val scrubStep = SCRUB.toPx(); val leave = SCRUB_LEAVE.toPx() } }
+    val px = with(density) { object { val cancel = CANCEL_R.toPx(); val pick = VERB_PICK.toPx(); val turn = TURN.toPx(); val placeMin = PLACE_MIN.toPx(); val placeMax = PLACE_MAX.toPx(); val step = STEP.toPx(); val down = 40.dp.toPx(); val lift1 = 70.dp.toPx(); val lift2 = 140.dp.toPx(); val scrubStep = SCRUB.toPx(); val leave = SCRUB_LEAVE.toPx() } }
 
-    // 92/3.12 the verbs' fan, fitted to where the orb is now
-    fun verbsAt(n: Int) = with(density) {
-        fan(n, orbCentre - layerOrigin, VERB_R.toPx(), androidx.compose.ui.geometry.Rect(40.dp.toPx(), 96.dp.toPx(), layerSize.width - 40.dp.toPx(), layerSize.height - 48.dp.toPx()), 120f)
-    }
-    fun places(n: Int) = placesAt(n, orbCentre - layerOrigin, layerSize.width, density)
+    fun angles(n: Int) = verbAngles(n, orbCentre.x - layerOrigin.x < layerSize.width / 2f)
 
     fun arcMove(v: Offset) {
         val d = v.getDistance()
@@ -514,16 +471,26 @@ fun ThumbOrbLayer(
             }
             scrub = -1
         }
-        // 92/3.36 the point just above the thumb, and the place it is nearest to among the open verb's
-        val at = orbCentre - layerOrigin + v - Offset(0f, px.lift)
-        val grid = places(s.getOrNull(hover1)?.items?.size ?: 0)
-        val near = grid.indices.minByOrNull { (grid[it] - at).getDistance() } ?: -1
-        val onPlace = near >= 0 && (grid[near] - at).getDistance() < px.reach
-        val (h1, h2) = when {
-            d < px.cancel -> -1 to -1
-            // 92/3.32 a verb is picked only out at the verbs; coming back in keeps it and picks among its places
-            d >= px.pick -> nearest(thumbAngle(v), verbsAt(s.size)) to -1
-            else -> hover1 to (if (onPlace) near else -1)
+        // 92/3.37 out toward a verb picks it; back toward the orb, having been out, steps down its places
+        var h1 = hover1
+        var h2 = -1
+        if (d < px.cancel) {
+            h1 = -1
+            peak = 0f
+        } else {
+            val aimed = nearest(thumbAngle(v), angles(s.size))
+            val been = h1 >= 0 && peak >= px.pick
+            val back = been && d < peak - px.turn && (d < px.pick || aimed == h1)
+            if (back) {
+                val n = s.getOrNull(h1)?.items?.size ?: 0
+                if (n > 0) {
+                    val step = ((peak - px.cancel - px.turn) / n).coerceIn(px.placeMin, px.placeMax)
+                    h2 = ((peak - px.turn - d) / step).toInt().coerceIn(0, n - 1)
+                }
+            } else if (!been || d >= px.pick) {
+                peak = if (aimed == h1) maxOf(peak, d) else d
+                h1 = aimed
+            }
         }
         if (h1 != hover1 || h2 != hover2) { hover1 = h1; hover2 = h2; tick() }
     }
@@ -543,7 +510,7 @@ fun ThumbOrbLayer(
             thud()
             if (sub != null) sub.go() else sector.items[j].go()
         }
-        hover1 = -1; hover2 = -1; scrub = -1
+        hover1 = -1; hover2 = -1; scrub = -1; peak = 0f
     }
 
     // 92/2.1 resting on a place that has a list opens it
@@ -558,44 +525,48 @@ fun ThumbOrbLayer(
         val c = orbCentre - layerOrigin
         val layerWidth = maxWidth
         val layerHeight = maxHeight
-        // the arc: the screen dims, the verbs stand round the thumb, the open verb's places between them and the orb, and the top
-        // line says where a release lands
+        // 92/3.37 the arc: the screen dims; the verbs and the lit verb's places are drawn high, the thumb only gives a direction low down
         if (mode == OrbMode.ARC) {
-            Box(Modifier.fillMaxSize().background(look.sheet.copy(alpha = 0.9f))) {
-                val r = with(density) { VERB_R.toPx() }
+            Box(Modifier.fillMaxSize().background(look.sheet.copy(alpha = 0.94f))) {
+                val s = sectors
                 val wLayer = with(density) { layerWidth.toPx() }
+                fun dp(v: Int) = with(density) { v.dp.toPx() }
+                val toward = angles(s.size)
                 Canvas(Modifier.fillMaxSize()) {
-                    drawCircle(look.line, r, c, style = Stroke(1.dp.toPx()))
                     drawCircle(look.line, CANCEL_R.toPx(), c, style = Stroke(1.dp.toPx()))
+                    toward.forEachIndexed { i, a -> drawCircle(if (i == hover1) look.go else look.line, (if (i == hover1) 7 else 4).dp.toPx(), c + polar(VERB_PICK.toPx(), a)) }
                     if (pull != Offset.Zero) drawLine(look.go.copy(alpha = 0.5f), c, c + pull, 2.dp.toPx())
                 }
-                val s = sectors
                 val sector = s.getOrNull(hover1)
                 val held = sector?.items?.getOrNull(hover2)
                 val sub = held?.subs?.getOrNull(scrub)
                 val out = pull.getDistance() >= px.pick
+                val usual = if (sector != null && out && held == null) (lastChild[hover1] ?: 0).coerceIn(0, (sector.items.size - 1).coerceAtLeast(0)) else -1
                 Text(
                     when {
-                        sector == null -> "Slide out to a choice · let go on ✕ to cancel"
+                        sector == null -> "Slide a little toward a choice · let go on ✕ to cancel"
                         sub != null -> "${sector.label} › ${held.label} › ${sub.label}"
                         held != null -> "${sector.label} › ${held.label}"
-                        out -> "${sector.label} › ${sector.items.getOrNull(lastChild[hover1] ?: 0)?.label.orEmpty()} · or come back in to choose"
-                        else -> "${sector.label} · let go here to cancel"
+                        out -> "${sector.label} › ${sector.items.getOrNull(usual)?.label.orEmpty()} · slide back to choose"
+                        else -> "${sector.label} · go a little further"
                     },
                     style = LivingType.body, color = if (held != null || (sector != null && out)) look.go else look.muted,
                     modifier = Modifier.statusBarsPadding().padding(horizontal = 20.dp, vertical = 16.dp),
                 )
+                // the verbs on a shallow bow, in the same left-to-right order as the thumb's directions
+                s.forEachIndexed { i, sec ->
+                    val a = if (s.size == 1) 90f else 180f - i * (180f / (s.size - 1))
+                    val on = polar(1f, a)
+                    ArcChip(sec.label, sec.count, i == hover1, Modifier.centredAt(Offset(wLayer / 2f + on.x * (wLayer / 2f - dp(56)), dp(240) + on.y * dp(110))))
+                }
                 if (sub == null) {
-                    val at = verbsAt(s.size)
-                    s.forEachIndexed { i, sec -> ArcChip(sec.label, sec.count, i == hover1, Modifier.centredAt(c + polar(r, at[i]))) }
-                    val grid = places(sector?.items?.size ?: 0)
-                    sector?.items?.forEachIndexed { j, item -> ArcChip(item.label + if (item.subs.isNotEmpty()) " ›" else "", 0, j == hover2, Modifier.centredAt(grid[j])) }
+                    // the places read downward, as the thumb comes back down
+                    sector?.items?.forEachIndexed { j, item ->
+                        ArcChip(item.label + if (item.subs.isNotEmpty()) " ›" else "", 0, j == hover2 || j == usual, Modifier.centredAt(Offset(wLayer / 2f, dp(310) + j * dp(46))))
+                    }
                 } else {
-                    // 92/2.1 the hovered place's list takes over from the arc, first entry lowest
-                    val gap = with(density) { 42.dp.toPx() }
-                    val low = c.y - with(density) { PLACE_LOW.toPx() }
-                    val x = (c.x - with(density) { PLACE_LEFT.toPx() }).coerceIn(wLayer * 0.25f, wLayer * 0.75f)
-                    held.subs.forEachIndexed { k, item -> ArcChip(item.label, 0, k == scrub, Modifier.centredAt(Offset(x, (low - k * gap).coerceAtLeast(gap * 3f)))) }
+                    // 92/2.1 the hovered place's list takes over, first entry lowest, the thumb sliding up through it
+                    held.subs.forEachIndexed { k, item -> ArcChip(item.label, 0, k == scrub, Modifier.centredAt(Offset(wLayer / 2f, (dp(540) - k * dp(42)).coerceAtLeast(dp(300))))) }
                 }
             }
         }

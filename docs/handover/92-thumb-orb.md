@@ -372,3 +372,10 @@ Owner: go up more and down more, so the thumb does not hide what is being chosen
 (`VERB_R` 320 dp, picked from `VERB_PICK` 236 dp, so the thumb stops below the chip), the places' lowest row is higher
 (`PLACE_LOW` 150 dp) and a place lights when the thumb is `PLACE_LIFT` (64 dp) under it. Past `VERB_PICK` the thumb always picks a
 verb. Not yet tried on the phone.
+
+## 92/3.37 Thumb low, choices high
+
+Owner's photo: the right hand covered the lit verb and every place under it (3.32 and 3.36 drew them along the thumb's own line).
+Replaces both layouts. In `ThumbOrb.kt` the verbs and places are drawn in the upper half; the thumb gives only a direction
+(`verbAngles`, picked from `VERB_PICK` 120 dp) and, coming back `TURN` 16 dp, steps down the places (`PLACE_MIN`-`PLACE_MAX`).
+A place's own list (2.1) is drawn high too and scrubbed upward. Not yet tried on the phone.
