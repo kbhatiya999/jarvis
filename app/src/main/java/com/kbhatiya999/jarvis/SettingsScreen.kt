@@ -33,7 +33,7 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
-/** T85a Five things you change day to day; everything else is under Setup and repair. No versions, models or database words here (T85b). */
+/** T85a / T131 Five rows in plain words, plus If something is wrong and Advanced. Nothing deleted. */
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
@@ -44,40 +44,69 @@ fun SettingsScreen(vm: JarvisViewModel) {
     var changed by remember { androidx.compose.runtime.mutableIntStateOf(0) } // these values are not observable
     fun set(change: () -> Unit) { change(); changed++ }
     changed
+    val look = LocalLook.current
+    val fanOn = remember(changed) { FanExtras.on(context) }
     Page("Settings", onBack = { vm.closeScreen() }) {
         // a setup step that was ready and needs doing again is the one thing shown before your settings
         val expired = vm.jarvis.app.setup.setupExpired()
         if (expired.isNotEmpty()) Block(tone = CardTone.Highlight) {
-            Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = LocalLook.current.amber)
+            Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.amber)
             expired.forEach { e -> PrefRow(e.cause, "", onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) } }
         }
 
         val quietUntil = choices.quietUntil
         val quiet = quietUntil > System.currentTimeMillis()
         fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
-        DailyChoice(
-            "Silence for a while",
-            if (quiet) "Silent till ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(quietUntil))}" else "Not silenced",
-            listOf("1 hour" to false, "Till 6 pm" to false, "Till 7 am" to false, "Off" to !quiet),
-        ) { i -> if (i == 3) set { shell.clearQuiet() } else hush(listOf(Memory.QuietFor.HOUR, Memory.QuietFor.EVENING, Memory.QuietFor.TOMORROW)[i]) }
+        val quietText = if (quiet) "Silent till ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(quietUntil))}" else "Not silenced"
 
-        val modes = listOf(ListenMode.OFF to "Stop listening", ListenMode.ACTIVE to "Listening", ListenMode.HYPER to "Always listening")
-        DailyChoice(
-            "Listening",
-            if (listening.mode == ListenMode.OFF) "Not listening" else modes.first { it.first == listening.mode }.second,
-            modes.map { it.second to (listening.mode == it.first) },
-        ) { i -> set { listening.choose(modes[i].first) } }
+        Group("Five things.") {
+            DailyChoiceInline(
+                "Silence for a while",
+                quietText,
+                listOf("1 hour" to false, "Till 6 pm" to false, "Till 7 am" to false, "Off" to !quiet),
+            ) { i -> if (i == 3) set { shell.clearQuiet() } else hush(listOf(Memory.QuietFor.HOUR, Memory.QuietFor.EVENING, Memory.QuietFor.TOMORROW)[i]) }
+            PrefRow(
+                "Listening and voice",
+                "${if (listening.mode == ListenMode.OFF) "not listening" else "listening"}; ${languageSummary(vm)}",
+                onClick = { vm.open("talking", "settings") },
+            )
+            PrefRow(
+                "My day",
+                quietSummary(vm),
+                onClick = { vm.open("jarvis", "settings") },
+            )
+            PrefRow(
+                "Look and fan extras",
+                "${themeSummary()}; ${if (fanOn) "extras on" else "extras off"}",
+                onClick = { vm.open("set-look", "settings") },
+            )
+            PrefRow(
+                "Your data",
+                "export, recordings, chats, memory",
+                onClick = { vm.open("privacy", "settings") },
+                last = true,
+            )
+        }
 
-        DailyChoice(
-            "When Jarvis talks out loud", active.speakAloud.label,
-            SettingsMerged.SpeakAloud.entries.map { it.label to (active.speakAloud == it) },
-        ) { i -> set { active.speakAloud = SettingsMerged.SpeakAloud.entries[i] } }
-
-        Group { PrefRow("My day", quietSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true) }
+        Group("If something is wrong") {
+            PrefRow("Something is not working", "Fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", "settings") })
+            PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-more", "settings") }, last = true)
+        }
 
         PauseRow(vm) // "Stop everything" stands apart
+    }
+}
 
-        Group { PrefRow("Setup and repair", "If something is not working, and everything else", onClick = { vm.open("set-repair", "settings") }, last = true) }
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DailyChoiceInline(title: String, now: String, options: kotlin.collections.List<Pair<String, Boolean>>, pick: (Int) -> Unit) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Normal, color = look.text)
+        Text(now, fontSize = 14.sp, color = look.muted)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { i, (label, on) -> AppButton(label, if (on) ButtonKind.Primary else ButtonKind.Secondary, compact = true) { pick(i) } }
+        }
     }
 }
 
@@ -434,8 +463,9 @@ internal fun KeysChip(models: ModelsFacade) {
 @Composable
 fun PrivacyScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
+    val settings = vm.jarvis.app.choices.live()
     var confirmForget by remember { mutableStateOf(false) }
-    Page("Privacy", onBack = { vm.closeScreen() }) {
+    Page("Your data", onBack = { vm.closeScreen() }) {
         Group("Voice & text") {
             GroupNote(com.kbhatiya999.jarvis.domain.PrivacyPolicy.VOICE_TO_TEXT_NOTICE)
         }
@@ -445,7 +475,13 @@ fun PrivacyScreen(vm: JarvisViewModel) {
             SettingRow("delete-recordings", vm, last = true)
         }
         Group("Chats") { PrefRow("Clear all Jarvis chats", "Deletes every chat with Jarvis from this phone. Friends' chats and your Neo4j memory are not touched", onClick = { confirmForget = true }, last = true) }
-        Group("Your memory") { PrefRow("Export memory", "Save a copy of what Jarvis remembers", onClick = { vm.open("memory-export", "privacy") }, last = true) }
+        Group("Your memory") {
+            PrefRow("Export memory", "Save a copy of what Jarvis remembers", onClick = { vm.open("memory-export", "privacy") })
+            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "privacy") }) { MemoryChip(settings) }
+            PrefRow("Sync", "Waiting for Gemini, Reconnect, and Test", onClick = { vm.open("gemini", "privacy") })
+            PrefRow("Phone copy snapshot", "What the phone's copy of your memory holds", onClick = { vm.open("advanced", "privacy") }, last = true)
+        }
+        PhoneCopyRows(vm)
     }
     if (confirmForget) {
         AlertDialog(
