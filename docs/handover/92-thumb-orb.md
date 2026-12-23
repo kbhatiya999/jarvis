@@ -385,3 +385,10 @@ A place's own list (2.1) is drawn high too and scrubbed upward. Not yet tried on
 Owner after trying 3.37: the short slide is good; stepping up and down while holding, then a third level, is slow and fussy.
 In `ThumbOrb.kt` letting go on a lit verb now opens its places as rows to tap (`open`, `PlaceButton`), with each place's `subs` on
 its row. Stepping by drag, the resting-to-open list (2.1) and the release straight to the last place are gone. Not yet tried on the phone.
+
+## 92/3.39 Comfortable defaults, and holding an orb never selects text
+
+Owner (with a photo of the right hand): the second orb selected text instead of moving; set comfortable defaults. The living shell's
+orb layers are inside `DisableSelection` (`MainActivity` wraps the app in one `SelectionContainer`). `ORB_LIFT` 88 → 170 dp, the orb
+at 70% across, and `Orbit.through` is now centred past the right edge below the orb, a right thumb's sweep. A spot you moved yourself
+is kept; Settings puts it back. The numbers are read off the photo; not yet tried on the phone.

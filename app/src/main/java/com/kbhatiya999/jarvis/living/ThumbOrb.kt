@@ -155,13 +155,11 @@ data class Orbit(val c: Offset, val r: Float, val tilt: Float = 0f) {
     }
     fun angle(p: Offset) = atan2(p.y - c.y, p.x - c.x)
     companion object {
-        /** The default: through a point [ORBIT_GAP] above the orb and, 77 dp lower, the left edge; centred 20 dp past the right edge. */
+        /** 92/3.39 The default follows a right thumb's sweep: centred by the thumb's root (past the right edge, below the orb), passing [ORBIT_GAP] above the orb. */
         fun through(orb: Offset, w: Float, d: androidx.compose.ui.unit.Density): Orbit = with(d) {
             val o = orb - Offset(0f, ORBIT_GAP.toPx())
-            val cx = w + 20.dp.toPx()
-            val ya = o.y + 77.dp.toPx()
-            val cy = ((o.x - cx) * (o.x - cx) + o.y * o.y - cx * cx - ya * ya) / (2f * (o.y - ya))
-            Orbit(Offset(cx, cy), (o - Offset(cx, cy)).getDistance())
+            val c = Offset(w + 30.dp.toPx(), orb.y + 130.dp.toPx())
+            Orbit(c, (o - c).getDistance())
         }
     }
 }
@@ -369,8 +367,8 @@ private val CANCEL_R = 40.dp
 /** 92/3.38 How far from the orb the dots showing each verb's direction sit; a verb lights as soon as the thumb leaves [CANCEL_R]. */
 private val VERB_DOT = 80.dp
 private val STEP = 34.dp
-/** 92/3.2 The default gap between the orb and the gesture bar (was 18 dp in 92/1.1). */
-internal val ORB_LIFT = 88.dp
+/** 92/3.39 The default gap between the orb and the gesture bar: where a right thumb rests slightly bent (was 88 dp in 92/3.2). */
+internal val ORB_LIFT = 170.dp
 /** 92/3.9 How far above the orb's centre the orbit passes until you move it. */
 private val ORBIT_GAP = 64.dp
 
@@ -584,7 +582,7 @@ fun ThumbOrbLayer(
         val grow by animateFloatAsState(if (active) 1.14f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "orb grow")
         val stretch = if (mode == OrbMode.ARC || mode == OrbMode.IDLE) Offset.Zero else Offset(pull.x.coerceIn(-60f, 60f) * 0.3f, pull.y.coerceIn(-60f, 60f) * 0.3f)
         // 92/3.2 the default sits ~70 dp above the gesture bar, under the thumb tip rather than its joint; a moved orb stays on screen
-        val baseX = maxWidth * (if (wide) 0.80f else 0.66f)
+        val baseX = maxWidth * (if (wide) 0.80f else 0.70f)
         val minDx = -(baseX - ORB / 2 - 8.dp); val maxDx = maxWidth - baseX - ORB / 2 - 8.dp
         val minDy = -(maxHeight * 0.5f); val maxDy = ORB_LIFT - 10.dp
         fun clampDp(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp) = Offset(x.coerceIn(minDx, maxDx).value, y.coerceIn(minDy, maxDy).value)

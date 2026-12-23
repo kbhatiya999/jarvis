@@ -430,30 +430,33 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             // 92/1.1 the orb replaces the dock, the strip's mic and capture, and the 91 navigator
             if (BARE && !peeking) CompositionLocalProvider(LocalOrbScreen provides orbScreen) {
-                ThumbOrbLayer(
-                    orbit = orbit,
-                    sectors = orbSectors,
-                    listening = wake.awake,
-                    wide = wide,
-                    onTalk = { wake.onTap() },
-                    onSearch = { host.open(LivingRoute.Search) },
-                    onCapture = { host.capture() },
-                    onShowAll = { panelOpen = true },
-                    onBack = {
-                        // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
-                        if (orbScreen.back?.invoke() != true) {
-                            val now = LivingRoute.of(routeKey)
-                            when {
-                                now.isPage -> host.back()
-                                now != LivingRoute.Home -> { backKeys = ""; routeKey = LivingRoute.Home.key }
+                // 92/3.39 the orbs are controls: holding one must never select text
+                androidx.compose.foundation.text.selection.DisableSelection {
+                    ThumbOrbLayer(
+                        orbit = orbit,
+                        sectors = orbSectors,
+                        listening = wake.awake,
+                        wide = wide,
+                        onTalk = { wake.onTap() },
+                        onSearch = { host.open(LivingRoute.Search) },
+                        onCapture = { host.capture() },
+                        onShowAll = { panelOpen = true },
+                        onBack = {
+                            // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
+                            if (orbScreen.back?.invoke() != true) {
+                                val now = LivingRoute.of(routeKey)
+                                when {
+                                    now.isPage -> host.back()
+                                    now != LivingRoute.Home -> { backKeys = ""; routeKey = LivingRoute.Home.key }
+                                }
                             }
-                        }
-                    },
-                )
-                // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
-                ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
-                // 92/3.35 over both orbs, so nothing under it can be touched by mistake
-                if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false })
+                        },
+                    )
+                    // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
+                    ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
+                    // 92/3.35 over both orbs, so nothing under it can be touched by mistake
+                    if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false })
+                }
             }
             if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question

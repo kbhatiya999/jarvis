@@ -28,7 +28,8 @@ places on screen as large rows above the orb, the one used last lowest. A place'
 folders) sits on its row, to tap directly. Nothing is held or steered. The orb shows ✕: tap it, tap outside or go back to close;
 slide from it again for another verb. The verbs' directions keep above
 the flat band: only a nearly flat slide (within 20°) moves along, anything steeper is the arc (up) or back (down) (92/3.13). The orb
-sits about a thumb's width above the gesture bar; hold it to the **second** buzz and drag to move it (92/3.33), and Settings can put it back
+sits well above the gesture bar, where a right thumb rests slightly bent (92/3.39), and the orbit's default follows that thumb's sweep.
+Holding an orb never selects text. Hold it to the **second** buzz and drag to move it (92/3.33), and Settings can put it back
 (92/3.2). **A second orb (92/3.34)** on the left holds quiet and listening: a tap opens a card (quiet 1 hour / till 6 pm / till 7 am, Off /
 Active / Hyper, Payment mode), and tapping outside leaves it unchanged. Quiet means no sound of Jarvis's own: no chimes, coach lines or
 anything spoken unasked; reminders become notifications. **Show all (92/3.35):** a switch under the orb holds everything open: a straight vertical list on the right, each row showing its current
