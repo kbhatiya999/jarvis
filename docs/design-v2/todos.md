@@ -1048,6 +1048,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t89"></a>
 **T89 · Sorting asks one plain question** · M · F6
+- Status: built and compiled, not tested or tried (145/40.11).
 - Human: yes, with catch: "guess for me, let me skip, let me stop"
 - Also: each note shows a marked guess (nothing applied until tapped), "Skip", and stop at any time with the rest kept.
 - **You notice:** "What is this?", "3 of 12", and at the end "All sorted".

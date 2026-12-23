@@ -315,6 +315,12 @@ names still work. Help and notifications say **Hand over**, never a tab.
 - Finishing a project says "Finished. Keep anything from it?"; nothing is deleted.
 - Screen words: To sort, Sort, Maybe later, Bring back on a date, No next step, Off track, Something to do, Always listening.
 
+### 9n. Sorting asks one question (`145/40.11`, T89; replaces the Actionable switch in §8)
+
+"What is this?", "3 of 12", and every way out as a plain choice: do it now, do it later, on a date, waiting on someone, a bigger thing, keep it
+to read later, bring back on a date, maybe later, bin it (asks), **Skip**. One choice is marked "my guess"; nothing happens until a tap. Ends
+"All sorted". Stop at any time; the rest stays.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

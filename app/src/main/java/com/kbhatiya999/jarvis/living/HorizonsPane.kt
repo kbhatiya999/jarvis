@@ -176,6 +176,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     val left = items.filter { it.id !in done }
     val contexts = remember(stamp) { LivingV2.reads.contexts() }
     var step by remember { mutableStateOf(TrayStep.ASK) }
+    var skipped by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     var a by remember { mutableStateOf("") }
     var b by remember { mutableStateOf("") }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -189,14 +190,14 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
         if (item == null) {
             LaunchedEffect(Unit) { if (items.isNotEmpty()) host.react(Cue.CELEBRATION) }
             Text("All sorted", style = LivingType.heading, color = look.text)
-            Text("Everything has a place.", style = LivingType.body, color = look.muted)
+            Text(if (skipped == 0) "Everything has a place." else "You skipped $skipped. They are still here next time.", style = LivingType.body, color = look.muted)
             return@Column
         }
         fun route(how: Clarified) {
             host.note(LivingV2.actions.clarify(item.id, item.title, how))
             done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
         }
-        Text("${items.size - left.size + 1} of ${items.size} to process", style = LivingType.small, color = look.muted)
+        Text("${items.size - left.size + 1} of ${items.size}", style = LivingType.small, color = look.muted)
         LivingCard { Text(item.title, style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
         TrayContextBlock(item)
         // 92/2.2 forward only: the orb's sideways does nothing here (no skipping, no going back to an earlier item); down steps out of a
@@ -223,33 +224,28 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) { l(Modifier.weight(1f)); r(Modifier.weight(1f)) }
         when (step) {
             TrayStep.ASK, TrayStep.YES, TrayStep.NO -> {
-                // 92/3.24 binary Actionable / Not Actionable switch: choosing nothing shows only the toggle
-                Row(Modifier.fillMaxWidth().livingOutline(look.line, RoundedCornerShape(10.dp)).padding(3.dp)) {
-                    listOf(TrayStep.YES to "Something to do", TrayStep.NO to "Nothing to do").forEach { (s, label) ->
-                        val on = step == s
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) look.go else Color.Transparent)
-                            .clickable(role = Role.Tab, onClickLabel = label) { step = if (on) TrayStep.ASK else s }.padding(vertical = 9.dp), contentAlignment = Alignment.Center) {
-                            Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.onGo else look.muted)
-                        }
-                    }
+                // T89 one plain question; the marked choice is only a guess, nothing happens until a tap
+                Text("What is this?", style = LivingType.title, color = look.text)
+                val words = item.title.lowercase()
+                val guess = when {
+                    listOf("wait", "asked ", "owes").any { it in words } -> TrayStep.WAITING
+                    listOf("tomorrow", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday", " at ").any { it in words } -> TrayStep.CALENDAR
+                    words.startsWith("maybe") || words.startsWith("someday") -> null
+                    else -> TrayStep.CONTEXT
                 }
-                if (step == TrayStep.YES) {
-                    Text("What to do with it", style = LivingType.small, color = look.muted)
-                    // 92/2.2 the two-minute rule comes first: done now, it leaves with nothing to track
-                    opt("ϟ", "Do it now · under 2 min, then done", Modifier.fillMaxWidth(), go = true) { route(Clarified(ClarifyRoute.DO_NOW)) }
-                    pair({ m -> opt("→", "Next Action", m) { step = TrayStep.CONTEXT } },
-                         { m -> opt("▦", "Calendar", m) { step = TrayStep.CALENDAR } })
-                    pair({ m -> opt("⇆", "Waiting For", m) { step = TrayStep.WAITING } },
-                         { m -> opt("▢", "Project + action", m) { a = item.title; step = TrayStep.PROJECT } })
+                @Composable fun choice(icon: String, label: String, to: TrayStep, m: Modifier) = opt(icon, if (guess == to) "$label · my guess" else label, m, go = guess == to) {
+                    if (to == TrayStep.PROJECT) a = item.title
+                    step = to
                 }
-                if (step == TrayStep.NO) {
-                    Text("Organizing Options", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = 6.dp))
-                    pair({ m -> opt("◷", "Bring back on a date", m) { step = TrayStep.TICKLER } },
-                         { m -> opt("☾", "Maybe later", m) { route(Clarified(ClarifyRoute.SOMEDAY)) } })
-                    // 92/3.24 replaced "Reference" with "File to PARA"
-                    pair({ m -> opt("≣", "File it away", m) { step = TrayStep.REFERENCE } },
-                         { m -> opt("✕", "Trash", m) { step = TrayStep.TRASH } })
-                }
+                opt("ϟ", "Do it now · under 2 minutes", Modifier.fillMaxWidth()) { route(Clarified(ClarifyRoute.DO_NOW)) }
+                choice("→", "Do it later", TrayStep.CONTEXT, Modifier.fillMaxWidth())
+                choice("▦", "On a date", TrayStep.CALENDAR, Modifier.fillMaxWidth())
+                choice("⇆", "Waiting on someone", TrayStep.WAITING, Modifier.fillMaxWidth())
+                choice("▢", "A bigger thing", TrayStep.PROJECT, Modifier.fillMaxWidth())
+                choice("≣", "Keep it to read later", TrayStep.REFERENCE, Modifier.fillMaxWidth())
+                choice("◷", "Bring back on a date", TrayStep.TICKLER, Modifier.fillMaxWidth())
+                opt("☾", "Maybe later", Modifier.fillMaxWidth()) { route(Clarified(ClarifyRoute.SOMEDAY)) }
+                pair({ m -> opt("✕", "Bin it", m) { step = TrayStep.TRASH } }, { m -> opt("›", "Skip", m) { done = done + item.id; skipped++; a = ""; b = "" } })
             }
             TrayStep.REFERENCE -> {
                 Text("File it away", style = LivingType.title, color = look.text)
@@ -266,24 +262,24 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                             route(Clarified(ClarifyRoute.REFERENCE, pillar = pillar))
                         }
                     }
-                    LivingButton("Back") { step = TrayStep.NO }
+                    LivingButton("Back") { step = TrayStep.ASK }
                 }
             }
             TrayStep.CONTEXT -> {
                 Text("Where can it be done?", style = LivingType.title, color = look.text)
                 LivingButtons { contexts.forEach { c -> LivingButton(c, tone = LivingTone.MOVE) { route(Clarified(ClarifyRoute.NEXT_ACTION, context = c)) } } }
-                LivingButtons { LivingButton("Back") { step = TrayStep.YES } }
+                LivingButtons { LivingButton("Back") { step = TrayStep.ASK } }
             }
             TrayStep.CALENDAR -> {
                 Text("When?", style = LivingType.title, color = look.text)
                 DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> route(Clarified(ClarifyRoute.CALENDAR, dateMs = ms)) }
-                LivingButtons { LivingButton("Back") { step = TrayStep.YES } }
+                LivingButtons { LivingButton("Back") { step = TrayStep.ASK } }
             }
             TrayStep.TICKLER -> {
                 Text("Bring it back on", style = LivingType.title, color = look.text)
                 Text("It leaves every list until that morning, then returns here.", style = LivingType.small, color = look.muted)
                 DateWordsField(System.currentTimeMillis(), 8 * 60) { ms -> route(Clarified(ClarifyRoute.TICKLER, dateMs = ms)) }
-                LivingButtons { LivingButton("Back") { step = TrayStep.NO } }
+                LivingButtons { LivingButton("Back") { step = TrayStep.ASK } }
             }
             TrayStep.WAITING -> {
                 var followUpMs by remember(item.id) { mutableStateOf<Long?>(null) }
@@ -301,7 +297,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                     LivingButton("Save", primary = true, tone = LivingTone.GO) {
                         if (a.isNotBlank()) route(Clarified(ClarifyRoute.WAITING, who = a.trim(), dateMs = followUpMs))
                     }
-                    LivingButton("Back") { step = TrayStep.YES }
+                    LivingButton("Back") { step = TrayStep.ASK }
                 }
             }
             TrayStep.PROJECT -> {
@@ -313,14 +309,14 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 Text("A project needs a next action before it leaves To sort.", style = LivingType.small, color = look.muted)
                 LivingButtons {
                     LivingButton("Save project", primary = true, tone = LivingTone.GO) { if (a.isNotBlank() && b.isNotBlank()) route(Clarified(ClarifyRoute.PROJECT, outcome = a.trim(), firstAction = b.trim())) }
-                    LivingButton("Back") { step = TrayStep.YES }
+                    LivingButton("Back") { step = TrayStep.ASK }
                 }
             }
             TrayStep.TRASH -> {
                 Text("Throw it away?", style = LivingType.title, color = look.text)
                 LivingButtons {
                     LivingButton("Yes, trash", primary = true, tone = LivingTone.DESTRUCTIVE) { route(Clarified(ClarifyRoute.TRASH)) }
-                    LivingButton("Keep it") { step = TrayStep.NO }
+                    LivingButton("Keep it") { step = TrayStep.ASK }
                 }
             }
         }

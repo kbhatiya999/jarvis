@@ -362,3 +362,7 @@ Display names only, in `LivingShell.kt`, `Breadcrumb.kt`, `Pillar.plain`; page n
 
 `QueueView` levels changed (its table tests will need the new rule), review offer in `CalendarPane.kt`, Waiting actions in `EngagePane.kt`,
 words in the living screens. Not tested or tried.
+
+### 145/40.11 Sorting asks one question (T89)
+
+`HorizonsPane.kt` replaces the Actionable switch; the guess is a few words matched on the phone. Skip lasts while the screen is open. Not tested or tried.
