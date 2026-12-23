@@ -508,4 +508,39 @@ class OutboxReviewTest {
         assertNull(m.approveReviewChange(addTaskProposal.id))
         assertEquals(ChangeStatus.UNSENT, m.changes.get(addTaskProposal.id)?.status)
     }
+
+    @Test fun directChangeOnOneItemStillHoldsOtherProposalsForReview() {
+        val cat = listOf(
+            task("t1", "Submit report", dueMs = t0 + 7_200_000L, dueKind = "hard"),
+            task("t2", "Send invoice", dueMs = t0 + 8_200_000L, dueKind = "hard"),
+            task("t3", "Call plumber", dueMs = t0 + 9_200_000L, dueKind = "soft"),
+        )
+        val directOnT1 = PhoneChange(
+            "pc-direct-t1", t0 - 10_000L, ChangeKind.ACK_STEP,
+            ChangeTarget("t1", "Task", "Submit report"), emptyMap(), "ack", "today",
+        )
+        val directNoTarget = PhoneChange(
+            "pc-direct-new", t0 - 8_000L, ChangeKind.REMIND,
+            ChangeTarget(null, "reminder", "Drink water"),
+            mapOf(PhoneChange.TEXT to "Drink water", PhoneChange.AT to (t0 + 3_600_000L).toString()),
+            "Drink water", "today",
+        )
+        val mixedTalk = talk(
+            "acked submit report, finished send invoice and drop call plumber",
+            listOf(
+                proposal(Proposals.Action.COMPLETE, "Send invoice", "t2: Send invoice", quote = "finished send invoice"),
+                proposal(Proposals.Action.DROP, "Call plumber", "t3: Call plumber", quote = "drop call plumber"),
+            ),
+        )
+
+        val held = assertNotNull(
+            OutboxReview.planHold(
+                "c-mixed", mixedTalk, t0, false, cat, emptyList(), fullHandshake,
+                listOf(directOnT1, directNoTarget), clock,
+            ),
+        )
+        assertEquals(listOf("talk:c-mixed:0", "talk:c-mixed:1"), held.map { it.id })
+        assertEquals(listOf("t2", "t3"), held.map { it.target.id })
+        assertTrue(held.all { it.status == ChangeStatus.PROPOSED })
+    }
 }
