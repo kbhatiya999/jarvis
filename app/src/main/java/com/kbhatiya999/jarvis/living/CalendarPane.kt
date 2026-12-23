@@ -294,7 +294,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     if (name == "Week") CalendarRange(CalMode.WEEK, todayDay, host, Modifier.fillMaxSize(), ::openDay)
     else if (name == "Month") CalendarRange(CalMode.MONTH, todayDay, host, Modifier.fillMaxSize(), ::openDay)
     else Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
     LayerTag(Layer.HARD_LANDSCAPE)
     if (snapshot.isToday) Box(Modifier.alpha(dim)) { DayHero(snapshot, compact) }
     // 92/2.6 from 18:00 on Today: an offer to look at tomorrow's hard landscape (appointments and day-specific actions only, no to-do list)
@@ -311,7 +311,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
     }
     Column(
         Modifier.weight(1f).verticalScroll(scroll),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // 90/2.1 the spotlight: what needs the owner, in an amber frame, above the dimmed day
         if (spotlight && needCount > 0) LivingFrame {
@@ -362,7 +362,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         }
         said?.let { Text(it, style = LivingType.small, color = look.muted) }
         }
-        Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Column(Modifier.alpha(dim), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         // 92/3.29 surface any real sync blocker (signed out, auth issue, skill mismatch, failed writes) via syncBlocked
         val blocked = remember(refreshTick, stamp, snapshot.status) { syncBlocked(host.reads, snapshot.status) }
         if (blocked != null || snapshot.status.offline) { // a queue alone is the top bar's pill
@@ -381,7 +381,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(
                 Modifier
@@ -432,7 +432,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // T26 One early warning per week when several big payments fall in the same week
         if (snapshot.bigWeekWarnings.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Big payments week", style = LivingType.small, color = look.warn)
                 snapshot.bigWeekWarnings.forEach { bw ->
                     val detail = "${bw.weekStartIso} – ${bw.weekEndIso} · ${CalendarSchedule.formatAmount(bw.total)} (big ≥ ${CalendarSchedule.formatAmount(bw.threshold)})"
@@ -447,7 +447,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 
         // T27 Early warnings for upcoming items within their lead_days window
         if (snapshot.warnings.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Coming up", style = LivingType.small, color = look.muted)
                 snapshot.warnings.forEach { w ->
                     val whenLabel = if (w.daysUntil == 1) "Tomorrow" else "In ${w.daysUntil} days"
@@ -710,7 +710,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
 @Composable
 private fun NeedsYouPill(count: Int, on: Boolean, onClick: () -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Text(
         if (on) "Show all" else "$count need you",
         style = LivingType.small.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Medium),
@@ -756,7 +756,7 @@ private fun SyncBannerCard(status: SyncStatus, blocked: String?, onOpenQueue: ()
         else -> return
     }
     LivingCard {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
             if (status.queued > 0) {
                 LivingCompactButton("Queue") { onOpenQueue() }
@@ -952,7 +952,7 @@ private fun JumpDateSheet(
                                     Modifier
                                         .weight(1f)
                                         .height(38.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(12.dp))
                                         .background(cellBg)
                                         .let { m -> if (enabled) m.clickable(role = Role.Button) { onPick(cellDay) } else m },
                                     contentAlignment = Alignment.Center,

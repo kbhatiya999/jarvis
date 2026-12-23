@@ -83,7 +83,7 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
             textStyle = LivingType.body,
             placeholder = { Text("Say or type here", style = LivingType.body, color = look.muted) },
             maxLines = 4,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedTextColor = look.text,

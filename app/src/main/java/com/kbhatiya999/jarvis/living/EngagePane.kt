@@ -113,7 +113,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                 ) {
                     Row(
                         Modifier.weight(1f).horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         LivingFilterChip("Everything", selected = context == null && !quick) { context = null; quick = false }
@@ -137,7 +137,7 @@ fun EngagePane(host: LivingHost, modifier: Modifier = Modifier) {
                             .thumbSwipe(onRight = { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }, onLeft = { choosing = r })
                             .clickable(role = Role.Button) { host.open(LivingRoute.Item(r.id)) }.hairline(look.line).padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         LivingTickCircle("Mark ${r.title} done") { host.done(TaskRow(r.id, r.title, dueMs = r.dueMs, projectId = r.projectId)); tick++ }
                         Column(Modifier.weight(1f)) {
@@ -196,7 +196,7 @@ private fun shortDay(ms: Long): String = java.text.SimpleDateFormat("d MMM", jav
 private fun FilterSheet(filter: EngageFilter, rows: List<EngageRow>, onChange: (EngageFilter) -> Unit, onClose: () -> Unit) {
     val look = LocalLook.current
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LayerTag(Layer.NEXT_ACTIONS)
             Text("Filter", style = LivingType.title, color = look.text)
             val hasTime = rows.any { it.minutes != null }

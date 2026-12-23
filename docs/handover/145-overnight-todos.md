@@ -390,3 +390,7 @@ Not tested or tried.
 
 `CoachBox.kt` sentence until first Add or Talk; `strings.xml` tile and shortcut labels (voice synonyms kept); `LivingSettingsSheet.kt` button name.
 Not tested or tried.
+
+### 145/40.17 Two corners, one gap scale (T86 part)
+
+Mechanical change to `RoundedCornerShape` and `spacedBy` in `living/` and `UiKit.kt`. Not tested or looked at.

@@ -1016,7 +1016,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t86"></a>
 **T86 · One look for everything** · M · F16
-- Status: part built: no text under 13 sp. Type roles, spacing, corners, one button set and empty state not done (145/40.6).
+- Status: part built: no text under 13 sp, two corner sizes and the 4/8/12/16/24 gaps in the coach screens. Type roles, one button set and one empty state not done (145/40.6, 145/40.17).
 - Human: yes
 - **You notice:** screens look like one app, readable, with one obvious button.
 - Do: in `living/LivingKit.kt` and `UiKit.kt`: six type roles, nothing under 13 sp (12 and 11 sp exist today, checked), spacing

@@ -250,7 +250,7 @@ fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Bool
         ButtonKind.Text -> false to LivingTone.NEUTRAL
     }
     if (kind == ButtonKind.Text) {
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(12.dp)
         Box(
             modifier
                 .heightIn(min = 44.dp)
@@ -269,7 +269,7 @@ fun AppButton(text: String, kind: ButtonKind = ButtonKind.Primary, enabled: Bool
         return
     }
     if (!enabled) {
-        val shape = RoundedCornerShape(8.dp)
+        val shape = RoundedCornerShape(12.dp)
         Row(
             modifier
                 .heightIn(min = 44.dp)
@@ -348,7 +348,7 @@ enum class CardTone { Plain, Highlight }
 @Composable
 fun AppCard(modifier: Modifier = Modifier, tone: CardTone = CardTone.Plain, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     LivingCard(modifier = modifier, highlight = tone == CardTone.Highlight, onClick = onClick) {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
 
@@ -429,7 +429,7 @@ fun Playbook(
     var picture by remember(key, i) { mutableStateOf(false) }
     AppCard(modifier) {
         if (title != null) BlockTitle(title) // 37/1.2 a playbook is a block: it can carry the short title of what it is for
-        if (showProgress) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (showProgress) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Step ${i + 1} of ${steps.size}", color = look.muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 steps.forEachIndexed { n, _ ->
@@ -448,7 +448,7 @@ fun Playbook(
         if (why && step.more != null) Text(step.more, color = look.muted, fontSize = 13.sp)
         if (picture && step.image != null) androidx.compose.foundation.Image(
             androidx.compose.ui.res.painterResource(step.image), contentDescription = step.title, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-            modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(10.dp)),
+            modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).clip(RoundedCornerShape(12.dp)),
         )
         step.content(this)
         if (showNav) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
@@ -532,7 +532,7 @@ fun PrefRow(title: String, subtitle: String? = null, onClick: (() -> Unit)? = nu
                 if (subtitle != null) Text(subtitle, color = look.muted, style = LivingType.small)
                 if (chip != null || under != null) {
                     Spacer(Modifier.size(4.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (chip != null) ItemChip(chip) // 40/2.2 what the item is and where it lives
                         under?.invoke(this)
                     }
@@ -594,10 +594,10 @@ fun <T> PrefChoice(
 ) {
     val look = LocalLook.current
     if (vertical) {
-        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             options.forEach { (value, label) ->
                 val on = value == selected
-                val shape = RoundedCornerShape(8.dp)
+                val shape = RoundedCornerShape(12.dp)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(shape)
                         .background(if (on) look.go.copy(alpha = 0.16f) else Color.Transparent)
@@ -641,7 +641,7 @@ fun ProviderTabs(
 ) {
     val look = LocalLook.current
     val tabs: List<dev.freellm.Provider?> = (if (all) listOf(null) else emptyList()) + dev.freellm.Provider.entries
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         tabs.forEach { p ->
             val on = p == selected
@@ -653,7 +653,7 @@ fun ProviderTabs(
                     .padding(horizontal = 12.dp, vertical = 6.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     p?.let(dot)?.let { Box(Modifier.size(8.dp).clip(CircleShape).background(it)) }
                     Text(
                         p?.label ?: "All",
@@ -766,7 +766,7 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
     TopBarFrame(bar = {
         Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             if (onBack != null) Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Back", onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) { Text("←", fontSize = 20.sp, color = look.text) } else Spacer(Modifier.size(12.dp))
             Text(title, style = LivingType.title.copy(fontSize = 20.sp), color = look.text, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
@@ -774,7 +774,7 @@ fun Page(title: String, onBack: (() -> Unit)?, action: (@Composable () -> Unit)?
         }
     }) {
         banner?.invoke()
-        Column(Modifier.weight(1f).verticalScroll(scrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+        Column(Modifier.weight(1f).verticalScroll(scrollState).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
         bottom?.invoke()
     }
 }
@@ -849,7 +849,7 @@ fun CodeDialog(title: String, message: String, wrong: Boolean, onDone: (String?)
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
                     isError = wrong,
                     colors = monolithFieldColors(),
-                    shape = RoundedCornerShape(8.dp),
+                    shape = RoundedCornerShape(12.dp),
                 )
                 if (wrong) Text("That is not the code.", fontSize = 13.sp, color = look.red)
             }
@@ -975,7 +975,7 @@ fun QuietIconButton(shell: com.kbhatiya999.jarvis.core.app.ShellFacade, choices:
 @Composable
 fun SkillWarnPill(label: String, onClick: () -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         Modifier
             .heightIn(min = 44.dp)

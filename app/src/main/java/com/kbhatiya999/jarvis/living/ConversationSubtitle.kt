@@ -59,7 +59,7 @@ fun ConversationSubtitle(
         snapshot.state == ConversationState.Speaking -> "Speaking…"
         else -> return
     }
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     Box(
         modifier = modifier
             .navigationBarsPadding()

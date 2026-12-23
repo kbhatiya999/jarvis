@@ -71,7 +71,7 @@ internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<S
 @Composable
 fun Breadcrumb(trail: List<String>, modifier: Modifier = Modifier, onOpen: (String) -> Unit) {
     val look = LocalLook.current
-    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         trail.forEachIndexed { i, name ->
             val last = i == trail.lastIndex
             if (i > 0) Text("›", style = LivingType.small, color = look.muted)

@@ -96,7 +96,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
                 )
             },
             maxLines = 4,
-            shape = RoundedCornerShape(16.dp),
+            shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Default, // 92/3.19 the key is a new line; Save is the button

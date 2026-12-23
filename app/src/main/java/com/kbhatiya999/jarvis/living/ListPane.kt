@@ -235,7 +235,7 @@ fun ListPane(kind: ListKind, host: LivingHost, modifier: Modifier = Modifier) {
 
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(top = 12.dp), // 92/3.25 match shell top padding so heading is never clipped
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LivingHeader(
             title = kind.title,

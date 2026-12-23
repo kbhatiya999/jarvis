@@ -34,7 +34,7 @@ fun SourcesPane(personaId: String, onClose: () -> Unit) {
     }.orEmpty()
     Column(
         Modifier.fillMaxSize().background(look.sheet).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LivingHeader("Sources", "Check anything for yourself")
         LivingButtons { LivingButton("Close") { onClose() } }

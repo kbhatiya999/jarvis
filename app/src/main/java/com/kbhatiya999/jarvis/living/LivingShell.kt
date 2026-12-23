@@ -395,7 +395,7 @@ fun LivingShell(vm: JarvisViewModel) {
                                     // 117/1.1 unfolded Coach home: coach left, today's context right (hidden in Payment mode and on a locked screen).
                                     CoachHomePane(vm, host, payment = payment, modifier = Modifier.weight(1f), showToday = false)
                                     if (!payment && !locked) Box(
-                                        Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(look.workVeil).padding(12.dp),
+                                        Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(look.workVeil).padding(12.dp),
                                     ) {
                                         CalendarPane(host, Modifier.fillMaxSize())
                                     } else Spacer(Modifier.weight(1f))
@@ -424,10 +424,10 @@ fun LivingShell(vm: JarvisViewModel) {
             if (peeking) Column(
                 Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text("Jarvis coach line, not a quote", style = LivingType.small, color = look.muted)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LivingButton("Back") { peeking = false }
                     LivingButton("Sources") { sourcesOpen = true }
                 }
@@ -510,7 +510,7 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                 }
                 Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = orbRoom)) {
-                    Column(Modifier.clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(Modifier.clip(RoundedCornerShape(20.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(c.question, style = LivingType.body, color = look.text)
                         if (c.why.isNotBlank()) Text(c.why, style = LivingType.small, color = look.muted)
                         if (typing) {
@@ -601,14 +601,14 @@ private fun TopBar(
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
     val tray = remember(stamp) { host.reads.inboxCount() }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             // 87/1.3 unfolded: the Do / Plan switch takes the title's place
-            if (wideMode != null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (wideMode != null) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LivingFilterChip("Do", selected = !wideMode) { onMode(false) }
                 LivingFilterChip("Plan", selected = wideMode) { onMode(true) }
             } else Column(Modifier.weight(1f)) {
@@ -620,7 +620,7 @@ private fun TopBar(
             if (tray > 0 && route != LivingRoute.InTray) Row(
                 Modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(99.dp)).background(look.go.copy(alpha = 0.14f)).border(1.dp, look.go.copy(alpha = 0.6f), RoundedCornerShape(99.dp))
                     .clickable(role = Role.Button, onClickLabel = "Open To sort") { host.open(LivingRoute.InTray) }.padding(start = 10.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("To sort", style = LivingType.small, color = look.go)
                 Box(Modifier.size(22.dp).clip(CircleShape).background(look.go), contentAlignment = Alignment.Center) { Text("$tray", fontSize = 13.sp, color = look.onGo, fontWeight = FontWeight.Medium) }

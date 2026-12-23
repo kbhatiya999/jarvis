@@ -199,7 +199,7 @@ fun CoachHomePane(
                 .semantics { contentDescription = "Conversation subtitles" },
         ) {
             if (recent.isNotEmpty()) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     recent.forEachIndexed { index, line ->
                         val fromNewest = recent.lastIndex - index
                         val alpha = when (fromNewest) {
@@ -270,7 +270,7 @@ fun CoachHomePane(
                         Row(
                             Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                                 Text(

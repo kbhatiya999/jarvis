@@ -99,7 +99,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         tick++
     }
 
-    Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LivingCard(highlight = true) {
             Text("Next", style = LivingType.small, color = look.accent)
             Text(pick.title, style = LivingType.body.copy(fontWeight = FontWeight.SemiBold), color = look.text)

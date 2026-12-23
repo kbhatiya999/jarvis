@@ -74,7 +74,7 @@ fun HorizonsPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 Text(name, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text, modifier = Modifier.weight(1f))
                 Text(if (on) "⌄" else "+", style = LivingType.body, color = look.muted)
             }
-            if (on) Column(Modifier.padding(start = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { body() }
+            if (on) Column(Modifier.padding(start = 14.dp, bottom = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { body() }
         }
     }
     Column(modifier.verticalScroll(rememberScrollState())) {
@@ -181,7 +181,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
     var b by remember { mutableStateOf("") }
     Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         LayerTag(Layer.IN_TRAY)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             LivingFilterChip("Sort", selected = !syncView) { syncView = false }
             LivingFilterChip("Waiting to sync", selected = syncView) { syncView = true }
         }
@@ -208,7 +208,7 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
         } })
         // 89/1.6 Monolith clarify: an Actionable / Not actionable switch, then every way out as an outlined button, two per row
         @Composable fun opt(icon: String, label: String, modifier: Modifier, go: Boolean = false, onClick: () -> Unit) {
-            val shape = RoundedCornerShape(8.dp)
+            val shape = RoundedCornerShape(12.dp)
             Row(
                 modifier.heightIn(min = 44.dp).clip(shape).background(if (go) look.go.copy(alpha = 0.16f) else look.card)
                     .livingOutline(if (go) look.go.copy(alpha = 0.7f) else look.line, shape)

@@ -256,7 +256,7 @@ internal fun CoachChatsList(
     val chats = vm.jarvis.chats
     val clock = vm.jarvis.agent.clock
     val mine = threads.filter { it.kind == ThreadKind.VOICE || it.kind == ThreadKind.TYPED }
-    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (mine.isEmpty()) {
             item {
                 LivingCard {

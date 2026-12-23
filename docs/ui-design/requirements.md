@@ -344,6 +344,10 @@ circle you moved (at most 45% of the screen). Undo and "which one?" sit above th
   allow it; background check-ins may send them a short summary."
 - The quick tile and shortcut say "always listening"; moved circles return with **Put buttons back**.
 
+### 9s. Corners and gaps (`145/40.17`, T86 part)
+
+Coach screens use two corner sizes, 12 and 20 dp (pills stay round), and gaps of 4, 8, 12, 16 or 24 dp between items.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

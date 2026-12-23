@@ -70,7 +70,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LivingHeader("Ask", "Find anything saved on this phone") {
             LivingButton("Talk to the coach") { host.open(LivingRoute.Coach) }
@@ -81,7 +81,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Box(Modifier.weight(1f)) {
                     if (query.isEmpty()) {

@@ -86,7 +86,7 @@ fun GtdChoicesSheet(id: String, title: String, host: LivingHost, onDone: () -> U
     var waitWho by remember { mutableStateOf("") }
     var waitFollowUpMs by remember { mutableStateOf<Long?>(null) }
     ModalBottomSheet(onDismissRequest = onDone, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(title, style = LivingType.title, color = look.text)
             when (picking) {
                 "tickler" -> {

@@ -26,7 +26,7 @@ fun LivingSettingsSheet(vm: JarvisViewModel, onClose: () -> Unit, modifier: Modi
             .background(look.sheet, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
             .navigationBarsPadding()
             .padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("Living settings", style = LivingType.heading, color = look.text)
 

@@ -521,7 +521,7 @@ fun ThumbOrbLayer(
                         val item = panel.items.getOrNull(j) ?: return@forEach
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PlaceButton(item.label, j == usual, if (item.subs.isEmpty()) Modifier.fillMaxWidth() else Modifier.width(132.dp)) { pick(verb, j, item.go) }
-                            if (item.subs.isNotEmpty()) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (item.subs.isNotEmpty()) Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 item.subs.forEach { sub -> PlaceButton(sub.label, false, Modifier) { pick(verb, j, sub.go) } }
                             }
                         }
@@ -536,8 +536,8 @@ fun ThumbOrbLayer(
             val at = Offset(w / 2f, c.y - with(density) { 96.dp.toPx() })
             Text(
                 label, style = LivingType.title.copy(fontSize = 28.sp), color = look.text,
-                modifier = Modifier.centredAt(at).clip(RoundedCornerShape(14.dp)).background(look.card)
-                    .livingOutline(look.go.copy(alpha = 0.6f), RoundedCornerShape(14.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
+                modifier = Modifier.centredAt(at).clip(RoundedCornerShape(12.dp)).background(look.card)
+                    .livingOutline(look.go.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(horizontal = 18.dp, vertical = 10.dp),
             )
         }
 
@@ -728,7 +728,7 @@ fun ThumbOrbLayer(
 @Composable
 private fun PlaceButton(label: String, usual: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.height(52.dp).clip(shape).background(look.card).livingOutline(if (usual) look.go else look.line, shape).clickable(onClick = onClick).padding(horizontal = 16.dp),
         contentAlignment = Alignment.CenterStart,
@@ -742,7 +742,7 @@ private fun ArcChip(label: String, count: Int, on: Boolean, modifier: Modifier) 
     val shape = RoundedCornerShape(99.dp)
     Row(
         modifier.clip(shape).background(if (on) look.go else look.card).livingOutline(if (on) look.go else look.line, shape).padding(horizontal = 14.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal), color = if (on) look.onGo else look.text, maxLines = 1)
         if (count > 0) Text("$count", style = LivingType.small.copy(fontWeight = FontWeight.Medium), color = if (on) look.onGo else look.amber)

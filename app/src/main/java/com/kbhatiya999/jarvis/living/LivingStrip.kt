@@ -70,7 +70,7 @@ fun JarvisStrip(vm: JarvisViewModel, host: LivingHost, captureOnly: Boolean = fa
         val passed = skipped.split('|').toSet()
         host.reads.list(ListKind.NEXT_ACTIONS).sections.asSequence().flatMap { it.rows }.firstOrNull { it.actionable && it.id !in passed }
     }
-    val shape = RoundedCornerShape(14.dp) // 89/1.3 a bordered Monolith panel
+    val shape = RoundedCornerShape(12.dp) // 89/1.3 a bordered Monolith panel
     Column(
         Modifier.fillMaxWidth().clip(shape).background(look.card).border(1.dp, look.line, shape).padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),

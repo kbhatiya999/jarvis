@@ -171,7 +171,7 @@ fun LivingButton(
         LivingTone.DESTRUCTIVE -> look.warn
         LivingTone.NEUTRAL -> if (primary) look.go else look.text
     }
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Row(
         modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (primary) colour else look.card)
@@ -197,7 +197,7 @@ fun LivingCompactButton(
 ) {
     // 89/1.1 small outlined tag; green when it asks for attention
     val look = LocalLook.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (highlighted) look.go.copy(alpha = 0.14f) else Color.Transparent)
@@ -242,7 +242,7 @@ fun LivingDatePill(
     onClick: () -> Unit,
 ) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(16.dp)
+    val shape = RoundedCornerShape(20.dp)
     val bg = when {
         selected -> look.go
         isToday -> look.card
@@ -334,7 +334,7 @@ fun LivingFilterChip(
 ) {
     // 89/1.1 outlined chip; the picked one glows green
     val look = LocalLook.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = RoundedCornerShape(12.dp)
     Box(
         modifier.heightIn(min = 44.dp).clip(shape)
             .background(if (selected) look.go.copy(alpha = 0.16f) else Color.Transparent)
@@ -378,7 +378,7 @@ val LivingLook.onAmber: Color get() = Color(0xFF412402)
 @Composable
 fun LivingFrame(content: @Composable ColumnScope.() -> Unit) {
     val look = LocalLook.current
-    Column(Modifier.fillMaxWidth().livingOutline(look.amber, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
+    Column(Modifier.fillMaxWidth().livingOutline(look.amber, RoundedCornerShape(12.dp)).padding(12.dp), verticalArrangement = Arrangement.spacedBy(16.dp), content = content)
 }
 
 /** 86/1.4 Tick box for Checklist lines. */
@@ -445,7 +445,7 @@ fun LivingField(value: String, onChange: (String) -> Unit, hint: String, lines: 
 /** A scrolling page over a workspace, with Back. */
 @Composable
 fun LivingPage(title: String, host: LivingHost, modifier: Modifier = Modifier, subtitle: String? = null, content: @Composable ColumnScope.() -> Unit) {
-    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         LivingHeader(title, subtitle) { LivingButton("Back") { host.back() } }
         content()
     }

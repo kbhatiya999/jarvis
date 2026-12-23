@@ -112,13 +112,13 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
             BackHandler { open = false }
             // anywhere outside the card leaves without changing anything
             Box(Modifier.fillMaxSize().background(look.sheet.copy(alpha = 0.6f)).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClickLabel = "Close without changing") { open = false })
-            val card = RoundedCornerShape(16.dp)
+            val card = RoundedCornerShape(20.dp)
             Column(
                 Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = ORB_LIFT + 72.dp)
                     .widthIn(max = 360.dp).clip(card).background(look.sheet).livingOutline(look.line, card)
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {} // taps on the card stay on it
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
                     if (quiet) "Quiet until ${SimpleDateFormat("EEE h:mm a", Locale.getDefault()).format(Date(quietUntil))}" else "Quiet: no sounds, nothing unasked",

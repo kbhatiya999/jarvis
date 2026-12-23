@@ -118,7 +118,7 @@ fun SwipePages(
     LaunchedEffect(lastScroll) { if (scrolling) { delay(1200); scrolling = false } }
     val pillAlpha by animateFloatAsState(if (scrolling) 0.15f else 1f, label = "ghost pill")
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // 90/1.1 the title is the switch
         var menu by remember { mutableStateOf(false) }
         val current = names.getOrNull(state.currentPage).orEmpty()
@@ -126,9 +126,9 @@ fun SwipePages(
         if (!BARE) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box {
                 Row(
-                    Modifier.clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = "Switch page") { menu = true }.padding(horizontal = 2.dp, vertical = 2.dp),
+                    Modifier.clip(RoundedCornerShape(12.dp)).clickable(role = Role.Button, onClickLabel = "Switch page") { menu = true }.padding(horizontal = 2.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(current, style = LivingType.title, color = look.text)
                     Text("▾", style = LivingType.title, color = look.go)
@@ -162,7 +162,7 @@ fun SwipePages(
 @Composable
 private fun GhostPill(names: List<String>, current: Int, modifier: Modifier, onPick: (Int) -> Unit) {
     val look = LocalLook.current
-    val shape = RoundedCornerShape(18.dp)
+    val shape = RoundedCornerShape(20.dp)
     Row(modifier.clip(shape).background(look.card).livingOutline(look.go.copy(alpha = 0.6f), shape).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         shortNames(names).forEachIndexed { i, short ->
             Text(
@@ -201,7 +201,7 @@ private fun Modifier.pinchSteps(count: Int, onTogether: () -> Unit, onApart: () 
 /** A page's own content; it scrolls only when it does not fit. 90/1.2 it ends with room so the last row can scroll clear of the pill. */
 @Composable
 fun PageScroll(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         content()
         Spacer(Modifier.height(PILL_ROOM))
     }

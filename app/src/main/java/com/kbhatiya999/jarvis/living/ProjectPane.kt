@@ -39,7 +39,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
     if (project == null) {
         Column(
             modifier.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             LivingHeader("Project") { LivingButton("Back") { host.back() } }
             LivingCard {
@@ -65,7 +65,7 @@ fun ProjectPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LayerTag(Layer.PROJECT)
         LivingHeader(project.title, subtitle) {

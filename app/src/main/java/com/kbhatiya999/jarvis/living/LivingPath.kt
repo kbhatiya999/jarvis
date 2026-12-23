@@ -38,7 +38,7 @@ fun Modifier.pointed(id: String): Modifier {
     val requester = remember { BringIntoViewRequester() }
     LaunchedEffect(on) { if (on) requester.bringIntoView() }
     val base = bringIntoViewRequester(requester)
-    return if (on) base.clip(RoundedCornerShape(16.dp)).background(look.accent.copy(alpha = 0.28f)) else base
+    return if (on) base.clip(RoundedCornerShape(20.dp)).background(look.accent.copy(alpha = 0.28f)) else base
 }
 
 /** What marks a stop on the day's path. */

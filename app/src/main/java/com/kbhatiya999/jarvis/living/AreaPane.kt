@@ -49,7 +49,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
 
     Column(
         modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         LayerTag(Layer.AREA)
         LivingHeader(area.title, area.reason) {
@@ -60,7 +60,7 @@ fun AreaPane(id: String, host: LivingHost, modifier: Modifier = Modifier) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 LivingStatusDot(area.tone)
                 Text(

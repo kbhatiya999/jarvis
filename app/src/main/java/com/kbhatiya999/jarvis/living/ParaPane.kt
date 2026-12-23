@@ -64,9 +64,9 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
     }
 
     androidx.compose.foundation.layout.Box(modifier) {
-        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // 92/3.27 one vault-level search row above the four-pillar pager (not floating over Areas standards, not repeated per pillar)
-            val searchShape = RoundedCornerShape(24.dp)
+            val searchShape = RoundedCornerShape(20.dp)
             Row(
                 Modifier
                     .clip(searchShape)
@@ -92,7 +92,7 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                         Row(
                             Modifier.fillMaxWidth().clickable(role = Role.Button) { opened = f }.padding(vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             Column(Modifier.weight(1f)) {
                                 Text(f.title, style = LivingType.body, color = look.text)
@@ -132,7 +132,7 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
 private fun ParaSheet(onClose: () -> Unit, content: @Composable () -> Unit) {
     val look = LocalLook.current
     ModalBottomSheet(onDismissRequest = onClose, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = look.sheet, contentColor = look.text) {
-        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
     }
 }
 
