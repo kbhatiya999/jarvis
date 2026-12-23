@@ -117,3 +117,8 @@ folders. **Not compiled, not tested.**
 | `23fca15` | [T12](../design-v2/todos.md#t12) | Half-typed note kept | not compiled |
 | `b4aaa6a` | [T32](../design-v2/todos.md#t32) | '+ Next action' attaches to the project | not compiled |
 | `28eb828` | [T33](../design-v2/todos.md#t33) | Paused and reference items shown | not compiled |
+| `ad6aac8` | [T41](../design-v2/todos.md#t41) | Consent screens left alone | not compiled |
+| `691d78c` | [T22](../design-v2/todos.md#t22) | Held rejection leaves the view | not compiled |
+| `fb7ab8a` | [T12](../design-v2/todos.md#t12) | No note dropped with memory off | not compiled |
+| `336ab3e` | [T32](../design-v2/todos.md#t32) | Next action says what happened | not compiled |
+| `a0de36b` | [T33](../design-v2/todos.md#t33) | Paused and private items | not compiled |

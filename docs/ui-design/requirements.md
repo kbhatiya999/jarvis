@@ -194,7 +194,7 @@ Current commitments only. **Someday never appears here.**
 
 - **Fixing a guess (`144/3.1`):** each suggestion under For your review has **Approve**, **Edit** (only when it has words or a date) and **Reject**. A rejected row stays with **Undo reject** until the list closes. The pop-up Undo names what it undoes and stays 20 seconds.
 
-- **Paused projects and reference notes (T33):** a paused project shows under Archive labelled paused, not under Projects folders. Price, lesson, principle, protocol and dynamic notes show in folders; checklists stay under Engage.
+- **Paused projects and reference notes (T33):** a paused project shows under Archive labelled paused, not under Projects folders. Price, lesson, principle, protocol and dynamic notes show in folders unless private; checklists stay under Engage. A paused project is not counted under Reflect → Projects.
 
 ## 9. Weekly Review, full screen
 
