@@ -1018,6 +1018,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     }
 
     override fun capture(text: String): Outcome {
+        if (!memory.enabled) return Outcome.NOT_SAVED // 144/5.2 the words are dropped with memory off: never claim they were kept
         val wroteDirect = memory.livingCapture(text)
         return if (wroteDirect) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
     }

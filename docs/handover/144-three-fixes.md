@@ -85,6 +85,11 @@ The run stays alive while they read (up to ten minutes). A sign-in counts only w
 **Give to Gemini** no longer sets its timer again first. **Not done:** after a restart the suggestion waits for review again, without its
 exact timer until Edit or Approve. **Not compiled, not tested.**
 
+### 144/5.2 A note is never dropped with memory off
+
+[T12](../design-v2/todos.md#t12). With memory off the sheet says "Not saved" and keeps the text; typing while it closes cannot bring a saved
+draft back. **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

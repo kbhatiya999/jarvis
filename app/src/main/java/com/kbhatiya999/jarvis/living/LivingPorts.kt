@@ -224,6 +224,7 @@ enum class Outcome(val words: String) {
     SAVED_WILL_SYNC("Saved, will sync"),
     QUEUED_FOR_GEMINI("Sent to Gemini"),
     KEPT_NOT_ADDED("Kept with the project's name, not yet added"),
+    NOT_SAVED("Not saved"),
 }
 
 interface LivingReads {

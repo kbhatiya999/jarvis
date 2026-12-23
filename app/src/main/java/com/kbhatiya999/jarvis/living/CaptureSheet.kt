@@ -45,10 +45,15 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
     val focusRequester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    var closed by remember { mutableStateOf(false) } // 144/5.2 typing while the sheet closes must not bring the draft back
+
     fun submit() {
         val trimmed = field.text.trim()
-        if (trimmed.isNotEmpty()) {
-            host.note(host.actions.capture(trimmed))
+        if (trimmed.isNotEmpty() && !closed) {
+            val outcome = host.actions.capture(trimmed)
+            host.note(outcome)
+            if (outcome == Outcome.NOT_SAVED) return
+            closed = true
             prefs.edit().remove(DRAFT_KEY).apply()
             field = TextFieldValue("")
             onClose()
@@ -72,8 +77,8 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
         OutlinedTextField(
             value = field,
             onValueChange = {
-                val changed = it.text != field.text
-                field = it
+                val changed = !closed && it.text != field.text
+                if (!closed) field = it
                 if (changed) {
                     if (it.text.isEmpty()) prefs.edit().remove(DRAFT_KEY).apply()
                     else prefs.edit().putString(DRAFT_KEY, it.text).apply()
