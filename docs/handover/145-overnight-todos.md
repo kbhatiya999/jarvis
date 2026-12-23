@@ -440,3 +440,12 @@ shipped and pasted themes removed, `assets/themes/forest.json` deleted), `Appear
 
 `domain/FullScreenRule.kt`, `ReminderCard.kt`, `FullScreenPersonaAlertActivity.kt`, `CalendarAlarms.kt`, `AppWatcher.kt` (`front`),
 `ReminderActionReceiver.kt` (`doneIntent`). Trap: the front app is known only with accessibility on, so without it no full screen over other apps.
+
+## Surprise clips, songs and step plans (T110, T121-T126, ADR-036)
+
+### 145/40.27 Public release never carries your own media (T121)
+
+`app/build.gradle.kts` adds `local` and `voice-local` to `ignoreAssetsPattern` unless `JARVIS_LOCAL_MEDIA=1`. `scripts/build.sh` sets
+`JARVIS_LOCAL_MEDIA=0` when `.tilt-inputs/version` is set (a release) and `1` otherwise (a dev build). `scripts/release-publish.sh`
+inspects the APK with `unzip -Z1` and refuses to publish if any entry matches `assets/voice-local/` or `assets/personas/` outside
+`assets/personas/mj/`. Not checked: `mj.zip` licence or older published releases; no APK built here.

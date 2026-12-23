@@ -23,6 +23,17 @@ APK="app/build/outputs/apk/release/jarvis-v$V.apk"
 IPA="ios/build/jarvis-v$V.ipa"
 assets=()
 
+# T121 the last gate: nothing of the owner's own goes into a public download.
+if [ "$mode" != ios ]; then
+  [ -f "$APK" ] || { echo "Missing $APK; the build step must run first." >&2; exit 1; }
+  private="$(unzip -Z1 "$APK" | grep -E '^assets/(voice-local/|personas/)' | grep -vE '^assets/personas/mj/' || true)"
+  if [ -n "$private" ]; then
+    echo "Not publishing: this APK carries your own media:" >&2
+    echo "$private" | head -20 >&2
+    exit 1
+  fi
+fi
+
 ensure_tag_and_push() {
   git push -q origin main
   if ! git rev-parse -q --verify "refs/tags/v$V" >/dev/null; then

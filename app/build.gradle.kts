@@ -46,6 +46,13 @@ android {
         }
     }
 
+    // T121 your own media (assets/personas/local, assets/voice-local; git-ignored) is packed only when asked for, which only
+    // scripts/build.sh does, and only for a dev build. A public release never carries it.
+    androidResources {
+        val standard = "!.svn:!.git:!.ds_store:!*.scc:.*:<dir>_*:!CVS:!thumbs.db:!picasa.ini:!*~"
+        ignoreAssetsPattern = if (System.getenv("JARVIS_LOCAL_MEDIA") == "1") standard else "$standard:<dir>local:<dir>voice-local"
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

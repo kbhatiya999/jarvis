@@ -17,6 +17,9 @@ if [ -z "${LOG_LEVEL:-}" ]; then
 fi
 case "$LOG_LEVEL" in error|warn|info|debug) ;; *) echo "Bad log level '$LOG_LEVEL' (error, warn, info or debug)" >&2; exit 1 ;; esac
 export LOG_LEVEL
+# T121 your own media and voice go only into a dev build; a release (a version is set) or CI never carries them.
+if [ -s .tilt-inputs/version ] || [ -n "${CI:-}" ]; then export JARVIS_LOCAL_MEDIA=0; else export JARVIS_LOCAL_MEDIA=1; fi
+echo "Own media packed: $JARVIS_LOCAL_MEDIA"
 echo "Log level: $LOG_LEVEL"
 echo "Building Jarvis $APP_VERSION"
 scripts/run.sh ./gradlew --no-daemon assembleRelease

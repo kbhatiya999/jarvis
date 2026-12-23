@@ -1368,7 +1368,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t121"></a>
 **T121 · A public release never carries your own media** · S · owner: yes · public repo and releases
-- Status: not started.
+- Status: built (uncommitted build not run here): release builds exclude `assets/personas/local/` and `assets/voice-local/` (`app/build.gradle.kts`, `scripts/build.sh`); `scripts/release-publish.sh` rejects any APK containing `assets/voice-local/` or `assets/personas/` outside `assets/personas/mj/` (runs after the build; `scripts/release-check.sh` runs before it). Not checked: `mj.zip` licence and already published releases (145/40.27).
 - Human: not judged yet.
 - Also: not checked: whether an already published release contains them.
 - **You notice:** nothing.
