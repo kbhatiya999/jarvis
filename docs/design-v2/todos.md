@@ -1424,6 +1424,106 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 ---
 
+<a id="rest"></a>
+## The rest of the app
+
+From [10-rest-of-app.md](10-rest-of-app.md) and its [pictures](10-rest-mockups.html): the screens that only changed colour. Judge the
+pictures before building. Nothing is removed without a yes.
+
+**Build order:** T127, T128, T131, T129, T130, T132, T133, T134, T135, T136.
+
+<a id="t127"></a>
+**T127 · Everything is one page** · M · owner: yes (a removal) · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** six rows in plain words instead of an arc and a panel.
+- Do: one page from the bar's **Everything**, replacing `OrbPanel` and the `ThumbOrb` arc; give hold-to-add, payment mode and Sources a place first; drop `LivingSettingsSheet`.
+- Done when: "I found it without learning a gesture."
+- Proof: every old place reachable in two taps. After: the pictures judged.
+
+<a id="t128"></a>
+**T128 · Calendar becomes "Coming up"** · L · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** days as written lines; moving or cancelling asks with choices.
+- Do: list shape in `CalendarPane.kt`; its sheets become the choice shape; deadline warnings and big-payment notes kept; month view stays one tap away.
+- Done when: "I saw my week at a glance."
+- Proof: an empty week, a full one, move, cancel, undo. After: T127.
+
+<a id="t131"></a>
+**T131 · Settings is five rows and one Advanced door** · M · owner: yes (a removal) · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** Settings you can read; technical things in one place.
+- Do: remove the hub pages (Phone & privacy, Look, More, Models & keys); Your data joins privacy, export and memory; Advanced holds models, keys, usage, logs, diagnostics, memory tools, automation, Google Home wake, limits; settings search still finds all.
+- Done when: "I was not afraid of it."
+- Proof: every old setting found by search. After: T127.
+
+<a id="t129"></a>
+**T129 · To do, in the new shape** · M · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** one list, four chips.
+- Do: restyle `EngagePane.kt` and `ListPane.kt`; filter, "Not this" and GTD choice sheets become the choice shape; Waiting for keeps who and since when.
+- Done when: "I picked something and did it."
+- Proof: each chip, done, not this, undo. After: T127.
+
+<a id="t130"></a>
+**T130 · "Working on" is one page** · L · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** bigger things with their next step; parts of life, maybe later and kept below.
+- Do: merge `ParaPane`, `ProjectsPane`, `AreaPane`, `SomedayPane`; horizons one tap further; nothing is moved or deleted in the data.
+- Done when: "I understood every word."
+- Proof: all four kinds reachable; no next step marked. After: T129.
+
+<a id="t132"></a>
+**T132 · "Something is not working"** · M · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** you say what is wrong and get one fix.
+- Do: route plain words and four choices to the existing checks (`CheckScreen`, permissions, the Gemini fix); one fix at a time; full lists under Advanced.
+- Done when: "It told me what to tap."
+- Proof: each permission off, out-of-date skill, no key, offline. After: T131.
+
+<a id="t133"></a>
+**T133 · One set-up, one step a screen** · M · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** a short set-up that waits for "Later".
+- Do: merge `SetupGateScreen` and `SetupScreen` in the steps shape; keep the key screen.
+- Done when: "I finished it, or left it without harm."
+- Proof: fresh install, half done, resumed. After: T132.
+
+<a id="t134"></a>
+**T134 · One Gemini page** · M · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** "Gemini is ready" or the one thing to do.
+- Do: merge the hub, accounts, connector and skill pages; automation goes to Advanced; no circle between screens.
+- Done when: "I never went round."
+- Proof: not connected, out of date, ready, wrong account. After: T132.
+
+<a id="t135"></a>
+**T135 · Sorting, look-back and day plan use the shared shapes** · L · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** one question or step at a time, the same bar.
+- Do: `InTrayPane`, the weekly stepper and `DayPlanPane` drawn with choice and steps shapes; Search shows dated lines; Help answers "how do I".
+- Done when: "I did not feel I had homework."
+- Proof: stop halfway, come back; offline help. After: T130.
+
+<a id="t136"></a>
+**T136 · One item view, one box, one Hand over** · M · owner: yes (a removal) · rest of app
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** tap anything and it looks the same.
+- Do: merge `ItemSheet` with `ItemPane`, `CaptureSheet` into the bar box, `QueueSheet` into Hand over; remove `CodeDialog` (no caller found) and, only after you have converted, `ConvertScreen`.
+- Done when: "Nothing I used went missing."
+- Proof: each old action still there. After: T135.
+
+---
+
 ## Parked
 
 <a id="t53"></a>
