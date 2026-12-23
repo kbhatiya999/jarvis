@@ -611,6 +611,15 @@ internal class OutboxReviewUseCase(
         return true
     }
 
+    /** T70: restores a retracted draft on Undo and re-arms its alarm if it applies before approval. */
+    fun restore(c: PhoneChange) {
+        changes.add(c)
+        changes.held = changes.held - c.id
+        if (appliesBeforeApproval(c)) armProposal(c)
+        recomputeView()
+        planNextWake()
+    }
+
     /**
      * Hands a held talk back to Gemini before its first approval: releases the Capture as `'new'`,
      * cancels any alarm created by proposed reminders, and deletes its `PROPOSED` entries together

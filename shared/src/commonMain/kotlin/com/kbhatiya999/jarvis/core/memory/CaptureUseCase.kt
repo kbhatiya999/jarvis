@@ -83,6 +83,7 @@ internal class CaptureUseCase(
     private val addWaitingFor: (String?, String?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
     private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
     private val handleRemarkControl: (String) -> String? = { null },
+    private val handleRemarkRetract: suspend (String) -> String? = { null },
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -173,6 +174,16 @@ internal class CaptureUseCase(
             chats.markSaidDigested(chats.runThread ?: chats.current(), text)
             chats.note(Message.ROUTE, "t73 · calm check, nothing else done")
             return Answer.Replied(com.kbhatiya999.jarvis.domain.DistressCheck.CHECK, wrote = false)
+        }
+        // T70: On-device "I was joking" / "mazak tha" retraction with exact name, choice card, and Undo.
+        // Words stay in the log; already approved items go to Review instead of being deleted.
+        handleRemarkRetract(text)?.let { reply ->
+            if (source == Source.TEXT || source == Source.NOTIFICATION) {
+                chats.add(chats.current(), Message.JARVIS, reply)
+                chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+            }
+            chats.note(Message.ROUTE, "t70 · handled on-device (no new model tool slot)")
+            return Answer.Replied(reply, wrote = false)
         }
         // T61: On-device "don't keep this", "forget that", "that changed", and erase requests
         // (English and Hinglish). Erase never runs without a tap.

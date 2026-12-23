@@ -21,8 +21,10 @@ object RemarkControl {
     const val FORGET_DONE: String = "Okay, I have hidden that. $LIMIT_NOTICE"
     const val FORGET_NONE: String = "I didn't find a matching remark to hide. $LIMIT_NOTICE"
     const val DONT_KEEP_DONE: String = "Okay, I won't keep this. $LIMIT_NOTICE"
+    /** 145/36.1 Erase reaches the talk log only: say so. */
+    const val TALK_STILL_HOLDS: String = "The record of the whole talk it came from still holds the words."
     const val ERASE_NEEDS_TAP: String =
-        "Erasing permanently needs your tap. Open the remark in Search to erase it — only its ID is kept so it won't come back on restore. $LIMIT_NOTICE"
+        "Erasing permanently needs your tap. Open the remark in Search to erase it — only its ID is kept so it won't come back on restore. $TALK_STILL_HOLDS $LIMIT_NOTICE"
     const val CHANGED_NONE: String =
         "Noted. I didn't find an older matching remark to mark superseded."
 

@@ -96,6 +96,7 @@ internal class VoiceToolsUseCase(
     private val recallRemark: (String) -> Hit? = { null },
     private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
     private val handleRemarkControl: (String, Talk?) -> String? = { _, _ -> null },
+    private val handleRemarkRetract: suspend (String) -> String? = { null },
 ) {
     /** 16/4.3: one notes update at a time across talks. */
     private val mindLock = Mutex()
@@ -349,6 +350,10 @@ internal class VoiceToolsUseCase(
     suspend fun readFirstQuestionAnswer(about: String, talk: Talk?): Answer.Replied? {
         val started = now()
         val c = clock()
+        // T70: "I was joking" / "mazak tha" names the exact reminder or draft, asks first, and offers Undo.
+        handleRemarkRetract(about)?.let { reply ->
+            return Answer.Replied(reply, wrote = false)
+        }
         // T61: "don't keep this", "forget that", "that changed", and erase requests (English/Hinglish)
         // handled immediately on-device without a new model tool slot.
         handleRemarkControl(about, talk)?.let { reply ->

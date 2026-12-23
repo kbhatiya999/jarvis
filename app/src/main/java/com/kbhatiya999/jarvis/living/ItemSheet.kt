@@ -108,7 +108,7 @@ fun ItemSheet(
                     LivingCard {
                         Text("Erase permanently?", style = LivingType.small, color = look.amber)
                         Text(
-                            "Only its ID is kept so restored copies cannot bring it back. ${RemarkControl.LIMIT_NOTICE}",
+                            "Only its ID is kept so restored copies cannot bring it back. ${RemarkControl.TALK_STILL_HOLDS} ${RemarkControl.LIMIT_NOTICE}",
                             style = LivingType.small,
                             color = look.muted,
                             modifier = Modifier.padding(top = 4.dp),

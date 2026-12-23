@@ -241,3 +241,13 @@ A cut-off checklist is never saved over; "forget X" with no match says so; a bar
 [T69](../design-v2/todos.md#t69). doubtful lines wait in review without an alarm; real bills still ring; at most one quiet 'Did you mean this?' a day.
 - **Not done:** which live-voice tones are caught is untried; no tests.
 - **Not compiled when committed, not tested.**
+
+### 145/35.1 "I was joking" takes it back
+
+[T70](../design-v2/todos.md#t70). Jarvis names the reminder, a yes removes it with Undo; an approved item goes to review; the words stay.
+- **Not done:** no tests, not tried.
+
+### 145/36.1 Erase says what it does not reach (review row 68)
+
+The erase message and the confirm step say the record of the whole talk still holds the words.
+- **Not done:** the capture itself is not rewritten.

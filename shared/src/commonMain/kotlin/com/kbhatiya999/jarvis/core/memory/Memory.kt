@@ -667,6 +667,205 @@ class Memory internal constructor(
         return newer
     }
 
+    private data class PendingRetract(
+        val changeId: String,
+        val label: String,
+        val approved: Boolean,
+        val expiresAtMs: Long,
+    )
+
+    private data class RetractedDraft(
+        val change: PhoneChange,
+        val label: String,
+        val expiresAtMs: Long,
+    )
+
+    private var pendingRetract: PendingRetract? = null
+    private var lastRetractedDraft: RetractedDraft? = null
+
+    /**
+     * T70: handles "I was joking" / "mazak tha" (English/Hinglish, spoken or typed) on-device.
+     * Names the exact reminder or draft just made, asks via the existing [VoiceChoices] card,
+     * removes unapproved drafts on yes with Undo (keeping the person's words in `remarkLog`),
+     * and routes already-approved items to Review instead of deleting them.
+     */
+    suspend fun handleRemarkRetract(text: String): String? {
+        val currentMs = now
+        val pending = pendingRetract?.takeIf { currentMs <= it.expiresAtMs }
+        if (pendingRetract != null && pending == null) pendingRetract = null
+        val retracted = lastRetractedDraft?.takeIf { currentMs <= it.expiresAtMs }
+        if (lastRetractedDraft != null && retracted == null) lastRetractedDraft = null
+
+        com.kbhatiya999.jarvis.domain.RemarkRetract.parseAction(text)?.let { action ->
+            return when (action) {
+                is com.kbhatiya999.jarvis.domain.RemarkRetract.Action.Remove -> applyRetractRemove(action.id)
+                is com.kbhatiya999.jarvis.domain.RemarkRetract.Action.SendToReview -> applyRetractToReview(action.id)
+                is com.kbhatiya999.jarvis.domain.RemarkRetract.Action.Keep -> applyRetractKeep(action.id)
+                is com.kbhatiya999.jarvis.domain.RemarkRetract.Action.Undo -> applyRetractUndo(action.id)
+                com.kbhatiya999.jarvis.domain.RemarkRetract.Action.Done -> {
+                    lastRetractedDraft = null
+                    null
+                }
+            }
+        }
+
+        if (pending != null) {
+            when (com.kbhatiya999.jarvis.domain.RemarkRetract.parseAnswer(text)) {
+                com.kbhatiya999.jarvis.domain.RemarkRetract.Answer.Yes -> {
+                    return if (pending.approved) applyRetractToReview(pending.changeId)
+                    else applyRetractRemove(pending.changeId)
+                }
+                com.kbhatiya999.jarvis.domain.RemarkRetract.Answer.No -> return applyRetractKeep(pending.changeId)
+                null -> Unit
+            }
+        }
+
+        if (retracted != null && com.kbhatiya999.jarvis.domain.RemarkRetract.isUndo(text)) {
+            return applyRetractUndo(retracted.change.id)
+        }
+
+        if (!com.kbhatiya999.jarvis.domain.RemarkRetract.isRetract(text)) return null
+
+        val candidate = latestRetractableChange()
+            ?: return com.kbhatiya999.jarvis.domain.RemarkRetract.NONE_FOUND
+        val label = describeRetractTarget(candidate)
+        val approved = com.kbhatiya999.jarvis.domain.RemarkRetract.isAlreadyApproved(
+            approvedAtPresent = candidate.values[PhoneChange.APPROVED_AT] != null,
+            statusName = candidate.status.name,
+            queued = candidate.queued,
+        )
+        if (approved && candidate.status == ChangeStatus.NEEDS_ASKING) {
+            return com.kbhatiya999.jarvis.domain.RemarkRetract.alreadyInReviewReply(label)
+        }
+        val isReminder = candidate.kind in RETRACT_REMINDER_KINDS
+        val expiresAt = currentMs + RETRACT_PROMPT_TTL_MS
+        pendingRetract = PendingRetract(candidate.id, label, approved, expiresAt)
+        val question = if (approved) {
+            com.kbhatiya999.jarvis.domain.RemarkRetract.confirmReviewQuestion(label)
+        } else {
+            com.kbhatiya999.jarvis.domain.RemarkRetract.confirmRemoveQuestion(label, isReminder)
+        }
+        val confirmLabel = if (approved) "Send to Review" else "Yes, remove it"
+        val confirmValue = if (approved) {
+            "${com.kbhatiya999.jarvis.domain.RemarkRetract.ACTION_REVIEW_PREFIX}${candidate.id}"
+        } else {
+            "${com.kbhatiya999.jarvis.domain.RemarkRetract.ACTION_REMOVE_PREFIX}${candidate.id}"
+        }
+        val why = if (approved) {
+            com.kbhatiya999.jarvis.domain.RemarkRetract.APPROVED_WHY
+        } else {
+            com.kbhatiya999.jarvis.domain.RemarkRetract.WORDS_STAY_WHY
+        }
+        choices.value = VoiceChoices(
+            question = question,
+            options = listOf(confirmLabel, "Keep it"),
+            recommended = 0,
+            why = why,
+            allowNone = true,
+            expiresAtMs = expiresAt,
+            optionValues = listOf(
+                confirmValue,
+                "${com.kbhatiya999.jarvis.domain.RemarkRetract.ACTION_KEEP_PREFIX}${candidate.id}",
+            ),
+        )
+        return question
+    }
+
+    private fun latestRetractableChange(): PhoneChange? =
+        changes.all()
+            .filter { c ->
+                c.status != ChangeStatus.REJECTED &&
+                    !c.bookkeeping &&
+                    c.kind != ChangeKind.WITHDRAW &&
+                    c.kind != ChangeKind.RAISED &&
+                    c.kind != ChangeKind.HIDE &&
+                    (c.kind in RETRACT_REMINDER_KINDS || c.status == ChangeStatus.PROPOSED)
+            }
+            .maxByOrNull { it.at }
+
+    private fun describeRetractTarget(c: PhoneChange): String =
+        com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
+            .describe(c) { at -> jarvis.agent.clock.describe(at) }
+            .ifBlank { c.values[PhoneChange.TEXT] ?: c.target.title }
+            .trim()
+            .take(80)
+
+    private suspend fun applyRetractRemove(id: String): String {
+        val c = changes.get(id) ?: run {
+            pendingRetract = null
+            return com.kbhatiya999.jarvis.domain.RemarkRetract.NONE_FOUND
+        }
+        val label = describeRetractTarget(c)
+        val approved = com.kbhatiya999.jarvis.domain.RemarkRetract.isAlreadyApproved(
+            approvedAtPresent = c.values[PhoneChange.APPROVED_AT] != null,
+            statusName = c.status.name,
+            queued = c.queued,
+        )
+        if (approved) return applyRetractToReview(id)
+        if (!com.kbhatiya999.jarvis.domain.RemarkRetract.isUnapprovedDraft(
+                approvedAtPresent = c.values[PhoneChange.APPROVED_AT] != null,
+                statusName = c.status.name,
+                queued = c.queued,
+            )
+        ) {
+            return applyRetractToReview(id)
+        }
+        val removed = when (c.status) {
+            ChangeStatus.PROPOSED -> outboxReviewUseCase.reject(c.id)
+            ChangeStatus.UNSENT -> undoChange(c.id)
+            else -> false
+        }
+        pendingRetract = null
+        if (!removed) return applyRetractToReview(id)
+        val undoExpiry = now + RETRACT_UNDO_TTL_MS
+        lastRetractedDraft = RetractedDraft(c, label, undoExpiry)
+        val reply = com.kbhatiya999.jarvis.domain.RemarkRetract.removedReply(label)
+        choices.value = VoiceChoices(
+            question = "Removed “$label”.",
+            options = listOf("Undo", "Done"),
+            recommended = 0,
+            why = "Your words stay in the log.",
+            allowNone = false,
+            expiresAtMs = undoExpiry,
+            optionValues = listOf(
+                "${com.kbhatiya999.jarvis.domain.RemarkRetract.ACTION_UNDO_PREFIX}${c.id}",
+                com.kbhatiya999.jarvis.domain.RemarkRetract.ACTION_DONE,
+            ),
+        )
+        return reply
+    }
+
+    private fun applyRetractToReview(id: String): String {
+        val c = changes.get(id) ?: run {
+            pendingRetract = null
+            return com.kbhatiya999.jarvis.domain.RemarkRetract.NONE_FOUND
+        }
+        val label = describeRetractTarget(c)
+        pendingRetract = null
+        if (c.status == ChangeStatus.NEEDS_ASKING) {
+            return com.kbhatiya999.jarvis.domain.RemarkRetract.alreadyInReviewReply(label)
+        }
+        changes.settle(c.id, ChangeStatus.NEEDS_ASKING, "User retracted; already approved — sent to Review")
+        recomputeView()
+        return com.kbhatiya999.jarvis.domain.RemarkRetract.movedToReviewReply(label)
+    }
+
+    private fun applyRetractKeep(id: String): String {
+        val label = pendingRetract?.takeIf { it.changeId == id }?.label
+            ?: changes.get(id)?.let(::describeRetractTarget)
+            ?: "that"
+        pendingRetract = null
+        return com.kbhatiya999.jarvis.domain.RemarkRetract.keptReply(label)
+    }
+
+    private fun applyRetractUndo(id: String): String {
+        val saved = lastRetractedDraft?.takeIf { it.change.id == id }
+            ?: return com.kbhatiya999.jarvis.domain.RemarkRetract.NONE_FOUND
+        lastRetractedDraft = null
+        outboxReviewUseCase.restore(saved.change)
+        return com.kbhatiya999.jarvis.domain.RemarkRetract.restoredReply(saved.label)
+    }
+
     /**
      * T61: handles English and Hinglish "don't keep this", "forget that", "that changed", and
      * erase requests on-device (no new model tool slot). Never erases without the person's tap.
@@ -3120,6 +3319,7 @@ class Memory internal constructor(
             addWaitingFor = { add, person, followUp, done -> nowActionUseCase.voiceWaitingFor(add, person, followUp, done) },
             pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
             handleRemarkControl = { text -> handleRemarkControl(text) },
+            handleRemarkRetract = { text -> handleRemarkRetract(text) },
         )
     }
 
@@ -3527,6 +3727,7 @@ class Memory internal constructor(
             recallRemark = { topic -> localSearchUseCase.recallRemark(topic, privateAllowed = true, includeVault = false) },
             pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
             handleRemarkControl = { text, talk -> handleRemarkControl(text, talk) },
+            handleRemarkRetract = { text -> handleRemarkRetract(text) },
             applyDirectKnobUpdate = { itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady ->
                 applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
             },
@@ -3610,6 +3811,11 @@ class Memory internal constructor(
     }
 
     companion object {
+        /** T70: reminder kinds eligible for "I was joking" / "mazak tha" retraction. */
+        private val RETRACT_REMINDER_KINDS = setOf(ChangeKind.REMIND, ChangeKind.TIMED_REMINDER, ChangeKind.FOLLOW_UP)
+        private const val RETRACT_PROMPT_TTL_MS = 2 * 60_000L
+        private const val RETRACT_UNDO_TTL_MS = 2 * 60_000L
+
         /** 31/3.4 At most this many suggestions are written to the ledger per read (the digest shows few). */
         internal const val SUGGESTION_ROWS_PER_READ = 10
 
