@@ -258,3 +258,5 @@ settled `filed` with `forgotten`, stays searchable and ranks after other talks. 
 - **Ending takes a tap (145/37.1, T21):** ending or retiring by voice shows "Yes, end it" and changes nothing until tapped.
 - **Spoken reminder moves (145/38.1, decided by proxy):** nothing moves until "Yes, move it" is tapped.
 - **Starting talks (145/38.2, decided by proxy):** off on a new install.
+
+**Typed recall (`145/40.3`).** A typed "what did I say about X?" is answered from the talk log in one line with its date, or "Nothing found."; a notification reply is not. A typed line that made a change is followed by "Saved: … · where it is".

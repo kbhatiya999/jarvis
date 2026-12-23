@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.LocalSearch
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.ChangeStatus
@@ -3302,6 +3303,9 @@ class Memory internal constructor(
         CaptureUseCase(
             settings = settings,
             chats = jarvis.chats,
+            recallLine = { said ->
+                LocalSearch.recallQuery(said)?.let { topic -> recallRemark(topic)?.let { LocalSearch.formatRemark(it, jarvis.agent.clock::describe) } ?: "Nothing found." }
+            },
             changes = changes,
             captures = captures,
             memoryWrites = memoryWrites,

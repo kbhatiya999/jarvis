@@ -38,6 +38,8 @@ import dev.freellm.ModelRef
 internal class CaptureUseCase(
     private val settings: MemorySettings,
     private val chats: Chats,
+    /** T91 The answer to a "what did I say about…?" line, or null when it is not one. */
+    private val recallLine: (String) -> String?,
     private val changes: PhoneChangeLog,
     private val captures: CaptureWriter,
     private val memoryWrites: MemoryWritePort,
@@ -212,6 +214,14 @@ internal class CaptureUseCase(
                     return Answer.Replied(reply, wrote = wrote)
                 }
             }
+            // T91: a typed "what did I say about X?" is answered from the talk log too (T58), in one line with its date
+            // not for a notification reply: what you once said must not show on a notification
+            recallLine(text)?.takeIf { source == Source.TEXT }?.let { line ->
+                chats.add(chats.current(), Message.JARVIS, line)
+                chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+                chats.note(Message.ROUTE, "t91 · recall handled on-device")
+                return Answer.Replied(line, wrote = false)
+            }
             // T29: "What's pending?" (English or Hinglish) answers directly on-device over NowPicker rules (offline too).
             val isPending = PendingFinder.isPendingQuery(text)
             val isRest = !isPending && PendingFinder.isRestQuery(text)
@@ -235,10 +245,27 @@ internal class CaptureUseCase(
             val made = changes.all().filter { it.id !in before }.map { it.id }
             val tid = chats.runThread
             if (tid != null && made.isNotEmpty()) typedMade.getOrPut(tid) { mutableListOf() } += made
+            // T78c: one line says what was saved and where
+            savedLine(made)?.let { chats.add(tid ?: chats.current(), Message.DECISION, it) }
             // 67/2: Skip queueing :Capture / changesReady on read-only EditPlan Q&A turns with empty typedMade.
             if (made.isNotEmpty() || answer !is Answer.Replied) scheduleTypedCapture()
         }
         return answer
+    }
+
+    /** T78c "Saved: <what> · <where it is now>" for the changes a typed line made; null when it made none. */
+    private fun savedLine(ids: List<String>): String? {
+        val made = ids.mapNotNull { changes.get(it) }.filterNot { it.bookkeeping }
+        val first = made.firstOrNull() ?: return null
+        val what = if (first.target.visibility != "normal") "a private item" else
+            com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.describe(first) { clock().describe(it) }
+                .ifBlank { first.values[com.kbhatiya999.jarvis.core.memory.local.PhoneChange.TEXT] ?: first.target.title }.trim().take(80)
+        val where = when {
+            first.status == com.kbhatiya999.jarvis.core.memory.local.ChangeStatus.PROPOSED -> "waiting for your yes in Hand over"
+            first.transport == com.kbhatiya999.jarvis.core.memory.local.Transport.LOCAL -> "on this phone"
+            else -> "to send to Gemini"
+        }
+        return "Saved: $what · $where" + if (made.size > 1) " (and ${made.size - 1} more)" else ""
     }
 
     /** After a typed exchange behind the wall: once nothing was said for [Talks.IDLE_MS] the chat's lines are captured (a newer line moves it later). */

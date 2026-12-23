@@ -259,6 +259,8 @@ fun CoachHomePane(
         }
 
         Spacer(Modifier.height(10.dp))
+        CoachBox(vm, host)
+        Spacer(Modifier.height(10.dp))
         FlowRow(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),

@@ -257,6 +257,13 @@ Hand over lists what waits for an answer at the top, one at a time ("Question 1 
 change can be withdrawn, and **Not sure**, which changes nothing and shows the next. The count on the first screen is the length of this list.
 The phone does not hold Gemini's question for a talk, so that one says what you had said. A private item is not named.
 
+### 9g. One box (`145/40.3`, T78c, T91)
+
+The first screen has one box, **Say or type here**, with **Add**, **What did I say?** and **Talk**. Adding, asking and talking all go through
+it. Under a typed line the answer shows, and when something was saved one line says what and where ("Saved: … · to send to Gemini") with
+**I didn't mean that**, which asks before removing. Tapping the answer opens the conversation. Search is named **Ask** and leads to the coach.
+Nothing shows on a locked screen or in Payment mode.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

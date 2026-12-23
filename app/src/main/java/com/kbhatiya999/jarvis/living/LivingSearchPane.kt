@@ -72,7 +72,8 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        LivingHeader("Search", "Phone copy") {
+        LivingHeader("Ask", "Find anything saved on this phone") {
+            LivingButton("Talk to the coach") { host.open(LivingRoute.Coach) }
             LivingButton("Back") { host.back() }
         }
 

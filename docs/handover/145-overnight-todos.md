@@ -318,3 +318,9 @@ Not tested or tried.
 `QueueView.View.questions` is built in `CardsUseCase` from needs-asking phone changes, ready talks that need a yes and talks the graph marks
 needs-asking, one per talk; `needsAskingCount` is its size. Hand over shows one at a time. "Answer in Gemini" (`Memory.answerInGemini`) types a
 request on Gemini web. Not tested or tried.
+
+### 145/40.3 One box (T78c, T91)
+
+`living/CoachBox.kt` on the first screen sends through `JarvisViewModel.sendText`. `CaptureUseCase` adds the "Saved: …" line and answers typed
+recall (`recallLine`, wired in `Memory`). Search is titled "Ask". "I didn't mean that" sends "I was joking" (T70), which covers what T70 can
+take back: recent reminders and drafts. The "Full talk" and "Calendar" buttons go with T78b. Not tested or tried.

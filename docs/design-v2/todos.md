@@ -879,6 +879,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t78c"></a>
 **T78c · One place to talk to the coach** · M · F14
+- Status: built and compiled, not tested or tried (145/40.3).
 - Human: yes, with catch: "one box for everything; tell me what you saved and where, and let me say I didn't mean that"
 - Also: this and T91 are **one box**, not two. Quick add by typing or voice from it. After each, one line says what was saved and where
   ("Saved in To do: call the school"), with a visible "I didn't mean that" to fix or take back what was heard (uses T70).
@@ -1047,6 +1048,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t91"></a>
 **T91 · Ask and talk are one calm place** · M · F13, F14
+- Status: built and compiled, not tested or tried (145/40.3).
 - Human: yes, with catch: "the same one box, and answer me in a sentence, not a list of things I said"
 - Also: it is the box of T78c, not a second one. "Where is the paper?", "what was the price?", "what did I promise?" are answered from the
   talk log (T57, T58, T62) in one sentence with its date, never a list of raw remarks.
