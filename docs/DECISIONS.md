@@ -293,3 +293,14 @@ For ADR-034 (T114, T118-T120) the `human` agent, as the owner's proxy, chose:
 
 Reversible. These override the drawings where they differ.
 
+## ADR-036 · Surprise clips, songs and step plans, decided by proxy (2026-12-24)
+
+The owner asked for persona video clips that pleasantly surprise, motivate or say wise words, and for songs that relax and motivate. The `human` agent, as proxy, chose the details (T110, T121-T126):
+
+1. At most one surprise clip a day, about two or three a week. "Not today" stops them for the day.
+2. A morning clip is short, skippable and never ahead of something urgent. Music is offered when swamped, never started.
+3. Starting with sound is the person's own switch, off at first; even on, silent when the phone is silent, in calls and at night.
+4. Songs can also be asked for by mood. "Stop this plan" asks first or offers Undo.
+
+Media that is not original or openly licensed stays on the person's phone and is never committed or shipped.
+
