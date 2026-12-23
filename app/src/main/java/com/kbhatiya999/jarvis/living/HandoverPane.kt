@@ -17,6 +17,8 @@ import com.kbhatiya999.jarvis.GeminiLink
 import com.kbhatiya999.jarvis.core.memory.Basics
 import com.kbhatiya999.jarvis.core.memory.Contract
 import com.kbhatiya999.jarvis.GeminiPage
+import com.kbhatiya999.jarvis.ReviewEditDialog
+import com.kbhatiya999.jarvis.rememberHeldRejects
 import com.kbhatiya999.jarvis.core.memory.GeminiHandoverSession
 import com.kbhatiya999.jarvis.core.memory.GeminiTarget
 import com.kbhatiya999.jarvis.core.memory.HandOverHelp
@@ -61,6 +63,10 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
     val handover = vm.jarvis.app.handover
     val scope = rememberCoroutineScope()
     var reviewError by remember { mutableStateOf<String?>(null) }
+    // 144/3.1
+    val held = rememberHeldRejects { handover.rejectReviewChange(it) }
+    var editing by remember { mutableStateOf<QueueView.ReviewEntry?>(null) }
+    editing?.let { e -> ReviewEditDialog(e, { text, at -> handover.editReviewChange(e.id, text, at) }) { editing = null } }
     val subtitle = when {
         view.reviewCount > 0 && view.count > 0 -> "${view.reviewCount} to review · ${view.count} queued"
         view.reviewCount > 0 -> "${view.reviewCount} to review"
@@ -138,6 +144,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 }
                 view.reviewTalks.forEach { talk ->
                     Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val goes = talk.entries.filter { it.id in held.ids }.flatMapTo(HashSet()) { it.dependentIds }
                         talk.entries.forEach { entry ->
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
@@ -158,7 +165,12 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 if (entry.dependentLabels.isNotEmpty()) {
                                     Text("Also rejects: ${entry.dependentLabels.joinToString("; ")}", style = LivingType.small, color = look.muted)
                                 }
-                                LivingButtons {
+                                if (entry.id in held.ids) LivingButtons {
+                                    Text("Rejected", style = LivingType.small, color = look.warn)
+                                    LivingButton("Undo reject") { held.ids = held.ids - entry.id }
+                                } else if (entry.id in goes) {
+                                    Text("Goes with the rejected one", style = LivingType.small, color = look.warn)
+                                } else LivingButtons {
                                     LivingButton("Approve", primary = true, tone = LivingTone.GO) {
                                         scope.launch {
                                             val err = handover.approveReviewChange(entry.id)
@@ -166,11 +178,13 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                             if (err == null) host.note(Outcome.APPLIED)
                                         }
                                     }
+                                    if (entry.editText != null || entry.editAtMs != null) LivingButton("Edit") {
+                                        reviewError = null
+                                        editing = entry
+                                    }
                                     LivingButton("Reject", tone = LivingTone.DESTRUCTIVE) {
-                                        scope.launch {
-                                            reviewError = null
-                                            if (handover.rejectReviewChange(entry.id)) host.note(Outcome.APPLIED)
-                                        }
+                                        reviewError = null
+                                        held.ids = held.ids + entry.id
                                     }
                                 }
                             }
@@ -180,6 +194,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 LivingButton("Give to Gemini", tone = LivingTone.MOVE) {
                                     scope.launch {
                                         reviewError = null
+                                        held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         if (handover.giveReviewTalkToGemini(talk.captureId)) host.note(Outcome.APPLIED)
                                     }
                                 }

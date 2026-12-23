@@ -28,4 +28,11 @@ deadlines already past were skipped; a fresh process in Payment mode fired due t
 
 ### 144/3.1 Fix a wrong guess in a few seconds
 
-> IN PROGRESS
+To-do [T22](../design-v2/todos.md#t22). Both review lists (the living world's Hand over pane and the queue sheet):
+
+- **Edit** changes a suggestion's words or date and time before Approve (`OutboxReview.edited`, `OutboxReviewUseCase.edit`). Nothing is
+  sent by editing. Done and drop suggestions have nothing to edit.
+- **Reject** keeps the row with **Undo reject** until the list closes (`ReviewEdit.kt`, `HeldRejects`); it is carried out then. If the
+  app dies first, the change is still waiting for review. Suggestions that depend on a rejected one show that they go with it.
+- The pop-up **Undo** names what it takes back and stays 20 seconds.
+- **Not tried on a phone.**

@@ -76,6 +76,10 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
         }
         view.splitNotice?.let { Text(it, fontSize = 12.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
         if (view.failedWrites > 0) Text("${view.failedWrites} failed local write${if (view.failedWrites == 1) "" else "s"} — open Gemini and Memory to retry or dismiss", fontSize = 12.sp, color = look.amber, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        // 144/3.1
+        val held = rememberHeldRejects { queue.rejectReviewChange(it) }
+        var editing by remember { mutableStateOf<QueueView.ReviewEntry?>(null) }
+        editing?.let { e -> ReviewEditDialog(e, { text, at -> queue.editReviewChange(e.id, text, at) }) { editing = null } }
         reviewError?.let {
             Text(it, fontSize = 13.sp, color = look.red, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         }
@@ -91,6 +95,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                 )
                 view.reviewTalks.forEach { talk ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val goes = talk.entries.filter { it.id in held.ids }.flatMapTo(HashSet()) { it.dependentIds }
                         talk.entries.forEach { r ->
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -107,17 +112,24 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 if (r.dependentLabels.isNotEmpty()) {
                                     Text("Also rejects: ${r.dependentLabels.joinToString("; ")}", fontSize = 13.sp, color = look.muted)
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (r.id in held.ids) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Rejected", fontSize = 13.sp, color = look.red)
+                                    AppButton("Undo reject", ButtonKind.Text, compact = true) { held.ids = held.ids - r.id }
+                                } else if (r.id in goes) {
+                                    Text("Goes with the rejected one", fontSize = 13.sp, color = look.red)
+                                } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     AppButton("Approve", ButtonKind.Done, compact = true) {
                                         scope.launch {
                                             reviewError = queue.approveReviewChange(r.id)
                                         }
                                     }
+                                    if (r.editText != null || r.editAtMs != null) AppButton("Edit", ButtonKind.Text, compact = true) {
+                                        reviewError = null
+                                        editing = r
+                                    }
                                     AppButton("Reject", ButtonKind.Danger, compact = true) {
-                                        scope.launch {
-                                            reviewError = null
-                                            queue.rejectReviewChange(r.id)
-                                        }
+                                        reviewError = null
+                                        held.ids = held.ids + r.id
                                     }
                                 }
                             }
@@ -127,6 +139,7 @@ fun QueueSheet(vm: JarvisViewModel, onClose: () -> Unit) {
                                 AppButton("Give to Gemini", ButtonKind.Open, compact = true) {
                                     scope.launch {
                                         reviewError = null
+                                        held.ids = held.ids - talk.entries.map { it.id }.toSet()
                                         queue.giveReviewTalkToGemini(talk.captureId)
                                     }
                                 }

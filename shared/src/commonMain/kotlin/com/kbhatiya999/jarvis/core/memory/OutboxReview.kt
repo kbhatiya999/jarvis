@@ -319,6 +319,43 @@ object OutboxReview {
         return clock.parseLocal("${day}T$hh:$mm")
     }
 
+    /**
+     * 144/3.1 The held [change] with the person's own [text] or time [atMs] in place of the guess. A field the change does not have is ignored.
+     * Null when there is nothing to edit (done, drop).
+     */
+    fun edited(change: PhoneChange, text: String?, atMs: Long?): PhoneChange? {
+        val words = text?.trim()?.takeIf { it.isNotEmpty() }?.take(200)
+        val at = atMs?.toString()
+        val op = change.values[PhoneChange.OP]?.let { ReorgRequest.Op.parse(it) }
+        val values = LinkedHashMap(change.values)
+        var target = change.target
+        var why = change.why
+        when {
+            change.kind == ChangeKind.REMIND -> {
+                if (words != null) {
+                    values[PhoneChange.TEXT] = words
+                    target = target.copy(title = words.take(120))
+                    why = words
+                }
+                if (at != null) values[PhoneChange.AT] = at
+            }
+            change.kind == ChangeKind.LATER -> if (at != null) values[PhoneChange.UNTIL] = at
+            change.kind == ChangeKind.REORG && op == ReorgRequest.Op.ADD_TASK -> if (words != null) {
+                values[PhoneChange.TEXT] = words
+                values[PhoneChange.TO] = words
+            }
+            change.kind == ChangeKind.REORG && op == ReorgRequest.Op.MOVE_DATE -> if (at != null) {
+                // an appointment keeps its length
+                val from = change.long(PhoneChange.TO)
+                val end = change.long(PhoneChange.END)
+                if (from != null && end != null) values[PhoneChange.END] = (atMs + (end - from)).toString()
+                values[PhoneChange.TO] = at
+            }
+            else -> return null
+        }
+        return change.copy(values = values, target = target, why = why)
+    }
+
     /** 143/1.1 Returns the handshake feature required to apply [change], or `null` when no gated feature is needed. */
     fun requiredFeature(change: PhoneChange): String? = when (change.kind) {
         ChangeKind.DONE -> if (change.values[PhoneChange.FOR_DATE] != null) Contract.F_RESULT_FOR_DATE else null
@@ -447,6 +484,19 @@ internal class OutboxReviewUseCase(
         if (capId != null && !alreadyApproved) writeCaptureStatus(capId, Inbox.FILED, approvedAt)
         recomputeView()
         schedulePhoneSend()
+        planNextWake()
+        return null
+    }
+
+    /** 144/3.1 Changes a held entry before it is approved. Null on success, else why not. Nothing is sent: it still waits for Approve. */
+    fun edit(id: String, text: String?, atMs: Long?): String? {
+        val c = changes.get(id)?.takeIf { it.status == ChangeStatus.PROPOSED } ?: return "This proposed change is no longer here."
+        if (atMs != null && atMs <= now()) return "That time has already passed."
+        val next = OutboxReview.edited(c, text, atMs) ?: return "There is nothing to edit here. Approve or reject it."
+        if (next == c) return null
+        cancelProposalAlarm(c)
+        changes.add(next)
+        recomputeView()
         planNextWake()
         return null
     }

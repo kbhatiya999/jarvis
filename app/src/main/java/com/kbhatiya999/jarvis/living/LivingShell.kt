@@ -279,7 +279,7 @@ fun LivingShell(vm: JarvisViewModel) {
         seenChanges?.let { before -> (ids - before).toList().takeIf { it.isNotEmpty() }?.let { undoIds = it } }
         seenChanges = ids
     }
-    LaunchedEffect(undoIds) { if (undoIds.isNotEmpty()) { delay(8000); undoIds = emptyList() } }
+    LaunchedEffect(undoIds) { if (undoIds.isNotEmpty()) { delay(20_000); undoIds = emptyList() } }
     LaunchedEffect(note) { if (note != null) { delay(2600); note = null } }
     LaunchedEffect(personaId) {
         reveal.progress.snapTo(1f)
@@ -472,7 +472,10 @@ fun LivingShell(vm: JarvisViewModel) {
             )
             if (sourcesOpen) SourcesPane(personaId) { sourcesOpen = false }
             if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = 190.dp)) {
-                LivingButton("Undo", primary = true) {
+                // 144/3.1 the button says what it takes back
+                val one = changes.firstOrNull { it.id == undoIds.first() }
+                val what = if (undoIds.size > 1) "${undoIds.size} changes" else one?.let { com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.describe(it) { at -> com.kbhatiya999.jarvis.PhoneClock.describe(at) }.take(48) }.orEmpty()
+                LivingButton(if (what.isEmpty()) "Undo" else "Undo: $what", primary = true) {
                     undoIds.forEach { shell.undoChange(it) }
                     undoIds = emptyList()
                 }

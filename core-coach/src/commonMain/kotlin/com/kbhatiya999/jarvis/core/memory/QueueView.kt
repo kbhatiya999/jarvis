@@ -53,6 +53,9 @@ object QueueView {
         /** 141/1.1 Pending changes targeting items created by this proposal (rejected together). */
         val dependentIds: List<String> = emptyList(),
         val dependentLabels: List<String> = emptyList(),
+        /** 144/3.1 The words and the time the person may change before approving; null when there is no such field. */
+        val editText: String? = null,
+        val editAtMs: Long? = null,
     )
 
     /** 140/1.1 Proposals from one held talk, grouped so the whole talk can be given back to Gemini before the first approval. */
@@ -277,7 +280,16 @@ object QueueView {
             else -> PhoneChangeText.describe(c, describe).replaceFirstChar { it.uppercase() } to c.values[PhoneChange.TO]
         }
         val deps = PhoneChangeDeps.dependentsOf(c.id, allChanges)
+        val editText = if (c.kind == ChangeKind.REMIND || op == ReorgRequest.Op.ADD_TASK) c.values[PhoneChange.TEXT] ?: c.values[PhoneChange.TO] else null
+        val editAtMs = when {
+            c.kind == ChangeKind.REMIND -> c.long(PhoneChange.AT)
+            c.kind == ChangeKind.LATER -> c.untilMs
+            op == ReorgRequest.Op.MOVE_DATE -> c.long(PhoneChange.TO)
+            else -> null
+        }
         return ReviewEntry(
+            editText = editText,
+            editAtMs = editAtMs,
             id = c.id,
             captureId = c.capture ?: c.id,
             text = text,

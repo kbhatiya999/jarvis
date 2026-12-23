@@ -71,6 +71,7 @@ interface QueueFacade {
     fun undoChange(id: String): Boolean
     suspend fun withdrawChange(id: String)
     suspend fun approveReviewChange(id: String): String?
+    fun editReviewChange(id: String, text: String?, atMs: Long?): String?
     suspend fun rejectReviewChange(id: String): Boolean
     suspend fun giveReviewTalkToGemini(captureId: String): Boolean
     suspend fun retryFailedWrites(): Int
@@ -203,6 +204,7 @@ interface HandoverFacade {
     fun undoChange(id: String): Boolean
     suspend fun withdrawChange(id: String)
     suspend fun approveReviewChange(id: String): String?
+    fun editReviewChange(id: String, text: String?, atMs: Long?): String?
     suspend fun rejectReviewChange(id: String): Boolean
     suspend fun giveReviewTalkToGemini(captureId: String): Boolean
     suspend fun retryFailedWrites(): Int

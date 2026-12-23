@@ -191,6 +191,8 @@ Current commitments only. **Someday never appears here.**
   the same lists marked "looks similar".
 - Reaching zero is a finishing moment (section 11).
 
+- **Fixing a guess (`144/3.1`):** each suggestion under For your review has **Approve**, **Edit** (only when it has words or a date) and **Reject**. A rejected row stays with **Undo reject** until the list closes. The pop-up Undo names what it undoes and stays 20 seconds.
+
 ## 9. Weekly Review, full screen
 
 - A three-step bar: **Get Clear**, **Get Current**, **Get Creative**, with sub-steps inside each that show live lists to act on, so the

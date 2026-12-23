@@ -458,6 +458,9 @@ class Memory internal constructor(
     /** 140/1.1 Approves one proposed change from on-phone review; returns null on success/already-decided or an error line. */
     suspend fun approveReviewChange(id: String): String? = outboxReviewUseCase.approve(id)
 
+    /** 144/3.1 Edits one proposed change before it is approved. */
+    fun editReviewChange(id: String, text: String?, atMs: Long?): String? = outboxReviewUseCase.edit(id, text, atMs)
+
     /** 140/1.1 Rejects one proposed change from on-phone review and cancels any alarm it created. */
     suspend fun rejectReviewChange(id: String): Boolean = outboxReviewUseCase.reject(id)
 
