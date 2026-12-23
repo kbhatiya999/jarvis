@@ -330,3 +330,9 @@ take back: recent reminders and drafts. The "Full talk" and "Calendar" buttons g
 `domain/NextStep.kt` picks the one thing; `living/TodayNext.kt` draws today's lines and the card; `CoachHomePane.kt` scrolls. "Not now" →
 Tomorrow is the phone's own snooze (`bringBack` undoes it). Only a missing notification permission counts as a blocking fix. "What hangs on
 someone else" in the waiting line is only the person's name. No rule tests yet (tests are done later). Not tested or tried.
+
+### 145/40.5 Hand over at one glance (T81)
+
+`HandoverPane.kt`: items fold behind their count, one "Send to Gemini" (`handOffBacklog`), and `SyncCards(vm, more)` shows everything else
+only under More (a memory sign-in problem and failed writes always show). The backlog title and batch-limit line are gone; the count says it.
+Not tested or tried.

@@ -226,7 +226,39 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             }
         }
 
-        LivingCard {
+        // T81 what is sent, to whom and why, then one button; checking is offered, never required
+        var showItems by remember { mutableStateOf(false) }
+        var more by remember { mutableStateOf(false) }
+        var sent by remember { mutableStateOf<String?>(null) }
+        var sending by remember { mutableStateOf(false) }
+        if (view.any) {
+            LivingCard {
+                Text("${view.count} thing${if (view.count == 1) "" else "s"} to send", style = LivingType.body, color = look.text)
+                Text("Sent to Gemini, so it can file them in your memory.", style = LivingType.small, color = look.muted)
+                if (view.reviewCount > 0) Text("Changes you have not checked are not applied. They wait.", style = LivingType.small, color = look.muted)
+                vm.jarvis.app.choices.live().geminiCardNotes().forEach { Text(it, style = LivingType.small, color = look.muted) }
+                sent?.let { Text(it, style = LivingType.small, color = look.text) }
+                LivingButtons {
+                    LivingButton(if (sending) "Opening..." else "Send to Gemini", primary = view.skillWarning == null && view.questions.isEmpty() && view.reviewTalks.isEmpty()) {
+                        if (!sending) {
+                            sending = true
+                            scope.launch {
+                                sent = try {
+                                    handover.handOffBacklog(GeminiTarget.DEFAULT)
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    "Could not send: ${e.message ?: "something went wrong"}."
+                                }
+                                sending = false
+                            }
+                        }
+                    }
+                    LivingButton(if (showItems) "Hide" else "Show") { showItems = !showItems }
+                }
+            }
+        }
+        if (showItems || !view.any) LivingCard {
             if (!view.any) {
                 Text("Nothing is waiting in the queue.", style = LivingType.body, color = look.muted)
             } else {
@@ -278,13 +310,14 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
             }
         }
 
-        SyncCards(vm)
+        LivingButtons { LivingButton(if (more) "Hide more" else "More") { more = !more } }
+        SyncCards(vm, more)
     }
 }
 
 /** 84/9.6 Everything the classic Sync tab did: hand over, queue requests, failed writes, skill status, reconnect and the connection test. */
 @Composable
-private fun SyncCards(vm: JarvisViewModel) {
+private fun SyncCards(vm: JarvisViewModel, more: Boolean) {
     val look = LocalLook.current
     val context = LocalContext.current
     val handover = vm.jarvis.app.handover
@@ -295,7 +328,6 @@ private fun SyncCards(vm: JarvisViewModel) {
     val failed = handover.queue.failed.observe()
     val scope = rememberCoroutineScope()
     var note by remember { mutableStateOf<String?>(null) }
-    var handing by remember { mutableStateOf(false) }
     var reading by remember { mutableStateOf(false) }
     var help by remember { mutableStateOf(false) }
     var helperOn by remember { mutableStateOf(GeminiAccountWatcher.isEnabled(context)) }
@@ -328,41 +360,20 @@ private fun SyncCards(vm: JarvisViewModel) {
         small(if (settings.memoryState == MemoryState.NO_LOGIN) "Not signed in to Neo4j Aura. Changes stay on this phone." else "The database is not set up yet.", true)
         LivingButtons { LivingButton(if (settings.memoryState == MemoryState.NO_LOGIN) "Sign in to memory" else "Check memory") { vm.open("memory", null) } }
     }
-    if (skill.needsPaste) LivingCard {
+    if (more && skill.needsPaste) LivingCard {
         kicker("Gemini skill")
         small(SkillUpdate.line(skill.status, handshake), true)
         SkillUpdate.steps(firstTime = !settings.skillAdded || skill.status == SkillUpdate.Status.NOT_INSTALLED).forEach { small(it) }
         LivingButtons { LivingButton("Update skill") { vm.open("gemini-skill", null) } }
     }
-    LivingCard(highlight = true) {
-        kicker("Hand over")
-        val backlog = handover.backlog()
-        if (backlog.any) {
-            small(backlog.title(clock.now()).removePrefix("Waiting for Gemini: "))
-            settings.geminiCardNotes().forEach { small(it) }
-        } else small(if (settings.pendingHandOffs().isNotEmpty()) "Handed over: Jarvis tells you what changed." else "Nothing is waiting.")
-        if (settings.handoverBatchSize != Offload.BATCH_100) small("Batch limit: ${Offload.batchLabel(settings.handoverBatchSize)} items per handover.")
+    if (more) LivingCard {
+        kicker("Temporary chat and requests")
         val raw = (ws?.unsortedRaw ?: 0) + (ws?.unsortedInbox ?: 0)
         LivingButtons {
             @Composable fun queue(what: String, queued: Boolean, add: () -> Unit) = LivingButton(if (queued) "Queued: $what" else "Queue: $what") { if (!queued) add() }
             if (raw > 0) queue("file $raw unsorted", handover.isQueued(Memory.SORT_REQUEST)) { note = handover.sortInGemini(open = false) }
             if ((ws?.unsortedJournal ?: 0) > 0) queue("sort the journal", handover.isQueued(Memory.JOURNAL_SORT_REQUEST)) { note = handover.sortJournalInGemini(open = false) }
             queue("refresh the basics", handover.isQueued(Basics.REQUEST)) { note = handover.refreshBasicsFromGemini(open = false) }
-        }
-        val launch = {
-            if (!handing) {
-                handing = true
-                scope.launch {
-                    note = try {
-                        handover.handOffBacklog(GeminiTarget.DEFAULT)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        "Could not hand over: ${e.message ?: "something went wrong"}."
-                    }
-                    handing = false
-                }
-            }
         }
         val startSession = {
             if (!sessionBusy) {
@@ -469,8 +480,7 @@ private fun SyncCards(vm: JarvisViewModel) {
         small("Temporary conversation (deleted locally when settled). It cannot change memory — read-only search and capture-to-inbox only.")
         if (settings.paymentMode) small(GeminiHandoverSession.PAYMENT_MODE_BLOCK, true)
         LivingButtons {
-            LivingButton(if (sessionBusy && sessionRef == null) "Starting..." else if (sessionRef != null) "Restart session" else "Start session", primary = true) { startSession() }
-            LivingButton(if (handing) "Opening..." else "Open Gemini app/web") { launch() }
+            LivingButton(if (sessionBusy && sessionRef == null) "Starting..." else if (sessionRef != null) "Restart session" else "Start session") { startSession() }
             LivingButton("What this does") { help = !help }
         }
         if (sessionRef != null) {
@@ -510,13 +520,13 @@ private fun SyncCards(vm: JarvisViewModel) {
             LivingButton("Dismiss") { scope.launch { val n = handover.dismissFailedWrites(); note = if (n > 0) "Dismissed $n." else null } }
         }
     }
-    LivingCard {
+    if (more) LivingCard {
         kicker("Horizon snapshot")
         val now = System.currentTimeMillis()
         small(Basics.line(ws?.basicsAtMs, ws?.basicsBy, now, clock::describe), Basics.state(ws?.basicsAtMs, now) != Basics.State.FRESH)
         handover.loopHealth().problems.filterNot { it.startsWith("The Gemini skill is not installed") || it.startsWith("The Gemini skill is outdated") }.forEach { small(it, true) }
     }
-    LivingCard {
+    if (more) LivingCard {
         kicker("Reconnect")
         small("Types ${SkillUpdate.RECONNECT_REQUEST} into Gemini on the web as ${settings.webEmail() ?: "your Google account"} and sends it. Needs \"Jarvis\" on in Accessibility; stay on that page.")
         LivingButtons {
@@ -535,7 +545,7 @@ private fun SyncCards(vm: JarvisViewModel) {
             }
         }
     }
-    LivingCard {
+    if (more) LivingCard {
         kicker("Test connection")
         LivingButtons {
             LivingButton(if (settings.geminiTestToken != null) "Send the test again" else "Send a test") {

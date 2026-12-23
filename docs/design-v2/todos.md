@@ -921,6 +921,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t81"></a>
 **T81 · Hand over fits one glance** · M · F4
+- Status: built and compiled, not tested or tried (145/40.5).
 - Human: yes, with catch: "send what, to whom, why? and don't make me check 17 things"
 - Also: one plain line says what is sent, to Gemini, and why (so it files them). Checking is offered, never required to send; unchecked
   changes are not applied and wait.

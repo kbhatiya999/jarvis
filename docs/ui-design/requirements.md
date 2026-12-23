@@ -268,6 +268,13 @@ it. Under a typed line the answer shows, and when something was saved one line s
 **I didn't mean that**, which asks before removing. Tapping the answer opens the conversation. Search is named **Ask** and leads to the coach.
 Nothing shows on a locked screen or in Payment mode.
 
+### 9h. Hand over at one glance (`145/40.5`, T81)
+
+Top to bottom: a problem with its fix, questions, changes to check, "N things to send" with why ("Sent to Gemini, so it can file them in your
+memory") and one **Send to Gemini**, then **More**. **Show** opens the waiting items. Unchecked changes are not applied and wait. Under More:
+the temporary chat, queue-a-request buttons, the skill steps, snapshot, reconnect, accessibility and the connection test. Nothing was removed.
+The notes "Settled", "Batch limit" and "What this does" moved with them.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF
