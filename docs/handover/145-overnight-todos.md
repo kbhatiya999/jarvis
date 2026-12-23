@@ -46,3 +46,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T42](../design-v2/todos.md#t42). Battery Saver keeps event reactions, two wrong needsTools flags, extra quiet-hour ranges kept, a test no longer shares the global instance, emulator boot fails fast.
 - **Not done:** nothing checked on a device or emulator.
 - **Not compiled when committed, not tested.**
+
+### 145/9.1 Chatter makes no work, and nothing that matters is lost
+
+[T59](../design-v2/todos.md#t59). a domain rule (RemarkPolicy): undated suggestions wait in review only; urgent or dated ones also get a private reminder before review; an urgent one with no time rings after two hours.
+- **Not done:** it depends on the voice model raising a suggestion at all (keeping every remark is T57); urgency is spotted by English and Hinglish cue words; date changes are still written directly until T3.1.
+- **Not compiled when committed, not tested.**

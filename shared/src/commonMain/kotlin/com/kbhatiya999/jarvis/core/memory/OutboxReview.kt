@@ -16,6 +16,7 @@ import com.kbhatiya999.jarvis.core.memory.local.Transport
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
 import com.kbhatiya999.jarvis.domain.ParsedDate
+import com.kbhatiya999.jarvis.domain.RemarkPolicy
 import com.kbhatiya999.jarvis.domain.TypedChange
 import com.kbhatiya999.jarvis.domain.TypedChangeOp
 import com.kbhatiya999.jarvis.domain.TypedChangeOutcome
@@ -263,16 +264,29 @@ object OutboxReview {
                 val title = change.what.trim().takeIf { it.isNotEmpty() } ?: return null
                 when {
                     change.targetId == null -> {
-                        val atMs = resolveEpochMs(change.date, today, clock) ?: return null
+                        val parsedAtMs = resolveEpochMs(change.date, today, clock)
+                        val disposition = RemarkPolicy.classify(
+                            text = "$title ${change.quote}",
+                            hasAction = true,
+                            hasDate = parsedAtMs != null,
+                        )
+                        val atMs = parsedAtMs
+                            ?: if (disposition == RemarkPolicy.Disposition.REVIEW_AND_REMIND) {
+                                talkAtMs + RemarkPolicy.URGENT_REMIND_DELAY_MS
+                            } else {
+                                null
+                            }
+                        val values = buildMap<String, String> {
+                            put(PhoneChange.TEXT, title.take(200))
+                            if (atMs != null) put(PhoneChange.AT, atMs.toString())
+                            putAll(reviewBase)
+                        }
                         PhoneChange(
                             id = id,
                             at = talkAtMs,
                             kind = ChangeKind.REMIND,
-                            target = ChangeTarget(null, "reminder", title.take(120), "normal"),
-                            values = mapOf(
-                                PhoneChange.TEXT to title.take(200),
-                                PhoneChange.AT to atMs.toString(),
-                            ) + reviewBase,
+                            target = ChangeTarget(null, "reminder", title.take(120), RemarkPolicy.UNREVIEWED_REMINDER_VISIBILITY),
+                            values = values,
                             why = title.take(300),
                             source = "talk",
                             capture = captureId,
@@ -667,8 +681,9 @@ internal class OutboxReviewUseCase(
         }
     }
 
-    /** A new reminder with no target already counts while it waits for review (`Overlay.isAdditiveProposal`). */
-    private fun appliesBeforeApproval(c: PhoneChange) = c.kind == ChangeKind.REMIND && c.target.id == null
+    /** T59: A new dated or urgent reminder with no target already rings while waiting for review (`Overlay.isAdditiveProposal`). */
+    private fun appliesBeforeApproval(c: PhoneChange) =
+        c.kind == ChangeKind.REMIND && c.target.id == null && (c.long(PhoneChange.AT) ?: c.untilMs) != null
 
     /** 144/3.1 The exact phone timer of a suggested reminder or a moved one; arming again replaces the earlier time. */
     private fun armProposal(c: PhoneChange) {
@@ -679,8 +694,8 @@ internal class OutboxReviewUseCase(
     }
 
     private fun cancelProposalAlarm(c: PhoneChange) {
-        // an unapproved change to an existing item armed nothing, so the item's own reminder stays
-        if (c.status == ChangeStatus.PROPOSED && c.target.id != null) return
+        // T59: an unapproved change to an existing item armed nothing, so the item's own reminder stays
+        if (RemarkPolicy.keepExistingReminder(hasTargetId = c.target.id != null, isProposed = c.status == ChangeStatus.PROPOSED)) return
         if (c.kind == ChangeKind.REMIND && c.target.id == null) {
             cancelForAbout(ChangeTarget.phoneIdFor(c.id))
         } else if (c.kind in setOf(ChangeKind.REMIND, ChangeKind.FOLLOW_UP, ChangeKind.LATER, ChangeKind.WORKING_ON_IT)) {
