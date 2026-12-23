@@ -101,7 +101,8 @@ Tools are set when the live session opens. Whether they can change during a sess
 | B. Few doors | Live has up to 8 family tools; one more call picks the action | one call saved | families are fixed for the session; rules split between prompt and code |
 | C. Own ears | speech to text on the phone, own routing, Live only for long talk | can be fastest, works partly offline | recognition quality, two voice paths to keep |
 
-- Lean: **A**, with Stage 0 catching the instant commands before anything reaches a model. Needs a measured trial.
+- **Chosen direction (owner, 2026-12-23): B, a few family doors**, "if implemented correctly". Details and the trial that could
+  overturn it: [5-voice.md](5-voice.md).
 - Also to decide: the 2-second silence (shorter cuts you off while thinking), talking over Jarvis, what is said while waiting.
 
 ## 6. The parts that decide: what each must become
@@ -159,7 +160,7 @@ For every part, record: what it decides, inputs, output, rule or model, latency,
 
 ## 10. Order of work (nothing starts without your yes)
 
-1. Agree the classes, the stage shape and the live voice shape.
+1. Agree the classes and the stage shape, then run the voice trial ([5-voice.md](5-voice.md)).
 2. Action catalogue and policies in the domain. No behaviour change.
 3. `ActionRunner` and the outbox rule; move writes onto it, one family at a time.
 4. Router stages, tried beside today's behaviour and compared in the decision log.
