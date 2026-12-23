@@ -1266,7 +1266,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t110"></a>
 **T110 · A plan shown one step at a time** · M · W4
-- Status: not built: it has to be drawn and judged by the human agent first.
+- Status: built in part (uncompiled, not tried): `domain/StepPlan.kt`, `living/StepPlanView.kt`, wired in `RedrawDay.kt` with saved place, resume door, "Show all steps", and confirm+Undo on "Stop this plan" (not a Fan extra, ADR-036). Generating a plan from a model request is not wired yet (145/40.28).
 - Human: yes (design, round 1; the round 2 changes not yet judged)
 - Also: drawn, not yet judged.
 - **You notice:** one step, how many there are, and Next.

@@ -27,6 +27,7 @@ import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.FreeWords
 import com.kbhatiya999.jarvis.domain.MorningScreen
 import com.kbhatiya999.jarvis.domain.NextStep
+import com.kbhatiya999.jarvis.domain.StepPlan
 import kotlin.collections.List
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -41,6 +42,7 @@ internal object Redraw {
         data object Day : Shape
         data class Kept(val words: String) : Shape
         data class Found(val topic: String) : Shape
+        data class Plan(val plan: StepPlan.Plan) : Shape
         data object Talk : Shape
     }
 
@@ -51,6 +53,7 @@ internal object Redraw {
         Shape.Day -> null
         is Shape.Kept -> "You told me something to remember"
         is Shape.Found -> "You asked about ${s.topic}"
+        is Shape.Plan -> StepPlan.whyLine(s.plan)
         Shape.Talk -> "You asked me something"
     }
 
@@ -94,6 +97,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
 internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, onLater: () -> Unit, questions: Int, toSend: Int) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     var acted by remember { mutableIntStateOf(0) }
     // T104 drawn on opening and after your own action; anything that arrives meanwhile waits behind "Show"
     val drawn = remember(acted, fix, Redraw.shape) { screenOf(vm, host, fix, questions, toSend) }
@@ -102,6 +106,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     val shown = if (empty) latest else drawn
     var all by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf<String?>(null) }
+    var stoppedUndo by remember { mutableStateOf(false) }
+    val savedPlan = remember(acted, Redraw.shape, stoppedUndo) { StepPlanStore.load(context) }
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
@@ -121,6 +127,20 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                     if (shown.more > 0 && !all) LivingButtons { LivingButton("and ${shown.more} more today") { all = true } }
                 }
                 if (shown.doors.isNotEmpty()) LivingButtons { shown.doors.forEach { d -> LivingButton(d.label) { host.open(LivingRoute.Handover) } } }
+                if (savedPlan != null) {
+                    LivingButtons {
+                        LivingButton("Continue: ${savedPlan.title} (${savedPlan.safeIndex + 1}/${savedPlan.count})") {
+                            Redraw.shape = Redraw.Shape.Plan(savedPlan.markResumed())
+                        }
+                    }
+                } else if (stoppedUndo && StepPlanStore.hasUndo()) {
+                    LivingButtons {
+                        LivingButton("Plan stopped · Undo") {
+                            StepPlanStore.undoStop(context)?.let { Redraw.shape = Redraw.Shape.Plan(it) }
+                            stoppedUndo = false
+                        }
+                    }
+                }
                 NextStepCard(vm, host, fix, onFix, onLater, questions, given = shown.card, swampAsked = Redraw.swampAsked, onActed = { acted++ }, onDone = { finished = it })
                 if (finished != null) DoneMoment(vm, finished!!) { finished = null }
                 // asked once: coming back to the day later does not reopen the proposal
@@ -128,6 +148,12 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
             }
             is Redraw.Shape.Kept -> KeptShape(vm, s.words)
             is Redraw.Shape.Found -> FoundShape(host, s.topic)
+            is Redraw.Shape.Plan -> StepPlanView(
+                initial = s.plan,
+                onPause = { Redraw.shape = Redraw.Shape.Day; acted++ },
+                onFinished = { title -> finished = title; Redraw.shape = Redraw.Shape.Day; acted++ },
+                onStopped = { stoppedUndo = true; Redraw.shape = Redraw.Shape.Day; acted++ },
+            )
             Redraw.Shape.Talk -> TalkShape(vm, host)
         }
     }

@@ -449,3 +449,11 @@ shipped and pasted themes removed, `assets/themes/forest.json` deleted), `Appear
 `JARVIS_LOCAL_MEDIA=0` when `.tilt-inputs/version` is set (a release) and `1` otherwise (a dev build). `scripts/release-publish.sh`
 inspects the APK with `unzip -Z1` and refuses to publish if any entry matches `assets/voice-local/` or `assets/personas/` outside
 `assets/personas/mj/`. Not checked: `mj.zip` licence or older published releases; no APK built here.
+
+### 145/40.28 A plan shown one step at a time (T110)
+
+`domain/StepPlan.kt` holds the pure step plan model, line-based encode/decode, navigation (`doneAndNext`, `back`, `goTo`), and A2UI
+component form. `living/StepPlanView.kt` persists the active plan in `screens` prefs (`step_plan`), shows dot progress, step count,
+Back, Not now (keeps place), Stop this plan (asks first + offers Undo after confirming, ADR-036), Done/Next, and Show all steps.
+Wired into `RedrawDay.kt` as `Redraw.Shape.Plan` with a resume door on My day. Not gated by Fan extras. Not wired: model-generated
+plans from free text. Uncompiled, not tested or tried.
