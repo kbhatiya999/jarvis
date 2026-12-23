@@ -1,5 +1,9 @@
 package com.kbhatiya999.jarvis
 
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.material3.Text
 import android.Manifest
 import android.app.Activity
 import android.content.Context
@@ -145,7 +149,39 @@ fun PermissionsScreen(vm: JarvisViewModel) {
             openNotificationSettings(context)
         }
     }
+    // T88 one step at a time: what to tap on the phone's page, then a tick. "Later" leaves it until tomorrow.
+    val kept = remember { context.getSharedPreferences("screens", Context.MODE_PRIVATE) }
+    val today = java.time.LocalDate.now().toString()
+    var later by remember { mutableStateOf(kept.getStringSet("later_perm_$today", emptySet()).orEmpty()) }
+    class Step(val name: String, val on: Boolean, val how: String, val go: () -> Unit)
+    val steps = listOf(
+        Step("Microphone", status.microphone, "Tap Allow while using the app.") { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+        Step("Notifications", status.notifications, "Tap Allow.") {
+            if (Build.VERSION.SDK_INT >= 33 && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            else openNotificationSettings(context)
+        },
+        Step("Battery", status.batteryUnrestricted, "Find Jarvis and choose Unrestricted, or Don't optimise.") { openBatterySettings(context) },
+        Step("Notification access", status.notificationAccess, "Turn on Jarvis, then Allow.") { openNotificationAccess(context) },
+        Step("Accessibility", status.accessibility, "Open Jarvis in the list and turn it on. If it is greyed out, use App info below first.") { openAccessibilitySettings(context) },
+    )
     Page("Permissions", onBack = { vm.closeScreen() }) {
+        val next = steps.firstOrNull { !it.on && it.name !in later }
+        val done = steps.count { it.on }
+        Block(tone = if (next != null) CardTone.Highlight else CardTone.Plain) {
+            Text("$done of ${steps.size} done", fontSize = 14.sp)
+            if (next == null) Text(if (done == steps.size) "✓ All on. That's done." else "✓ Done for today. The rest can wait.", fontSize = 17.sp)
+            else {
+                Text(next.name, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                Text(next.how, fontSize = 15.sp)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AppButton("Open", ButtonKind.Open, compact = true) { next.go() }
+                    AppButton("Later", ButtonKind.Text, compact = true) {
+                        later = later + next.name
+                        kept.edit().putStringSet("later_perm_$today", later).apply()
+                    }
+                }
+            }
+        }
         Group("All permissions") {
             PermissionRow(
                 title = "Microphone",

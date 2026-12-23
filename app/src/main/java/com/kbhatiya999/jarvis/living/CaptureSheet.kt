@@ -73,7 +73,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
             .padding(20.dp),
     ) {
         LayerTag(Layer.IN_TRAY)
-        Text("Capture to inbox", style = LivingType.small, color = look.accent)
+        Text("What is on your mind?", style = LivingType.title, color = look.text)
         OutlinedTextField(
             value = field,
             onValueChange = {
@@ -90,7 +90,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
             textStyle = LivingType.body,
             placeholder = {
                 Text(
-                    "What's on your mind?",
+                    "Say it in your own words",
                     style = LivingType.body,
                     color = look.muted,
                 )

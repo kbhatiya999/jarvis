@@ -326,6 +326,13 @@ to read later, bring back on a date, maybe later, bin it (asks), **Skip**. One c
 The circles stay high. Every screen of the coach ends above them, so no text or button sits under one, scrolled lists included; the room follows a
 circle you moved (at most 45% of the screen). Undo and "which one?" sit above them too. With the keyboard up no room is kept.
 
+### 9p. Pop-ups and permissions (`145/40.14`, T88, T90, T96)
+
+- A pop-up asks one question, has one bright button and a way out: "What is on your mind?" (Save, Cancel), "Drop it?" (Yes, drop it, Keep it),
+  "What should it be?" (what it was, Save, Cancel).
+- Permissions starts with one step: its name, what to tap on the phone's page, **Open** and **Later** (until tomorrow), "3 of 5 done", then a
+  tick. The full list stays below.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF

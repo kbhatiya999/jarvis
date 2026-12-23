@@ -1039,6 +1039,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t88"></a>
 **T88 · Permissions and wake set-up go step by step** · M · F4, F6
+- Status: part built: a one-step card on Permissions with "Later" until tomorrow; the wake set-up pages unchanged (145/40.14).
 - Human: yes, with catch: "Later must not mean again in an hour"
 - Also: a step left for later is not raised again within hours.
 - **You notice:** one step, what to tap on the phone's page, then a tick.
@@ -1059,7 +1060,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t90"></a>
 **T90 · Checking a change is old, new, yes or no** · S · F4
-- Status: part built: the buttons say Yes, Change, No in the queue and Hand over; the edit dialog is unchanged (145/40.8).
+- Status: built, compiled, not tried: Yes, Change, No; the edit pop-up shows what it was (145/40.8, 145/40.14).
 - Human: yes
 - **You notice:** what it was, what it will be, then Yes, Change, No.
 - Do: the review card in `HandoverPane.kt`, `QueueSheet.kt`, `ReviewEdit.kt`; No keeps its Undo.
@@ -1121,6 +1122,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t96"></a>
 **T96 · Pop-ups match** · M · F16
+- Status: part built: add, drop and edit pop-ups use one question and one bright button; coaching windows and the queue unchanged (145/40.14).
 - Human: yes
 - **You notice:** every pop-up has one question, one bright button and a way out.
 - Do: `PaymentDialog.kt`, `CoachingWindows.kt`, `ItemSheet.kt`, `CaptureSheet.kt`, `ReviewEdit.kt`, `QueueSheet.kt` use T86's parts.

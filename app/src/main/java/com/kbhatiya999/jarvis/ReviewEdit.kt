@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis
 
+import androidx.compose.ui.unit.sp
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.text.format.DateFormat
@@ -50,7 +51,7 @@ fun rememberHeldRejects(reject: suspend (String) -> Unit): HeldRejects {
 @Composable
 fun ReviewEditDialog(entry: QueueView.ReviewEntry, save: (text: String?, atMs: Long?) -> String?, close: () -> Unit) {
     val context = LocalContext.current
-    var text by remember(entry.id) { mutableStateOf(entry.editText.orEmpty()) }
+    var text by androidx.compose.runtime.saveable.rememberSaveable(entry.id) { mutableStateOf(entry.editText.orEmpty()) }
     var atMs by remember(entry.id) { mutableStateOf(entry.editAtMs) }
     var error by remember(entry.id) { mutableStateOf<String?>(null) }
     fun pick() {
@@ -65,9 +66,11 @@ fun ReviewEditDialog(entry: QueueView.ReviewEntry, save: (text: String?, atMs: L
     }
     AlertDialog(
         onDismissRequest = close,
-        title = { Text("Edit") },
+        title = { Text("What should it be?") },
         text = {
             Column {
+                // T90 what it was stays in sight while you change it
+                entry.editText?.let { Text("Was: $it", fontSize = 14.sp) }
                 if (entry.editText != null) OutlinedTextField(text, { text = it }, label = { Text("Words") })
                 atMs?.let { at ->
                     TextButton(onClick = { pick() }) { Text("When: ${PhoneClock.describe(at)} · change") }
@@ -76,11 +79,11 @@ fun ReviewEditDialog(entry: QueueView.ReviewEntry, save: (text: String?, atMs: L
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            AppButton("Save", ButtonKind.Done, compact = true, onClick = {
                 error = save(text.takeIf { entry.editText != null }, atMs.takeIf { it != entry.editAtMs })
                 if (error == null) close()
-            }) { Text("Save") }
+            })
         },
-        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        dismissButton = { AppButton("Cancel", ButtonKind.Text, compact = true, onClick = close) },
     )
 }

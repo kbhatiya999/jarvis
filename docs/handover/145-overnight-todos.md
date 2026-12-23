@@ -375,3 +375,8 @@ words in the living screens. Not tested or tried.
 
 `orbRoom()` in `ModeOrb.kt` gives the height the circles take; `LivingShell.kt` ends its screens there and places Undo and the choice card above
 it; `CoachHomePane.kt` no longer adds its own gap; moving a circle updates it (`OrbSpot`). Not tested or tried.
+
+### 145/40.14 Pop-ups and one permission at a time (T88 part, T90, T96 part)
+
+`CaptureSheet.kt`, `ItemSheet.kt`, `ReviewEdit.kt` wording and buttons; `PermissionsScreen.kt` step card ("Later" kept in `screens` prefs for the day).
+Not tested or tried.

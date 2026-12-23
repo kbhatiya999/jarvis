@@ -245,7 +245,7 @@ fun ItemSheet(
 
                 ItemSheetMode.DROP -> {
                     LivingCard {
-                        Text("Drop item", style = LivingType.small, color = look.warn)
+                        Text("Drop it?", style = LivingType.title, color = look.text)
                         Text(
                             "Dropping is queued for Gemini. This item stays on your list until Gemini runs your queue.",
                             style = LivingType.body,
@@ -253,12 +253,12 @@ fun ItemSheet(
                             modifier = Modifier.padding(top = 6.dp),
                         )
                         LivingButtons {
-                            LivingButton("Queue drop", primary = true) {
+                            LivingButton("Yes, drop it", primary = true, tone = LivingTone.DESTRUCTIVE) {
                                 host.note(host.actions.drop(row.id))
                                 onUpdated()
                                 onClose()
                             }
-                            LivingButton("Back") { mode = ItemSheetMode.ACTIONS }
+                            LivingButton("Keep it") { mode = ItemSheetMode.ACTIONS }
                         }
                     }
                 }
