@@ -310,3 +310,11 @@ Media that is not original or openly licensed stays on the person's phone and is
 2. No hand-ticked app list. Payment and banking apps are avoided automatically; a picture screen over an app offers "Never over this app".
 3. Urgent means a real deadline or someone waiting: bills due today, medicine, picking up children, an appointment to leave for, and anything marked "don't let me miss this".
 
+## ADR-038 · The rest of the app, judged by proxy (2026-12-24)
+
+For `docs/design-v2/10-rest-of-app.md` (T127-T136) the `human` agent, as the owner's proxy, chose:
+
+1. Keep "Coming up", "Working on", "Settings" and "Reminders not coming" (say "Done" on return) as drawn.
+2. "Today" and "My day" must be one name. "To do" lets a thing be ticked from the list and keeps a long list short.
+3. It would not miss the eight proposed removals, with conditions: what the app may hear and use stays findable; memory conversion goes only once done; quick adding survives if the round-button fan goes. It asked that nothing be deleted until the owner says yes.
+
