@@ -7,7 +7,7 @@ import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.stage.MotionTier
 import com.kbhatiya999.jarvis.core.stage.StageContext
 
-/** 76/6.3 What the phone says about motion: the system's "remove animations" (animator scale 0) and Battery Saver force a still stage. */
+/** 76/6.3 What the phone says about motion: the system's "remove animations" (animator scale 0) forces a still stage; Battery Saver caps full motion at reduced so moment reactions stay (§11). */
 object StageEnvironment {
     fun systemAnimationsOff(context: Context): Boolean =
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f

@@ -212,7 +212,7 @@ Current commitments only. **Someday never appears here.** Items put off to a fut
   Default: night sky and aurora. MJ: midnight stage, spotlight, gold.
 - The persona layer is **always on screen**, under the work, darkened behind text and the strip. It steps forward on app open, on finishing
   something, and on Peek (**tap the figure or stage**; Peek also holds **Sources**).
-- **Static pictures move.** A persona still is not frozen: it breathes, drifts and sways slowly, and gives a short beat when the cue changes (more for celebrating, less when calm). When a real clip exists it plays instead, with no layout change. In the Still tier, Battery Saver and animations-off the picture is flat (`95/1.1`).
+- **Static pictures move.** A persona still is not frozen: it breathes, drifts and sways slowly, and gives a short beat when the cue changes (more for celebrating, less when calm). When a real clip exists it plays instead, with no layout change. In the Still tier and animations-off the picture is flat (`95/1.1`); in Battery Saver (with animations still on) reactions to real moments stay while background loops slow down (section 11).
 - The coach is always **Jarvis**, never "MJ coach". The persona motivates; Jarvis gives the action.
 - **Sources:** every picture, clip, sound or quote of a real person has a link and exact citation the fan can open from the screen.
   Coach-written lines are labelled "Jarvis coach line, not a quote". Never song lyrics.

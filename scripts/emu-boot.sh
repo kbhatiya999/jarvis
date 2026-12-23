@@ -16,6 +16,7 @@ is_booted() {
 }
 
 serial="$(find_emu || true)"
+emu_pid=""
 if [ -z "$serial" ]; then
   avd="${1:-$(cat .tilt-inputs/emu-avd 2>/dev/null || true)}"
   [ -n "$avd" ] || avd="$("$EMULATOR" -list-avds | head -1 || true)"
@@ -25,6 +26,7 @@ if [ -z "$serial" ]; then
   emu_args=(-avd "$avd" -gpu "${EMU_GPU:-swiftshader_indirect}" -dns-server "${EMU_DNS:-8.8.8.8,1.1.1.1}" -no-snapshot-load -no-snapshot-save)
   if [ "${EMU_HEADLESS:-0}" = "1" ]; then emu_args+=(-no-window -no-audio); fi
   nohup "$EMULATOR" "${emu_args[@]}" </dev/null >.tilt-inputs/logs/emulator-proc.log 2>&1 &
+  emu_pid=$!
   disown 2>/dev/null || true
 fi
 
@@ -34,6 +36,10 @@ while [ $SECONDS -lt $deadline ]; do
   if [ -n "$serial" ] && is_booted "$serial"; then
     echo "Emulator ready: $serial ($("$ADB" -s "$serial" shell getprop ro.product.model 2>/dev/null | tr -d '\r'))"
     exit 0
+  fi
+  if [ -n "$emu_pid" ] && ! kill -0 "$emu_pid" 2>/dev/null; then
+    echo "Emulator process exited before boot completed. See .tilt-inputs/logs/emulator-proc.log" >&2
+    exit 1
   fi
   sleep 2
 done

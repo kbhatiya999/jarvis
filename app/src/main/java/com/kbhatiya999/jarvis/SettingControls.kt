@@ -185,17 +185,23 @@ internal object SettingCatalog {
             val active = vm.jarvis.active
             val settings = vm.jarvis.app.choices.live()
             var quietOn by remember { mutableStateOf(active.quietHours) }
-            var range by remember { mutableStateOf(active.quietRanges.firstOrNull() ?: HourRange.NIGHT) }
+            var ranges by remember { mutableStateOf(active.quietRanges.ifEmpty { listOf(HourRange.NIGHT) }) }
+            val range = ranges.first()
             fun h(x: Int) = "%02d:00".format(x)
-            PrefSwitch("Quiet hours", if (quietOn) "Jarvis stays silent from ${h(range.from)} to ${h(range.to)}" else "Off: it may speak at any hour", quietOn, last = false) {
+            fun updateFirstRange(next: HourRange) {
+                ranges = listOf(next) + ranges.drop(1)
+                active.quietRanges = ranges
+                vm.jarvis.app.shell.planNextWake()
+            }
+            PrefSwitch("Quiet hours", if (quietOn) "Jarvis stays silent: ${HourRange.describe(ranges)}" else "Off: it may speak at any hour", quietOn, last = false) {
                 quietOn = it; active.quietHours = it; vm.jarvis.app.shell.planNextWake()
             }
             if (quietOn) {
                 ChoiceRow("Quiet from", null, listOf(21, 22, 23, 0).map { it to h(it) }, range.from.takeIf { it in listOf(21, 22, 23, 0) } ?: -1) {
-                    range = HourRange(it, range.to); active.quietRanges = listOf(range); vm.jarvis.app.shell.planNextWake()
+                    updateFirstRange(HourRange(it, range.to))
                 }
                 ChoiceRow("Until", null, listOf(5, 6, 7, 8, 9).map { it to h(it) }, range.to.takeIf { it in 5..9 } ?: -1) {
-                    range = HourRange(range.from, it); active.quietRanges = listOf(range); vm.jarvis.app.shell.planNextWake()
+                    updateFirstRange(HourRange(range.from, it))
                 }
             }
             ChoiceRow(

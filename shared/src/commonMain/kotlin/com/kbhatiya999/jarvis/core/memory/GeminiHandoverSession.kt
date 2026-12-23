@@ -158,7 +158,7 @@ class GeminiHandoverSession(
                         messages = working,
                         tools = TOOLS,
                         duty = Duty.HEAVY,
-                        needsTools = false,
+                        needsTools = true,
                         background = false,
                         providers = setOf(Provider.GEMINI),
                     ),

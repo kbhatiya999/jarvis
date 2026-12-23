@@ -106,8 +106,9 @@ internal fun OrbPanel(
     val quiet = quietUntil > System.currentTimeMillis()
     fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
 
-    val range = active.quietRanges.firstOrNull() ?: HourRange.NIGHT
-    fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r); shell.planNextWake() }
+    val ranges = active.quietRanges.ifEmpty { listOf(HourRange.NIGHT) }
+    val range = ranges.first()
+    fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r) + ranges.drop(1); shell.planNextWake() }
     val free = choices.freeFromHour
 
     val rows = buildList {
@@ -131,7 +132,7 @@ internal fun OrbPanel(
         add(PanelRow("Jarvis starts", active.pace.label,
             choices = SettingsMerged.Pace.entries.map { p -> PanelChoice(p.label, on = active.pace == p) { set { active.pace = p; shell.planNextWake() } } }))
         add(PanelRow(
-            "My day", if (active.quietHours) "${hour(range.from)}–${hour(range.to)}" else "Any hour",
+            "My day", if (active.quietHours) HourRange.describe(ranges).removePrefix("quiet ") else "Any hour",
             choices = listOf(
                 PanelChoice("Quiet from", subs = listOf(21, 22, 23, 0).map { h -> PanelChoice(hour(h), on = active.quietHours && range.from == h) { quietRange(HourRange(h, range.to)) } }),
                 PanelChoice("Quiet until", subs = listOf(5, 6, 7, 8, 9).map { h -> PanelChoice(hour(h), on = active.quietHours && range.to == h) { quietRange(HourRange(range.from, h)) } }),

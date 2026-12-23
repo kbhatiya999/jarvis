@@ -40,3 +40,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T25](../design-v2/todos.md#t25). a spoken someday item goes to the Someday list, not the in-tray, and each someday row has Drop.
 - **Not done:** not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/8.1 Small faults
+
+[T42](../design-v2/todos.md#t42). Battery Saver keeps event reactions, two wrong needsTools flags, extra quiet-hour ranges kept, a test no longer shares the global instance, emulator boot fails fast.
+- **Not done:** nothing checked on a device or emulator.
+- **Not compiled when committed, not tested.**

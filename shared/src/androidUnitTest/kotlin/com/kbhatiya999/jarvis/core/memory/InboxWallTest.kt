@@ -22,7 +22,7 @@ import kotlin.test.assertTrue
 
 /** Core inbox-wall safety: old writes off, write-cypher removed, queue filtered, typed/journal requests captured only. */
 class InboxWallTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val jarvis = Jarvis.fresh(FakePlatform())
     private val platform get() = jarvis.platform as FakePlatform
 
     private fun fine(s: String, p: JsonObject, w: Boolean) = if (w) qr(listOf("id"), listOf("row-1")) else if ("Person {id:'me'}" in s) profileRow() else qr(emptyList())

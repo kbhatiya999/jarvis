@@ -289,7 +289,7 @@ internal class VoiceToolsUseCase(
         talk.sweepParts = parts.size
         parts.forEachIndexed { i, part ->
             val request = Mind.sweepRequest(talk.proposals, part, i, parts.size)
-            val merged = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = true), noteWorked = false, onFailed = { JarvisLog.w("Memory", "sweep part ${i + 1}: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
+            val merged = tryEach(LlmRequest(duty = Duty.HEAVY, needsTools = false), noteWorked = false, onFailed = { JarvisLog.w("Memory", "sweep part ${i + 1}: ${it.model.id} failed (${it.error.brief}); trying the next") }) { model ->
                 asRefusal {
                     val reply = chat().chat(model, listOf(ChatMessage.System(Mind.SWEEP_SYSTEM), ChatMessage.User(request)), emptyList(), Mind.TIMEOUT_MS).text.orEmpty()
                     Proposals.mergeSweep(talk.proposals, reply, talk) ?: throw LlmException("gave nothing usable", unavailable = true, brief = "gave nothing usable")

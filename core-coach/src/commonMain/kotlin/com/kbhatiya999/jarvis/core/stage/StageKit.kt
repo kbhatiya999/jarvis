@@ -34,9 +34,12 @@ enum class MotionTier { FULL, REDUCED, STILL;
         val DEFAULT = REDUCED
         fun parse(value: String?): MotionTier = entries.firstOrNull { it.name.equals(value?.trim(), true) } ?: DEFAULT
 
-        /** The tier that is really used: the system's "remove animations" setting or Battery Saver forces [STILL], whatever the person chose. */
-        fun effective(chosen: MotionTier, systemAnimationsOff: Boolean, batterySaver: Boolean): MotionTier =
-            if (systemAnimationsOff || batterySaver) STILL else chosen
+        /** The tier that is really used: the system's "remove animations" setting forces [STILL]; Battery Saver caps [FULL] at [REDUCED] so reactions to real moments stay (§11). */
+        fun effective(chosen: MotionTier, systemAnimationsOff: Boolean, batterySaver: Boolean): MotionTier = when {
+            systemAnimationsOff -> STILL
+            batterySaver && chosen == FULL -> REDUCED
+            else -> chosen
+        }
     }
 }
 
