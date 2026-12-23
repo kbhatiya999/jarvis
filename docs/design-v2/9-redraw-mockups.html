@@ -3,29 +3,26 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Jarvis: one screen that redraws itself (round 2)</title>
+<title>Jarvis: one screen that redraws itself (round 3)</title>
 <style>
-:root{--ink:#f4efe6;--soft:#ddd7cd;--faint:#bdb6ab;--line:#ffffff17;--go:#7ee2a0;--care:#f2b35d;--bg:#0c0b0e}
+.phone,.phone.light{--ink:#23211e;--soft:#48443e;--faint:#635e56;--line:#00000017;--edge:#00000070;--go:#1d6f45;--goink:#fff;--care:#8f5200;--bg:#faf7f2;--card:#ffffff}
+body:has(#dk:checked) .phone:not(.light),.phone.dark{--ink:#f1ede6;--soft:#d9d4cb;--faint:#b8b2a8;--line:#ffffff1c;--edge:#ffffff70;--go:#8fd6a8;--goink:#0a2214;--care:#eeb567;--bg:#171614;--card:#24221f}
+:root{--pink:#f1ede6;--psoft:#c9c4bb}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:#1a191d;color:var(--ink);font:16px/1.45 system-ui,sans-serif;padding:32px 24px 64px}
+body{background:#33312e;color:var(--pink);font:16px/1.45 system-ui,sans-serif;padding:32px 24px 64px}
 h1{font:400 34px/1.15 Georgia,serif}
 h2{font:400 24px Georgia,serif;margin:56px 0 4px}
-.note{color:var(--soft);max-width:720px;margin-bottom:20px}
+.note{color:var(--psoft);max-width:720px;margin-bottom:20px}
 .row{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}
-figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spacing:.08em;text-transform:uppercase}
-.phone{width:360px;height:790px;border-radius:44px;background:var(--bg);overflow:hidden;position:relative;box-shadow:0 0 0 7px #000,0 0 0 8px #3a383f;display:flex;flex-direction:column}
-/* coach picture: an original abstract stand-in; the real picture stays */
-.art{position:absolute;inset:0 0 auto 0;height:330px;background:radial-gradient(60% 70% at 74% 8%,#8a5a2e99,transparent 70%),radial-gradient(70% 60% at 8% 0,#2c3f7a99,transparent 70%)}
-.art svg{position:absolute;right:6px;top:18px;width:170px;height:280px;opacity:.5}
-.art:after{content:"";position:absolute;inset:0;background:linear-gradient(#0c0b0e00 20%,var(--bg) 96%)}
-.art.dim{opacity:.35}
+figure figcaption{color:var(--psoft);font-size:13px;margin-bottom:8px;letter-spacing:.08em;text-transform:uppercase}
+.phone{width:360px;height:790px;border-radius:44px;background:var(--bg);color:var(--ink);overflow:hidden;position:relative;box-shadow:0 0 0 7px #000,0 0 0 8px #3a383f;display:flex;flex-direction:column}
 .page{position:relative;flex:1;padding:46px 28px 0;display:flex;flex-direction:column;min-height:0}
 .why{font-size:14px;color:var(--faint);display:flex;gap:8px;align-items:center}
-.why .ear{margin-left:auto;border:1px solid #ffffff70;border-radius:99px;padding:5px 12px;color:var(--ink);white-space:nowrap}
+.why .ear{margin-left:auto;border:1px solid var(--edge);border-radius:99px;padding:5px 12px;color:var(--ink);white-space:nowrap}
 .why.bare:before{display:none}
 .why:before{content:"";width:6px;height:6px;border-radius:50%;background:var(--soft)}
 .say{font:400 34px/1.18 Georgia,serif;letter-spacing:-.01em;margin-top:14px;text-wrap:balance}
-.say.big{font-size:36px;margin-top:64px}
+.say.big{font-size:36px;margin-top:40px}
 .say em{font-style:normal;color:var(--care)}
 .sub{color:var(--soft);margin-top:12px;font-size:16px}
 .push{flex:1}
@@ -41,8 +38,8 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .one .what{font:400 25px/1.22 Georgia,serif;margin-bottom:12px}
 .one .what small{display:block;font:14px system-ui;color:var(--faint);margin-bottom:4px}
 .acts{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
-.go{background:var(--go);color:#08210f;border-radius:99px;padding:12px 24px;font-weight:600;font-size:16px}
-.quiet{color:var(--ink);font-size:16px;padding:12px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:#ffffff66}
+.go{background:var(--go);color:var(--goink);border-radius:99px;padding:12px 24px;font-weight:600;font-size:16px}
+.quiet{color:var(--ink);font-size:16px;padding:12px 0;text-decoration:underline;text-underline-offset:4px;text-decoration-color:var(--edge)}
 /* ready replies: words, not buttons */
 .replies{list-style:none;border-top:1px solid var(--line);padding-top:6px;margin-bottom:8px}
 .replies li{min-height:44px;display:flex;align-items:center;justify-content:flex-end;text-align:right;font-size:16px;color:var(--ink)}
@@ -52,10 +49,10 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .home{font-size:14px;color:var(--soft);text-align:center;line-height:1.2;min-width:52px;min-height:44px;display:grid;place-content:center}
 .home b{display:block;font:400 22px/1 Georgia,serif;color:var(--ink)}
 .home.here{color:var(--soft)}
-.box{height:52px;border-bottom:1px solid #ffffff40;display:flex;align-items:center;color:var(--faint);font-size:17px;overflow:hidden;white-space:nowrap}
+.box{height:52px;border-bottom:1px solid var(--edge);display:flex;align-items:center;color:var(--faint);font-size:17px;overflow:hidden;white-space:nowrap}
 .box.typed{font-size:13.5px;color:var(--ink);border-color:var(--ink)}
 .box.typed:after{content:"";width:2px;height:22px;background:var(--ink);margin-left:2px;animation:blink 1s steps(2) infinite}
-.talk{width:58px;height:58px;border-radius:50%;border:1.5px solid #ffffffb0;display:grid;place-content:center}
+.talk{width:58px;height:58px;border-radius:50%;border:1.5px solid var(--edge);display:grid;place-content:center}
 .talk i{display:block;width:12px;height:22px;border-radius:8px;background:var(--ink)}
 .all{position:absolute;left:50%;transform:translateX(-50%);bottom:4px;padding:2px 24px;font-size:15px;color:var(--ink)}
 /* what I said */
@@ -71,7 +68,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .pick{list-style:none;margin-top:28px}
 .pick li{display:flex;justify-content:space-between;align-items:center;min-height:56px;border-bottom:1px solid var(--line);font-size:18px}
 .pick span{color:var(--faint);font-size:14px}
-.pick span.tap{color:var(--ink);border:1px solid #ffffff70;border-radius:99px;padding:8px 14px}
+.pick span.tap{color:var(--ink);border:1px solid var(--edge);border-radius:99px;padding:8px 14px}
 .rows{list-style:none;margin-top:18px}
 .rows li{display:flex;justify-content:space-between;align-items:center;min-height:48px;border-top:1px solid var(--line);font-size:16px}
 .rows li:after{content:"›";font-size:22px;color:var(--soft)}
@@ -93,26 +90,84 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 .wide .half{display:flex;flex-direction:column;min-height:0;position:relative}
 .wide .page{padding-top:34px}
 .wide .say.big{margin-top:20px}
-.wide .art{height:100%}
-.wide .art svg{width:240px;height:400px;right:40px;top:30px}
+.wide .half+.half{border-left:1px solid var(--line)}
+.label{font-size:14px;color:var(--faint)}
+.toggle{display:inline-flex;gap:20px;margin:0 0 8px;font-size:16px}
+.toggle input{margin-right:6px}
+/* another app, and the reminder card over it */
+.other{padding:36px 24px}
+.other i{display:block;height:12px;border-radius:6px;background:var(--line);margin:18px 0}
+.card{position:absolute;left:12px;right:12px;top:36px;background:var(--card);border-radius:20px;padding:16px;box-shadow:0 8px 30px #0004}
+.card .top{display:flex;gap:14px;align-items:center}
+.card b{display:block;font:400 21px/1.25 Georgia,serif}
+.card .acts{justify-content:flex-end;margin-top:10px;gap:20px}
+.pic{width:64px;height:64px;border-radius:16px;background:var(--line);flex:none;color:var(--faint)}
+.pic svg{width:100%;height:100%}
+.fan{display:flex;gap:14px;align-items:center;margin-top:30px}
+.fan p{font-size:16px;color:var(--soft)}
+.fan small{display:block;font-size:14px;color:var(--faint)}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px}
+.tiles div{height:160px;border-radius:16px;background:var(--line);display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:10px;font-size:15px;color:var(--soft)}
+.tiles svg{width:80px;height:110px;margin-bottom:auto}
+.sw{width:54px;height:32px;border-radius:99px;border:2px solid var(--edge);position:relative;flex:none}
+.sw:after{content:"";position:absolute;width:20px;height:20px;border-radius:50%;background:var(--faint);top:4px;left:4px}
+.sw.on{background:var(--go);border-color:var(--go)}.sw.on:after{left:28px;background:var(--goink)}
 </style>
 </head>
 <body>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="coach" viewBox="0 0 170 280">
-    <path fill="#e9c79a" d="M92 34a26 30 0 1 1-1 0zM58 108c10-18 58-20 72 0 12 24 14 70 20 172H34c6-90 8-148 24-172z"/>
-  </symbol>
+  <symbol id="standin" viewBox="0 0 64 64"><g fill="currentColor"><circle cx="32" cy="23" r="12"/><path d="M11 60c1-16 10-22 21-22s20 6 21 22z"/></g></symbol>
 </svg>
 
 <h1>One screen that redraws itself</h1>
-<p class="note">Round 2. Everything here is invented. The word <b>Listening</b> is always at the top; tap it to stop (it then says <b>Not listening</b>). The same two things never move: <b>My day</b> (bottom left) and the <b>box with the talk circle</b>. The top is for reading, the bottom for your thumb. Green means “do this”, amber means “careful”. The figure stands in for your coach picture.</p>
+<p class="note">Round 3. Everything here is invented. One plain look of the app’s own, in light and dark, with nothing behind the words. The word <b>Listening</b> is always at the top; tap it to stop. <b>My day</b> (bottom left) and the <b>box with the talk circle</b> never move. Green means “do this”, amber means “careful”. A persona, if you want one, shows up only in the moments in part 6.</p>
+<div class="toggle"><label><input type="radio" name="look" checked>Light</label><label><input type="radio" name="look" id="dk">Dark</label></div>
+
+
+<h2>Light and dark</h2>
+<p class="note">The same morning, both ways. It follows the phone’s own setting.</p>
+<div class="row">
+<figure><figcaption>Light</figcaption>
+<div class="phone light">
+<div class="page">
+  <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
+  <p class="say">Morning. Three things today. The rest can wait.</p>
+  <ul class="day">
+    <li><time>11:30</time><div>Parent meeting<small>leave by 11:00</small></div></li>
+    <li><time>late</time><div>Plumber<small>promised a time by yesterday</small></div></li>
+  </ul>
+  <ul class="rows"><li>2 questions for you</li><li>17 to hand over to Gemini</li></ul>
+  <div class="push"></div>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the school fees, 3,200</p>
+    <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
+  <ul class="replies"><li>I’m swamped today</li></ul>
+</div>
+<div class="bar"><div class="home here"><b>●</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure><figure><figcaption>Dark</figcaption>
+<div class="phone dark">
+<div class="page">
+  <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
+  <p class="say">Morning. Three things today. The rest can wait.</p>
+  <ul class="day">
+    <li><time>11:30</time><div>Parent meeting<small>leave by 11:00</small></div></li>
+    <li><time>late</time><div>Plumber<small>promised a time by yesterday</small></div></li>
+  </ul>
+  <ul class="rows"><li>2 questions for you</li><li>17 to hand over to Gemini</li></ul>
+  <div class="push"></div>
+  <div class="one"><p class="what"><small>Start here · <em style="font-style:normal;color:var(--care)">due today</em></small>Pay the school fees, 3,200</p>
+    <div class="acts"><span class="go">I paid it</span><span class="quiet">Not now</span></div></div>
+  <ul class="replies"><li>I’m swamped today</li></ul>
+</div>
+<div class="bar"><div class="home here"><b>●</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+</div>
 
 <h2>1 · Opening it in the morning</h2>
 <p class="note">Last night you left it on your bills. In the morning it starts again with your day, written, not spoken.</p>
 <div class="row">
 <figure><figcaption>Before · last night</figcaption>
-<div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page">
   <div class="why">You asked about bills<span class="ear">● Listening</span></div>
   <p class="say">Two to pay this week.</p>
@@ -127,7 +182,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </div></figure>
 
 <figure><figcaption>After · opened next morning</figcaption>
-<div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page in">
   <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
   <p class="say big">Morning. The dentist is at ten.</p>
@@ -148,7 +203,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <p class="note">You say it as it comes. No form, no sorting. It is kept at once, you see what was kept, and nothing gets a date until you pick one.</p>
 <div class="row">
 <figure><figcaption>Before · blurting it out</figcaption>
-<div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page">
   <div class="why">Your day<span class="ear">● Listening</span></div>
   <p class="say big">Morning. The dentist is at ten.</p>
@@ -164,7 +219,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </div></figure>
 
 <figure><figcaption>After · kept</figcaption>
-<div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page in">
   <div class="why">You told me something to remember<span class="ear">● Listening</span></div>
   <p class="say">Got it: renew the car insurance.</p>
@@ -186,7 +241,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <p class="note">Your own words come back with the day you said them, newest first. It does not guess or rewrite them.</p>
 <div class="row">
 <figure><figcaption>Before · asking</figcaption>
-<div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page">
   <div class="why">Your day<span class="ear">● Listening</span></div>
   <p class="say big">Morning. The dentist is at ten.</p>
@@ -243,7 +298,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <p class="note">It shows what it wants to move before moving anything. Things with a date stay. No blame, and one tap brings everything back.</p>
 <div class="row">
 <figure><figcaption>Before · saying so</figcaption>
-<div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page">
   <div class="why">Your day<span class="ear">● Listening</span></div>
   <p class="say big">Morning. Five things are on today.</p>
@@ -282,7 +337,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </div></figure>
 
 <figure><figcaption>Then · after your tap</figcaption>
-<div class="phone"><div class="art"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page in">
   <div class="why">Moved, as you asked<span class="ear">● Listening</span></div>
   <svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg>
@@ -301,7 +356,7 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 <p class="note">68 things open, 4 people to wait for, 2 questions, 17 things to hand over. You see one thing to do, two lines about today and two quiet doors. The number 68 is never shown.</p>
 <div class="row">
 <figure><figcaption>Morning · a very full life</figcaption>
-<div class="phone"><div class="art dim"><svg><use href="#coach"/></svg></div>
+<div class="phone">
 <div class="page in">
   <div class="why">A new day, so here is yours<span class="ear">● Listening</span></div>
   <p class="say">Morning. Three things today. The rest can wait.</p>
@@ -342,8 +397,56 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
 </div></figure>
 </div>
 
+<h2>6 · Where the persona lives now</h2>
+<p class="note">Only with <b>Fan extras</b> on. Never on the locked screen or in Payment mode, never for a private reminder, no sound unless you tap, never over a button. The figure is a plain stand-in.</p>
+<div class="row">
+<figure><figcaption>Reminder · extras off</figcaption>
+<div class="phone"><div class="other"><i></i><i style="width:70%"></i><i></i><i style="width:80%"></i><i></i><i style="width:55%"></i></div>
+<div class="card"><div class="top"><div><span class="label">Reminder · 4:00 pm</span><b>Call the dentist</b></div></div>
+<div class="acts"><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="go">Open</span></div></div></div></figure>
+<figure><figcaption>Reminder · extras on</figcaption>
+<div class="phone"><div class="other"><i></i><i style="width:70%"></i><i></i><i style="width:80%"></i><i></i><i style="width:55%"></i></div>
+<div class="card"><div class="top"><span class="pic" aria-label="stand-in picture"><svg><use href="#standin"/></svg></span><div><span class="label">Reminder · 4:00 pm</span><b>Call the dentist</b></div></div>
+<div class="acts"><span class="quiet">Play</span><span class="quiet">Close</span><span class="quiet">Snooze 15 min</span><span class="go">Open</span></div></div></div></figure>
+<figure><figcaption>Something done</figcaption>
+<div class="phone">
+<div class="page">
+  <div class="why">You said it is paid<span class="ear">● Listening</span></div>
+  <svg class="tick" viewBox="0 0 64 64" aria-label="done"><path d="M10 34l15 15 29-32"/></svg>
+  <p class="say">Paid. Off your list.</p>
+  <div class="undo"><u>Undo</u></div>
+  <div class="fan"><span class="pic" aria-label="stand-in picture"><svg><use href="#standin"/></svg></span><p>“That one is behind you.”<small>Jarvis coach line, not a quote</small></p></div>
+  <div class="push"></div>
+  <ul class="replies"><li>What’s next?</li></ul>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+<figure><figcaption>Fan corner · you opened it</figcaption>
+<div class="phone">
+<div class="page">
+  <div class="why">From Everything<span class="ear">● Listening</span></div>
+  <p class="say">Fan corner</p>
+  <div class="tiles"><div><svg viewBox="0 0 64 64"><use href="#standin"/></svg>Picture</div><div><svg viewBox="0 0 64 64"><use href="#standin"/></svg>▶ Clip</div><div><svg viewBox="0 0 64 64"><use href="#standin"/></svg>▶ Sound</div><div><svg viewBox="0 0 64 64"><use href="#standin"/></svg>Picture</div></div>
+  <div class="push"></div>
+  <ul class="rows" style="margin-bottom:8px"><li>Choose a persona</li><li>Where these come from</li></ul>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+<figure><figcaption>Settings · the one switch</figcaption>
+<div class="phone">
+<div class="page">
+  <div class="why">Settings<span class="ear">● Listening</span></div>
+  <p class="say">Settings</p>
+  <div class="push"></div>
+  <ul class="rows" style="margin-bottom:8px"><li>Silence for a while</li><li>My day</li></ul>
+  <div style="display:flex;gap:16px;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:16px 0 24px"><p>Fan extras<br><span class="label">A persona in a few small moments.<br>Off changes nothing else.</span></p><span class="sw" role="switch" aria-checked="false" aria-label="Fan extras, off"></span></div>
+</div>
+<div class="bar"><div class="home"><b>‹</b>My day</div><div class="box">Say or type…</div><div class="talk"><i></i></div><div class="all">Everything</div></div>
+</div></figure>
+</div>
+
 <h2>Unfolded · the morning</h2>
-<p class="note">Your day is said once. The other half gives the picture room and shows what is coming. The things you touch stay under your right thumb.</p>
+<p class="note">Your day is said once. The other half shows what is coming. The things you touch stay under your right thumb.</p>
 <figure>
 <div class="phone wide">
   <div class="half">
@@ -360,11 +463,11 @@ figure figcaption{color:var(--faint);font-size:13px;margin-bottom:8px;letter-spa
     </div>
   </div>
   <div class="half">
-    <div class="art"><svg><use href="#coach"/></svg></div>
+    
     <div class="page">
       <div class="why bare"><span class="ear">● Listening</span></div>
       <div class="push"></div>
-      <ul class="day" style="margin:0 0 20px;background:#0c0b0ee6;border-radius:12px;padding:4px 10px">
+      <p class="label">Coming</p><ul class="day" style="margin:4px 0 20px">
         <li><time>Wed 13</time><div>School fees</div></li>
         <li><time>Fri 15</time><div>Car service</div></li>
       </ul>

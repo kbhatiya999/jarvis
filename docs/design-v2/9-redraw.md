@@ -1,13 +1,13 @@
-# One screen that redraws itself (round 2, 2026-12-24)
+# One screen that redraws itself (round 3, 2026-12-24)
 
-Pictures: [9-redraw-mockups.html](9-redraw-mockups.html), invented data. Accepted by the `human` agent (by proxy) to be built; nothing is built yet. Follows [8-screens.md](8-screens.md).
+Pictures: [9-redraw-mockups.html](9-redraw-mockups.html), invented data. The redrawing screen is accepted by proxy (ADR-031); the persona moments (ADR-032) are not yet judged. Nothing is built. Follows [8-screens.md](8-screens.md).
 
 ## The screen
 
 - **Top: reading.** One line saying why it changed, one sentence, then the content as type and space.
 - **Bottom: thumb.** At most one green action, two or three ready replies, then the bar.
-- **The bar never moves:** My day (always returns there), the box, the talk circle, and **Everything** (today's Show all). No message can redraw it.
-- **Listening** is a word at the top, always visible; a tap stops it, another starts it. It replaces the second circle. Quiet-for-a-while and Payment mode stay in Settings, Everything and the quick tile.
+- **The bar never moves:** My day (always returns there), the box, the talk circle, and **Everything** (today's Show all).
+- **Listening** is a word at the top, always visible; a tap stops it, another starts it. It replaces the second circle. Quiet and Payment mode stay in Settings and Everything.
 
 | Shape | Used for |
 |---|---|
@@ -18,7 +18,7 @@ Pictures: [9-redraw-mockups.html](9-redraw-mockups.html), invented data. Accepte
 
 ## Catalogue (A2UI-shaped)
 
-Messages keep [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) names: `createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`, and `action` for a tap. A component is `{id, component, …}`; values bind with `{"@path": "/…"}`. Example: `{"id":"do","component":"Do","label":"I paid it"}` plus its action. Our own catalogue (`jarvis/1`), our own Compose code, no library yet.
+[A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) message names (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`, `action`), our own catalogue `jarvis/1`, our own Compose code, no library yet.
 
 | Component | Fields |
 |---|---|
@@ -35,7 +35,7 @@ Messages keep [A2UI 1.0](https://a2ui.org/specification/v1.0-a2ui/) names: `crea
 
 ## Rules or model
 
-**The model picks, the phone draws.** A model returns at most an intent and item ids. The phone fills the shape from its own data with fixed wording, so private text need not leave it and a bad answer cannot invent a button.
+**The model picks, the phone draws.** A model returns at most an intent and item ids. The phone fills the shape from its own data, so a bad answer cannot invent a button.
 
 | By rule, no model | By model |
 |---|---|
@@ -62,6 +62,18 @@ Today's `NextStep` puts questions and timed things ahead of due to-dos; T101 cha
 - **Questions** are a choice, one at a time: Answer in Gemini, Take it back where possible, Not sure.
 - **Gemini warnings** become the card only when something of yours cannot work (**Update Gemini**, then **Check Gemini now**). Otherwise they sit at the top of Hand over.
 
+## Look and persona
+
+One neutral look, light and dark, following the phone. Nothing behind text, no persona colours.
+
+With one switch, **Fan extras** (off at first), a persona appears in three places:
+
+- the reminder card: a small picture, sound only on Play;
+- something done: tick, picture, one stored line, silent;
+- **Fan corner**, opened from Everything: pictures, clips, sounds, sources.
+
+Never needed, never over a button, no model call. Not on a locked screen, in Payment mode, a call, Do Not Disturb or quiet time, nor for private items. Packs, import, Sources and the Persona Studio stay; a pack's colours go unused.
+
 ## Cost, per redraw
 
 Estimates.
@@ -79,14 +91,12 @@ One Groq model allows 8,000 tokens a minute and 200,000 a day ([limits seen 2026
 
 The zero-call row works. Free words are kept as said, with Undo: "Kept. I'll sort it when I'm back online."
 
-## Decided by proxy
-
-Talk circle beside the box. No second circle. "Swamped" asks first, then offers Undo. After keeping something, only Undo. Any quoted line opens; nothing found is said plainly.
-
 ## Open
 
-Do the talk circle's hold and slide gestures stay as they are?
+- The talk circle's hold and slide gestures: keep?
+- The Gemini persona skill changes how Gemini talks, not the app's look. Leave it?
+- Other colour themes: retire (T117)?
 
 ## Build steps
 
-T101–T111, with their order, are in [todos.md](todos.md#redraw).
+T101–T117, with their order, are in [todos.md](todos.md#redraw).

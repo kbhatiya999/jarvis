@@ -1180,7 +1180,7 @@ From [9-redraw.md](9-redraw.md) and its [pictures](9-redraw-mockups.html). It bu
 that changes shape. The `human` agent said "yes, have it built" (by proxy). Each screen change updates `docs/ui-design/requirements.md`
 in the same commit. Proofs that need a test run or an install wait for T3.8.
 
-**Build order:** T101, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111. One at a time where they share a file.
+**Build order:** T101, T112, T113, T102, T104, T103, T105, T107, T106, T108, T109, T110, T111, then T114, T116, T115, T117. One at a time where they share a file.
 
 <a id="t101"></a>
 **T101 · One description of the screen, and one rule for what leads** · M · F12, F16
@@ -1195,11 +1195,11 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 **T102 · The day shape, the bar that never moves, and "Listening"** · L · F9, F16
 - Status: not started.
 - Human: yes (design, round 1; the round 2 changes not yet judged)
-- Also: the coach picture stays; quiet-for-a-while and Payment mode must still be reachable; decide what the talk circle's hold and slide do before removing a circle.
+- Also: nothing behind the text (ADR-032); quiet-for-a-while and Payment mode must still be reachable; decide what the talk circle's hold and slide do before removing a circle.
 - **You notice:** a calm written day, the talk circle beside the box, the word Listening at the top, no floating circles.
 - Do: draw the day shape in Compose behind a switch; bar with My day, box, talk, Everything; Listening / Not listening at the top replaces the second circle (yes by proxy).
 - Done when: "I know where to tap, and I can stop it listening."
-- Proof: folded and unfolded against the pictures; large text; all text readable over the coach picture. After: T101.
+- Proof: folded and unfolded, light and dark, against the pictures; large text. After: T101.
 
 <a id="t104"></a>
 **T104 · It changes only when you act, and My day always brings you back** · S · F11
@@ -1282,6 +1282,60 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 - Do: a JSON form of the catalogue checked against A2UI 1.0; take a library only when its Compose renderer is stable.
 - Done when: "(behind the scenes)"
 - Proof: the app's screens round-trip through it. After: T108.
+
+<a id="t112"></a>
+**T112 · One plain look, light and dark** · L · owner: yes (a removal) · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** calm screens that follow the phone's light or dark; no figure, no persona colours.
+- Do: one app palette; take the backdrop and figure out of `living/LivingShell.kt` (`LivingWorld`, `PersonaLayer`, the persona's line and greetings in `LivingLines`); drop the stage colours (`LivingLook.Stage`, `LivingKit.kt`; `MainActivity` provider) and the persona theme override (`ThemeStore.applyPersonaTheme`, called from `AndroidPlatform` and `PersonaPluginsScreen`). Rewrite requirements §2, §9d, §10, §10a, §11 and §13.
+- Done when: "I can read every screen."
+- Proof: each screen in light and dark, with a persona pack still chosen. After: T101.
+
+<a id="t113"></a>
+**T113 · One "Fan extras" switch** · S · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** one switch in Settings, off until you turn it on.
+- Do: one setting every persona moment checks, with Payment mode, locked screen, call, Do Not Disturb, quiet and private items; no model call.
+- Done when: "Off, and it was gone."
+- Proof: off: every function still works and no persona shows. After: T112.
+
+<a id="t114"></a>
+**T114 · A reminder stays a reminder** · M · owner: yes (a removal) · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** the same card and buttons, with a small picture only when extras are on; nothing takes over the locked screen.
+- Do: `ReminderCard.kt`: show the card without pack media too (today it gives up), small picture, sound only on **Play**; remove the full-screen persona alert (`FullScreenPersonaAlertActivity`, its intent in `AndroidProactive.kt`). The notification stays.
+- Done when: "It reminded me and did not shout."
+- Proof: off, on, private, locked, Payment mode, no pack. After: T113.
+
+<a id="t115"></a>
+**T115 · A small moment when something is done** · S · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** a tick, and with extras on a small picture and one stored line for a moment.
+- Do: in the free space, never over Undo or replies; no sound; stored lines labelled "Jarvis coach line, not a quote".
+- Done when: "Nice, and it was not in my way."
+- Proof: extras on and off, large text, remove-animations. After: T102, T113.
+
+<a id="t116"></a>
+**T116 · The Fan corner** · M · owner: yes (a removal) · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** one place under Everything with the pack's pictures, clips, sounds and sources.
+- Do: replaces the Stage screen (route `stage`, rows in `SettingsScreen.kt` and `SettingsHubs.kt`) and the Persona plugins screen; keep `Sources.kt`, the pack store and import, `StageArt` and the Persona Studio. "Look & persona" becomes "Look".
+- Done when: "I go there when I want it."
+- Proof: no pack, bundled pack, imported pack; hidden when extras are off. After: T113.
+
+<a id="t117"></a>
+**T117 · Appearance has three choices** · S · owner: decide · ADR-032
+- Status: not started.
+- Human: not judged yet.
+- **You notice:** Match phone, Light, Dark.
+- Do: retire the other built-in themes, `assets/themes/` and pasted themes (`AppearanceScreen.kt`, `Theme.kt`). If you want to keep them, skip this one.
+- Done when: "I did not have to pick anything."
+- Proof: an old saved theme falls back to Match phone. After: T112.
 
 ---
 

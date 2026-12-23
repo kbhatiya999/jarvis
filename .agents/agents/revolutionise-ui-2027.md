@@ -25,7 +25,7 @@ A2UI (Apache-2.0, 1.0 on 2026-11-11) lets a model describe a screen as messages 
 
 - Android only; `shared/` must still compile for iOS. Domain stays free of UI types (hexagonal).
 - Free-tier models only: say what each redraw costs in calls and tokens, what is drawn with no model at all, and what happens offline or out of quota.
-- Coach pictures stay. The phone is a folding Pixel used one-handed with the right thumb; large screens cannot be locked to one shape.
+- The persona is optional fan service and never part of the app's look (ADR-032). The phone is a folding Pixel used one-handed with the right thumb; large screens cannot be locked to one shape.
 - Removing a feature needs the proxy's yes. PARA and GTD still work underneath, their words never shown.
 - The repo is public: mockups use invented data only. Run no build, test, install or phone command. Do not use agy when its quota is low.
 
