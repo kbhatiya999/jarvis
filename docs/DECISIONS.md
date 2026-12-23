@@ -258,3 +258,9 @@ Conditions:
 
 Reversible. Installing still needs the owner.
 
+## ADR-032 · The persona leaves the app's look (2026-12-24)
+
+Owner: "we can remove persona theme as well and use some other way to have persona do things instead of interfering with the app's UI. Basically persona becomes a superficial fan service."
+
+The app's screens get one neutral look of their own: no persona picture behind text, no persona colours or styling. The persona is an optional extra that shows up in moments, not in the interface. Nothing the person needs depends on it, and turning it off loses no function. This replaces "coach pictures stay" as a condition on screens (ADR-028 (11), ADR-031 mockups). Where the persona appears instead is being designed; persona assets and code are not deleted meanwhile.
+
