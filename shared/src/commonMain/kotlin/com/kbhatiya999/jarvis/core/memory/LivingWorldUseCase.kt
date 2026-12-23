@@ -104,7 +104,9 @@ internal class LivingWorldUseCase(
         val c = clock()
         val kind = ParaTree.kindOf(e)
         val changeId = "tier-a:living:$cleanId:$t0"
+        val recordOnlyDoneAt = spec.markDoneAt && spec.status == null
         val synth = when {
+            recordOnlyDoneAt -> null
             markDone -> PhoneChange(
                 id = changeId,
                 at = t0,
@@ -142,6 +144,27 @@ internal class LivingWorldUseCase(
             }
             patchCatalogue { cur ->
                 Overlay.projectCatalogue(cur, listOf(synth), t0)
+            }
+        }
+        if (recordOnlyDoneAt || markDone) {
+            patchCatalogue { cur ->
+                cur.map { if (it.id == cleanId) it.copy(doneAtMs = t0, updatedMs = t0) else it }
+            }
+            patchWs { cur ->
+                val nextAppts = cur.list("appointments").map { o ->
+                    if (apptIdOf(o) == cleanId) JsonObject(o + ("done_ms" to JsonPrimitive(t0))) else o
+                }
+                val nextDeadlines = cur.list("deadlines").map { o ->
+                    if (apptIdOf(o) == cleanId) JsonObject(o + ("done_ms" to JsonPrimitive(t0))) else o
+                }
+                cur.copy(
+                    sections = JsonObject(
+                        cur.sections + ("appointments" to JsonArray(nextAppts)) + ("deadlines" to JsonArray(nextDeadlines)),
+                    ),
+                )
+            }
+            horizon.value.appointments.firstOrNull { it.id == cleanId }?.let { h ->
+                updateHorizonAppointment(cleanId, h.copy(doneAtMs = t0))
             }
         }
         if (markDone) {
@@ -615,9 +638,17 @@ internal class LivingWorldUseCase(
         val minute = said.minute ?: ((at - (c.parseLocal("${c.localDate(at)}T00:00") ?: at)) / 60_000L).toInt()
         val starts = dayStart + minute * 60_000L
         if (starts <= t) return false to "That time has passed."
-        val old = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == one.first }
-        val ends = old?.endMs?.let { end -> old.atMs?.let { starts + (end - it) } }
-        if (!livingMoveAppointment(one.first, starts, ends, old?.repeat, old?.prepLeadMin, old?.leadDays, old?.countFromDone == true)) return false to "It was not moved."
+        val oldWs = currentWorkingSet()?.appointments.orEmpty().firstOrNull { it.id == one.first }
+        val oldH = horizon.value.appointments.firstOrNull { it.id == one.first }
+        val oldCat = projectedCatalogue().firstOrNull { it.id == one.first }
+        val oldStart = oldWs?.atMs ?: oldH?.atMs ?: oldCat?.startsMs
+        val oldEnd = oldWs?.endMs ?: oldH?.endMs ?: oldCat?.endsMs
+        val ends = oldEnd?.let { end -> oldStart?.let { starts + (end - it) } }
+        val repeat = oldWs?.repeat ?: oldH?.repeat ?: oldCat?.repeat
+        val prepLeadMin = oldWs?.prepLeadMin ?: oldH?.prepLeadMin ?: oldCat?.prepLeadMin
+        val leadDays = oldWs?.leadDays ?: oldH?.leadDays ?: oldCat?.leadDays
+        val countFromDone = (oldWs?.countFromDone ?: oldH?.countFromDone ?: oldCat?.countFromDone) == true
+        if (!livingMoveAppointment(one.first, starts, ends, repeat, prepLeadMin, leadDays, countFromDone)) return false to "It was not moved."
         onAppointmentsMoved()
         return true to "Moved ${one.second} to ${c.describe(starts)}."
     }

@@ -41,7 +41,7 @@ object TieredWall {
             "n.horizon = CASE WHEN \$set_horizon AND \$horizon IN ['today', 'week', 'month', 'future'] THEN \$horizon ELSE n.horizon END, " +
             "n.fit = CASE WHEN \$set_fit AND \$fit IN ['desk', 'home', 'calls', 'errands', 'anywhere'] THEN \$fit ELSE n.fit END, " +
             "n.status = CASE WHEN \$set_status AND \$status IN ['done', 'active', 'waiting'] THEN \$status ELSE n.status END, " +
-            "n.done_at = CASE WHEN \$set_status AND \$status = 'done' THEN datetime({epochMillis: toInteger(\$now_ms)}) ELSE n.done_at END, " +
+            "n.done_at = CASE WHEN \$set_done_at OR (\$set_status AND \$status = 'done') THEN datetime({epochMillis: toInteger(\$now_ms)}) ELSE n.done_at END, " +
             "n.waiting_since = CASE WHEN \$set_status AND \$status = 'waiting' THEN coalesce(n.waiting_since, datetime({epochMillis: toInteger(\$now_ms)})) WHEN \$set_status AND \$status IN ['active', 'done'] THEN null ELSE n.waiting_since END, " +
             "n.waiting_on = CASE WHEN \$set_waiting_on THEN left(\$waiting_on, 200) ELSE n.waiting_on END, " +
             "n.window_end = CASE WHEN \$clear_window_end THEN null ELSE n.window_end END, " +
@@ -266,10 +266,11 @@ object TieredWall {
             spec.fit?.let { put("fit", it) }
             spec.status?.let { put("status", it) }
             spec.waitingOn?.let { put("waiting_on", it) }
+            if (spec.markDoneAt) put("done_at_ms", nowMs)
         }.toString()
-        val changeKind = when (spec.status) {
-            "done" -> "done"
-            "waiting" -> "reorg"
+        val changeKind = when {
+            spec.status == "done" || spec.markDoneAt -> "done"
+            spec.status == "waiting" -> "reorg"
             else -> "reorg"
         }
         val params = buildJsonObject {
@@ -294,6 +295,7 @@ object TieredWall {
             put("fit", spec.fit.orEmpty())
             put("set_status", spec.status != null)
             put("status", spec.status.orEmpty())
+            put("set_done_at", spec.markDoneAt)
             put("set_waiting_on", spec.waitingOn != null)
             put("waiting_on", spec.waitingOn.orEmpty())
             put("clear_window_end", spec.clearWindowEnd)

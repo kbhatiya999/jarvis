@@ -31,6 +31,7 @@ fun DirectKnob.Spec.toDomainPatch(): ItemFieldPatch = ItemFieldPatch(
     summary = summary,
     fit = fit,
     waitingOn = waitingOn,
+    markDoneAt = markDoneAt,
 )
 
 /** Maps a domain [ItemFieldPatch] back to [DirectKnob.Spec] for [TieredWall] statement building. */
@@ -47,6 +48,7 @@ fun ItemFieldPatch.toDirectKnobSpec(): DirectKnob.Spec = DirectKnob.Spec(
     summary = summary,
     fit = fit,
     waitingOn = waitingOn,
+    markDoneAt = markDoneAt,
 )
 
 /**

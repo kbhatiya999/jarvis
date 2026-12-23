@@ -448,6 +448,12 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
                                     host.note(host.actions.moveAppointment(appt.id, startsMs, length?.let { startsMs + it }, appt.repeat, appt.prepLeadMin, appt.leadDays, appt.countFromDone))
                                     refreshTick++
                                 },
+                                onDone = if (appt.countFromDone) {
+                                    {
+                                        host.note(host.actions.done(appt.id))
+                                        refreshTick++
+                                    }
+                                } else null,
                                 appt = appt,
                                 onMove = { apptForm = ApptFormState.fromExisting(appt) },
                                 onCancel = { confirmCancelAppt = appt },
@@ -651,6 +657,7 @@ private fun AppointmentCard(
     onMove: () -> Unit,
     onCancel: () -> Unit,
     onSaid: (Long) -> Unit,
+    onDone: (() -> Unit)? = null,
 ) {
     val look = LocalLook.current
     val timeRange = buildString {
@@ -674,6 +681,7 @@ private fun AppointmentCard(
         Text(timeRange + leave, style = LivingType.small, color = look.muted)
         Text(appt.title, style = LivingType.title, color = look.text)
         if (open) LivingButtons {
+            if (onDone != null) LivingButton("Done", tone = LivingTone.GO, onClick = { open = false; onDone() })
             LivingButton("Move", tone = LivingTone.MOVE, onClick = onMove)
             LivingButton("Cancel", tone = LivingTone.DESTRUCTIVE, onClick = onCancel)
         }

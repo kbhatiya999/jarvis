@@ -976,6 +976,27 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             return if (memory.livingCanWriteDirect() && !memory.wall) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
         }
 
+        val wsAppt = ws?.appointments.orEmpty().firstOrNull { it.id == cleanId }
+        val wsDeadline = ws?.deadlines.orEmpty().firstOrNull { it.id == cleanId }
+        val hAppt = memory.horizon.value.appointments.firstOrNull { it.id == cleanId }
+        val repeat = CalendarSchedule.normalizeRepeat(wsAppt?.repeat ?: wsDeadline?.repeat ?: entry?.repeat ?: hAppt?.repeat)
+        val countFromDone = (wsAppt?.countFromDone == true) ||
+            (wsDeadline?.countFromDone == true) ||
+            (entry?.countFromDone == true) ||
+            (hAppt?.countFromDone == true)
+        val isAppointment = (entry != null && "Appointment" in entry.kinds) || wsAppt != null || hAppt != null
+        if (repeat != null && countFromDone) {
+            val canOnline = memory.livingCanWriteDirect()
+            val spec = DirectKnob.Spec(markDoneAt = true, summary = "done (counts from today)")
+            val directApplied = memory.livingApplyDirect(cleanId, spec, op = null, markDone = true, cancelTimer = false)
+            if (isAppointment) com.kbhatiya999.jarvis.appointmentsChanged()
+            if (!directApplied) {
+                memory.livingDoneFallback(cleanId)
+                return Outcome.SAVED_WILL_SYNC
+            }
+            return if (canOnline) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+        }
+
         val canOnline = memory.livingCanWriteDirect()
         val spec = DirectKnob.Spec(status = "done", clearWindowEnd = true, summary = "done")
         val directApplied = memory.livingApplyDirect(cleanId, spec, op = null, markDone = true, cancelTimer = true)

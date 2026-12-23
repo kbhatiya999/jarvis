@@ -42,6 +42,7 @@ data class ItemFieldPatch(
     val summary: String = "",
     val fit: String? = null,
     val waitingOn: String? = null,
+    val markDoneAt: Boolean = false,
 )
 
 /**
