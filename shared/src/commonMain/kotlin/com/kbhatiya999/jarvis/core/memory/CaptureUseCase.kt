@@ -20,6 +20,7 @@ import com.kbhatiya999.jarvis.core.persona.PersonaPlugin
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.domain.MemoryWritePort
+import com.kbhatiya999.jarvis.domain.PendingFinder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -80,6 +81,7 @@ internal class CaptureUseCase(
     private val addToShoppingChecklist: suspend (String?, List<String>, Source) -> String = { _, _, _ -> "" },
     private val readShoppingChecklist: suspend (String?) -> String = { "" },
     private val addWaitingFor: (String?, String?, String?, (String) -> Unit) -> Unit = { _, _, _, _ -> },
+    private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
 ) {
     fun input(source: Source, taskClass: TaskClass): RouteInput {
         val snapshot = routingSnapshot()
@@ -181,6 +183,18 @@ internal class CaptureUseCase(
                     chats.markSaidDigested(chats.runThread ?: chats.current(), text)
                     chats.note(Message.ROUTE, "t55 · handled on-device (${intent::class.simpleName})")
                     return Answer.Replied(reply, wrote = wrote)
+                }
+            }
+            // T29: "What's pending?" (English or Hinglish) answers directly on-device over NowPicker rules (offline too).
+            val isPending = PendingFinder.isPendingQuery(text)
+            val isRest = !isPending && PendingFinder.isRestQuery(text)
+            if (isPending || isRest) {
+                val ans = pendingAnswer(isRest, false)
+                if (ans.text.isNotBlank()) {
+                    chats.add(chats.current(), Message.JARVIS, ans.text)
+                    chats.markSaidDigested(chats.runThread ?: chats.current(), text)
+                    chats.note(Message.ROUTE, "t29 · handled on-device (${if (isRest) "rest" else "pending"})")
+                    return Answer.Replied(ans.text, wrote = false)
                 }
             }
         }

@@ -199,3 +199,9 @@ Remarks flush behind the wall (in 145/22.1) and late-read talks enter the log; a
 [T26](../design-v2/todos.md#t26). bills on calendar entries with an amount (may be unknown), one-step change for this month, one warning for a week with big payments (default 5000); amounts private.
 - **Not done:** nothing is paid; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/27.1 'What's pending?' answered short
+
+[T29](../design-v2/todos.md#t29). three things that would hurt if missed, then 'want the rest?'; no office work on weekend evenings.
+- **Not done:** not tried.
+- **Not compiled when committed, not tested.**

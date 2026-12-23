@@ -33,8 +33,8 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         fn(BLOCK_ITEM, "Record an obstacle/blocker stopping an item right now.",
             "item" to "Title or id of the blocked item.",
             "blocker" to "What is blocking it."),
-        fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, errands, anywhere, or all). With context=\"errands\", also reads back open shopping checklist items.",
-            "context" to "all, desk, home, calls, errands, or anywhere.", optional = setOf("context")),
+        fn(NEXT_ACTIONS, "List top GTD Next Actions right now, optionally filtered by @context (desk, home, calls, errands, anywhere, or all). Use context=\"pending\" for \"What's pending?\" (top three that hurt if missed, then \"Want the rest?\") and context=\"pending_rest\" for the rest. With context=\"errands\", also reads back open shopping checklist items.",
+            "context" to "all, pending, pending_rest, desk, home, calls, errands, or anywhere.", optional = setOf("context")),
         fn(WAITING_FOR, "List GTD Waiting For items or add a new waiting-for or owed item with an optional follow-up date.",
             "add" to "Optional item description to add; leave empty to list.",
             "person" to "Optional person/party waited on.",
@@ -191,7 +191,17 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                 }
             NEXT_ACTIONS ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
-                else reply(ok(jarvis.memory.nextActionsText(args.str("context").ifBlank { null })))
+                else {
+                    val ctx = args.str("context").ifBlank { null }
+                    val key = ctx?.trim()?.lowercase()?.removePrefix("@")
+                    if (key == "pending" || key == "pending_rest" || key == "rest") {
+                        val ans = jarvis.memory.pendingAnswer(showRest = key != "pending", forSpeech = true)
+                        if (ans.redactedForSpeech) jarvis.chats.note(Message.JARVIS, ans.unmaskedText)
+                        reply(ok(ans.text))
+                    } else {
+                        reply(ok(jarvis.memory.nextActionsText(ctx)))
+                    }
+                }
             WAITING_FOR ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {

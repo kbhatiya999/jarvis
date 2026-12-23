@@ -961,6 +961,28 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                 ),
             )
         }
+        // T29: "What's pending?" returns the three things that will hurt if missed (or the rest); no counts.
+        val isPending = com.kbhatiya999.jarvis.domain.PendingFinder.isPendingQuery(q)
+        val isRest = !isPending && com.kbhatiya999.jarvis.domain.PendingFinder.isRestQuery(q)
+        if (isPending || isRest) {
+            val result = memory.pendingResult()
+            val items = if (isRest) result.rest else result.top
+            val catById = memory.livingCatalogue().associateBy { it.id }
+            return items.map { item ->
+                val entry = catById[item.id]
+                ListRow(
+                    id = item.id,
+                    title = com.kbhatiya999.jarvis.domain.PendingFinder.cleanTitle(item.title),
+                    detail = item.dueMs?.let { ms -> shortWhen(ms, nowMs) },
+                    trailing = entry?.let { ParaTree.kindOf(it) } ?: "Task",
+                    opensProject = entry?.let { "Project" in it.kinds } ?: false,
+                    actionable = entry?.archived != true,
+                    body = entry?.body,
+                    matchedWords = emptyList(),
+                    archived = entry?.archived == true,
+                )
+            }
+        }
         val catById = memory.livingCatalogue().associateBy { it.id }
         val seen = HashSet<String>()
         // 92/3.31 fetch 50 so many archived hits cannot crowd out active ones before keeping top 25

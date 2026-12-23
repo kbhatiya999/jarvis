@@ -2293,6 +2293,14 @@ class Memory internal constructor(
     /** Context-filtered GTD Next Actions text for Live Voice. */
     fun nextActionsText(context: String?): String = nowActionUseCase.nextActionsText(context)
 
+    fun pendingResult(): com.kbhatiya999.jarvis.domain.PendingFinder.Result = nowActionUseCase.pendingResult()
+
+    fun pendingAnswer(
+        showRest: Boolean = false,
+        forSpeech: Boolean = false,
+    ): com.kbhatiya999.jarvis.domain.PendingFinder.FormattedAnswer =
+        nowActionUseCase.pendingAnswer(showRest = showRest, forSpeech = forSpeech, headphones = proactiveHost?.senses()?.headphones == true)
+
     /** Reads or queues a GTD Waiting For item by voice. */
     fun voiceWaitingFor(addText: String?, person: String?, followUp: String? = null, done: (String) -> Unit): Unit = nowActionUseCase.voiceWaitingFor(addText, person, followUp, done)
 
@@ -2982,6 +2990,7 @@ class Memory internal constructor(
             addToShoppingChecklist = { hint, items, source -> livingWorldUseCase.addToShoppingChecklist(hint, items, source) },
             readShoppingChecklist = { hint -> livingWorldUseCase.readShoppingChecklist(hint) },
             addWaitingFor = { add, person, followUp, done -> nowActionUseCase.voiceWaitingFor(add, person, followUp, done) },
+            pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
         )
     }
 
@@ -3364,6 +3373,7 @@ class Memory internal constructor(
             handOffBacklog = { target, interactive, copyOnly, autoReturn -> handOffBacklog(target, interactive, copyOnly, autoReturn) },
             headphones = { proactiveHost?.senses()?.headphones == true },
             recallRemark = { topic -> localSearchUseCase.recallRemark(topic, privateAllowed = true, includeVault = false) },
+            pendingAnswer = { showRest, forSpeech -> pendingAnswer(showRest = showRest, forSpeech = forSpeech) },
             applyDirectKnobUpdate = { itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady ->
                 applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
             },

@@ -22,6 +22,7 @@ import com.kbhatiya999.jarvis.domain.CommandResult
 import com.kbhatiya999.jarvis.domain.ItemMatch
 import com.kbhatiya999.jarvis.domain.MatchCandidate
 import com.kbhatiya999.jarvis.domain.MatchResult
+import com.kbhatiya999.jarvis.domain.PendingFinder
 import com.kbhatiya999.jarvis.domain.PlanningCommandPort
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import dev.freellm.ToolCall
@@ -342,9 +343,40 @@ internal class NowActionUseCase(
         }
     }
 
+    /** T29: "What's pending?" selector over [NowPicker] rules. */
+    fun pendingResult(): PendingFinder.Result {
+        val ws = currentWorkingSet()
+        val c = clock()
+        val t = now()
+        val dayMode = ws?.activeDayMode(t) ?: DayMode.defaultForIsoDow(c.dayOfWeek(t))
+        return PendingQuery.find(
+            ws = ws,
+            catalogue = projectedCatalogue(),
+            hiddenIds = blockedNowIds.value,
+            clock = c,
+            nowMs = t,
+            dayMode = dayMode,
+        )
+    }
+
+    /** T29: Plain-word formatted pending answer (no counts; speech respects PrivacyPolicy). */
+    fun pendingAnswer(
+        showRest: Boolean = false,
+        forSpeech: Boolean = false,
+        headphones: Boolean = false,
+    ): PendingFinder.FormattedAnswer = PendingFinder.format(
+        result = pendingResult(),
+        showRest = showRest,
+        forSpeech = forSpeech,
+        headphones = headphones,
+    )
+
     /** Context-filtered GTD Next Actions text for Live Voice. */
     fun nextActionsText(context: String?): String {
-        val ctx = when (context?.trim()?.lowercase()?.removePrefix("@")) {
+        val key = context?.trim()?.lowercase()?.removePrefix("@")
+        if (key == "pending") return pendingAnswer(showRest = false, forSpeech = true).text
+        if (key == "pending_rest" || key == "rest") return pendingAnswer(showRest = true, forSpeech = true).text
+        val ctx = when (key) {
             "desk" -> GtdContext.DESK
             "home" -> GtdContext.HOME
             "calls", "call" -> GtdContext.CALLS

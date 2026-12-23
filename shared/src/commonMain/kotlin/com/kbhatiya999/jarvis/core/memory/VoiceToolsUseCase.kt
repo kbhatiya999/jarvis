@@ -16,6 +16,7 @@ import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.Hit
 import com.kbhatiya999.jarvis.core.memory.local.LocalSearch
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.PendingFinder
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import dev.freellm.ChatClient
 import dev.freellm.ChatMessage
@@ -93,6 +94,7 @@ internal class VoiceToolsUseCase(
     ) -> String,
     private val headphones: () -> Boolean = { false },
     private val recallRemark: (String) -> Hit? = { null },
+    private val pendingAnswer: (Boolean, Boolean) -> PendingFinder.FormattedAnswer = { _, _ -> PendingFinder.FormattedAnswer("", "", false) },
 ) {
     /** 16/4.3: one notes update at a time across talks. */
     private val mindLock = Mutex()
@@ -361,6 +363,16 @@ internal class VoiceToolsUseCase(
                 return Answer.Replied(PrivacyPolicy.PRIVATE_VOICE_NOTICE, wrote = false)
             }
             return Answer.Replied(line, wrote = false)
+        }
+        // T29: "What's pending?" (English or Hinglish) answers directly on-device over NowPicker rules.
+        val isPending = PendingFinder.isPendingQuery(about)
+        val isRest = !isPending && PendingFinder.isRestQuery(about)
+        if (isPending || isRest) {
+            val ans = pendingAnswer(isRest, true)
+            if (ans.text.isNotBlank()) {
+                if (ans.redactedForSpeech) chats.note(Message.JARVIS, ans.unmaskedText)
+                return Answer.Replied(ans.text, wrote = false)
+            }
         }
         val curWs = currentWorkingSet()
         val cat = projectedCatalogue()
