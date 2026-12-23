@@ -117,6 +117,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                 }
                 if (shown.doors.isNotEmpty()) LivingButtons { shown.doors.forEach { d -> LivingButton(d.label) { host.open(LivingRoute.Handover) } } }
                 NextStepCard(vm, host, fix, onFix, onLater, questions, given = shown.card, swampAsked = Redraw.swampAsked, onActed = { acted++ })
+                // asked once: coming back to the day later does not reopen the proposal
+                androidx.compose.runtime.LaunchedEffect(Redraw.swampAsked) { if (Redraw.swampAsked > 0) Redraw.swampAsked = 0 }
             }
             is Redraw.Shape.Kept -> KeptShape(vm, s.words)
             is Redraw.Shape.Found -> FoundShape(host, s.topic)

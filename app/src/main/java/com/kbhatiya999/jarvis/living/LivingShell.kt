@@ -500,7 +500,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 onDismiss = { paymentOpen = false },
             )
             if (sourcesOpen) SourcesPane(personaId) { sourcesOpen = false }
-            if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = orbRoom)) {
+            if (undoIds.isNotEmpty()) Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(bottom = if (REDRAW) 80.dp else orbRoom)) {
                 // 144/3.1 the button says what it takes back
                 val one = changes.firstOrNull { it.id == undoIds.first() }
                 val what = if (undoIds.size > 1) "${undoIds.size} changes" else one?.let { com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.describe(it) { at -> com.kbhatiya999.jarvis.PhoneClock.describe(at) }.take(48) }.orEmpty()
@@ -526,7 +526,7 @@ fun LivingShell(vm: JarvisViewModel) {
                         if (OneJarvis.chat?.let { it.sendText(clean); true } != true && !ActiveModeService.say(clean)) vm.sendText(clean)
                     }
                 }
-                Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = orbRoom)) {
+                Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = if (REDRAW) 80.dp else orbRoom)) {
                     Column(Modifier.clip(RoundedCornerShape(20.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(c.question, style = LivingType.body, color = look.text)
                         if (c.why.isNotBlank()) Text(c.why, style = LivingType.small, color = look.muted)
