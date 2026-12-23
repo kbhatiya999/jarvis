@@ -67,7 +67,7 @@ class ClipViewActivity : ComponentActivity() {
         val initialSound = FanExtras.startWithSound(this)
 
         setContent {
-            val look = LivingLook.plain(dark = true)
+            val look = LivingLook.plain()
             androidx.compose.runtime.CompositionLocalProvider(LocalLook provides look) {
                 ClipScreen(
                     path = path,
@@ -200,7 +200,7 @@ private fun ClipScreen(
             }
         }
 
-        Column(Modifier.fillMaxSize().background(look.bg)) {
+        Column(Modifier.fillMaxSize().background(look.sky)) {
             Box(
                 Modifier
                     .weight(1f)
@@ -240,7 +240,7 @@ private fun ClipScreen(
                             .align(Alignment.BottomCenter)
                             .padding(horizontal = 16.dp, vertical = 14.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(look.bg.copy(alpha = 0.82f))
+                            .background(look.sky.copy(alpha = 0.82f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {
                         Text(caption!!, style = LivingType.body, color = look.text)
@@ -290,7 +290,7 @@ private fun ClipScreen(
         }
     } else {
         Column(
-            Modifier.fillMaxSize().background(look.bg).padding(24.dp),
+            Modifier.fillMaxSize().background(look.sky).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
