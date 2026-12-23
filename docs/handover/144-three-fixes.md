@@ -90,6 +90,12 @@ exact timer until Edit or Approve. **Not compiled, not tested.**
 [T12](../design-v2/todos.md#t12). With memory off the sheet says "Not saved" and keeps the text; typing while it closes cannot bring a saved
 draft back. **Not compiled, not tested.**
 
+### 144/6.2 The next action says what happened
+
+[T32](../design-v2/todos.md#t32). Never "Done" for a write that may be queued. A private project's step is not copied to the in-tray; it says
+"Not saved" and the words stay on screen. **Not done:** a star or field edit just before may make sync refuse the queued step.
+**Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

@@ -188,7 +188,9 @@ fun ProjectsPane(host: LivingHost, modifier: Modifier = Modifier, embedded: Bool
                 val text = draft.trim()
                 addAction = null
                 if (text.isNotEmpty()) scope.launch {
-                    host.note(LivingV2.actions.addProjectNextAction(p.id, p.title, text))
+                    val outcome = LivingV2.actions.addProjectNextAction(p.id, p.title, text)
+                    host.note(outcome)
+                    if (outcome == Outcome.NOT_SAVED) { draft = text; addAction = p } // 144/6.2 the words stay on screen
                     tick++
                 }
             } },

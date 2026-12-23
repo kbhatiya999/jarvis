@@ -281,16 +281,16 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
         val hasItem = jarvis.app.items.itemDetail(projectId) != null
         val canDirect = tray.livingCanWriteDirect()
         val canUseAddTask = hasItem && (if (wall) supportsAddTask else canDirect)
-        if (!canUseAddTask) {
+        // 144/6.2 the in-tray fallback stores words as normal, so a private project's step is not put there
+        fun keepInTray(): Outcome {
+            if (!jarvis.memory.enabled || cat().firstOrNull { it.id == projectId }?.visibility != "normal") return Outcome.NOT_SAVED
             jarvis.memory.livingCapture("$projectTitle: next action: $clean")
             return Outcome.KEPT_NOT_ADDED
         }
+        if (!canUseAddTask) return keepInTray()
         val res = jarvis.app.items.addProjectNextAction(projectId, clean)
-        if (!res.ok) {
-            jarvis.memory.livingCapture("$projectTitle: next action: $clean")
-            return Outcome.KEPT_NOT_ADDED
-        }
-        return if (!wall && canDirect) Outcome.APPLIED else Outcome.SAVED_WILL_SYNC
+        if (!res.ok) return keepInTray()
+        return Outcome.SAVED_WILL_SYNC // 144/6.2 a direct write may only be queued: never "Done"
     }
     override fun unschedule(id: String) = result(true).also { tray.unschedule(id, titleOf(id)) }
     override fun moveTo(id: String, to: Pillar): Outcome {
