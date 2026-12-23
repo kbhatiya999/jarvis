@@ -16,6 +16,8 @@ import com.kbhatiya999.jarvis.core.memory.local.WordIndex
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSetReader
 import com.kbhatiya999.jarvis.core.memory.local.WriteQueue
+import com.kbhatiya999.jarvis.domain.HardRules
+import com.kbhatiya999.jarvis.domain.RemarkLog
 import dev.freellm.ModelRef
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -39,6 +41,7 @@ internal class LocalSearchUseCase(
     private val nowBrief: (privateAllowed: Boolean) -> String?,
     private val clock: () -> AgentClock,
     private val now: () -> Long,
+    private val remarkLog: RemarkLog? = null,
 ) {
     private var index: WordIndex? = null
     private var indexKey: List<Any?> = emptyList()
@@ -60,9 +63,20 @@ internal class LocalSearchUseCase(
         val ws = currentWorkingSet()
         // T28: include unsettled phone changes in both the cache key and the indexed catalogue.
         val shownChanges = changes.shown()
-        val key = listOf(cat?.readAt, ws?.readAt, chats.revision, queue.pending.value, shownChanges)
+        val key = listOf(cat?.readAt, ws?.readAt, chats.revision, queue.pending.value, shownChanges, remarkLog?.revision)
         index?.takeIf { key == indexKey }?.let { return SearchSource(key, it, emptyList()) }
-        return SearchSource(key, null, LocalSearch.docs(projectedCatalogue(), ws, chats.allLines(), queue.items()) { chats.hitId(it) })
+        return SearchSource(
+            key,
+            null,
+            LocalSearch.docs(
+                projectedCatalogue(),
+                ws,
+                chats.allLines(),
+                queue.items(),
+                chatId = { chats.hitId(it) },
+                remarks = remarkLog?.all().orEmpty(),
+            ),
+        )
     }
 
     /**
@@ -93,6 +107,22 @@ internal class LocalSearchUseCase(
         val hits = withContext(Dispatchers.Default) { idx.search(words, limit, at, mode) { privateAllowed || it.visibility == "normal" } }
         SearchTimes.add(started.elapsedNow().inWholeMilliseconds)
         return hits
+    }
+
+    /**
+     * T58: On-device single-fact recall over indexed talk-log remarks.
+     * Vault remarks are excluded unless [includeVault]; private remarks are excluded unless [privateAllowed]
+     * (so third-party providers never see them). Forgotten lines are never in the index.
+     */
+    fun recallRemark(query: String, privateAllowed: Boolean = true, includeVault: Boolean = false): Hit? {
+        val source = searchSource()
+        val idx = source.cached ?: WordIndex(source.docs).also { index = it; indexKey = source.key }
+        val hits = idx.search(query, limit = 25, now = now(), mode = settings.searchMode) { d ->
+            d.kind == LocalSearch.KIND_REMARK &&
+                (includeVault || d.visibility != HardRules.VISIBILITY_VAULT) &&
+                (privateAllowed || d.visibility == HardRules.VISIBILITY_NORMAL)
+        }
+        return LocalSearch.pickRemark(hits)
     }
 
     /** 83/1.1 True when searches on this phone usually (the median of the last 20) take more than 150 ms. */

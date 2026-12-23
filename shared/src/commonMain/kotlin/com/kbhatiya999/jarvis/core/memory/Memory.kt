@@ -591,6 +591,10 @@ class Memory internal constructor(
     /** [searchHere] as plain lines, as the model and the chat's search box read it. */
     fun searchText(words: String, privateAllowed: Boolean = true): String = localSearchUseCase.searchText(words, privateAllowed)
 
+    /** T58: On-device single-fact recall over indexed talk-log remarks (forgotten never returned, vault excluded by default). */
+    fun recallRemark(query: String, privateAllowed: Boolean = true, includeVault: Boolean = false): com.kbhatiya999.jarvis.core.memory.local.Hit? =
+        localSearchUseCase.recallRemark(query, privateAllowed, includeVault)
+
     /** Reads the working set when the copy is older than [maxAgeMs] (or missing). */
     suspend fun refreshIfStale(maxAgeMs: Long = 30 * 60_000L) = localSearchUseCase.refreshIfStale(maxAgeMs)
 
@@ -2757,6 +2761,7 @@ class Memory internal constructor(
             nowBrief = { nowBrief(it) },
             clock = { jarvis.agent.clock },
             now = { now },
+            remarkLog = remarkLog,
         )
     }
 
@@ -3318,6 +3323,8 @@ class Memory internal constructor(
             scheduleFollowUp = { scheduleFollowUp() },
             readPhoneSyncVersion = { readPhoneSyncVersion() },
             handOffBacklog = { target, interactive, copyOnly, autoReturn -> handOffBacklog(target, interactive, copyOnly, autoReturn) },
+            headphones = { proactiveHost?.senses()?.headphones == true },
+            recallRemark = { topic -> localSearchUseCase.recallRemark(topic, privateAllowed = true, includeVault = false) },
             applyDirectKnobUpdate = { itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady ->
                 applyDirectKnobUpdate(itemId, title, code, kind, pacerKey, spec, fromVoice, onVoiceReady)
             },

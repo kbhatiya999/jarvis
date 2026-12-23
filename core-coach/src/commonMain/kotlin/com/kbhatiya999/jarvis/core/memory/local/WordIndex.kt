@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory.local
 
 import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.domain.Remark
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlin.math.exp
@@ -145,12 +146,61 @@ class WordIndex(private val docs: List<Doc>) {
  * lately), the chats, and raw words still waiting in the outbox. Pure, so tests feed it directly.
  */
 object LocalSearch {
-    /** T28: search result ranking order: Projects, Areas, Resources, other active items, Archive. */
+    /** T28: search result ranking order: Projects, Areas, Resources, other active items (and fact remarks), Archive, chatter/question remarks. */
     const val RANK_PROJECT = 0
     const val RANK_AREA = 1
     const val RANK_RESOURCE = 2
     const val RANK_OTHER = 3
+    const val RANK_REMARK_FACT = 3
     const val RANK_ARCHIVE = 4
+    const val RANK_REMARK_CHATTER = 5
+    const val KIND_REMARK = "remark"
+
+    private val QUESTION_START = Regex(
+        """(?i)^\s*(?:what|where|when|who|why|how|which|did|does|do|is|are|was|were|can|could|should|would|will|have|has|kya|kab|kahan|kahaan|kaise|kyun|kyu|kaun)\b""",
+    )
+    private val RECALL_PATTERNS = listOf(
+        Regex("""(?i)^(?:do you remember |remind me |tell me )?(?:what|anything)\s+(?:did i|have i|i)\s+(?:say|said|mention|mentioned|tell|told)(?:\s+you)?\s+(?:about|regarding|on)\s+(.+)$"""),
+        Regex("""(?i)^(?:did i|have i)\s+(?:ever\s+)?(?:say|mention)(?:\s+anything)?(?:\s+about)?\s+(.+)$"""),
+        Regex("""(?i)^maine\s+(.+?)\s+ke\s+baa?re?\s+mei?n?\s+kya\s+(?:kaha|bola)(?:\s+tha)?$"""),
+        Regex("""(?i)^(.+?)\s+ke\s+baa?re?\s+mei?n?\s+(?:maine\s+)?kya\s+(?:kaha|bola)(?:\s+tha)?$"""),
+        Regex("""(?i)^kya\s+(?:kaha|bola)(?:\s+tha)?\s+maine\s+(.+)$"""),
+    )
+
+    /** True when [text] is a question rather than a stated fact (T58). */
+    fun isQuestionRemark(text: String): Boolean {
+        val t = text.trim()
+        return t.isNotEmpty() && (t.endsWith('?') || QUESTION_START.containsMatchIn(t))
+    }
+
+    /** Extracts the topic X from English or Hinglish "what did I say about X?" questions, or null (T58). */
+    fun recallQuery(text: String): String? {
+        val clean = text.trim().trimEnd('?', '.', '!', ' ').trim()
+        if (clean.length < 4) return null
+        for (re in RECALL_PATTERNS) {
+            val m = re.matchEntire(clean) ?: continue
+            val topic = m.groupValues[1].trim().trim('"', '\'', '?', '.', '!', ' ')
+            if (topic.length >= 2) return topic
+        }
+        return null
+    }
+
+    /** T58: picks the single best remark hit — facts strictly before chatter/questions, then matches, score, newest date. */
+    fun pickRemark(hits: List<Hit>): Hit? = hits
+        .filter { it.doc.kind == KIND_REMARK }
+        .minWithOrNull(
+            compareBy<Hit> { it.doc.rank }
+                .thenByDescending { it.matched }
+                .thenByDescending { it.score }
+                .thenByDescending { it.doc.time },
+        )
+
+    /** T58: one plain answer with its date, or "Nothing found." */
+    fun formatRemark(hit: Hit?, describe: (Long) -> String): String {
+        if (hit == null) return "Nothing found."
+        val words = hit.doc.text.replace('\n', ' ').trim()
+        return if (hit.doc.time > 0L) "${describe(hit.doc.time)}: $words" else words
+    }
 
     fun paraRank(entry: CatalogueEntry): Int = when {
         entry.archived -> RANK_ARCHIVE
@@ -160,7 +210,14 @@ object LocalSearch {
         else -> RANK_OTHER
     }
 
-    fun docs(catalogue: List<CatalogueEntry>, ws: WorkingSet?, messages: List<Message>, queued: List<QueuedWrite>, chatId: (Message) -> String? = { null }): List<Doc> = buildList {
+    fun docs(
+        catalogue: List<CatalogueEntry>,
+        ws: WorkingSet?,
+        messages: List<Message>,
+        queued: List<QueuedWrite>,
+        chatId: (Message) -> String? = { null },
+        remarks: List<Remark> = emptyList(),
+    ): List<Doc> = buildList {
         addAll(Catalogue.asDocs(catalogue))
         if (ws != null) {
             ws.intentions.forEach { add(Doc("planned", it.about, "${it.action} ${it.reason}", it.aboutId, it.dueMs, it.visibility)) }
@@ -179,6 +236,24 @@ object LocalSearch {
         messages.filter { it.role in CHAT_ROLES && it.text.isNotBlank() }.forEach { m ->
             add(Doc("chat", "", m.text, chatId(m), m.time, who = whoSaid(m))) // 22/4.5: the id names the thread (Chats.hitId)
         }
+        // T58: single remarks from the phone talk log; forgotten lines are never indexed, facts rank above chatter/questions.
+        remarks.asSequence()
+            .filter { !it.forgotten && it.words.isNotBlank() }
+            .forEach { r ->
+                val isLow = r.isChatter || isQuestionRemark(r.words)
+                add(
+                    Doc(
+                        kind = KIND_REMARK,
+                        title = "",
+                        text = r.words,
+                        id = r.id,
+                        time = r.saidAtMs,
+                        visibility = r.visibility,
+                        who = "you",
+                        rank = if (isLow) RANK_REMARK_CHATTER else RANK_REMARK_FACT,
+                    ),
+                )
+            }
     }
 
     private val CHAT_ROLES = setOf(Message.USER, Message.JARVIS, Message.SENT, Message.RECEIVED)
@@ -208,6 +283,7 @@ object LocalSearch {
             "memory" -> "memory: \"$words\"" + (if (d.text.isNotBlank()) " [${d.text}]" else "") + id
             "chat" -> "chat, ${d.who}$time: \"$words\""
             "said" -> "said$time: \"$words\"$id"
+            KIND_REMARK -> "remark$time: \"$words\"$id"
             "waiting" -> "said$time, not in memory yet (waiting to be sent): \"$words\"$id"
             "hurdle" -> "hurdle: \"$words\" ${d.text}"
             else -> "${d.kind}$time: \"$words\"$id"

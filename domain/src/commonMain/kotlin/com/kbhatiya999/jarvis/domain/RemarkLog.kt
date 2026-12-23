@@ -40,6 +40,9 @@ object RemarkLogPolicy {
  * replaceable copy. T62 does not delete or prune anything.
  */
 interface RemarkLog {
+    /** Monotonic change counter so in-memory search indexes rebuild on append/forget/erase (T58). */
+    val revision: Long get() = 0L
+
     fun append(remark: Remark)
 
     fun appendAll(remarks: List<Remark>) {

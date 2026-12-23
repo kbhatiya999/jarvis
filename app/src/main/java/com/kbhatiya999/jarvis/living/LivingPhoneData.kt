@@ -904,6 +904,24 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val q = query.trim()
         if (q.isEmpty()) return emptyList()
         val nowMs = jarvis.platform.nowMillis()
+        // T58: "what did I say about X?" returns the single best remark with its date (or empty -> "Nothing found").
+        com.kbhatiya999.jarvis.core.memory.local.LocalSearch.recallQuery(q)?.let { topic ->
+            val hit = memory.recallRemark(topic, privateAllowed = true, includeVault = false) ?: return emptyList()
+            val d = hit.doc
+            return listOf(
+                ListRow(
+                    id = d.id ?: "remark:${d.text.hashCode()}",
+                    title = d.text.replace('\n', ' ').take(160),
+                    detail = if (d.time > 0L) shortWhen(d.time, nowMs) else null,
+                    trailing = "Remark",
+                    opensProject = false,
+                    actionable = false,
+                    body = d.text,
+                    matchedWords = hit.matchedWords,
+                    archived = false,
+                ),
+            )
+        }
         val catById = memory.livingCatalogue().associateBy { it.id }
         val seen = HashSet<String>()
         // 92/3.31 fetch 50 so many archived hits cannot crowd out active ones before keeping top 25
@@ -911,21 +929,25 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             val doc = hit.doc
             val id = doc.id ?: "hit:${doc.kind}:${doc.title.hashCode()}"
             if (!seen.add(id)) return@mapNotNull null
-            val entry = doc.id?.let { catById[it] }
+            val isRemark = doc.kind == com.kbhatiya999.jarvis.core.memory.local.LocalSearch.KIND_REMARK
+            val entry = if (isRemark) null else doc.id?.let { catById[it] }
             val opensProject = entry?.let { "Project" in it.kinds } ?: false
             val trailing = entry?.let { ParaTree.kindOf(it) } ?: doc.kind.replaceFirstChar { it.uppercase() }
-            val detail = entry?.let {
-                listOfNotNull(it.home, it.dueMs?.let { ms -> shortWhen(ms, nowMs) }).joinToString(" · ").ifBlank { null }
-            } ?: doc.text.takeIf { it.isNotBlank() && it != doc.title }?.take(80)
+            val title = if (isRemark) doc.text.replace('\n', ' ').take(160) else doc.title
+            val detail = when {
+                isRemark -> if (doc.time > 0L) shortWhen(doc.time, nowMs) else null
+                entry != null -> listOfNotNull(entry.home, entry.dueMs?.let { ms -> shortWhen(ms, nowMs) }).joinToString(" · ").ifBlank { null }
+                else -> doc.text.takeIf { it.isNotBlank() && it != doc.title }?.take(80)
+            }
             val isArchived = entry?.archived == true
             val row = ListRow(
                 id = id,
-                title = doc.title,
+                title = title,
                 detail = detail,
                 trailing = trailing,
                 opensProject = opensProject,
                 actionable = !isArchived && entry?.kinds?.any { it == "Task" || it == "Routine" || it == "Appointment" } == true,
-                body = entry?.body,
+                body = if (isRemark) doc.text else entry?.body,
                 matchedWords = hit.matchedWords,
                 archived = isArchived,
             )

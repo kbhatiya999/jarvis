@@ -30,10 +30,14 @@ class PhoneRemarkLog(
     private val fileName: String = FILE,
 ) : RemarkLog {
     private val json = Json { ignoreUnknownKeys = true }
+    private var rev: Long = 0L
+
+    override val revision: Long get() = rev
 
     override fun append(remark: Remark) {
         val clean = sanitize(remark)
         platform.appendFile(fileName, encodeAdd(clean) + "\n")
+        rev++
     }
 
     override fun appendAll(remarks: List<Remark>) {
@@ -42,6 +46,7 @@ class PhoneRemarkLog(
             for (r in remarks) append(encodeAdd(sanitize(r))).append('\n')
         }
         platform.appendFile(fileName, lines)
+        rev++
     }
 
     override fun all(): List<Remark> = readState().values.sortedBy { it.saidAtMs }
@@ -64,6 +69,7 @@ class PhoneRemarkLog(
             "id" to JsonPrimitive(id),
         ))
         platform.appendFile(fileName, "$line\n")
+        rev++
     }
 
     override fun erase(id: String) {
@@ -73,6 +79,7 @@ class PhoneRemarkLog(
             "id" to JsonPrimitive(id),
         ))
         platform.appendFile(fileName, "$line\n")
+        rev++
     }
 
     /**

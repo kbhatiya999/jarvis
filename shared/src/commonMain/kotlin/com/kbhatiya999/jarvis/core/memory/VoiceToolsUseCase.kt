@@ -13,6 +13,8 @@ import com.kbhatiya999.jarvis.core.memory.Memory.RantUiState
 import com.kbhatiya999.jarvis.core.memory.Memory.VoiceAsk
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.Hit
+import com.kbhatiya999.jarvis.core.memory.local.LocalSearch
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import dev.freellm.ChatClient
@@ -89,6 +91,8 @@ internal class VoiceToolsUseCase(
         fromVoice: Boolean,
         onVoiceReady: ((String) -> Unit)?,
     ) -> String,
+    private val headphones: () -> Boolean = { false },
+    private val recallRemark: (String) -> Hit? = { null },
 ) {
     /** 16/4.3: one notes update at a time across talks. */
     private val mindLock = Mutex()
@@ -342,6 +346,22 @@ internal class VoiceToolsUseCase(
     suspend fun readFirstQuestionAnswer(about: String, talk: Talk?): Answer.Replied? {
         val started = now()
         val c = clock()
+        // T58: "what did I say about X?" answers directly from on-phone remarks (offline too),
+        // returning the single best fact with its date or "Nothing found.", never sending private remarks to third parties.
+        LocalSearch.recallQuery(about)?.let { topic ->
+            val hit = recallRemark(topic)
+            if (hit == null) return Answer.Replied("Nothing found.", wrote = false)
+            val line = LocalSearch.formatRemark(hit, c::describe)
+            if (PrivacyPolicy.neverSpeakAloud(hit.doc.text)) {
+                chats.note(Message.JARVIS, line)
+                return Answer.Replied("That has health or money details, so I will not say it aloud. It is written in the chat.", wrote = false)
+            }
+            if (!PrivacyPolicy.canSpeakAloud(PrivacyPolicy.isPrivateVisibility(hit.doc.visibility), headphones(), hit.doc.text)) {
+                chats.note(Message.JARVIS, line)
+                return Answer.Replied(PrivacyPolicy.PRIVATE_VOICE_NOTICE, wrote = false)
+            }
+            return Answer.Replied(line, wrote = false)
+        }
         val curWs = currentWorkingSet()
         val cat = projectedCatalogue()
         val active = resolveActiveAttention()

@@ -176,3 +176,9 @@ A tapped waiting-for writes `wake_at`; a spoken one stays on the phone for two w
 [T66](../design-v2/todos.md#t66). talk-log lines reach the database by themselves and are in the export with unsent talks; forgotten lines left out.
 - **Not done:** offline audio not yet read is not in the copy; not tried.
 - **Not compiled when committed, not tested.**
+
+### 145/23.1 What did I say about X?
+
+[T58](../design-v2/todos.md#t58). single remarks are searched on the phone; one answer with its date or nothing found; private or health answers are written, not spoken.
+- **Not done:** questions and doubtful lines are not badged; not tried.
+- **Not compiled when committed, not tested.**
