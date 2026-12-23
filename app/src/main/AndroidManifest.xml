@@ -143,6 +143,12 @@
             android:turnScreenOn="true"
             android:theme="@style/Theme.Jarvis" />
 
+        <activity
+            android:name=".ClipViewActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@style/Theme.Jarvis" />
+
         <service
             android:name=".ActiveModeService"
             android:exported="false"

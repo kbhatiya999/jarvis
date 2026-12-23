@@ -472,3 +472,12 @@ export. Uncompiled, not tested or tried.
 front, anything late/urgent, right after speech, within 10 minutes of a reminder, and every T118 block/cap. `pickNext` / `markPlayed`
 play every clip once before repeating. `shouldStartWithSound` enforces ADR-036 (off by default; silent on silent ringer, calls, DND,
 quiet/night). Uncompiled, no tests written.
+
+### 145/40.31 The clip view (T124)
+
+`ClipViewActivity.kt` (manifest-registered, not `showWhenLocked`) plays pack `.mp4` clips once through with ExoPlayer, shows optional
+WebVTT captions (`WebVtt.activeAt`), starts muted unless `FanExtras.startWithSound` allows sound (switch off by default; silent on silent
+ringer, calls, DND or quiet/night), requests audio focus only when unmuted, and offers Not today, Again, Close and Source link.
+`FanExtras.kt` adds `clipsWithSound`, `notToday`, `surprisedToday`, `playedClipIds`, `startWithSound` and `maySurprise`.
+`FanCornerScreen.kt` lists `.mp4` clips and the start-with-sound switch. Not wired yet: automatic morning/big-finish surprise triggers.
+Uncompiled, not tested or tried.

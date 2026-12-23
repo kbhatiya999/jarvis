@@ -1396,7 +1396,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t124"></a>
 **T124 · The clip view** · M · ADR-032, ADR-034, ADR-035
-- Status: not started.
+- Status: built (uncompiled, not tried): `ClipViewActivity.kt` (ExoPlayer, plays once, WebVTT captions, tap for sound, audio focus, Not today, Again, Close, Source link, missing-file message), `FanExtras.kt` helpers (`clipsWithSound` off by default, `notToday`, `maySurprise`, `startWithSound`), and Clips section + switch in `FanCornerScreen.kt`. Automatic surprise triggers on morning open / big finish not yet hooked to callers (145/40.31).
 - Human: not judged yet.
 - **You notice:** the clip full screen, silent with captions; tap for sound.
 - Do: ExoPlayer (already in the app), once through, **Close**, **Again**, **Not today**, source link; one setting "Clips with sound", off; even when on, silent if the ringer is silent or in quiet hours; audio focus.

@@ -9,8 +9,9 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.net.Uri
 import com.kbhatiya999.jarvis.domain.FullScreenRule
+import com.kbhatiya999.jarvis.domain.SurpriseClipRule
 
-/** T113 The one switch every persona moment asks, off until you turn it on. T118: the phone's side of [FullScreenRule]. */
+/** T113 The one switch every persona moment asks, off until you turn it on. T118/T123: the phone's side of [FullScreenRule] and [SurpriseClipRule]. */
 object FanExtras {
     private const val PREFS = "jarvis_fan"
 
@@ -19,6 +20,86 @@ object FanExtras {
     fun on(context: Context): Boolean = prefs(context).getBoolean("on", false)
 
     fun set(context: Context, on: Boolean) = prefs(context).edit().putBoolean("on", on).apply()
+
+    // T124 (ADR-036): starting with sound is the person's own switch, off at first.
+    fun clipsWithSound(context: Context): Boolean = prefs(context).getBoolean("clips_sound", false)
+
+    fun setClipsWithSound(context: Context, on: Boolean) = prefs(context).edit().putBoolean("clips_sound", on).apply()
+
+    fun notToday(context: Context): Boolean = prefs(context).getString("not_today", null) == day()
+
+    fun setNotToday(context: Context) = prefs(context).edit().putString("not_today", day()).apply()
+
+    fun surprisedToday(context: Context): Boolean = prefs(context).getString("surprised_day", null) == day()
+
+    fun markSurprised(context: Context) {
+        prefs(context).edit().putString("surprised_day", day()).apply()
+        took(context, FullScreenRule.Kind.FINISHED)
+    }
+
+    fun playedClipIds(context: Context): Set<String> = prefs(context).getStringSet("played_clips", emptySet()).orEmpty()
+
+    fun markClipPlayed(context: Context, allIds: List<String>, clipId: String) {
+        val next = SurpriseClipRule.markPlayed(allIds, playedClipIds(context), clipId)
+        prefs(context).edit().putStringSet("played_clips", next).apply()
+    }
+
+    fun startWithSound(context: Context): Boolean {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val ringerSilent = audio == null || audio.ringerMode != AudioManager.RINGER_MODE_NORMAL
+        val quietOrNight = AndroidPlatform.jarvis(context).memory.settings.quietUntil > System.currentTimeMillis()
+        return SurpriseClipRule.shouldStartWithSound(
+            startWithSoundSetting = clipsWithSound(context),
+            ringerSilent = ringerSilent,
+            inCall = inCall(context),
+            doNotDisturb = doNotDisturb(context),
+            quietOrNight = quietOrNight,
+        )
+    }
+
+    fun maySurprise(
+        context: Context,
+        moment: SurpriseClipRule.Moment,
+        clipIds: List<String>,
+        hasUrgentOrLate: Boolean = false,
+        justSpoke: Boolean = false,
+        roll: Int = (System.currentTimeMillis() / 1000L).toInt().and(0x7fffffff),
+    ): SurpriseClipRule.Decision {
+        val p = prefs(context)
+        val today = day()
+        val last = p.getLong("last", 0L)
+        val car = context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
+        val now = FullScreenRule.Now(
+            extrasOn = on(context),
+            paymentMode = AndroidPlatform.paymentOn(context),
+            inCall = inCall(context),
+            doNotDisturb = doNotDisturb(context),
+            carMode = car,
+            mediaPlaying = context.getSystemService(AudioManager::class.java)?.isMusicActive == true,
+            privateItem = false,
+            locked = locked(context),
+            frontApp = context.packageName,
+            paymentApps = emptySet(),
+            takenToday = if (p.getString("day", null) == today) p.getInt("count", 0) else 0,
+            finishedToday = p.getString("finished", null) == today,
+            minutesSinceLast = if (last == 0L) null else (System.currentTimeMillis() - last) / 60_000L,
+        )
+        return SurpriseClipRule.decide(
+            moment,
+            SurpriseClipRule.Context(
+                fullScreen = now,
+                inOurApp = true,
+                surprisedToday = surprisedToday(context),
+                notToday = notToday(context),
+                hasUrgentOrLate = hasUrgentOrLate,
+                minutesSinceReminder = if (last == 0L) null else (System.currentTimeMillis() - last) / 60_000L,
+                justSpoke = justSpoke,
+                clipIds = clipIds,
+                playedIds = playedClipIds(context),
+                roll = roll,
+            ),
+        )
+    }
 
     /** A small persona touch (a picture, a line) may be shown now. */
     fun small(context: Context, privateItem: Boolean = false): Boolean =

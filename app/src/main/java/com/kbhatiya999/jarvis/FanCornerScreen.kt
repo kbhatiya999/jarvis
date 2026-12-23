@@ -35,10 +35,15 @@ fun FanCornerScreen(vm: JarvisViewModel) {
         return
     }
     val store = remember { PersonaPackStore(context) }
+    val packDir = remember(plugin.id) { store.dir(plugin.id) }
+    val manifest = remember(plugin.id) { store.manifest(plugin.id) }
     val sounds: List<File> = remember(plugin.id) {
-        val dir = store.dir(plugin.id)
-        if (dir == null) emptyList() else store.manifest(plugin.id)?.audio.orEmpty().map { File(dir, it.file) }.filter { it.isFile }
+        if (packDir == null) emptyList() else manifest?.audio.orEmpty().map { File(packDir, it.file) }.filter { it.isFile }
     }
+    val clips = remember(plugin.id) {
+        if (packDir == null) emptyList() else manifest?.clips.orEmpty().filter { it.file.endsWith(".mp4", ignoreCase = true) && File(packDir, it.file).isFile }
+    }
+    var clipsWithSound by remember { mutableStateOf(FanExtras.clipsWithSound(context)) }
     val still = remember(plugin.id) { PersonaPacks.art(context, plugin.id, PersonaGifPurpose.RANDOM_STAGE.key)?.still }
     Page("Fan corner", onBack = { vm.closeScreen() }) {
         Block(plugin.displayName) {
@@ -46,6 +51,31 @@ fun FanCornerScreen(vm: JarvisViewModel) {
             else Text("This pack has no picture yet.", color = look.muted)
             AppButton("Fill the screen", ButtonKind.Done) {
                 context.startActivity(FullScreenPersonaAlertActivity.intent(context, PersonaGifPurpose.RANDOM_STAGE, plugin.displayName, ""))
+            }
+        }
+        if (clips.isNotEmpty()) Block("Clips") {
+            PrefSwitch("Clips start with sound", "Silent when the phone is silent, in calls or at night", clipsWithSound) {
+                clipsWithSound = it
+                FanExtras.setClipsWithSound(context, it)
+            }
+            clips.forEachIndexed { i, clip ->
+                val clipFile = File(packDir!!, clip.file)
+                val capFile = clip.captions?.let { File(packDir, it) }?.takeIf { it.isFile }
+                AppButton("Play clip ${i + 1}", ButtonKind.Secondary) {
+                    context.startActivity(
+                        ClipViewActivity.intent(
+                            context = context,
+                            clipPath = clipFile.path,
+                            captionsPath = capFile?.path,
+                            title = plugin.displayName,
+                            credit = clip.credit,
+                            license = clip.license,
+                            sourceUrl = clip.sourceUrl,
+                            closeLabel = "Close",
+                            surprise = false,
+                        ),
+                    )
+                }
             }
         }
         if (sounds.isNotEmpty()) Block("Sounds") {
