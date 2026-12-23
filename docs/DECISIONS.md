@@ -218,3 +218,11 @@ remains: some payment apps object to the permission being granted at all, and it
 - **Decision:** Facts and where papers are stay until the owner says; chatter is let go after 6 to 12 months. Gemini reads health and money when asked for a plan, and quarrels or venting only if the owner raises them. Suggestions from talk stay off until a hand trial shows they are useful. A full copy is kept in the database without asking, with export on demand.
 - **Why:** Recall weeks later is the point, but old chatter should not bury facts, and private talk is read only when it serves the request.
 - **Tradeoff:** Expired chatter cannot be recalled. Nothing is built yet.
+
+### ADR-028 · Open decisions answered by the `human` agent as the owner's proxy (T3)
+- **Date:** 2026-12-24 (owner: "human agent is my proxy"). Any line here can be overturned by the owner.
+- **Decision:** (1) A spoken date change waits for review, reversing ADR-020 (T45). (2) A tap is enough; no spoken "yes". (3) Five daily settings. (4) Speaks and starts talks only when asked. (5) After Payment mode, silently show what was held back. (6) Plain words, no overdue counts. (7) Lock screen: only "Important reminder". (8) One "Not now", no Snooze. (9) No project created without asking. (10) Private names never said in public. (11) Coach picture filling the screen: remove. (12) Remove tag item, order projects, replicate structure, write team guide; keep share folder and timed pause. (13) Plain words instead of "PARA" and "GTD". (14) A hand-over chat does not search earlier talk. (15) Do not shorten the wait after speaking. (16) No hobby nudge.
+- **Held for the owner:** (11) is built as off unless turned on, not removed, because the owner had asked for these pictures.
+- **Not covered by the proxy:** tests, installs, pushes, releases, deleting data, phone and account steps, the crisis helper and number.
+- **Why:** Open questions should not stall the work.
+- **Tradeoff:** The proxy is a persona, not the owner, and answered from a short description.

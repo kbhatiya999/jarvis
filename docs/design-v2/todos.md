@@ -94,6 +94,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 
 <a id="t3"></a>
 **T3 · Answer the open decisions** · S · owner: decide, yes
+- Status: answered by proxy 2026-12-24 (ADR-028), except T3.8 and the crisis helper; T3.11 removal held for the owner.
 - **You notice:** nothing yet.
 - Questions:
   1. Should a spoken appointment or date change wait for your review? This reverses ADR-020. Until you say, it keeps being written directly.
