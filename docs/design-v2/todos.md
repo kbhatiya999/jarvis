@@ -1378,7 +1378,7 @@ in the same commit. Proofs that need a test run or an install wait for T3.8.
 
 <a id="t122"></a>
 **T122 · Clips bring their captions** · M · ADR-032, ADR-034, ADR-035
-- Status: not started.
+- Status: built in part (uncompiled, not tried): optional `.vtt` `captions` field on clips and audio in `PackModel.kt`, `ManifestParser.kt`, `PackValidator.kt`, `SafPackInstaller.kt` (64 KiB cap, old packs still valid), plus pure-KMP `WebVtt.kt` cue parser. Not updated: Persona Studio Python export (`tools/persona_studio/`) (145/40.29).
 - Human: not judged yet.
 - **You notice:** words under a silent clip.
 - Do: the pack format gets an optional captions file (`.vtt`) per clip and sound (`ManifestParser.kt`, `PackValidator.kt`, `SafPackInstaller.kt`, the Persona Studio export); pack import stays in the Fan corner. Captions are the clip's own words with its source; anything Jarvis adds is labelled "Jarvis coach line". No cloned voice, no lip-sync.

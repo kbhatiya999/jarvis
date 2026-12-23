@@ -92,13 +92,14 @@ internal object ManifestParser {
             val s = o["sourceUrl"]?.let { str(it, "$path/sourceUrl", 1) } ?: run { if ("sourceUrl" !in o) bad(path, "sourceUrl required"); null }
             return if (c != null && l != null && s != null) Triple(c, l, s) else null
         }
-        fun file(o: JsonObject, path: String): String? {
-            val f = o["file"]?.let { str(it, "$path/file") } ?: run { if ("file" !in o) bad(path, "file required"); null } ?: return null
+        fun relPath(o: JsonObject, key: String, path: String, required: Boolean): String? {
+            val f = o[key]?.let { str(it, "$path/$key") } ?: run { if (required && key !in o) bad(path, "$key required"); null } ?: return null
             if (f.isEmpty() || f[0] == '/' || f[0] == '\\' || '\\' in f || f.split('/').any { it == ".." }) {
-                bad("$path/file", "must be a relative path without .. or backslash"); return null
+                bad("$path/$key", "must be a relative path without .. or backslash"); return null
             }
             return f
         }
+        fun file(o: JsonObject, path: String): String? = relPath(o, "file", path, required = true)
         fun assets(key: String, extra: (JsonObject, String, MutableList<Pair<String, Any?>>) -> Unit): List<PackAsset> {
             val e = root[key] ?: return emptyList()
             val arr = e as? JsonArray
@@ -112,7 +113,7 @@ internal object ManifestParser {
                 val f = file(o, path)
                 if (cr == null || f == null) null else {
                     val m = extras.toMap()
-                    PackAsset(f, cr.first, cr.second, cr.third, m["aspect"] as String?, m["purpose"] as String?, m["durationMs"] as Long?)
+                    PackAsset(f, cr.first, cr.second, cr.third, m["aspect"] as String?, m["purpose"] as String?, m["durationMs"] as Long?, m["captions"] as String?)
                 }
             }
         }
@@ -131,6 +132,7 @@ internal object ManifestParser {
             o["fps"]?.let { num(it, "$p/fps", max = 15.0) }
             o["durationMs"]?.let { long(it, "$p/durationMs", min = 1) }?.let { ex += "durationMs" to it }
             o["bytes"]?.let { long(it, "$p/bytes", max = 819_200) }
+            relPath(o, "captions", p, required = false)?.let { ex += "captions" to it }
         }
         val audio = assets("audio") { o, p, ex ->
             req(o, p, "purpose", "durationMs")
@@ -138,6 +140,7 @@ internal object ManifestParser {
             o["lufs"]?.let { num(it, "$p/lufs", -17.0, -15.0) }
             o["durationMs"]?.let { long(it, "$p/durationMs", min = 1) }?.let { ex += "durationMs" to it }
             o["bytes"]?.let { long(it, "$p/bytes", max = 81_920) }
+            relPath(o, "captions", p, required = false)?.let { ex += "captions" to it }
         }
         var font: PackAsset? = null
         root["font"]?.let { fe ->

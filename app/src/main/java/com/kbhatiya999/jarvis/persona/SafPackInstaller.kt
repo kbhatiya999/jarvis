@@ -167,7 +167,7 @@ internal class SafPackInstaller(private val root: File) {
                 val f = relFile(o, path)
                 if (cr == null || f == null) null else {
                     val m = extras.toMap()
-                    PackAsset(f, cr.first, cr.second, cr.third, m["aspect"] as String?, m["purpose"] as String?, m["durationMs"] as Long?)
+                    PackAsset(f, cr.first, cr.second, cr.third, m["aspect"] as String?, m["purpose"] as String?, m["durationMs"] as Long?, m["captions"] as String?)
                 }
             }
         }
@@ -188,12 +188,28 @@ internal class SafPackInstaller(private val root: File) {
                 val n = longVal(b, "$p/bytes", min = 0)
                 if (n != null && n > CLIP_BYTES_MAX) errs += PackError(PackErrorCode.ASSET_TOO_BIG, "$p/bytes: clip exceeds the 40 MB per-clip limit")
             }
+            o["captions"]?.let { ce ->
+                val c = str(ce, "$p/captions")
+                if (c != null && (c.isEmpty() || c[0] == '/' || c[0] == '\\' || '\\' in c || c.split('/').any { it == ".." })) {
+                    bad("$p/captions", "must be a relative path without .. or backslash")
+                } else if (c != null) {
+                    ex += "captions" to c
+                }
+            }
         }
         val audio = assets("audio") { o, p, ex ->
             parsePurpose(o, p, required = true)?.let { ex += "purpose" to it }
             o["lufs"]?.let { numVal(it, "$p/lufs", -17.0, -15.0) }
             o["durationMs"]?.let { longVal(it, "$p/durationMs", min = 1) }?.let { ex += "durationMs" to it }
             o["bytes"]?.let { longVal(it, "$p/bytes", max = AUDIO_BYTES_MAX) }
+            o["captions"]?.let { ce ->
+                val c = str(ce, "$p/captions")
+                if (c != null && (c.isEmpty() || c[0] == '/' || c[0] == '\\' || '\\' in c || c.split('/').any { it == ".." })) {
+                    bad("$p/captions", "must be a relative path without .. or backslash")
+                } else if (c != null) {
+                    ex += "captions" to c
+                }
+            }
         }
         var font: PackAsset? = null
         obj["font"]?.let { fe ->
@@ -356,11 +372,27 @@ internal class SafPackInstaller(private val root: File) {
             val ext = suffix(a.file)
             if (ext !in CLIP_EXTENSIONS) { out += PackError(PackErrorCode.BAD_EXTENSION, "${a.file}: clip must be .mp4 or .webp"); continue }
             if (e.declaredSize > CLIP_BYTES_MAX) out += PackError(PackErrorCode.ASSET_TOO_BIG, "${a.file}: clip exceeds the 40 MB per-clip limit")
+            a.captions?.let { cap ->
+                val ce = byName[cap]
+                when {
+                    ce == null -> out += PackError(PackErrorCode.MISSING_FILE, "$cap: captions entry not in the zip")
+                    suffix(cap) != ".vtt" -> out += PackError(PackErrorCode.BAD_EXTENSION, "$cap: captions must be .vtt")
+                    ce.declaredSize > CAPTIONS_BYTES_MAX -> out += PackError(PackErrorCode.ASSET_TOO_BIG, "$cap: captions max $CAPTIONS_BYTES_MAX bytes")
+                }
+            }
         }
         for (a in m.audio) {
             val e = byName[a.file]
             if (e == null) { out += PackError(PackErrorCode.MISSING_FILE, "${a.file}: audio entry not in the zip"); continue }
             if (e.declaredSize > AUDIO_BYTES_MAX) out += PackError(PackErrorCode.ASSET_TOO_BIG, "${a.file}: audio max $AUDIO_BYTES_MAX bytes")
+            a.captions?.let { cap ->
+                val ce = byName[cap]
+                when {
+                    ce == null -> out += PackError(PackErrorCode.MISSING_FILE, "$cap: captions entry not in the zip")
+                    suffix(cap) != ".vtt" -> out += PackError(PackErrorCode.BAD_EXTENSION, "$cap: captions must be .vtt")
+                    ce.declaredSize > CAPTIONS_BYTES_MAX -> out += PackError(PackErrorCode.ASSET_TOO_BIG, "$cap: captions max $CAPTIONS_BYTES_MAX bytes")
+                }
+            }
         }
         m.font?.let { a ->
             val e = byName[a.file]
@@ -393,8 +425,8 @@ internal class SafPackInstaller(private val root: File) {
         val assetCaps = buildMap {
             put(PackValidator.MANIFEST, MANIFEST_BYTES_MAX)
             manifest.stills.forEach { put(it.file, STILL_BYTES_MAX) }
-            manifest.clips.forEach { put(it.file, CLIP_BYTES_MAX) }
-            manifest.audio.forEach { put(it.file, AUDIO_BYTES_MAX) }
+            manifest.clips.forEach { put(it.file, CLIP_BYTES_MAX); it.captions?.let { c -> put(c, CAPTIONS_BYTES_MAX) } }
+            manifest.audio.forEach { put(it.file, AUDIO_BYTES_MAX); it.captions?.let { c -> put(c, CAPTIONS_BYTES_MAX) } }
             manifest.font?.let { put(it.file, FONT_BYTES_MAX) }
         }
         val accepted = entries.associate { it.name to it.declaredSize }
@@ -444,6 +476,7 @@ internal class SafPackInstaller(private val root: File) {
         const val CLIP_BYTES_MAX: Long = 40L * 1024 * 1024
         const val STILL_BYTES_MAX: Long = 122_880L
         const val AUDIO_BYTES_MAX: Long = 81_920L
+        const val CAPTIONS_BYTES_MAX: Long = 65_536L
         const val FONT_BYTES_MAX: Long = 153_600L
         const val MANIFEST_BYTES_MAX: Long = 2L * 1024 * 1024
         const val ENTRIES_MAX: Int = 200
@@ -457,6 +490,6 @@ internal class SafPackInstaller(private val root: File) {
         private val TIERS = setOf("full", "reduced", "still")
         private val TOP_KEYS = setOf("schema", "id", "name", "version", "aspects", "stills", "clips", "audio", "font", "tokens", "motion", "coach")
         private val CLIP_EXTENSIONS = setOf(".mp4", ".webp")
-        private val ALLOWED_EXTENSIONS = setOf(".webp", ".png", ".jpg", ".mp4", ".ogg", ".ttf", ".json")
+        private val ALLOWED_EXTENSIONS = setOf(".webp", ".png", ".jpg", ".mp4", ".ogg", ".vtt", ".ttf", ".json")
     }
 }

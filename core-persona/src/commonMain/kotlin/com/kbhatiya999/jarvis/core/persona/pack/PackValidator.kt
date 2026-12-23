@@ -87,6 +87,14 @@ class PackValidator(private val limits: PackLimits = PackLimits()) {
                     out += err(PackErrorCode.BAD_ASPECT, a.file, "image $size is not ${a.aspect}")
                 }
             }
+            if ((kind == "clips" || kind == "audio") && a.captions != null) {
+                val capEntry = byName[a.captions]
+                when {
+                    capEntry == null -> out += err(PackErrorCode.MISSING_FILE, a.captions, "captions entry not in the zip")
+                    suffix(a.captions) != ".vtt" -> out += err(PackErrorCode.BAD_EXTENSION, a.captions, "captions must be a .vtt file")
+                    capEntry.declaredSize > limits.captionsBytesMax -> out += err(PackErrorCode.ASSET_TOO_BIG, a.captions, "${capEntry.declaredSize} bytes, captions max ${limits.captionsBytesMax}")
+                }
+            }
         }
         return out
     }

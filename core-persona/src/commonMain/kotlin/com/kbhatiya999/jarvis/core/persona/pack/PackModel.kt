@@ -23,9 +23,10 @@ data class PackLimits(
     val stillBytesMax: Long = 122_880,
     val clipBytesMax: Long = 819_200,
     val audioBytesMax: Long = 81_920,
+    val captionsBytesMax: Long = 65_536,
     val fontBytesMax: Long = 153_600,
     val aspectTolerance: Double = 0.02,
-    val allowedExtensions: Set<String> = setOf(".webp", ".png", ".jpg", ".ogg", ".ttf", ".json"),
+    val allowedExtensions: Set<String> = setOf(".webp", ".png", ".jpg", ".ogg", ".vtt", ".ttf", ".json"),
 ) {
     fun zipMax(mode: PackMode): Long = if (mode == PackMode.BUNDLED) bundledZipBytesMax else safZipBytesMax
 }
@@ -59,6 +60,8 @@ data class PackAsset(
     val aspect: String? = null,
     val purpose: String? = null,
     val durationMs: Long? = null,
+    /** T122 optional relative path to a WebVTT (.vtt) captions file carrying the asset's own words. */
+    val captions: String? = null,
 )
 
 data class PackCoach(

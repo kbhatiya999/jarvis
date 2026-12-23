@@ -457,3 +457,10 @@ component form. `living/StepPlanView.kt` persists the active plan in `screens` p
 Back, Not now (keeps place), Stop this plan (asks first + offers Undo after confirming, ADR-036), Done/Next, and Show all steps.
 Wired into `RedrawDay.kt` as `Redraw.Shape.Plan` with a resume door on My day. Not gated by Fan extras. Not wired: model-generated
 plans from free text. Uncompiled, not tested or tried.
+
+### 145/40.29 Clips bring their captions (T122)
+
+`PackModel.kt`, `ManifestParser.kt`, `PackValidator.kt` and `SafPackInstaller.kt` accept an optional relative `.vtt` `captions` path on
+`clips` and `audio` entries (64 KiB cap, `.vtt` in allowed extensions, missing/oversized/bad-extension rejected; packs without captions
+stay valid). `core-persona/.../WebVtt.kt` parses WebVTT cues in `commonMain` for playback sync. Not updated: Persona Studio Python
+export. Uncompiled, not tested or tried.
