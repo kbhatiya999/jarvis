@@ -111,10 +111,19 @@ internal fun OrbPanel(
     fun quietRange(r: HourRange) = set { active.quietHours = true; active.quietRanges = listOf(r) + ranges.drop(1); shell.planNextWake() }
     val free = choices.freeFromHour
 
+    // T84 six rows understood without opening them; everything else sits under More, nothing removed
     val rows = buildList {
-        add(PanelRow("Capture") { leave { host.capture() } })
-        add(PanelRow("Now") { leave { host.open(LivingRoute.Calendar) } })
-        sectors.forEach { s -> add(PanelRow(s.label, if (s.count > 0) "${s.count}" else "", warn = s.count > 0, choices = s.items.map(::arc))) }
+        val folded = mutableListOf<PanelChoice>()
+        fun more(row: PanelRow) {
+            folded += PanelChoice(
+                if (row.value.isEmpty()) row.label else "${row.label}: ${row.value}",
+                subs = row.choices,
+            ) { row.go?.invoke() }
+        }
+        add(PanelRow("Add") { leave { host.capture() } })
+        add(PanelRow("Today") { leave { host.open(LivingRoute.Calendar) } })
+        add(PanelRow("To do") { leave { host.open(LivingRoute.Engage) } })
+        add(PanelRow("Ask") { leave { host.open(LivingRoute.Search) } })
         add(PanelRow(
             "Quiet", if (quiet) "till ${SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(quietUntil))}" else "Off", warn = quiet,
             choices = listOf(
@@ -124,14 +133,16 @@ internal fun OrbPanel(
                 PanelChoice("Off", on = !quiet) { set { shell.clearQuiet() } },
             ),
         ))
+        add(PanelRow("Settings") { leave { vm.open("settings", null) } })
+        sectors.forEach { s -> more(PanelRow(s.label, if (s.count > 0) "${s.count}" else "", warn = s.count > 0, choices = s.items.map(::arc))) }
         val modes = listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Hyper")
-        add(PanelRow("Listening", modes.first { it.first == listening.mode }.second,
+        more(PanelRow("Listening", modes.first { it.first == listening.mode }.second,
             choices = modes.map { (m, l) -> PanelChoice(l, on = listening.mode == m) { set { listening.choose(m) } } }))
-        add(PanelRow("Speak aloud", active.speakAloud.label.removeSuffix(" only"),
+        more(PanelRow("Speak aloud", active.speakAloud.label.removeSuffix(" only"),
             choices = SettingsMerged.SpeakAloud.entries.map { s -> PanelChoice(s.label, on = active.speakAloud == s) { set { active.speakAloud = s } } }))
-        add(PanelRow("Jarvis starts", active.pace.label,
+        more(PanelRow("Jarvis starts", active.pace.label,
             choices = SettingsMerged.Pace.entries.map { p -> PanelChoice(p.label, on = active.pace == p) { set { active.pace = p; shell.planNextWake() } } }))
-        add(PanelRow(
+        more(PanelRow(
             "My day", if (active.quietHours) HourRange.describe(ranges).removePrefix("quiet ") else "Any hour",
             choices = listOf(
                 PanelChoice("Quiet from", subs = listOf(21, 22, 23, 0).map { h -> PanelChoice(hour(h), on = active.quietHours && range.from == h) { quietRange(HourRange(h, range.to)) } }),
@@ -140,14 +151,15 @@ internal fun OrbPanel(
                 PanelChoice("No quiet hours", on = !active.quietHours) { set { active.quietHours = false; shell.planNextWake() } },
             ),
         ))
-        add(PanelRow("Stop everything") { leave(onPayment) })
-        add(PanelRow(
+        more(PanelRow("Stop everything") { leave(onPayment) })
+        more(PanelRow(
             "Setup", if (permissions.missingCount > 0) "${permissions.missingCount} off" else "", warn = permissions.missingCount > 0,
             choices = listOfNotNull(
                 PanelChoice("Permissions") { leave { vm.open("permissions", "settings") } },
                 PanelChoice("All settings") { leave { vm.open("settings", null) } },
             ),
         ))
+        add(PanelRow("More", choices = folded))
     }
 
     Box(

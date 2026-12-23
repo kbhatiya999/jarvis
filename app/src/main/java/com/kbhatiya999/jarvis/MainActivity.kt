@@ -105,8 +105,7 @@ class MainActivity : ComponentActivity() {
                     val keySettings = vm.jarvis.memory.settings.live()
                     // 104/1.1 A required permission that is off puts "Finish setup" in front of everything (after the keys); "Skip for now" lasts until the app is closed.
                     val (gateStatus, gateRefresh) = rememberPermissionStatus()
-                    var gateSkipped by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-                    val gateMissing = if (gateSkipped) emptyList() else setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
+                    val gateMissing = setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
                     val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.of(keySettings.activePersonaPluginId),
@@ -120,9 +119,11 @@ class MainActivity : ComponentActivity() {
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
                         keyScreen -> KeyScreen(vm)
-                        gateMissing.isNotEmpty() -> SetupGateScreen(gateMissing, gateRefresh, openRoutine = { gateSkipped = true; vm.open("routine", "settings") }, confirmGeminiHome = { vm.jarvis.memory.settings.geminiHomeConfirmed = true }) { gateSkipped = true }
                         vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
                         vm.screen == "settings" -> SettingsScreen(vm)
+                        vm.screen == "set-repair" -> SetupRepairScreen(vm)
+                        // T87 no wall at start: the first screen asks one thing at a time; the whole list is here when wanted
+                        vm.screen == "set-gate" -> SetupGateScreen(gateMissing, gateRefresh, openRoutine = { vm.open("routine", "set-gate") }, confirmGeminiHome = { vm.jarvis.memory.settings.geminiHomeConfirmed = true }) { vm.closeScreen() }
                         vm.screen == "set-memory" -> MemoryDataScreen(vm)
                         vm.screen == "set-gemini" -> GeminiAccountsHubScreen(vm)
                         vm.screen == "set-phone" -> PhonePrivacyScreen(vm)

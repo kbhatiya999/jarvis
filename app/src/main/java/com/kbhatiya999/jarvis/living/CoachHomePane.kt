@@ -148,7 +148,11 @@ fun CoachHomePane(
     }
 
     // T77 only a missing notification permission stops your own things from reaching you; the rest waits under "more"
-    val blocking = permissionNeeds.firstOrNull { it == SetupGate.Need.NOTIFICATIONS }
+    // T87 "Later" puts it off until tomorrow, never an hour
+    val asked = remember { context.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE) }
+    val today = java.time.LocalDate.now().toString()
+    var later by remember { mutableStateOf(asked.getString("later_fix", null) == today) }
+    val blocking = permissionNeeds.firstOrNull { it == SetupGate.Need.NOTIFICATIONS }.takeUnless { later }
     val rest = needsItems.filter { it.kind != NeedsYou.Kind.QUESTION_WAITING && it.key != blocking?.name }
     var showRest by rememberSaveable { mutableStateOf(false) }
 
@@ -237,7 +241,7 @@ fun CoachHomePane(
             TodayLines(host)
         }
         Spacer(Modifier.height(8.dp))
-        NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, questions = queueView.needsAskingCount)
+        NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
 
         Spacer(Modifier.height(10.dp))
         CoachBox(vm, host)

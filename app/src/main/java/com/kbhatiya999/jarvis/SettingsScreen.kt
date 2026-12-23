@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis
 
+import com.kbhatiya999.jarvis.core.ListenMode
+import com.kbhatiya999.jarvis.core.SettingsMerged
+import com.kbhatiya999.jarvis.core.memory.Memory
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +33,67 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
+/** T85a Five things you change day to day; everything else is under Setup and repair. No versions, models or database words here (T85b). */
+@Composable
+fun SettingsScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
+    val choices = vm.jarvis.app.choices.live()
+    val shell = vm.jarvis.app.shell
+    val active = vm.jarvis.active
+    val listening = rememberActiveSwitch(vm)
+    var changed by remember { androidx.compose.runtime.mutableIntStateOf(0) } // these values are not observable
+    fun set(change: () -> Unit) { change(); changed++ }
+    changed
+    Page("Settings", onBack = { vm.closeScreen() }) {
+        // a setup step that was ready and needs doing again is the one thing shown before your settings
+        val expired = vm.jarvis.app.setup.setupExpired()
+        if (expired.isNotEmpty()) Block(tone = CardTone.Highlight) {
+            Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = LocalLook.current.amber)
+            expired.forEach { e -> PrefRow(e.cause, "", onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) } }
+        }
+
+        val quietUntil = choices.quietUntil
+        val quiet = quietUntil > System.currentTimeMillis()
+        fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
+        DailyChoice(
+            "Silence for a while",
+            if (quiet) "Silent till ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(quietUntil))}" else "Not silenced",
+            listOf("1 hour" to false, "Till 6 pm" to false, "Till 7 am" to false, "Off" to !quiet),
+        ) { i -> if (i == 3) set { shell.clearQuiet() } else hush(listOf(Memory.QuietFor.HOUR, Memory.QuietFor.EVENING, Memory.QuietFor.TOMORROW)[i]) }
+
+        val modes = listOf(ListenMode.OFF to "Stop listening", ListenMode.ACTIVE to "Listening", ListenMode.HYPER to "Always listening")
+        DailyChoice(
+            "Listening",
+            if (listening.mode == ListenMode.OFF) "Not listening" else modes.first { it.first == listening.mode }.second,
+            modes.map { it.second to (listening.mode == it.first) },
+        ) { i -> set { listening.choose(modes[i].first) } }
+
+        DailyChoice(
+            "When Jarvis talks out loud", active.speakAloud.label,
+            SettingsMerged.SpeakAloud.entries.map { it.label to (active.speakAloud == it) },
+        ) { i -> set { active.speakAloud = SettingsMerged.SpeakAloud.entries[i] } }
+
+        Group { PrefRow("My day", quietSummary(vm), onClick = { vm.open("jarvis", "settings") }, last = true) }
+
+        PauseRow(vm) // "Stop everything" stands apart
+
+        Group { PrefRow("Setup and repair", "If something is not working, and everything else", onClick = { vm.open("set-repair", "settings") }, last = true) }
+    }
+}
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun DailyChoice(title: String, now: String, options: kotlin.collections.List<Pair<String, Boolean>>, pick: (Int) -> Unit) {
+    val look = LocalLook.current
+    Block {
+        Text(title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = look.text)
+        Text(now, fontSize = 14.sp, color = look.muted)
+        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            options.forEachIndexed { i, (label, on) -> AppButton(label, if (on) ButtonKind.Primary else ButtonKind.Secondary, compact = true) { pick(i) } }
+        }
+    }
+}
+
 /**
  * Settings, organised by what the person is trying to do and how often (24/3.3). From the top: the setup card until setup is done; **Every day**, the person's own list of switches drawn right here
  * (24/3.1); **Right now**, the two phone-copy actions (24/3.2); then pages grouped by task: how Jarvis behaves (Talking & voice, When Jarvis speaks up), Memory & Gemini, you and this phone (Privacy &
@@ -37,7 +101,7 @@ import com.kbhatiya999.jarvis.core.memory.SetupGuide
  * also drawn there by the same control (SettingCatalog), so the two are one setting.
  */
 @Composable
-fun SettingsScreen(vm: JarvisViewModel) {
+fun SetupRepairScreen(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.choices.live()
     val shell = vm.jarvis.app.shell
     val models = vm.jarvis.app.models.live()
@@ -48,7 +112,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
     var query by remember { mutableStateOf("") }
     val q = query.trim()
-    Page("Settings", onBack = { vm.closeScreen() }) {
+    Page("Setup and repair", onBack = { vm.closeScreen() }) {
         androidx.compose.material3.OutlinedTextField(
             value = query,
             onValueChange = { query = it },
@@ -71,25 +135,23 @@ fun SettingsScreen(vm: JarvisViewModel) {
             }
         }
 
-        // 110/2.1 The landing: what needs attention (only when something does), the one-tap stop, then six entries.
-        // 78/1.3 a setup step that was ready and needs doing again: one tap to the screen that fixes it
-        val expired = setup.setupExpired()
-        if (expired.isNotEmpty()) {
-            Block(tone = CardTone.Highlight) {
-                Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.amber)
-                expired.forEach { e ->
-                    PrefRow(e.cause, e.group.label, onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) }
-                }
-            }
+        // T97 grouped by what is wrong; every old entry is still here
+        Group("It does not hear me") {
+            PrefRow("Phone permissions", permissionsSummary(), onClick = { vm.open("set-phone", "settings") }) { PermissionsChip() }
+            PrefRow("Set up step by step", "Microphone, notifications and the rest, one list", onClick = { vm.open("set-gate", "settings") })
+            PrefRow("Voice", talkingSummary(vm), onClick = { vm.open("talking", "settings") }, last = true)
         }
-
-        PauseRow(vm)
-
-        Group {
-            PrefRow("Memory & data", memorySummary(settings), onClick = { vm.open("set-memory", "settings") }) { MemoryChip(settings) }
-            PrefRow("Gemini & accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") })
-            PrefRow("Quiet & voice", quietSummary(vm), onClick = { vm.open("jarvis", "settings") })
-            PrefRow("Phone & privacy", permissionsSummary(), onClick = { vm.open("set-phone", "settings") }) { PermissionsChip() }
+        Group("Reminders do not come") {
+            PrefRow("My day and quiet", quietSummary(vm), onClick = { vm.open("jarvis", "settings") })
+            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "settings") }, last = true)
+        }
+        Group("Gemini is not updating") {
+            PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") }, last = true)
+        }
+        Group("My data") {
+            PrefRow("Memory and data", memorySummary(settings), onClick = { vm.open("set-memory", "settings") }, last = true) { MemoryChip(settings) }
+        }
+        Group("Everything else") {
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") })
             PrefRow("More", "Look and persona, models and keys, diagnostics", onClick = { vm.open("set-more", "settings") }, last = true)
         }

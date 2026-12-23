@@ -352,3 +352,8 @@ Display names only, in `LivingShell.kt`, `Breadcrumb.kt`, `Pillar.plain`; page n
 
 `CalendarPane.kt` adds today's undated to-dos (the list's own order, not `NowPicker`); labels in `HandoverPane.kt` and `QueueSheet.kt`;
 `comeBack()` in `ReminderCard.kt` serves the card and the full screen; chips in `EngagePane.kt`. Not tested or tried.
+
+### 145/40.9 Show all, five settings, no wall (T84, T85a, T85b, T87, T97)
+
+`OrbPanel.kt` six rows plus More; `SettingsScreen.kt` is the five daily things and `SetupRepairScreen` (`set-repair`) the old landing regrouped;
+`MainActivity.kt` no longer puts `SetupGateScreen` in front (it is `set-gate`). `setupGate` still drives what counts as missing. Not tested or tried.

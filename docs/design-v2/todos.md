@@ -982,6 +982,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t84"></a>
 **T84 · "Show all" is one short list** · M · owner: yes (changes what you asked for) · F5, F13
+- Status: built (ADR-029 rows), compiled, not tried; side bubbles keep their look (145/40.9).
 - Human: yes, with catch: "six rows I understand without opening them"
 - **You notice:** six rows you understand without opening them.
 - Do: `living/OrbPanel.kt`: Today, To do, To sort, Things I'm working on, Ask, More, each with a few plain words under it. "Add" is a
@@ -992,6 +993,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t85a"></a>
 **T85a · Settings shows five daily things** · M · owner: yes (which five; every removal) · F4, F6 · the screen half of T50
+- Status: built, compiled, not tried (145/40.9).
 - Human: yes, with catch: "stop listening has to be one of the five"
 - Also: the Listening row offers "Stop listening" in those words.
 - **You notice:** five choices, then "Setup and repair".
@@ -1002,6 +1004,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t85b"></a>
 **T85b · No machinery on the Settings screen** · S · F6
+- Status: built, compiled, not tried (145/40.9).
 - Human: yes
 - **You notice:** no versions, models or database words until you go looking.
 - Do: row summaries and marks in the same files say only whether something needs you, in plain words.
@@ -1021,6 +1024,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t87"></a>
 **T87 · First run asks one thing at a time** · M · owner: yes to change the gate · F4
+- Status: built in part: no gate and "Later"; the sentence about what Jarvis does with what it hears is not added (145/40.9).
 - Human: yes, with catch: "Later must not mean again in an hour"
 - Also: "Later" does not come back within hours (next day at the soonest). One plain sentence says what Jarvis does with what it hears, the
   same truth as T60, and it is shown by the box the first time too.
@@ -1120,6 +1124,7 @@ Every screen uses the places and names in "The new shape". T77, T78, T82, T84 an
 
 <a id="t97"></a>
 **T97 · Setup and repair is grouped by problem** · M · F4, F6
+- Status: built, compiled, not tried (145/40.9).
 - Human: yes
 - **You notice:** "It does not hear me", "Reminders do not come", "Gemini is not updating", "My data"; the fix is inside.
 - Do: the inside of T85a's page (`SettingsHubs.kt`); every old control stays under one heading or "Everything else".

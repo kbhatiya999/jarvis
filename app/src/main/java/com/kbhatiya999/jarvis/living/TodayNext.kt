@@ -68,7 +68,7 @@ internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
 
 /** T77 The only bright card: one next thing, why, and buttons that fit what it is. */
 @Composable
-internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, questions: Int, modifier: Modifier = Modifier) {
+internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, onFix: () -> Unit, onLater: () -> Unit, questions: Int, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
     val clock = vm.jarvis.agent.clock
@@ -125,7 +125,10 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                 }
                 else -> LivingButtons {
                     when (pick.kind) {
-                        NextStep.Kind.FIX -> LivingButton("Fix it", primary = true) { onFix() }
+                        NextStep.Kind.FIX -> {
+                            LivingButton("Fix it", primary = true) { onFix() }
+                            LivingButton("Later") { onLater() }
+                        }
                         NextStep.Kind.QUESTION -> LivingButton("Answer", primary = true) { host.open(LivingRoute.Handover) }
                         NextStep.Kind.ADD -> LivingButton("Add", primary = true) { host.capture() }
                         NextStep.Kind.TODO -> {

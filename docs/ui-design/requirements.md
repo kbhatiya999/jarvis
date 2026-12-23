@@ -296,6 +296,17 @@ names still work. Help and notifications say **Hand over**, never a tab.
 - A reminder's "not now" says when it comes back: in 15 minutes (shown as the time), this evening, tomorrow 9 am. Calm, not red.
 - To do has one-tap chips: Everything, Five minutes, At home, Out, and your own places. Something with no place or length still shows.
 
+### 9l. Show all, Settings and first run (`145/40.9`, T84, T85a, T85b, T87, T97; ADR-029 (4)–(6))
+
+- **Show all** has Add, Today, To do, Ask, Quiet, Settings and **More**. Everything it had before is under More.
+- **Settings** shows Silence for a while, Listening (with **Stop listening**), When Jarvis talks out loud, My day, Stop everything now, then
+  **Setup and repair**. No version, model or database words.
+- **Setup and repair** is grouped by problem: It does not hear me; Reminders do not come; Gemini is not updating; My data; Everything else,
+  with the search box.
+- No set-up wall at start. The key screen stays (Jarvis needs a key). The first screen raises one thing at a time, with why and **Later**,
+  which returns the next day at the soonest. The whole list is under "Set up step by step".
+- These replace §Settings' six-entry landing and the "Finish setup" gate.
+
 ### 10a. Full-screen persona media (owner, 2026-12-14; not built yet, the code must leave room for it)
 
 - **Every persona, Default Jarvis included, can fill the whole screen** behind the work with its own moving media: video, animated GIF
