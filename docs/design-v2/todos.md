@@ -78,6 +78,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 
 ## Wave 1: try what is built, decide, measure
 
+<a id="t1"></a>
 **T1 · Install and try what was built** · M · owner: phone · W2, W6
 - **You notice:** the new round button and its lists work in your hand, or get fixed.
 - Do: a yes/no list: orb gestures (`92/3.33`–`3.39`), Show all, quiet orb, payment mode, review and approve, a repeating reminder,
@@ -85,11 +86,13 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
   layers, sheets above, `LivingShell.kt` ~426 (checked)); panel right-aligned, room around Send and Talk, bars hidden in the bare view (unchecked).
 - Proof: the filled list.
 
+<a id="t2"></a>
 **T2 · Paste the `jarvis` skill into Gemini again** · S · owner: phone
 - **You notice:** "take that back" on something already sent starts working.
 - Do: the skill's version number did not change, so the app will not ask. T34 will need another paste.
 - Proof: a withdrawn change shows as withdrawn after the next sync.
 
+<a id="t3"></a>
 **T3 · Answer the open decisions** · S · owner: decide, yes
 - **You notice:** nothing yet.
 - Questions:
@@ -111,28 +114,33 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
   write team guide (recommended: cut the team ones); the "PARA" and "GTD" labels on screen; any other.
 - Proof: answers in `docs/DECISIONS.md`.
 
+<a id="t4"></a>
 **T4 · One log line per turn** · S · W1
 - **You notice:** nothing; later "why did you do that?" has an answer.
 - Do: words, stage, choice, result, time, your correction; on the phone, clearable; a replayable sentence set.
 - Proof: a log after a day's use.
 
+<a id="t5"></a>
 **T5 · Battery check for each listening mode** · S · owner: phone
 - **You notice:** you know what "always listening" costs before you rely on it.
 - Do: a normal day in each of Off, Active and Hyper.
 - Proof: a short table; a limit agreed. After: T1.
 
+<a id="t6"></a>
 **T6 · Cheap typed check before asking you to record** · S · W1
 - **You notice:** you are not asked to record anything for a design that would not fit the free limit.
 - Do: in `tools/voice_trial/`: add `other`, use the app's real prompt, add typed chatter, several-request and destructive cases, measure one
   session's set-up tokens and a typed 20-turn talk. Put `set_rant_mode` only in `session`; `confirm_yes` not callable alone.
 - Proof: a result; if it fails, stop or shrink the doors before T7.
 
+<a id="t7"></a>
 **T7 · Record 40 spoken clips** · S · owner: voice · W1
 - **You notice:** nothing yet.
 - Do: 15 Hinglish, 8 several requests, 8 chatter, 5 yes or correction, 4 destructive; with Hindi names; in an auto, a market, the metro, on a
   two-wheeler and in the kitchen. About ten lines double as the `86/0.6` voice check. 40 clips is a smoke test, not a measurement.
 - Proof: clips and expected answers checked by you. After: T6.
 
+<a id="t8"></a>
 **T8 · Score the clips** · M · owner: decide (go or no-go) · W1
 - **You notice:** nothing yet; decides whether the new voice is good enough for real speech.
 - Do: build audio replay (the runner sends only text (checked)); run the chosen shape only, into a fresh results file (it skips ids already in
@@ -140,6 +148,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 - Proof: quiet clips: action 85% exact, 92% acceptable, details 90%, at most 1 of 8 chatter clips acts, nothing destructive without a tap.
   Noisy clips have their own pass mark; where noisy speech fails, the app shows the words and offers typing. After: T7.
 
+<a id="t9"></a>
 **T9 · Close the two "in progress" markers in handover 86** · S · owner: phone
 - **You notice:** a copy of your data exists somewhere other than one laptop.
 - Do: `86/0.1` still needs a backup copy off the Mac; `86/0.6` closes with T7 and T8.
@@ -151,6 +160,7 @@ money and health, at relatives' or dinners, a noisy kitchen. So everything must 
 
 In order of harm. None waits for the redesign.
 
+<a id="t10"></a>
 **T10 · Reminders arrive** · M · owner: phone · W2, W6, W7
 - Human: yes
 - **You notice:** a reminder you set rings, after a restart or an update too; if one was missed, the app says so.
@@ -159,6 +169,7 @@ In order of harm. None waits for the redesign.
   found); log late firings. Nothing may suppress a calendar entry or dated reminder (D-107). A spoken catch-up after Payment mode only if T3.5 says yes.
 - Proof: on the phone: overnight, doze, restart, swipe away, Payment mode, airplane mode, and a Friday reminder with the app closed and offline.
 
+<a id="t11"></a>
 **T11 · Nothing you say is lost offline** · M · W1
 - Human: yes, with catch
 - **You notice:** with no network you see "kept, not yet read", and it is read later. The typed box always saves.
@@ -167,18 +178,21 @@ In order of harm. None waits for the redesign.
 - Proof: speak in airplane mode, reconnect, the words appear. Unread words never sit silently: the same day you get one notification
   "something you said is not read yet", it opens your words, and you can set a date by hand. Before T47 and T53.
 
+<a id="t12"></a>
 **T12 · A half-typed note survives** · S · W1
 - Human: yes
 - **You notice:** a call, another app, screen lock, Back or Cancel does not wipe what you were typing.
 - Do: `CaptureSheet.kt` keeps the text only while the sheet is open (checked).
 - Proof: type, leave each way, return.
 
+<a id="t13"></a>
 **T13 · "Saved", "waiting" or "didn't catch that", truthfully** · S · W1
 - Human: yes
 - **You notice:** Jarvis never says "saved" when it is not.
 - Do: voice replies in `VoiceToolsUseCase.kt`, `NowActionUseCase.kt`; the journal offers a private vault by voice and then refuses it.
 - Proof: offline, unsupported and unheard cases.
 
+<a id="t14"></a>
 **T14 · Nothing private shows or speaks in front of family** · M · owner: decide (T3.7) · W3, W5
 - Human: yes, with catch
 - **You notice:** on the lock screen a money, health or family thing shows as "Important reminder" (or a short detail you chose), and is not
@@ -187,12 +201,14 @@ In order of harm. None waits for the redesign.
   items (`VoiceToolsUseCase.kt` `includePrivate = true`); cover nudges, reminders, briefs; private by default; amounts and health never repeated aloud.
 - Proof: locked phone, no headphones, each path; an important one can be told apart from an ordinary one at a glance. After: T3.
 
+<a id="t15"></a>
 **T15 · No guilt** · S · owner: decide (T3.6) · W10
 - Human: yes
 - **You notice:** no red counts or "overdue"; instead "Still open: the gas bill. Today, later, or drop?" A miss is silent.
 - Do: `CalendarPane.kt` ~297 and ~314, `LivingStrip.kt` ~98, `LivingPhoneData.kt` ~378; no streaks, no badge that grows, no praise speeches.
 - Proof: a screen check with several late items.
 
+<a id="t16"></a>
 **T16 · Stop the nagging** · M · W2, W10
 - Human: yes, with catch
 - **You notice:** a few nudges a day at most; an ignored one comes less often; "not now" and "stop for today" work by voice and tap.
@@ -201,6 +217,7 @@ In order of harm. None waits for the redesign.
 - Proof: a day's log. A bill, a parent's medicine or anything with a date or marked important never backs off, however often it was
   ignored. After: T10.
 
+<a id="t17"></a>
 **T17 · Answer a reminder without opening the app** · M · owner: decide (T3.9) · W2
 - Human: yes
 - **You notice:** tap "Done" or "Not now" on the notification itself, silently.
@@ -208,6 +225,7 @@ In order of harm. None waits for the redesign.
   Every nudge must be answerable silently. After: T19.
 - Proof: each button from a locked phone.
 
+<a id="t18"></a>
 **T18 · Not while riding** · M · owner: phone · W2
 - Human: yes, with catch
 - **You notice:** Jarvis goes quiet when your helmet or car connects, or when you tap before setting off; it ends by itself. Things **you**
@@ -215,6 +233,7 @@ In order of harm. None waits for the redesign.
 - Do: today only a car screen or car-named Bluetooth is noticed; let you choose your helmet or car Bluetooth; one-tap riding with expiry.
 - Proof: a ride with a timed reminder, with no tap while moving. Jarvis never decides by itself what cannot wait.
 
+<a id="t19"></a>
 **T19 · "Not now" means gone until then** · M · W2, W9
 - Human: yes, with catch
 - **You notice:** what you put off leaves your to-do lists and comes back on the day; if you ask what is coming, it is still there.
@@ -222,6 +241,7 @@ In order of harm. None waits for the redesign.
   return to the in-tray (checked, `WorkingSet.kt` ~347); put it in one clear place instead.
 - Proof: put off an insurance payment: not on to-do lists, listed under what is coming with its date, back on the day.
 
+<a id="t20"></a>
 **T20 · "Which one?" instead of a guess** · M · W1
 - Human: yes
 - **You notice:** with two similar things you get one question with at most three choices, plus "none" or type it. No answer changes nothing.
@@ -229,12 +249,14 @@ In order of harm. None waits for the redesign.
   `LivingWorldUseCase.kt`, `Tools.kt` `block_item`); words are kept, the card expires.
 - Proof: two matching titles, none, and no answer.
 
+<a id="t21"></a>
 **T21 · Nothing ends or vanishes by accident** · S · owner: decide (T3.2)
 - Human: yes
 - **You notice:** one tap or "yes" before something is ended; ending a project offers to keep its notes.
 - Do: `NavigationUseCase.kt` queues an end at once; confirm by tap; a talk or hand-over that was interrupted never counts as a yes.
 - Proof: a misheard "finish it" changes nothing.
 
+<a id="t22"></a>
 **T22 · Fix a wrong guess in a few seconds** · M · W1
 - Human: yes
 - **You notice:** beside "Approve" and "Reject" there is "Edit"; you can undo a reject; "Undo" says what it will undo.
@@ -242,6 +264,7 @@ In order of harm. None waits for the redesign.
   quietly to "For your review".
 - Proof: each on the phone.
 
+<a id="t23"></a>
 **T23 · One direct change no longer skips review for the whole talk** · S · W1
 - Human: yes
 - **You notice:** a mixed sentence still shows the guessed parts for you to check.
@@ -249,6 +272,7 @@ In order of harm. None waits for the redesign.
   date changes themselves wait is T45.
 - Proof: a talk with one direct change and two others.
 
+<a id="t24"></a>
 **T24 · "Waiting for" and "I owe" come back** · S · W3, W5
 - Human: yes
 - **You notice:** "Ravi owes me 2000, remind Friday" shows under waiting, by voice or tap, and returns on Friday.
@@ -256,12 +280,14 @@ In order of harm. None waits for the redesign.
   ~105, `V2Statements.kt`).
 - Proof: both routes, then the date arrives.
 
+<a id="t25"></a>
 **T25 · "Someday" stays someday, and can be dropped** · S · W9
 - Human: yes
 - **You notice:** "someday learn guitar" is kept quietly, and you can throw it away.
 - Do: the voice add only keeps the words (`NowActionUseCase.kt`); add Drop on someday items (needs no removal yes: it moves to Archive).
 - Proof: add, find, drop.
 
+<a id="t26"></a>
 **T26 · Bills and payments** · M · W3, W6
 - Human: yes, with catch; the changed version accepted in round 2
 - **You notice:** "electricity about 1800 on the 10th, every month" warns you some days before; you can change this month's amount in one
@@ -270,6 +296,7 @@ In order of harm. None waits for the redesign.
 - Proof: a monthly bill over two dates with a different amount each time; an unknown amount is allowed; a week with three big ones warns
   once. You set what counts as big. After: T10, T14.
 
+<a id="t27"></a>
 **T27 · Birthdays, fees and repeating chores come back** · M · W3, W5, W6
 - Human: yes, with catch (round 2): medicine and gas dates shift, so moving one must be easy and keep the next one right
 - **You notice:** a birthday or premium returns every year; maid's salary, gas booking, medicine running out and car service return on
@@ -278,6 +305,7 @@ In order of harm. None waits for the redesign.
   "days before"; for chores, count from when you last did it.
 - Proof: rollover across a year, including 29 February; each of the four chores twice. After: T10.
 
+<a id="t28"></a>
 **T28 · Find a note or number at once** · M · W4, W8
 - Human: yes
 - **You notice:** "where's the policy paper?", spoken or typed, answers straight away, even for what you said five minutes ago.
@@ -285,6 +313,7 @@ In order of harm. None waits for the redesign.
   pushed last (checked)); spoken recall leaves Archive out (checked), include it; respect privacy.
 - Proof: five kinds of fact, spoken and typed, offline too. After: T14.
 
+<a id="t29"></a>
 **T29 · "What's pending?" answered short** · M · W4, W7
 - Human: yes, with catch (round 2): no office deadlines on a Saturday night unless due Monday morning
 - **You notice:** the three that will hurt if missed (money, this week's work deadlines, promises; not ordinary chores), then "want the
@@ -292,6 +321,7 @@ In order of harm. None waits for the redesign.
 - Do: one find action over `NowPicker`, in English and Hinglish, spoken and typed.
 - Proof: sentence set; with two work deadlines this week, both are named ahead of chores. After: T28, T31.
 
+<a id="t30"></a>
 **T30 · "What can I do now?" matches you** · S · W4
 - Human: yes, with catch
 - **You notice:** you are never asked to say how tired you are; if you pick "errands" or "not much energy" you see things that really fit, or
@@ -301,6 +331,7 @@ In order of harm. None waits for the redesign.
 - Proof: each filter with real items. Showing the shop list by itself when you are out is **not planned**: it needs location, which the app
   does not ask for (checked: no location permission). Say or tap "I am at the shop" instead (T55).
 
+<a id="t31"></a>
 **T31 · Jarvis stops calling something stuck when a date is coming** · M · W4, W7
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** if the dentist is booked for Friday, Jarvis does not nag you about teeth; asking and looking at the screen give the same
@@ -309,6 +340,7 @@ In order of harm. None waits for the redesign.
   copies differ. Area screens show a health dot and next actions against the screen rules (§6) (unchecked).
 - Proof: one function with tests; old copies gone.
 
+<a id="t32"></a>
 **T32 · Finishing something never asks you to explain** · S · W7
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** you say or tap "done", or leave it, and nothing more is asked. If you add "then collect the receipt", it stays with the
@@ -316,6 +348,7 @@ In order of harm. None waits for the redesign.
 - Do: "+ Next action" only drops unlinked words into the in-tray (checked, `ThumbPages.kt` ~185); attach them to the job; never require it.
 - Proof: done with no follow-up asked; an added line shows under that job. After: T31.
 
+<a id="t33"></a>
 **T33 · Just ask for anything, paused or saved** · S · W8
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** "what happened to the Goa plan?" or "that fridge price" gets it back, spoken or typed, without knowing where it was put.
@@ -324,41 +357,48 @@ In order of harm. None waits for the redesign.
   `Catalogue.kt` ~91, `LivingV2.kt` ~144).
 - Proof: each is found by an everyday question. After: T28.
 
+<a id="t34"></a>
 **T34 · Filing rules Gemini actually has** · M · owner: phone (paste skill) · W8
 - **You notice:** moving, finishing and filing things works when handed over; you are never asked which "area" or "category".
 - Do: the default skill kernel lacks the text for move, complete-and-extract and file-reference (checked, `GeminiSkill.kt` ~111); add it, take
   the limit of 8 out of filing and audit rules (checked in `HardRules.kt` ~14, `SCHEMA.md` ~95, skill audit text), raise the skill version.
 - Proof: each on a throwaway store. Before T35, T46.
 
+<a id="t35"></a>
 **T35 · Move, finish-and-keep and file reference really apply** · M · owner: phone · W8
 - **You notice:** what you moved is where you moved it, on the phone and after the sync.
 - Do: tested apply scripts for these three; does not wait for T44.
 - Proof: each operation; the pending view matches the result. After: T34.
 
+<a id="t36"></a>
 **T36 · If you sound in real trouble** · S · owner: decide (the helper and number) · safety
 - Human: yes, with catch
 - **You notice:** plain words, nudges stop, one tap to a person you chose and to the emergency number.
 - Do: nothing exists today (checked: no such path found). You supply the helper and number; Jarvis never gives advice as a clinician.
 - Proof: test sentences in both languages; cursing at traffic or a bad day at work does **not** trigger it; no false nudge afterwards.
 
+<a id="t37"></a>
 **T37 · The first week makes sense** · M · owner: yes for dropped labels
 - Human: yes
 - **You notice:** empty screens say what to say or type; permissions are asked when needed; everyday words.
 - Do: plain words for "Actionable", "Tickler", "Someday", "File to PARA"; dropping the "PARA"/"GTD" labels needs your yes.
 - Proof: the `human` agent reads each screen.
 
+<a id="t38"></a>
 **T38 · Easy to see and tap** · M
 - Human: yes
 - **You notice:** bigger buttons and text; it works with the phone's screen reader.
 - Do: 44dp targets, 13sp text, screen-reader actions for orb gestures.
 - Proof: screen-reader pass on the phone.
 
+<a id="t39"></a>
 **T39 · Shorter wait after you stop talking** · S · owner: decide, phone · W1
 - Human: yes
 - **You notice:** a short command is answered sooner, and a half sentence or a pause is still never cut off.
 - Do: `LiveSession.kt` waits 2000 ms (checked). Try early, on its own.
 - Proof: measured times; no cut-offs in the clips. After: T3, T4.
 
+<a id="t40"></a>
 **T40 · Talking keeps working at the free limit** · M · W1
 - Human: yes, with catch
 - **You notice:** when the free voice runs out it switches, or says "queued" and later tells you it went through; no error, no pay prompt.
@@ -366,11 +406,13 @@ In order of harm. None waits for the redesign.
   Compress a long talk well under 65k tokens a minute; it starts at 104,857 (checked).
 - Proof: force a 429 and a retired model; a long talk; every "queued" ends in a "done" or a "could not". After: T8, T11.
 
+<a id="t41"></a>
 **T41 · Ask before pressing consent buttons** · S
 - **You notice:** during database set-up the phone stops and asks before pressing "Accept".
 - Do: `GeminiAccountWatcher.kt` `auraSignInStep` presses Accept and Continue itself (checked).
 - Proof: a set-up run stops at consent.
 
+<a id="t42"></a>
 **T42 · Small faults** · S
 - **You notice:** in battery saver the picture still reacts to real moments; otherwise nothing.
 - Do: battery saver forces a still picture and drops reactions (checked, `StageKit.kt` ~39) against the screen rules §11; wrong "needs tools"
@@ -378,6 +420,7 @@ In order of harm. None waits for the redesign.
   quiet-hours range counts; second review of the `143` fixes.
 - Proof: tests pass repeatedly.
 
+<a id="t54"></a>
 **T54 · Hinglish and Indian names understood the first time** · M · owner: voice · W1
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** "Ravi-bhaiya ko kal phone karna" lands with the right name and day, without fixing it afterwards.
@@ -385,6 +428,7 @@ In order of harm. None waits for the redesign.
   add family, shop and helper names you choose, do the same for typing, and measure.
 - Proof: a mark for names and dates in mixed speech, agreed and met on the T7 clips. After: T8.
 
+<a id="t55"></a>
 **T55 · One breath, a whole shopping list** · S · W5
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** "milk, bread, glue" becomes three things on one list you can tick off; "what do I need from the shop?" reads it back.
@@ -392,6 +436,7 @@ In order of harm. None waits for the redesign.
   partner cannot add to it. A family member's request ("ask Didi", "partner wants the form") is kept as waiting or promised (T24).
 - Proof: add, read, tick, spoken and typed. After: T28.
 
+<a id="t56"></a>
 **T56 · A light hobby nudge, not buried for ever** · S · owner: decide · W9, W10
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** now and then on a free day, one "guitar this weekend?" that you can ignore with no comment.
@@ -402,6 +447,7 @@ In order of harm. None waits for the redesign.
 
 ## Wave 3: the rules in the centre
 
+<a id="t43"></a>
 **T43 · Action list and confirm rules in the domain** · L · W1
 - Human: yes, with catch
 - **You notice:** never more than one question for one thing you said; doubts wait in the review list.
@@ -414,11 +460,13 @@ In order of harm. None waits for the redesign.
 
 ## Wave 4: one way to act
 
+<a id="t44"></a>
 **T44 · Every action goes one way** · L · owner: decide · W1
 - **You notice:** typed, spoken or tapped gives the same result, and undo works for all of it.
 - Do: an `ActionRunner`, moved family by family, daily ones first; at most one question per thing.
 - Proof: per family: slots, confirm, outbox or direct, reply, log. After: T43.
 
+<a id="t45"></a>
 **T45 · Spoken date changes wait for you** · M · owner: decide (T3.1) · only if yes
 - Human: yes, with catch
 - **You notice:** a misheard date shows as "not confirmed" instead of replacing the old one; the old reminder still rings.
@@ -426,6 +474,7 @@ In order of harm. None waits for the redesign.
 - Proof: a moved appointment before and after approval. When the old reminder rings, one tap "yes, I moved it" approves and silences it.
   After: T3, T22, T44.
 
+<a id="t46"></a>
 **T46 · Talk normally and it gets filed** · M · owner: phone (paste skill) · W5, W8
 - Human: yes, after rewrite or as new (round 2)
 - **You notice:** you say "we need to sort the school admission" or "the policy is in the brown file", and you can find it later. No command
@@ -437,6 +486,7 @@ In order of harm. None waits for the redesign.
 
 ## Wave 5: the eight doors
 
+<a id="t47"></a>
 **T47 · Eight doors behind a switch** · L · owner: phone, voice · W1
 - Human: yes
 - **You notice:** Jarvis picks the right thing far more often; what it cannot do it keeps as words and says so.
@@ -444,6 +494,7 @@ In order of harm. None waits for the redesign.
   [5-voice.md](5-voice.md). Today: 28 tools (checked).
 - Proof: T8 pass marks in the app; no half sentence or pause cut off; 20-turn talk inside free limits. After: T8 (go), T4, T11.
 
+<a id="t48"></a>
 **T48 · Typing works as well as speaking** · M · W1, W4
 - Human: yes
 - **You notice:** in a meeting you type the same thing and get the same result; offline your words are still saved.
@@ -454,6 +505,7 @@ In order of harm. None waits for the redesign.
 
 ## Wave 6: the coach
 
+<a id="t49"></a>
 **T49 · When Jarvis speaks up, decided in one place** · L · owner: decide · W2, W7, W9, W10
 - Human: yes
 - **You notice:** fewer, better-timed nudges, one at a time; someday ideas only on a free weekend.
@@ -465,16 +517,19 @@ In order of harm. None waits for the redesign.
 
 ## Wave 7: tidy and later screens
 
+<a id="t50"></a>
 **T50 · Fewer settings** · M · owner: phone, yes · after T3.3
 - Human: yes
 - **You notice:** fewer choices, no technical words.
 - Do: partly done already; finish what you choose, updating `docs/ui-design/requirements.md`. Proof: screen check.
 
+<a id="t51"></a>
 **T51 · Remove what has been replaced** · M · owner: yes, item by item
 - **You notice:** nothing, or fewer screens.
 - Do: old voice tools and routing layer (after T47), old matchers, unused test helpers (`AppSources.kt`, `CoachSources.kt`,
   `MemorySources.kt`), the persona line sound that never plays (checked). Proof: build and tests pass, one commit each. After: T44, T47.
 
+<a id="t52"></a>
 **T52 · Screen items agreed but not built** · M
 - Human: yes, as off by default and never over reminders (round 2; rejected in round 1)
 - **You notice:** nothing unless you switch it on: persona pictures can fill the screen, never over a reminder. The thumb lists also work
@@ -486,6 +541,7 @@ In order of harm. None waits for the redesign.
 
 ## Parked
 
+<a id="t53"></a>
 **T53 · Remove the old inbox (`:Capture`)** · M · owner: yes, on evidence · parked until after the eight-door trial
 - **You notice:** nothing, if done right.
 - Do: first compare the shadow log with what Gemini filed on real talks, against an agreed mark (accuracy is not scored automatically;
