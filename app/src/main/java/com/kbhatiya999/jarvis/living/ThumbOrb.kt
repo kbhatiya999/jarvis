@@ -341,20 +341,20 @@ private enum class OrbMode { IDLE, ARC, ALONG, DOWN, HELD, MOVING }
 object OrbSpot {
     private fun prefs(c: android.content.Context) = c.getSharedPreferences("orb", android.content.Context.MODE_PRIVATE)
     val changes = androidx.compose.runtime.mutableIntStateOf(0)
-    fun read(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("spot_dx", 0f), it.getFloat("spot_dy", 0f)) }
-    fun save(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("spot_dx", dp.x).putFloat("spot_dy", dp.y).apply()
+    fun read(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("spot39_dx", 0f), it.getFloat("spot39_dy", 0f)) }
+    fun save(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("spot39_dx", dp.x).putFloat("spot39_dy", dp.y).apply()
     /** 92/3.11 The moved orbit: its centre in dp from the orb's centre and its radius in dp; null while never moved. */
     fun readOrbit(c: android.content.Context, density: Float): Orbit? = prefs(c).let {
-        if (!it.contains("orbit_rr")) null
-        else Orbit(Offset(it.getFloat("orbit_ox", 0f), it.getFloat("orbit_oy", 0f)) * density, it.getFloat("orbit_rr", 0f) * density, it.getFloat("orbit_tilt", 0f))
+        if (!it.contains("orbit39_rr")) null
+        else Orbit(Offset(it.getFloat("orbit39_ox", 0f), it.getFloat("orbit39_oy", 0f)) * density, it.getFloat("orbit39_rr", 0f) * density, it.getFloat("orbit39_tilt", 0f))
     }
     fun saveOrbit(c: android.content.Context, o: Orbit, density: Float) =
-        prefs(c).edit().putFloat("orbit_ox", o.c.x / density).putFloat("orbit_oy", o.c.y / density).putFloat("orbit_rr", o.r / density).putFloat("orbit_tilt", o.tilt).apply()
+        prefs(c).edit().putFloat("orbit39_ox", o.c.x / density).putFloat("orbit39_oy", o.c.y / density).putFloat("orbit39_rr", o.r / density).putFloat("orbit39_tilt", o.tilt).apply()
     /** 92/3.34 The mode orb's offset from its default spot, in dp. */
-    fun readMode(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("mode_dx", 0f), it.getFloat("mode_dy", 0f)) }
-    fun saveMode(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("mode_dx", dp.x).putFloat("mode_dy", dp.y).apply()
-    fun reset(c: android.content.Context) { prefs(c).edit().remove("mode_dx").remove("mode_dy").remove("spot_dx").remove("spot_dy").remove("orbit_ox").remove("orbit_oy").remove("orbit_rr").remove("orbit_tilt").apply(); changes.intValue++ }
-    fun moved(c: android.content.Context) = read(c) != Offset.Zero || readMode(c) != Offset.Zero || prefs(c).contains("orbit_rr")
+    fun readMode(c: android.content.Context) = prefs(c).let { Offset(it.getFloat("mode39_dx", 0f), it.getFloat("mode39_dy", 0f)) }
+    fun saveMode(c: android.content.Context, dp: Offset) = prefs(c).edit().putFloat("mode39_dx", dp.x).putFloat("mode39_dy", dp.y).apply()
+    fun reset(c: android.content.Context) { prefs(c).edit().remove("mode39_dx").remove("mode39_dy").remove("spot39_dx").remove("spot39_dy").remove("orbit39_ox").remove("orbit39_oy").remove("orbit39_rr").remove("orbit39_tilt").apply(); changes.intValue++ }
+    fun moved(c: android.content.Context) = read(c) != Offset.Zero || readMode(c) != Offset.Zero || prefs(c).contains("orbit39_rr")
 }
 
 private const val HOLD_MS = 450L
@@ -368,7 +368,7 @@ private val CANCEL_R = 40.dp
 private val VERB_DOT = 80.dp
 private val STEP = 34.dp
 /** 92/3.39 The default gap between the orb and the gesture bar: where a right thumb rests slightly bent (was 88 dp in 92/3.2). */
-internal val ORB_LIFT = 170.dp
+internal val ORB_LIFT = 180.dp
 /** 92/3.9 How far above the orb's centre the orbit passes until you move it. */
 private val ORBIT_GAP = 64.dp
 
@@ -582,7 +582,7 @@ fun ThumbOrbLayer(
         val grow by animateFloatAsState(if (active) 1.14f else 1f, spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "orb grow")
         val stretch = if (mode == OrbMode.ARC || mode == OrbMode.IDLE) Offset.Zero else Offset(pull.x.coerceIn(-60f, 60f) * 0.3f, pull.y.coerceIn(-60f, 60f) * 0.3f)
         // 92/3.2 the default sits ~70 dp above the gesture bar, under the thumb tip rather than its joint; a moved orb stays on screen
-        val baseX = maxWidth * (if (wide) 0.80f else 0.70f)
+        val baseX = maxWidth * (if (wide) 0.80f else 0.74f)
         val minDx = -(baseX - ORB / 2 - 8.dp); val maxDx = maxWidth - baseX - ORB / 2 - 8.dp
         val minDy = -(maxHeight * 0.5f); val maxDy = ORB_LIFT - 10.dp
         fun clampDp(x: androidx.compose.ui.unit.Dp, y: androidx.compose.ui.unit.Dp) = Offset(x.coerceIn(minDx, maxDx).value, y.coerceIn(minDy, maxDy).value)

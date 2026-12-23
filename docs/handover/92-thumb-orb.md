@@ -389,6 +389,6 @@ its row. Stepping by drag, the resting-to-open list (2.1) and the release straig
 ## 92/3.39 Comfortable defaults, and holding an orb never selects text
 
 Owner (with a photo of the right hand): the second orb selected text instead of moving; set comfortable defaults. The living shell's
-orb layers are inside `DisableSelection` (`MainActivity` wraps the app in one `SelectionContainer`). `ORB_LIFT` 88 → 170 dp, the orb
-at 70% across, and `Orbit.through` is now centred past the right edge below the orb, a right thumb's sweep. A spot you moved yourself
-is kept; Settings puts it back. The numbers are read off the photo; not yet tried on the phone.
+orb layers are inside `DisableSelection` (`MainActivity` wraps the app in one `SelectionContainer`). `ORB_LIFT` 88 → 180 dp, the orb
+at 74% across (about where the owner had dragged it), and `Orbit.through` is now centred past the right edge below the orb, a right thumb's sweep. Saved positions are offsets from
+the default, so their keys are renamed (`spot39_` etc.) and everyone starts at the new default. The numbers are read off the photo; not yet tried on the phone.
