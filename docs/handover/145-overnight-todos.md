@@ -143,3 +143,9 @@ line ending in "?" counts as a question. The filing text says 20 talks a turn.
 [T38](../design-v2/todos.md#t38). shared buttons, chips and rows are at least 44 dp with 13 sp text; the orbs have screen-reader actions; positions and gestures unchanged.
 - **Not done:** small text inside individual settings and debug screens; no screen-reader pass on the phone.
 - **Not compiled when committed, not tested.**
+
+### 145/17.1 'Which one?' instead of a guess
+
+[T20](../design-v2/todos.md#t20). similar items ask with at most three choices, None or Type it; no answer changes nothing and the card expires.
+- **Not done:** not tried.
+- **Not compiled when committed, not tested.**

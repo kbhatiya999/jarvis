@@ -136,38 +136,48 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             MARK ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceMark(args.str("item"), args.str("outcome"), args.str("what"), failed = { reply(error(it)) }) { reply(ok(it)) }
+                    jarvis.memory.voiceMark(args.str("item"), args.str("outcome"), args.str("what"), failed = { reply(error(it)) }) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             REMIND ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
                     jarvis.memory.voiceRemind(
                         args.str("text"),
                         args.str("at"),
                         args.str("about").ifBlank { null },
                         args.str("due_kind").ifBlank { null },
                         failed = { reply(error(it)) },
-                    ) { reply(ok(it)) }
+                    ) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             POSTPONE ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
-                    jarvis.memory.voicePostpone(args.str("item"), args.str("until"), args.str("reason").ifBlank { null }, failed = { reply(error(it)) }) { reply(ok(it)) }
+                    jarvis.memory.voicePostpone(args.str("item"), args.str("until"), args.str("reason").ifBlank { null }, failed = { reply(error(it)) }) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             CANCEL_REMINDER ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceCancelReminder(args.str("item"), failed = { reply(error(it)) }) { reply(ok(it)) }
+                    jarvis.memory.voiceCancelReminder(args.str("item"), failed = { reply(error(it)) }) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             BLOCK_ITEM ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceBlock(args.str("item"), args.str("blocker"), failed = { reply(error(it)) }) { reply(ok(it)) }
+                    jarvis.memory.voiceBlock(args.str("item"), args.str("blocker"), failed = { reply(error(it)) }) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             NEXT_ACTIONS ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
@@ -198,17 +208,21 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             SET_HORIZON ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
-                    jarvis.memory.voiceSetHorizon(args.str("item"), args.str("horizon"), args.str("band").ifBlank { null }, failed = { reply(error(it)) }) { reply(ok(it)) }
+                    jarvis.memory.voiceSetHorizon(args.str("item"), args.str("horizon"), args.str("band").ifBlank { null }, failed = { reply(error(it)) }) {
+                        jarvis.memory.markAttentionAction()
+                        reply(ok(it))
+                    }
                 }
             SET_ITEM_FIELD ->
                 if (!jarvis.memory.enabled) reply(error("Memory is not switched on in this app."))
                 else {
-                    jarvis.memory.markAttentionAction()
                     val dm = args.str("day_mode").trim()
                     if (dm.isNotEmpty() && args.str("item").isBlank()) {
                         if (com.kbhatiya999.jarvis.core.memory.DayMode.parse(dm) == null) reply(error("That is not a day mode: Office, WFH or Weekend. Nothing changed."))
-                        else jarvis.memory.voiceSetDayMode(dm) { reply(ok(it)) }
+                        else {
+                            jarvis.memory.markAttentionAction()
+                            jarvis.memory.voiceSetDayMode(dm) { reply(ok(it)) }
+                        }
                     } else {
                         if (dm.isNotEmpty()) jarvis.memory.voiceSetDayMode(dm)
                         jarvis.memory.voiceSetItemField(
@@ -221,7 +235,10 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
                             args.str("horizon"),
                             args.str("status"),
                             failed = { reply(error(it)) },
-                        ) { reply(ok(it)) }
+                        ) {
+                            jarvis.memory.markAttentionAction()
+                            reply(ok(it))
+                        }
                     }
                 }
             SET_LISTEN_MODE -> {
@@ -331,7 +348,20 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
         val matches = jarvis.contacts.find(contactName)
         when {
             matches.isEmpty() -> reply(error("No contact called \"$contactName\". Contacts: $names. New ones are added under Contacts in the app."))
-            matches.size > 1 -> reply(error("\"$contactName\" matches ${matches.joinToString(", ") { it.name }}; ask the user which one."))
+            matches.size > 1 -> {
+                val shown = matches.map { it.name }.take(com.kbhatiya999.jarvis.domain.ItemMatch.MAX_CHOICES)
+                jarvis.memory.choices.value = com.kbhatiya999.jarvis.core.memory.VoiceChoices(
+                    question = com.kbhatiya999.jarvis.domain.ItemMatch.question(contactName),
+                    options = shown,
+                    recommended = -1,
+                    why = "No message sent. Pick one, tap None, or type it.",
+                    allowNone = true,
+                    allowType = true,
+                    expiresAtMs = jarvis.platform.nowMillis() + com.kbhatiya999.jarvis.domain.ItemMatch.DEFAULT_EXPIRE_MS,
+                    keptWords = text.trim(),
+                )
+                reply(error(com.kbhatiya999.jarvis.domain.ItemMatch.errorReply(contactName, shown, matches.size)))
+            }
             else -> jarvis.scope.launch {
                 val contact = matches[0]
                 if (jarvis.bridge.isBridge(contact.address)) {

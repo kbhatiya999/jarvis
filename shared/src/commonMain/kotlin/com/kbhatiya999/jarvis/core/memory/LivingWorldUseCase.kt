@@ -19,6 +19,9 @@ import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
 import com.kbhatiya999.jarvis.core.stage.CoachStageEvent
 import com.kbhatiya999.jarvis.core.stage.StageEvents
 import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.ItemMatch
+import com.kbhatiya999.jarvis.domain.MatchCandidate
+import com.kbhatiya999.jarvis.domain.MatchResult
 import com.kbhatiya999.jarvis.domain.MemoryReadPort
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import kotlinx.coroutines.CancellationException
@@ -74,6 +77,7 @@ internal class LivingWorldUseCase(
     private val planNextWake: () -> Unit,
     private val schedulePhoneSend: () -> Unit,
     private val onAppointmentsMoved: () -> Unit,
+    private val showChoices: (VoiceChoices) -> Unit = {},
 ) {
     fun livingCatalogue(): List<CatalogueEntry> = projectedCatalogue()
 
@@ -518,12 +522,33 @@ internal class LivingWorldUseCase(
         val t = now()
         val wanted = title.trim()
         if (wanted.isEmpty()) return false to "Which appointment?"
-        val found = (currentWorkingSet()?.appointments.orEmpty().mapNotNull { a -> a.id?.let { id -> Triple(id, a.title, a.atMs) } } +
+        val pool = (currentWorkingSet()?.appointments.orEmpty().mapNotNull { a -> a.id?.let { id -> Triple(id, a.title, a.atMs) } } +
             horizon.value.appointments.map { Triple(it.id, it.title, it.atMs as Long?) })
-            .filter { it.third != null && it.second.contains(wanted, ignoreCase = true) }
+            .filter { it.third != null }
             .distinctBy { it.first }
-        val one = found.singleOrNull()
-            ?: return false to if (found.isEmpty()) "I found no appointment called \"$wanted\"." else "Several match: ${found.joinToString(", ") { it.second }}. Ask which one."
+            .map { MatchCandidate(it.first, it.second, value = it) }
+        val one = when (val m = ItemMatch.match(wanted, pool)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> {
+                val shown = m.options.map { it.title }
+                val kept = "move appointment \"$wanted\" to $whenSaid"
+                addToTray(kept, Source.VOICE, "waiting for which one", listOf("nothing changed; words kept"), null)
+                showChoices(
+                    VoiceChoices(
+                        question = ItemMatch.question(wanted),
+                        options = shown,
+                        recommended = -1,
+                        why = "No change yet. Pick one, tap None, or type it.",
+                        allowNone = true,
+                        allowType = true,
+                        expiresAtMs = platformNowMillis() + ItemMatch.DEFAULT_EXPIRE_MS,
+                        keptWords = kept,
+                    ),
+                )
+                return false to ItemMatch.errorReply(wanted, shown, m.totalMatches)
+            }
+            MatchResult.None -> return false to "I found no appointment called \"$wanted\", so nothing changed."
+        }
         val at = one.third!!
         val today = RoutineSchedule.Day.parse(c.localDate(t)) ?: return false to "I cannot read today's date."
         val said = DateWords.read(whenSaid, today) ?: return false to "I did not get a date from \"$whenSaid\"."

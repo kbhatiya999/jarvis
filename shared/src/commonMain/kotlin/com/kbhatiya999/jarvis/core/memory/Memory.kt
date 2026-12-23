@@ -75,8 +75,17 @@ sealed interface Answer {
     data class WithTalk(val why: String) : Answer
 }
 
-/** 86/3.2 Up to three choices with one recommended. */
-data class VoiceChoices(val question: String, val options: List<String>, val recommended: Int, val why: String)
+/** 86/3.2, T20: Up to three choices; `recommended = -1` means no guess. `allowNone` / `allowType` / `expiresAtMs` support "which one?" cards. */
+data class VoiceChoices(
+    val question: String,
+    val options: List<String>,
+    val recommended: Int,
+    val why: String,
+    val allowNone: Boolean = false,
+    val allowType: Boolean = false,
+    val expiresAtMs: Long? = null,
+    val keptWords: String? = null,
+)
 
 /**
  * The memory feature of v3 (docs/v3/03-android-thin-client.md): routes each request that might need memory (run the Jarvis skill
@@ -2687,6 +2696,7 @@ class Memory internal constructor(
             setLastHandOffSyncVersion = { lastHandOffSyncVersion = it },
             addToTray = { text, source, why, saved, captured -> addToTray(text, source, why, saved, captured) },
             copyWaiting = { interactive -> copyWaiting(interactive = interactive) },
+            showChoices = { choices.value = it },
         )
     }
 
@@ -3013,6 +3023,7 @@ class Memory internal constructor(
             planNextWake = { planNextWake() },
             schedulePhoneSend = { schedulePhoneSend() },
             platformNowMillis = { jarvis.platform.nowMillis() },
+            showChoices = { choices.value = it },
         )
     }
 
@@ -3054,6 +3065,7 @@ class Memory internal constructor(
             planNextWake = { planNextWake() },
             schedulePhoneSend = { schedulePhoneSend() },
             onAppointmentsMoved = { onAppointmentsMoved?.invoke() },
+            showChoices = { choices.value = it },
         )
     }
 

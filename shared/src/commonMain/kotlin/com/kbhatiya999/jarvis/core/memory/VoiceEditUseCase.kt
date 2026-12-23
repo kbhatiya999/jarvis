@@ -14,6 +14,9 @@ import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.local.str
 import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
 import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.ItemMatch
+import com.kbhatiya999.jarvis.domain.MatchCandidate
+import com.kbhatiya999.jarvis.domain.MatchResult
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
@@ -59,6 +62,7 @@ internal class VoiceEditUseCase(
     private val setLastHandOffSyncVersion: (Long) -> Unit,
     private val addToTray: (text: String, source: Source, why: String, saved: List<String>, captured: String?) -> Unit,
     private val copyWaiting: (interactive: Boolean) -> String,
+    private val showChoices: (VoiceChoices) -> Unit = {},
 ) {
     /** Large Win #1: Executes allowlisted single-node scalar updates via Tier A direct Cypher (`<1s`, zero Chrome), falling back to Tier B Chrome handover when needed. */
     fun voiceSetItemField(
@@ -77,14 +81,37 @@ internal class VoiceEditUseCase(
         scope().launch {
             val active = resolveActiveAttention()
             val q = itemQuery.trim()
-            val cat = projectedCatalogue()
-            val match = if (q.isNotEmpty()) {
-                val upper = q.uppercase()
-                cat.firstOrNull { it.id == q || it.code?.equals(upper, ignoreCase = true) == true }
-                    ?: cat.firstOrNull { it.title.equals(q, ignoreCase = true) }
-                    ?: cat.firstOrNull { it.title.contains(q, ignoreCase = true) }
+            val cat = projectedCatalogue().filter { !it.archived }
+            val match: CatalogueEntry? = if (q.isNotEmpty()) {
+                val pool = cat.map { MatchCandidate(it.id, it.title, it.code, it.altCodes, value = it) }
+                when (val m = ItemMatch.match(q, pool, parsedCode = WantCode.parse(q))) {
+                    is MatchResult.Exact -> m.value
+                    is MatchResult.Ambiguous -> {
+                        val shown = m.options.map { it.title }
+                        val kept = "edit \"$q\""
+                        addToTray(kept, Source.VOICE, "waiting for which one", listOf("nothing changed; words kept"), null)
+                        showChoices(
+                            VoiceChoices(
+                                question = ItemMatch.question(q),
+                                options = shown,
+                                recommended = -1,
+                                why = "No change yet. Pick one, tap None, or type it.",
+                                allowNone = true,
+                                allowType = true,
+                                expiresAtMs = now() + ItemMatch.DEFAULT_EXPIRE_MS,
+                                keptWords = kept,
+                            ),
+                        )
+                        fail(ItemMatch.errorReply(q, shown, m.totalMatches))
+                        return@launch
+                    }
+                    MatchResult.None -> {
+                        fail("Could not match item \"$itemQuery\", so nothing changed; ask which item they meant.")
+                        return@launch
+                    }
+                }
             } else null
-            val targetId = match?.id ?: active?.itemId
+            val targetId = if (q.isNotEmpty()) match?.id else active?.itemId
             if (targetId.isNullOrBlank()) {
                 fail("Could not match item \"$itemQuery\"; ask which item they meant.")
                 return@launch

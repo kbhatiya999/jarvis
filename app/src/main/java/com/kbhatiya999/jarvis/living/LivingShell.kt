@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -482,18 +483,48 @@ fun LivingShell(vm: JarvisViewModel) {
                 }
             }
             choices?.let { c ->
+                LaunchedEffect(c) {
+                    val exp = c.expiresAtMs ?: return@LaunchedEffect
+                    val waitMs = (exp - System.currentTimeMillis()).coerceAtLeast(0L)
+                    kotlinx.coroutines.delay(waitMs)
+                    if (shell.choices.value === c) shell.choices.value = null
+                }
+                var typing by remember(c) { mutableStateOf(false) }
+                var typed by remember(c) { mutableStateOf("") }
+                val sendAnswer: (String) -> Unit = { answer ->
+                    val clean = answer.trim()
+                    if (clean.isNotEmpty()) {
+                        shell.choices.value = null
+                        if (OneJarvis.chat?.let { it.sendText(clean); true } != true && !ActiveModeService.say(clean)) vm.sendText(clean)
+                    }
+                }
                 Box(Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 18.dp, end = 18.dp, bottom = 190.dp)) {
                     Column(Modifier.clip(RoundedCornerShape(24.dp)).background(look.sheet).padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(c.question, style = LivingType.body, color = look.text)
                         if (c.why.isNotBlank()) Text(c.why, style = LivingType.small, color = look.muted)
-                        LivingButtons {
-                            c.options.forEachIndexed { i, option ->
-                                LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
-                                    shell.choices.value = null
-                                    if (OneJarvis.chat?.let { it.sendText(option); true } != true && !ActiveModeService.say(option)) vm.sendText(option)
-                                }
+                        if (typing) {
+                            OutlinedTextField(
+                                value = typed,
+                                onValueChange = { typed = it },
+                                singleLine = true,
+                                placeholder = { Text("Type which one", style = LivingType.small, color = look.muted) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            LivingButtons {
+                                LivingButton("Send", primary = true, tone = LivingTone.GO) { sendAnswer(typed) }
+                                LivingButton("Cancel") { typing = false }
                             }
-                            LivingButton("Close") { shell.choices.value = null }
+                        } else {
+                            LivingButtons {
+                                c.options.take(com.kbhatiya999.jarvis.domain.ItemMatch.MAX_CHOICES).forEachIndexed { i, option ->
+                                    LivingButton(option, primary = i == c.recommended, tone = if (i == c.recommended) LivingTone.GO else LivingTone.NEUTRAL) {
+                                        sendAnswer(option)
+                                    }
+                                }
+                                if (c.allowNone) LivingButton("None") { shell.choices.value = null }
+                                if (c.allowType) LivingButton("Type it") { typing = true }
+                                if (!c.allowNone) LivingButton("Close") { shell.choices.value = null }
+                            }
                         }
                     }
                 }

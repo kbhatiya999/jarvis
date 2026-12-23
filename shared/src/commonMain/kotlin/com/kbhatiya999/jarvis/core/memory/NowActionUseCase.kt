@@ -19,6 +19,9 @@ import com.kbhatiya999.jarvis.core.memory.local.SaidWords
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.core.memory.neo4j.toDomainPatch
 import com.kbhatiya999.jarvis.domain.CommandResult
+import com.kbhatiya999.jarvis.domain.ItemMatch
+import com.kbhatiya999.jarvis.domain.MatchCandidate
+import com.kbhatiya999.jarvis.domain.MatchResult
 import com.kbhatiya999.jarvis.domain.PlanningCommandPort
 import com.kbhatiya999.jarvis.domain.TierACommandPort
 import dev.freellm.ToolCall
@@ -83,6 +86,7 @@ internal class NowActionUseCase(
     private val planNextWake: () -> Unit,
     private val schedulePhoneSend: () -> Unit,
     private val platformNowMillis: () -> Long,
+    private val showChoices: (VoiceChoices) -> Unit = {},
 ) {
     private fun toolCall(name: String, vararg args: Pair<String, String>): ToolCall =
         ToolCall("tap", name, JsonObject(args.associate { (k, v) -> k to JsonPrimitive(v) }))
@@ -133,11 +137,13 @@ internal class NowActionUseCase(
         }
     }
 
-    /** 144/2.1 A blocker said aloud: a name that matches nothing is a failure, not a block. */
+    /** 144/2.1, T20: A blocker said aloud: a missing or ambiguous name changes nothing and asks "which one?". */
     fun voiceBlock(itemQuery: String, blocker: String, failed: (String) -> Unit, done: (String) -> Unit) {
-        val c = resolveVoiceCandidate(itemQuery)
-        if (c == null) return failed("I could not find “$itemQuery” in memory, so nothing was marked. Say the item's full title or capture it first.")
-        blockItem(c.id, c.title, blocker, done)
+        when (val m = matchVoiceCandidates(itemQuery)) {
+            is MatchResult.Exact -> blockItem(m.value.id, m.value.title, blocker, done)
+            is MatchResult.Ambiguous -> failed(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "block \"$itemQuery\": $blocker"))
+            MatchResult.None -> failed("I could not find “$itemQuery” in memory, so nothing was marked. Say the item's full title or capture it first.")
+        }
     }
 
     /** <1s Rapid Capture directly into Capture / PhoneChange without waiting for consult_mind. */
@@ -156,51 +162,78 @@ internal class NowActionUseCase(
         return EditCandidates.build(ws, emptyList(), privateAllowed = true, justRaised = settings.wakeLog().raisedAbout)
     }
 
-    fun resolveVoiceCandidate(query: String): Candidate? {
+    private fun askWhichOne(query: String, optionTitles: List<String>, totalMatches: Int, keptWords: String): String {
+        val shown = optionTitles.take(ItemMatch.MAX_CHOICES)
+        addToTray(keptWords, Source.VOICE, "waiting for which one", listOf("nothing changed; words kept"), null)
+        showChoices(
+            VoiceChoices(
+                question = ItemMatch.question(query),
+                options = shown,
+                recommended = -1,
+                why = "No change yet. Pick one, tap None, or type it.",
+                allowNone = true,
+                allowType = true,
+                expiresAtMs = platformNowMillis() + ItemMatch.DEFAULT_EXPIRE_MS,
+                keptWords = keptWords,
+            ),
+        )
+        return ItemMatch.errorReply(query, shown, totalMatches)
+    }
+
+    private fun Candidate.toMatchCandidate(): MatchCandidate<Candidate> =
+        MatchCandidate(id = id, title = title, code = code, altCodes = altCodes, value = this)
+
+    private fun matchVoiceCandidates(query: String): MatchResult<Candidate> {
         val q = query.trim()
-        if (q.isEmpty()) return null
+        if (q.isEmpty()) return MatchResult.None
         val all = voiceCandidates()
         val parsedCode = WantCode.parse(q)
         val cat = projectedCatalogue().filter { !it.archived }
         if (parsedCode != null) {
-            fun matchesCode(code: String?, alts: List<String>) =
-                code.equals(parsedCode, ignoreCase = true) || alts.any { it.equals(parsedCode, ignoreCase = true) }
-            all.firstOrNull { matchesCode(it.code, it.altCodes) }?.let { return it }
             val ws = currentWorkingSet()
-            ws?.deadlines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes)
+            val codePool = buildList {
+                addAll(all)
+                ws?.deadlines.orEmpty().forEach {
+                    add(Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes))
+                }
+                ws?.routines.orEmpty().forEach {
+                    add(Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes))
+                }
+                ws?.appointments.orEmpty().forEach {
+                    it.id?.let { id ->
+                        add(Candidate(id, "appointment", it.title, it.atMs, it.visibility, dueMs = it.atMs, dueKind = "hard", code = it.code, altCodes = it.altCodes))
+                    }
+                }
+                ws?.waitingFor.orEmpty().forEach {
+                    add(Candidate(it.id, "waiting", it.title, it.wakeMs, it.visibility, code = it.code, altCodes = it.altCodes))
+                }
+                cat.forEach {
+                    add(Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes))
+                }
             }
-            ws?.routines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
-            }
-            ws?.appointments.orEmpty().firstOrNull { it.id != null && matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id!!, "appointment", it.title, it.atMs, it.visibility, dueMs = it.atMs, dueKind = "hard", code = it.code, altCodes = it.altCodes)
-            }
-            ws?.waitingFor.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, "waiting", it.title, it.wakeMs, it.visibility, code = it.code, altCodes = it.altCodes)
-            }
-            cat.firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes)
-            }
+            val codeMatch = ItemMatch.match(q, codePool.map { it.toMatchCandidate() }, parsedCode = parsedCode)
+            if (codeMatch !is MatchResult.None) return codeMatch
         }
-        return all.firstOrNull { it.id == q }
-            ?: all.firstOrNull { it.title.equals(q, ignoreCase = true) }
-            ?: all.firstOrNull { it.title.contains(q, ignoreCase = true) }
-            ?: run {
-                val entry = cat.firstOrNull { it.id == q }
-                    ?: cat.firstOrNull { it.title.equals(q, ignoreCase = true) }
-                    ?: cat.firstOrNull { it.title.contains(q, ignoreCase = true) }
-                    ?: return null
-                Candidate(entry.id, ParaTree.kindOf(entry).lowercase(), entry.title, entry.dueMs, entry.visibility, dueMs = entry.dueMs, dueKind = entry.dueKind, nudgeMs = entry.nudgeMs, code = entry.code, altCodes = entry.altCodes)
-            }
+        val primary = ItemMatch.match(q, all.map { it.toMatchCandidate() })
+        if (primary !is MatchResult.None) return primary
+        val catCandidates = cat.map {
+            Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes).toMatchCandidate()
+        }
+        return ItemMatch.match(q, catCandidates)
     }
+
+    fun resolveVoiceCandidate(query: String): Candidate? =
+        (matchVoiceCandidates(query) as? MatchResult.Exact)?.value
 
     /** Unified voice execution of mark / working_on_it through the exact same EditWrites/PhoneEdits sink as text chat. */
     fun voiceMark(itemQuery: String, outcome: String, what: String = "", failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val fail = failed ?: done
         val norm = outcome.trim().lowercase()
-        val c = resolveVoiceCandidate(itemQuery)
-        if (c == null) return fail("I could not find “$itemQuery” in memory. Say the item's full title or capture it first.")
+        val c = when (val m = matchVoiceCandidates(itemQuery)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "mark \"$itemQuery\" $norm"))
+            MatchResult.None -> return fail("I could not find “$itemQuery” in memory. Say the item's full title or capture it first.")
+        }
         scope().launch {
             val res = if (norm == "working" || norm == "working_on_it") {
                 val calls = listOf(toolCall(EditTools.WORKING, "id" to c.id, "note" to what.ifBlank { "working on it" }))
@@ -222,7 +255,11 @@ internal class NowActionUseCase(
         val fail = failed ?: done
         val clean = text.trim()
         if (clean.isEmpty()) return fail("What should I remind you about?")
-        val about = aboutQuery?.let(::resolveVoiceCandidate)
+        val about = if (aboutQuery.isNullOrBlank()) null else when (val m = matchVoiceCandidates(aboutQuery)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> return fail(askWhichOne(aboutQuery, m.options.map { it.title }, m.totalMatches, "remind \"$clean\" about \"$aboutQuery\" at $atLocal"))
+            MatchResult.None -> null
+        }
         val args = buildList {
             add("text" to clean)
             add("at" to atLocal.trim())
@@ -241,8 +278,11 @@ internal class NowActionUseCase(
     /** Unified voice deferral / postpone on :Want.next_nudge_at / PhoneChange. */
     fun voicePostpone(itemQuery: String, untilLocal: String, reason: String? = null, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val fail = failed ?: done
-        val c = resolveVoiceCandidate(itemQuery)
-            ?: return fail("I could not find “$itemQuery” to move. Which item did you mean?")
+        val c = when (val m = matchVoiceCandidates(itemQuery)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "postpone \"$itemQuery\" until $untilLocal"))
+            MatchResult.None -> return fail("I could not find “$itemQuery” to move. Which item did you mean?")
+        }
         scope().launch {
             val made = runLock.withLock {
                 applyCalls(
@@ -260,8 +300,11 @@ internal class NowActionUseCase(
     /** Unified voice cancel reminder on :Want / PhoneChange. */
     fun voiceCancelReminder(itemQuery: String, failed: ((String) -> Unit)? = null, done: (String) -> Unit) {
         val fail = failed ?: done
-        val c = resolveVoiceCandidate(itemQuery)
-            ?: return fail("I could not find “$itemQuery” to cancel its reminder.")
+        val c = when (val m = matchVoiceCandidates(itemQuery)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> return fail(askWhichOne(itemQuery, m.options.map { it.title }, m.totalMatches, "cancel reminder for \"$itemQuery\""))
+            MatchResult.None -> return fail("I could not find “$itemQuery” to cancel its reminder.")
+        }
         scope().launch {
             val made = runLock.withLock {
                 applyCalls(listOf(toolCall(EditTools.CANCEL_TALK, "id" to c.id)), listOf(c), "", Source.VOICE, currentWorkingSet())
@@ -384,38 +427,27 @@ internal class NowActionUseCase(
         return state.anchors.line + p + r
     }
 
-    fun resolvePlanningCandidate(query: String): Candidate? {
+    private fun matchPlanningCandidates(query: String): MatchResult<Candidate> {
         val q = query.trim()
-        if (q.isEmpty()) return null
+        if (q.isEmpty()) return MatchResult.None
         val vc = voiceCandidates()
         val ws = currentWorkingSet()
         val cat = projectedCatalogue().filter { !it.archived }
-        val parsedCode = WantCode.parse(q)
-        if (parsedCode != null) {
-            fun matchesCode(code: String?, alts: List<String>) =
-                code.equals(parsedCode, ignoreCase = true) || alts.any { it.equals(parsedCode, ignoreCase = true) }
-            vc.firstOrNull { matchesCode(it.code, it.altCodes) }?.let { return it }
-            ws?.deadlines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes)
-            }
-            ws?.routines.orEmpty().firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
-            }
-            cat.firstOrNull { matchesCode(it.code, it.altCodes) }?.let {
-                return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes)
-            }
+        val dl = ws?.deadlines.orEmpty().map {
+            Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes)
         }
-        vc.firstOrNull { it.id == q }?.let { return it }
-        vc.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return it }
-        ws?.deadlines.orEmpty().firstOrNull { it.id == q }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
-        cat.firstOrNull { it.id == q }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
-        cat.firstOrNull { it.title.equals(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
-        vc.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return it }
-        ws?.deadlines.orEmpty().firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, "deadline", it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = if (it.hard) "hard" else if (it.dueMs != null) "soft" else null, nudgeMs = it.nextNudgeMs, code = it.code, altCodes = it.altCodes) }
-        cat.firstOrNull { it.title.contains(q, ignoreCase = true) }?.let { return Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes) }
-        return null
+        val routines = ws?.routines.orEmpty().map {
+            Candidate(it.id, "routine", it.title, null, it.visibility, code = it.code, altCodes = it.altCodes)
+        }
+        val catCands = cat.map {
+            Candidate(it.id, ParaTree.kindOf(it).lowercase(), it.title, it.dueMs, it.visibility, dueMs = it.dueMs, dueKind = it.dueKind, nudgeMs = it.nudgeMs, code = it.code, altCodes = it.altCodes)
+        }
+        val pool = (vc + dl + routines + catCands).map { it.toMatchCandidate() }
+        return ItemMatch.match(q, pool, parsedCode = WantCode.parse(q))
     }
+
+    fun resolvePlanningCandidate(query: String): Candidate? =
+        (matchPlanningCandidates(query) as? MatchResult.Exact)?.value
 
     /**
      * 42/2.2 Moves [itemQueryOrId] to [horizon] (`today | week | month | future`) and optional approximate time [band] (`morning | afternoon | evening | night`).
@@ -431,8 +463,11 @@ internal class NowActionUseCase(
             LivingDay.TimeBand.parse(rawBand) ?: return@withLock EditNowResult(false, "Time band must be morning, afternoon, evening, or night.")
         } else null
         val effectiveBand = if (toHorizon == "future") null else parsedBand
-        val candidate = resolvePlanningCandidate(itemQueryOrId)
-            ?: return@withLock EditNowResult(false, "I could not find “$itemQueryOrId” in memory.")
+        val candidate = when (val m = matchPlanningCandidates(itemQueryOrId)) {
+            is MatchResult.Exact -> m.value
+            is MatchResult.Ambiguous -> return@withLock EditNowResult(false, askWhichOne(itemQueryOrId, m.options.map { it.title }, m.totalMatches, "move \"$itemQueryOrId\" to $toHorizon"))
+            MatchResult.None -> return@withLock EditNowResult(false, "I could not find “$itemQueryOrId” in memory.")
+        }
         if (!wall() && (!settings.neo4jConfigured || !settings.graphReady)) {
             return@withLock EditNowResult(false, "Your memory is not connected, so nothing was changed.")
         }

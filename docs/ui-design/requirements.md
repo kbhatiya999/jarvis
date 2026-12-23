@@ -277,6 +277,7 @@ It reacts to real moments; moving scenery alone is not enough.
 - **Anti-nagging and back-off exemptions (T16):** daily caps (default 6 nudges/day) and ignore back-off apply to optional nudges only; new
   nudge types start off. A dated reminder, a bill, a parent's medicine, or anything marked important never backs off, however often it was
   ignored. Quiet hours and "not now" / "stop for today" (voice and tap) still hold; proactive notifications are grouped in the shade.
+- **"Which one?" choice card (T20):** when several items match, Jarvis shows one question with at most three choices (none highlighted as a guess), plus **None** and **Type it** (inline text box to answer silently). The words are kept, the card expires by itself, and no answer changes nothing.
 - Groups sit in blocks. Short words. **No full-width action buttons**; buttons are sized to their text.
 - **Colour means purpose, in every persona:** green = go / start / do now; blue = move; red = drop; neutral = the rest. Amber and red are
   status. MJ gold is for light, frames and accents only.

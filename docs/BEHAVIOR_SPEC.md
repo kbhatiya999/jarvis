@@ -223,3 +223,9 @@ speak-up gate (call, Do Not Disturb, silent, "Notifications only", headphones ru
 
 Only a talk made of questions, and filler, is not captured. Chatter is captured without an "N changes ready" notice. A capture with nothing to file is
 settled `filed` with `forgotten`, stays searchable and ranks after other talks. A talk you reject in review is `discarded` and stays hidden.
+
+## "Which one?" disambiguation (`ItemMatch`, T20)
+
+- **No guessing on ambiguous matches:** `ItemMatch.match` in `:domain` ranks `code`/`altCodes` → exact `id` → exact `title` → substring `title` (deduplicated by `id`). When multiple items match at the winning tier, it returns `MatchResult.Ambiguous` with at most `3` options (`ItemMatch.MAX_CHOICES`) instead of first-match-wins.
+- **No fallback to the last mentioned item:** When an explicit `item` query is supplied to `voiceSetItemField`, an ambiguous or missing match never falls back to `activeAttentionItem`. The fallback to the active attention item applies only when `item` is omitted.
+- **Ask once, keep words, expire safely:** Across `voiceBlock`, `voiceMark`, `voiceRemind` (`about`), `voicePostpone`, `voiceCancelReminder`, `setHorizon`, `voiceSetItemField`, `voiceMoveAppointment`, and `send_message`, an ambiguous match keeps the owner's words in the tray (or `VoiceChoices.keptWords`), posts a `VoiceChoices` card (`recommended = -1`, `allowNone = true`, `allowType = true`, expires after `ItemMatch.DEFAULT_EXPIRE_MS = 2 min`), returns an error telling the model nothing changed, and delays `markAttentionAction()` in `Tools.kt` until a real success. No answer or tapping **None** changes nothing.
