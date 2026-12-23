@@ -310,6 +310,11 @@ object WorkingSetReader {
      * own lead (the default [DEADLINE_DEFAULT_LEAD_DAYS] with none, at least a day) bounded below by [DEADLINE_OVERDUE_DAYS], and the Cypher carries what [Urgency] and [Slipping] are made of.
      * 30/2.2 The counts of the contract checks come with the same row ([ContractCheck.countCalls]).
      */
+    /** T19 Unsorted inbox notes, plus already-sorted active non-archived notes/tasks whose tickler date has arrived in the user's timezone. */
+    private const val INBOX_DUE =
+        "((NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date({timezone: \$tz})) AND n.clarified_at IS NULL)" +
+            " OR (n.tickler_date IS NOT NULL AND n.tickler_date <> '' AND n.tickler_date <= toString(date({timezone: \$tz})) AND coalesce(n.status, 'active') = 'active' AND NOT (n)-[:IN]->(:Archive)))"
+
     val QUERY = """
 OPTIONAL MATCH (a:Archive {id: 'archive'}) WITH count(a) AS ready
 OPTIONAL MATCH (p:Person {id: 'me'}) WITH ready, p
@@ -339,14 +344,14 @@ CALL { MATCH (o:Obstacle)-[:BLOCKS]->(w:Want) WHERE ${Pause.active("w")} AND NOT
 CALL { MATCH (e:Event)-[:ABOUT]->(w) WHERE e.type IN ['done', 'partial', 'missed', 'skipped', 'unsure'] AND e.at >= datetime() - duration('P2D')
   WITH e, w ORDER BY e.at DESC, e.id
   RETURN collect({type: e.type, about: w.title, at_ms: ${ms("e.at")}, vis: coalesce(e.visibility, 'normal')})[..15] AS outcomes }
-CALL { MATCH (e:Event {type: 'said'}) WHERE (e.at >= datetime() - duration('P3D') OR (e.tickler_date IS NOT NULL AND e.sorted_at IS NULL)) AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault' AND coalesce(e.tickler_date, '') <= toString(date())
+CALL { MATCH (e:Event {type: 'said'}) WHERE (e.at >= datetime() - duration('P3D') OR (e.tickler_date IS NOT NULL AND e.sorted_at IS NULL)) AND e.converted_from IS NULL AND coalesce(e.visibility, 'normal') <> 'vault' AND coalesce(e.tickler_date, '') <= toString(date({timezone: ${'$'}tz}))
   WITH e ORDER BY e.at DESC, e.id
   RETURN collect({id: e.id, words: left(e.title, 160), at_ms: ${ms("e.at")}, sorted: e.sorted_at IS NOT NULL OR EXISTS { MATCH (x)-[:FROM]->(e) }, vis: coalesce(e.visibility, 'normal')})[..12] AS fresh }
 CALL { MATCH (e:Event {type: 'said'}) WHERE e.sorted_at IS NULL AND e.converted_from IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) }
   RETURN count(e) AS unsorted_raw, min(${ms("e.at")}) AS oldest_ms }
-CALL { OPTIONAL MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date()) AND n.clarified_at IS NULL
+CALL { OPTIONAL MATCH (n:Note) WHERE $INBOX_DUE
   RETURN count(n) AS unsorted_inbox }
-CALL { MATCH (n:Note) WHERE NOT (n)-[:IN]->() AND n.convert_review IS NULL AND NOT EXISTS { MATCH (:Legacy)-[:BECAME]->(n) } AND NOT coalesce(n.kind, '') IN ['horizon', 'day_info'] AND n.file_to IS NULL AND coalesce(n.tickler_date, '') <= toString(date()) AND n.clarified_at IS NULL AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
+CALL { MATCH (n:Note) WHERE $INBOX_DUE AND coalesce(n.visibility, 'normal') <> 'vault' AND n.title IS NOT NULL
   WITH n ORDER BY n.created_at DESC, n.id
   RETURN collect({id: n.id, title: n.title, vis: coalesce(n.visibility, 'normal'), created_ms: ${ms("n.created_at")}})[..30] AS inbox }
 CALL { MATCH (e:Event {type: 'journal'}) WHERE e.sorted_at IS NULL AND NOT EXISTS { MATCH (x)-[:FROM]->(e) } AND coalesce(e.visibility, 'private') <> 'vault'

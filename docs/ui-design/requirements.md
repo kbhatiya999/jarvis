@@ -133,7 +133,7 @@ The one place Jarvis talks on screen. On every screen.
 
 ## 5. Engage (GTD · Execution)
 
-Current commitments only. **Someday never appears here.**
+Current commitments only. **Someday never appears here.** Items put off to a future day (due date, tickler, or parked until) stay out of Next until that day; future-dated items remain visible on Calendar.
 
 - **Pages:** Next, Waiting, Checklists.
 - **Next:** a scrolling row of the owner's own contexts (any number), and one **Filter** button that opens a sheet for time, energy,

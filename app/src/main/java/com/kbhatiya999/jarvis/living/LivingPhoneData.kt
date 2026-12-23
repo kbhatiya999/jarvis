@@ -300,7 +300,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     opensProject = true,
                 )
             }
-        val nextActions = activeNextActionEntries(cat, snoozed)
+        val nextActions = activeNextActionEntries(cat, snoozed, nowMs)
             .filter { it.homeId == cleanId || it.homeId in projectIds }
             .map { e ->
                 val ctx = e.fit?.trim()?.lowercase()?.takeIf { it.isNotBlank() } ?: "anywhere"
@@ -477,7 +477,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
 
         val inboxCount = inboxCount()
 
-        val activeTasks = activeNextActionEntries(cat, snoozed)
+        val activeTasks = activeNextActionEntries(cat, snoozed, nowMs)
         val deskCount = activeTasks.count { it.fit == "desk" }
         val homeCount = activeTasks.count { it.fit == "home" }
         val callsCount = activeTasks.count { it.fit == "calls" }
@@ -549,7 +549,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             }
 
             ListKind.NEXT_ACTIONS -> {
-                val tasks = activeNextActionEntries(cat, snoozed)
+                val tasks = activeNextActionEntries(cat, snoozed, nowMs)
                 fun fitOf(e: CatalogueEntry): String = when (e.fit?.trim()?.lowercase()) {
                     "desk" -> "desk"
                     "home" -> "home"
@@ -1242,15 +1242,26 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         return out
     }
 
-    private fun activeNextActionEntries(cat: List<CatalogueEntry>, snoozed: Set<String>): List<CatalogueEntry> {
+    private fun activeNextActionEntries(
+        cat: List<CatalogueEntry>,
+        snoozed: Set<String>,
+        nowMs: Long,
+    ): List<CatalogueEntry> {
         val blocked = memory.blockedNowIds.value
+        val todayStr = clock.localDate(nowMs)
         return cat.asSequence()
-            .filter {
-                "Task" in it.kinds &&
-                    "Checklist" !in it.kinds &&
-                    (it.status == null || it.status == "active") &&
-                    it.waitingOn != "paused" &&
-                    it.horizon != "future"
+            .filter { e ->
+                val tickler = e.ticklerDate
+                val due = e.dueMs
+                val parked = e.parkedUntilMs
+                "Task" in e.kinds &&
+                    "Checklist" !in e.kinds &&
+                    (e.status == null || e.status == "active") &&
+                    e.waitingOn != "paused" &&
+                    e.horizon != "future" &&
+                    (tickler.isNullOrBlank() || tickler <= todayStr) &&
+                    (due == null || clock.localDate(due) <= todayStr) &&
+                    (parked == null || parked <= nowMs)
             }
             .filter { it.id !in snoozed && it.id !in blocked }
             .sortedWith(

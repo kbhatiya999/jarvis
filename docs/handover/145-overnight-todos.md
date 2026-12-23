@@ -28,3 +28,9 @@ no phone step and remove nothing. Android and shared only. No tests, installs or
 [T14](../design-v2/todos.md#t14). one rule (domain/PrivacyPolicy): the lock screen shows only 'Important reminder' or 'Reminder'; private, money, health and family words are not said without headphones; amounts and health are never said aloud, even when asked. PROVISIONAL choice for T3.7.
 - **Not done:** a talk you open yourself is not filtered (T60); spotting money, health or family without a visibility mark relies on English keywords; an existing VoicePolicy test may now fail.
 - **Not compiled when committed, not tested.**
+
+### 145/6.1 'Not now' means gone until then
+
+[T19](../design-v2/todos.md#t19). items deferred to a later day leave Next until then and stay on Calendar; a due tickler returns to the in-tray even if already filed.
+- **Not done:** the reminder card's Snooze is untouched (T3.9); not tried.
+- **Not compiled when committed, not tested.**
