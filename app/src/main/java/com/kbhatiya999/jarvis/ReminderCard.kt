@@ -51,24 +51,73 @@ object ReminderCard {
     private var shown: View? = null
     private var player: MediaPlayer? = null
     private val close = Runnable { dismiss() }
+    private var pendingUrgent: PendingUrgent? = null
+
+    private data class PendingUrgent(
+        val title: String,
+        val body: String,
+        val itemId: String?,
+        val notificationId: Int,
+        val private: Boolean,
+        val startedInApp: String?,
+        val atMs: Long,
+    )
 
     fun allowed(context: Context): Boolean = SystemSettings.canDrawOverlays(context)
 
     /** Why no card can be shown, or null after asking for it. [itemId] adds Done; [full] fills the screen (T119). */
-    fun show(context: Context, title: String, body: String, itemId: String? = null, notificationId: Int = 0, private: Boolean = false, full: Boolean = false): String? {
+    fun show(
+        context: Context,
+        title: String,
+        body: String,
+        itemId: String? = null,
+        notificationId: Int = 0,
+        private: Boolean = false,
+        full: Boolean = false,
+        urgent: Boolean = false,
+    ): String? {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return "Payment mode is on"
         if (!allowed(app)) return "Turn on \"Show over other apps\" in Permissions"
         if (app.getSystemService(PowerManager::class.java)?.isInteractive != true) return "The screen is off"
         if (app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return "The phone is locked"
+        if (urgent && FanExtras.busyForAlert(app)) return "In a call, driving or payment mode"
+        if (urgent && !full) {
+            buzz(app)
+            pendingUrgent = PendingUrgent(title, body, itemId, notificationId, private, AppWatcher.front, System.currentTimeMillis())
+        }
         val combo = if (!FanExtras.small(app, private)) null else {
             val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             val turn = prefs.getInt(KEY_TURN, 0)
             prefs.edit().putInt(KEY_TURN, turn + 1).apply()
             PersonaCombos.pick(combos(app), turn)
         }
-        main.post { attach(app, combo, Item(title, body, itemId, notificationId), full) }
+        main.post { attach(app, combo, Item(title, body, itemId, notificationId), full, urgent) }
         return null
+    }
+
+    /** T114 (ADR-035): when the person leaves the app they were using, promote a waiting urgent card to full screen if allowed. */
+    fun onFrontAppChanged(context: Context, newApp: String?) {
+        val pending = pendingUrgent ?: return
+        if (System.currentTimeMillis() - pending.atMs > 30 * 60_000L) { pendingUrgent = null; return }
+        if (newApp == pending.startedInApp) return
+        pendingUrgent = null
+        val why = FanExtras.whyPlain(context, FullScreenRule.Kind.URGENT, pending.private, afterFinished = true)
+        if (why == null) {
+            show(context, pending.title, pending.body, pending.itemId, pending.notificationId, pending.private, full = true, urgent = true)
+        }
+    }
+
+    private fun buzz(context: Context) {
+        runCatching {
+            val vib = context.getSystemService(android.os.Vibrator::class.java) ?: return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                vib.vibrate(android.os.VibrationEffect.createOneShot(220L, android.os.VibrationEffect.DEFAULT_AMPLITUDE))
+            } else {
+                @Suppress("DEPRECATION")
+                vib.vibrate(220L)
+            }
+        }
     }
 
     private data class Item(val title: String, val body: String, val id: String?, val notificationId: Int)
@@ -100,7 +149,7 @@ object ReminderCard {
         return PersonaCombos.of(videos.map(Uri::fromFile), pictures, audios, plugin.audio?.sampleCatchphrases.orEmpty())
     }
 
-    private fun attach(context: Context, combo: PersonaCombo<Uri>?, item: Item, full: Boolean) {
+    private fun attach(context: Context, combo: PersonaCombo<Uri>?, item: Item, full: Boolean, urgent: Boolean = false) {
         dismiss()
         main.post {
             val dp = context.resources.displayMetrics.density
@@ -181,7 +230,7 @@ object ReminderCard {
                 }
             }
             present(context, frame, full, if (full) SHOW_MS else MAX_SHOW_MS.coerceAtMost(SHOW_MS), taps)
-            if (shown === frame && full) FanExtras.took(context, FullScreenRule.Kind.DUE)
+            if (shown === frame && full) FanExtras.took(context, if (urgent) FullScreenRule.Kind.URGENT else FullScreenRule.Kind.DUE)
         }
     }
 

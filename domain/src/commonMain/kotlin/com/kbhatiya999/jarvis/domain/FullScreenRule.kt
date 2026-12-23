@@ -21,8 +21,30 @@ object FullScreenRule {
         val minutesSinceLast: Long? = null,
     )
 
+    /**
+     * ADR-037 (3): urgent means a real deadline or someone waiting —
+     * bills due today, medicine, picking up children, an appointment to leave for,
+     * and anything marked "don't let me miss this".
+     */
+    fun isUrgent(
+        title: String,
+        body: String = "",
+        markedDontMiss: Boolean = false,
+        isBillDueToday: Boolean = false,
+        isAppointmentToLeaveFor: Boolean = false,
+        hasWaitingPerson: Boolean = false,
+    ): Boolean {
+        if (markedDontMiss || isBillDueToday || isAppointmentToLeaveFor || hasWaitingPerson) return true
+        return URGENT_RE.containsMatchIn("$title $body")
+    }
+
+    private val URGENT_RE = Regex(
+        """\b(?:medicine|medicines|meds|tablet|tablets|pill|pills|dose|insulin|dawai|pick\s*up|pickup|school\s*run|bill\s+due|rent\s+due|emi\s+due|fee\s+due|don'?t\s+let\s+me\s+miss|leave\s+for|depart\s+for)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+
     /** Why the plain card or notification is used instead, or null when the full screen may appear. */
-    fun whyPlain(kind: Kind, now: Now): String? = when {
+    fun whyPlain(kind: Kind, now: Now, afterFinished: Boolean = false): String? = when {
         !now.extrasOn -> "Fan extras are off"
         now.paymentMode -> "Payment mode"
         now.inCall -> "A call"
@@ -34,8 +56,8 @@ object FullScreenRule {
         now.privateItem && !now.locked -> "A private item"
         !now.locked && now.frontApp == null -> "The app in front is not known"
         !now.locked && now.frontApp in now.paymentApps -> "A payment app is in front"
-        // ADR-035 (2): urgent over another app is the small card first
-        kind == Kind.URGENT && !now.locked -> "Urgent over another app starts as a card"
+        // ADR-035 (2): urgent over another app is the small card first, full screen only after finishing what you were doing
+        kind == Kind.URGENT && !now.locked && !afterFinished -> "Urgent over another app starts as a card"
         kind == Kind.FINISHED && (now.locked || now.finishedToday) -> "Already shown today, or locked"
         kind == Kind.URGENT && now.takenToday >= 3 -> "Three today already"
         kind != Kind.URGENT && now.takenToday >= 2 -> "Two today already"

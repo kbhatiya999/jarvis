@@ -175,7 +175,7 @@ object FanExtras {
     private fun day() = java.time.LocalDate.now().toString()
 
     /** Null when the full screen may appear now; otherwise why the plain card is used. */
-    fun whyPlain(context: Context, kind: FullScreenRule.Kind, privateItem: Boolean): String? {
+    fun whyPlain(context: Context, kind: FullScreenRule.Kind, privateItem: Boolean, afterFinished: Boolean = false): String? {
         val p = prefs(context)
         val today = day()
         val last = p.getLong("last", 0L)
@@ -197,8 +197,15 @@ object FanExtras {
                 finishedToday = p.getString("finished", null) == today,
                 minutesSinceLast = if (last == 0L) null else (System.currentTimeMillis() - last) / 60_000L,
             ),
+            afterFinished = afterFinished,
         )
     }
+
+    /** True when the phone is in a call, car mode (driving), or Payment mode (ADR-035). */
+    fun busyForAlert(context: Context): Boolean =
+        AndroidPlatform.paymentOn(context) ||
+            inCall(context) ||
+            context.getSystemService(UiModeManager::class.java)?.currentModeType == Configuration.UI_MODE_TYPE_CAR
 
     /** T120 Open the asked-for full-screen persona view (by voice, typed words or Fan corner); skips takeover caps. */
     fun openAskedFullScreen(context: Context): Boolean {

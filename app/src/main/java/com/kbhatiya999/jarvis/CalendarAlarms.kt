@@ -137,7 +137,16 @@ object CalendarAlarms {
         val isPrivate = if (parts.size >= 4) parts[3] != "0" else true // private by default for older saved alarms
         val sensitive = PrivacyPolicy.isSensitive(if (isPrivate) "private" else "normal", parts[2], parts[1])
         val nm = context.getSystemService(NotificationManager::class.java)
-        atOf(saved)?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
+        val atMs = atOf(saved)
+        atMs?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
+        val urgent = com.kbhatiya999.jarvis.domain.FullScreenRule.isUrgent(
+            title = parts[2],
+            body = parts[1],
+            isBillDueToday = parts[1].contains("bill", ignoreCase = true),
+            isAppointmentToLeaveFor = parts[1].contains("leave", ignoreCase = true),
+        )
+        val nearlyUp = atMs != null && (atMs - System.currentTimeMillis()) <= 5 * 60_000L
+        val busy = FanExtras.busyForAlert(context)
         channel(nm)
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val builder = NotificationCompat.Builder(context, CHANNEL)
@@ -146,11 +155,20 @@ object CalendarAlarms {
             .setContentText(parts[1])
             .setContentIntent(open)
             .setAutoCancel(true)
+        if (urgent && !busy) {
+            builder.setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVibrate(longArrayOf(0, 220, 120, 220))
+            if (nearlyUp) {
+                builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+                    .setSound(android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_ALARM))
+            }
+        }
         val notifId = id.hashCode()
         val actions = ReminderActions.build(context, itemIdOf(id), notifId)
         LockScreenNotifications.apply(context, builder, CHANNEL, sensitive, actions = actions)
-        // T119 the rule is asked now, when the view is about to show
-        val full = FanExtras.whyPlain(context, com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.DUE, sensitive) == null
+        // T114/T119 the rule is asked now, when the view is about to show
+        val kind = if (urgent) com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.URGENT else com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.DUE
+        val full = !busy && FanExtras.whyPlain(context, kind, sensitive) == null
         val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
             context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true
         if (full && locked && (android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())) {
@@ -159,7 +177,7 @@ object CalendarAlarms {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
         }
         nm.notify(notifId, builder.build())
-        ReminderCard.show(context, parts[2], parts[1], itemIdOf(id), notifId, sensitive, full && !locked) // 112/1.1
+        if (!busy) ReminderCard.show(context, parts[2], parts[1], itemIdOf(id), notifId, sensitive, full && !locked, urgent = urgent) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
 
