@@ -66,6 +66,13 @@ To-do [T32](../design-v2/todos.md#t32).
 - **Not done:** T31, which this to-do follows, is not built; the voice side of 'done with no follow-up' was not checked; not tried.
 - **Not compiled, not tested.**
 
+### 144/7.1 Paused and reference items show where the screen rules say
+
+To-do [T33](../design-v2/todos.md#t33).
+- Screen half only (`LivingV2.kt`): paused projects show under Archive labelled paused; price, lesson, principle, protocol and dynamic notes count as folder material.
+- **Not done:** finding them by an everyday question (after T28); checklists stay under Engage.
+- **Not compiled, not tested.**
+
 ---
 
 ### Commits and to-dos

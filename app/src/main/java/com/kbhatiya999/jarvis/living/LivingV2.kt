@@ -143,8 +143,14 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
     private fun cat(): List<CatalogueEntry> = tray.livingCatalogue().filter { it.visibility != "vault" }
     private fun today() = clock.localDate(jarvis.platform.nowMillis())
     private fun hiddenByTickler(e: CatalogueEntry) = e.ticklerDate != null && e.ticklerDate!! > today()
-    /** Plain notes and links: not a checklist, day information or horizon note. */
-    private fun isSupport(e: CatalogueEntry) = e.kinds.isEmpty() && e.noteKind !in setOf("checklist", "day_info", "horizon", "journal")
+    /** Support notes and links: plain notes plus typed reference notes (not checklists, day info, horizon or journal notes). */
+    private val supportNoteKinds = setOf("Principle", "Protocol", "Lesson", "Dynamic", "Price")
+    private fun isSupport(e: CatalogueEntry) =
+        (e.kinds.isEmpty() || e.kinds.all { it in supportNoteKinds }) &&
+            e.noteKind !in setOf("checklist", "day_info", "horizon", "journal")
+    /** A project paused by the owner (`status = "paused"` or `waiting_on = "paused"` while not ended). */
+    private fun isPausedProject(e: CatalogueEntry) =
+        "Project" in e.kinds && (e.status == "paused" || (e.waitingOn == "paused" && e.status in listOf(null, "active", "waiting")))
 
     override fun contexts(): List<String> {
         val seen = engageRows().mapNotNull { it.context }
@@ -189,16 +195,16 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
                 "waiting", "paused" -> "paused"
                 "done" -> "done"
                 "dropped", "declined", "lapsed" -> "dropped"
-                else -> "archived"
+                else -> if (isPausedProject(e)) "paused" else "archived"
             } else e.status
             return FolderRow(e.id, e.title, p, e.standard, items.count { it.url == null }, items.count { it.url != null }, status, tray.pending(e.id))
         }
         return when (pillar) {
             // just in time: only projects that hold notes or links have a folder
-            Pillar.PROJECTS -> all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && it.waitingOn != "paused" && support[it.id].orEmpty().isNotEmpty() }.map { row(it, pillar) }
+            Pillar.PROJECTS -> all.filter { "Project" in it.kinds && !it.archived && it.status in listOf(null, "active", "waiting") && !isPausedProject(it) && support[it.id].orEmpty().isNotEmpty() }.map { row(it, pillar) }
             Pillar.AREAS -> all.filter { "Area" in it.kinds && !it.archived }.map { row(it, pillar) }
             Pillar.RESOURCES -> all.filter { "Resource" in it.kinds && !it.archived }.map { row(it, pillar) }
-            Pillar.ARCHIVE -> all.filter { it.archived && it.kinds.any { k -> k in setOf("Project", "Area", "Resource") } }.map { row(it, pillar) }
+            Pillar.ARCHIVE -> all.filter { (it.archived || isPausedProject(it)) && it.kinds.any { k -> k in setOf("Project", "Area", "Resource") } }.map { row(it, pillar) }
         }.sortedBy { it.title.lowercase() }
     }
 
