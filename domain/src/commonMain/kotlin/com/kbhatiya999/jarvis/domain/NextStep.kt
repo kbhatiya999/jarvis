@@ -1,7 +1,7 @@
 package com.kbhatiya999.jarvis.domain
 
 /**
- * T77 The one next step on the first screen, in this order: a fix without which your own things cannot work, a question for you, the next timed thing today, the best thing on your list,
+ * T77/T101 The one next step on the first screen, in this order: a fix without which your own things cannot work, something due today or late, a question for you, the next timed thing today, the best thing on your list,
  * else adding something. "Not this one" skips a timed thing or a to-do; a fix and a question cannot be skipped away.
  */
 object NextStep {
@@ -17,6 +17,8 @@ object NextStep {
 
     fun pick(fix: String?, questions: Int, timed: List<Timed>, todos: List<Todo>, skipped: Set<String> = emptySet()): Pick {
         if (fix != null) return Pick(Kind.FIX, fix, "Your reminders cannot reach you without it")
+        // T101 something dated due today or late leads before a question or a timed thing
+        todos.firstOrNull { it.id !in skipped && (it.overdue || it.dueToday) }?.let { return Pick(Kind.TODO, it.title, if (it.overdue) "Overdue" else "Due today", it.id) }
         if (questions > 0) return Pick(Kind.QUESTION, if (questions == 1) "A question for you" else "$questions questions for you", "Waiting on your answer")
         timed.firstOrNull { it.id !in skipped }?.let { return Pick(Kind.APPOINTMENT, it.title, "Today at ${it.at}", it.id) }
         todos.firstOrNull { it.id !in skipped }?.let {
