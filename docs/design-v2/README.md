@@ -32,7 +32,7 @@ Proposal for discussion, 2026-12-23. No code changed. Sources: a read-only agy a
 
 ### 1.3 Ports (named in the words of the app)
 - `Memory`: `findItems`, `apply(change)`, `pending()`. Never "run this query".
-- `Router`: `pickFamily`, `pickAction`. `Reasoner`: deeper, slower work. `HandOver`: to Gemini and back.
+- `Understander`: words in, door + action + details out. `Reasoner`: deeper, slower work. `HandOver`: to Gemini and back.
 - `Ears` (words heard), `Mouth` (words said), `Notifier`, `Scheduler`, `Clock`, `DeviceState` (headphones, locked, call, quiet).
 
 ### 1.4 Adapters
