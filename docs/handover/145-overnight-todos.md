@@ -532,3 +532,7 @@ Restyled `SetupRepairScreen` in `SettingsScreen.kt` to **Something is not workin
 ### 40.42 To do restyled with inline Undo and short list (T129, ADR-038)
 
 Restyled `EngagePane.kt` (`EngageView.NEXT`) with the **"What fits right now?"** header and four leading chips (**All**, **5 minutes**, **At home**, **Out**) while keeping any other contexts and `≡ Filter` beside them. Added an inline **Undo** bar after ticking a task done from the list (calls `host.actions.bringBack`) and capped long lists to 6 rows behind a **Show more (N)** / **Show less** toggle (ADR-038). Kept `Waiting` (who + since date) and `Checklists` intact. Not compiled or tried on a phone.
+
+### 40.43 Working on overview on the first PARA page (T130, ADR-038)
+
+Added the **Working on** overview on `ParaPane.kt`'s `Pillar.PROJECTS` page: active projects with their next-step hint (`no next step yet` in amber when blank), capped at 8 with **All projects (N)**, plus an **Also** section jumping to **Parts of life** (Areas), **Maybe later** (`LivingRoute.Someday`), **Kept and finished** (Archive), and **Goals and bigger picture** (`LivingRoute.Horizons`). All four pillar tabs, folders, Move, and Extract stay intact with no data moved or deleted. Not compiled or tried on a phone.

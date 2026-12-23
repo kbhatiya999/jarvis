@@ -28,12 +28,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * 87/2.3 PARA (information vault): four pillars of flat folders. A folder holds notes and links and nothing deeper. Moves are queued for
@@ -49,6 +51,7 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
     var opened by remember(openFolder) { mutableStateOf(openFolder?.let { id -> Pillar.entries.firstNotNullOfOrNull { p -> LivingV2.reads.folders(p).firstOrNull { it.id == id } } }) }
     var moving by remember { mutableStateOf<FolderRow?>(null) }
     var extracting by remember { mutableStateOf<FolderRow?>(null) }
+    val scope = rememberCoroutineScope()
     val context = androidx.compose.ui.platform.LocalContext.current
     // 92/2.4 every opened folder goes to the front of the recent list the arc's ring 3 shows
     androidx.compose.runtime.LaunchedEffect(opened?.id) { opened?.id?.let { RecentFolders.add(context, it) } }
@@ -86,7 +89,62 @@ fun ParaPane(host: LivingHost, modifier: Modifier = Modifier, openFolder: String
                 val folders = remember(stamp, tick, pillar) { LivingV2.reads.folders(pillar) }
                 PageScroll {
                     LayerTag(when (pillar) { Pillar.PROJECTS -> Layer.PROJECTS; Pillar.AREAS -> Layer.AREAS; else -> Layer.REFERENCE })
-                    if (pillar == Pillar.PROJECTS) Text("Only projects with notes or links have a folder.", style = LivingType.small, color = look.muted)
+                    // T130 Working on overview on the first page: active projects with next step, plus Parts of life, Maybe later, Kept and finished, and Goals.
+                    if (pillar == Pillar.PROJECTS) {
+                        val activeProjects = remember(stamp, tick) { host.reads.projectsList() }
+                        val countWord = when (activeProjects.size) {
+                            0 -> "Nothing active yet."
+                            1 -> "One bigger thing."
+                            else -> "${activeProjects.size} bigger things."
+                        }
+                        Text(
+                            countWord,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
+                            fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
+                            color = look.text,
+                            modifier = Modifier.padding(top = 2.dp, bottom = 6.dp),
+                        )
+                        activeProjects.take(8).forEach { p ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable(role = Role.Button) { host.open(LivingRoute.Item(p.id)) }.hairline(look.line).padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(p.title, style = LivingType.body, color = look.text)
+                                    val hint = p.detail?.takeIf { it.isNotBlank() } ?: "no next step yet"
+                                    val isStalled = p.detail.isNullOrBlank()
+                                    Text(hint, style = LivingType.small, color = if (isStalled) look.amber else look.muted)
+                                }
+                                Text("\u203a", color = look.muted, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        if (activeProjects.size > 8) {
+                            Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Start) {
+                                LivingCompactButton("All projects (${activeProjects.size})") { host.open(LivingRoute.Projects) }
+                            }
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text("Also", style = LivingType.small, color = look.muted)
+                        listOf(
+                            Triple("Parts of life", "home, health, money, work") { scope.launch { pages.animateScrollToPage(Pillar.entries.indexOf(Pillar.AREAS)) }; Unit },
+                            Triple("Maybe later", "someday ideas") { host.open(LivingRoute.Someday) },
+                            Triple("Kept and finished", "saved notes and archive") { scope.launch { pages.animateScrollToPage(Pillar.entries.indexOf(Pillar.ARCHIVE)) }; Unit },
+                            Triple("Goals and bigger picture", "horizons") { host.open(LivingRoute.Horizons) },
+                        ).forEach { (title, sub, go) ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable(role = Role.Button) { go() }.hairline(look.line).padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(title, style = LivingType.body, color = look.text)
+                                    Text(sub, style = LivingType.small, color = look.muted)
+                                }
+                                Text("\u203a", color = look.muted, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Folders with notes or links", style = LivingType.small, color = look.muted)
+                    }
                     if (folders.isEmpty()) LivingCard { Text("Nothing here yet.", style = LivingType.body, color = look.muted) }
                     folders.forEach { f ->
                         Row(
