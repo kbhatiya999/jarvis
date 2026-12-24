@@ -12,7 +12,7 @@ A 2027 helper is not an app you visit and manage. It **leaves you a note, comes 
 
 **2. Pencil and ink.** Hearing something is not deciding it. Whatever Jarvis hears or sees arrives **already chewed, in pencil**: where it goes, when, the first step, the message to send. It becomes ink only when you say so, and never by waiting. You never file; you rule: **Yes, Not that, Let it go.** A changed fact is written over the struck old one, which you can touch to bring back.
 
-**3. The press.** Hold the side button over anything. Talk, show the camera a bill, or say "deal with this" over a school message. To be silent, touch **Write**: typing finds as you type.
+**3. The press.** Talk or write from wherever you are: the note on your lock screen, a reply box in its notification, one tile, or (if you choose it) the side button. Show the camera a bill. Touch **Write** to be silent: typing finds as you type.
 
 **4. The size of your day.** Drag the note down with your thumb and it gets shorter, down to one sentence; drag up to see more (or say "small day"). Shrinking hides reading, never moves anything. What cannot be missed always stays, and one line says truly how much else is safe.
 
@@ -34,6 +34,41 @@ At the foot of every screen, in the same place: **Write** on the left; **Breathe
 
 - **Breathe** also works without looking: the phone swells and fades in your hand, screen off.
 - **Help**, or words of danger, turns the whole day plain: trusted person, emergency line, breathe. Nothing else, unless one thing truly cannot wait. No person or number set: calm words only.
+
+## The phone around the note: nothing kept by default
+
+Each part was asked "do we need this at all?". Counted from the code on 2026-12-24, not from the phone. **Every removal needs the owner's yes.**
+
+| Today | Proposed | Why | What you lose |
+|---|---|---|---|
+| 2 app icons (Jarvis, Jarvis Talk) | **1** | A second icon is a mode in disguise. | "Hey Google, open Jarvis Talk" may need it: keep it until the Google Home wake works without. |
+| Modes: Active, Always listening, Payment, Accessibility | **No modes.** One state, **Hush**, and one choice, "answer to my name", off until you say. | You should not manage the app. | Always listening. |
+| Payment mode | **Removed with its cause**: no accessibility service, no drawing over apps. | Banking apps object to those two, so do not have them. | Gemini being driven for you (needs [15](15-revolution-code.md)). Until then Payment mode stays. |
+| 2 long-press shortcuts (start a mode) | **Write, Breathe, Help** | Shortcuts are for needs, not modes. | Nothing once modes go. |
+| 5 quick tiles | **2: Talk, Hush** | Breathe and Help are on the widget and icon. | Tile toggles. |
+| About 15 notification channels | **2: The note** (silent) and **Ring** (timed). Android adds its own while the microphone runs. | Two kinds of interruption are understood; fifteen are not. | Fine-grained silencing. |
+| No widgets | **1: the note**, home and lock screen | The page without opening anything. | Home screen space. |
+| Draw over other apps (reminder card) | **Removed.** A heads-up notice, full screen when locked, and a bubble you make yourself. | One less frightening permission. | Persona views over an app **in use**, which you chose (ADR-034). If you want them, keep the permission for that alone, asked only with Fan extras on. |
+
+## What the phone offers, and what Android allows
+
+| Phone part | Really? | Permission | You give up |
+|---|---|---|---|
+| A note that never goes | **No, not quite.** Since [Android 14](https://developer.android.com/about/versions/14/behavior-changes-all) an ongoing notice can be swiped away when unlocked; it stays while locked and survives "Clear all". Call and media notices are exempt; we will not fake either. | Notifications | A line in the shade. Swiped means "not until tomorrow": no reposting. |
+| Reply box in the note | Yes, long-standing. | Notifications | On a locked phone, unlock first. |
+| Widget, also [on the lock screen](https://www.androidauthority.com/android-16-qpr2-lock-screen-widgets-pixel-phones-how-use-3621781/) | Yes from Android 16 QPR2; you place it. | None | Lock screen space; it shows no private words. |
+| Full screen when locked | Yes, but [limited](https://source.android.com/docs/core/permissions/fsi-limits) to alarm and calling apps; others must be allowed. | Full-screen notifications | Ask once; may be refused. |
+| [Bubbles for any app](https://android-developers.googleblog.com/2026/06/Android-17.html) | Android 17: long-press the icon. Is your phone on it? Not checked. | None | A floating dot you made and can flick away. |
+| Side button as assistant | Yes. **You removed it once** (ADR-021) because Gemini lost the button. Offered again, never required. | You pick Jarvis as digital assistant | Gemini on the hold. |
+| Screen under your finger ("deal with this") | Only as assistant; otherwise Share. | Same | Jarvis sees that screen. |
+| Live voice and camera | Live voice works, with small daily limits. A still photo can use the camera app. | Microphone; none for a still | Sound and pictures go to Google. |
+| Name a helper ("Ask Meera") | Android 17 [contact picker](https://android-developers.googleblog.com/2026/06/Android-17.html): only the one you pick. | None | Nothing else of your contacts. |
+| Spoken reminders in the background | Android 17 restricts background sound; alarm sound is exempt. | None | Chimes must be alarms or silent. |
+| Agents calling Jarvis (AppFunctions) | [Private preview](https://android-developers.googleblog.com/2026/06/Android-17.html) with Gemini. Later. | None | Other assistants could read what you allow. |
+| Near-shop nudge | Possible, **not proposed**. | Location all the time | Where you are. |
+| Reading your texts and notices for bills | Possible, **not proposed**. | Notification access | Everything others send you. |
+
+The notification access Jarvis already holds for the Google Home wake is the same broad kind; it goes if that wake is ever dropped.
 
 ## Where everything went
 
@@ -82,7 +117,8 @@ Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used t
 
 | Bold idea | What it breaks | Fallback |
 |---|---|---|
-| Side button | Gemini loses that press; hand-off and Google Home wake stay. | Tile, lock widget, share. |
+| Side button (optional) | Reverses ADR-021: you did not want Gemini to lose that press. | Tile, widget, reply box, share. |
+| No modes, no overlay | ADR-023 (Payment mode), ADR-034 (persona over apps). | Keep either one alone. |
 | No browsing places | The proxy wanted ordinary screens for browsing. | One "Contents" page. |
 | Prose | Slower to scan. The biggest gamble. | Small day; shops and checklists stay as plain lines. |
 | Drag to shrink | A gesture can be missed. | "Smaller" written under the date. |
@@ -95,8 +131,7 @@ Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used t
 |---|---|
 | Note, pencil, size of day, story pages, fold | Today, our own drawing. A2UI in Compose is [alpha](https://developer.android.com/develop/ui/compose/agentic); later. |
 | Note changing while you talk | Live voice works, free, with small daily limits. Without it, rules redraw after each sentence. |
-| Side button | Android allows a default assistant, chosen by you. Jarvis declares none today; not tried on your phone. |
-| Deal with this | Screen context as assistant; share to Jarvis as fallback. |
+| Side button, "deal with this" | Only if chosen as assistant (ADR-021 removed it); share works today. |
 | Camera glance | A still photo, one call. Live video drains battery. |
 | Breathing you can feel | Today (vibration). |
 | Lock screen widget | [Android 16 QPR2](https://www.androidauthority.com/android-16-qpr2-lock-screen-widgets-pixel-phones-how-use-3621781/). [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) only for a journey, not all day. |

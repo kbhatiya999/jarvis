@@ -124,6 +124,26 @@ s{color:var(--dim)}em{font-style:normal;color:var(--pencil);border-bottom:2px do
 <figcaption><b>No signal or quota.</b></figcaption></figure>
 </div>
 
+<h2>The phone around it</h2>
+<div class="row">
+<figure><div class="ph lock"><div class="n" style="justify-content:flex-start;padding-top:40px">
+<div class="w" style="margin:0"><b>Leave by 8:10.</b><br>2 in pencil.<p style="font:14px system-ui;margin-top:10px"><u>Write</u> · <u>Talk</u> · <u>Breathe</u> · <u>Help</u></p></div></div>
+<div style="text-align:center;padding:40px;font:13px system-ui">one icon<br><br><b style="display:inline-block;width:58px;height:58px;border-radius:18px;background:#fbf8f1;color:#1d7350;font:30px/58px Georgia">J</b><br>Jarvis</div></div>
+<figcaption><b>Home screen.</b> One icon, one widget. No second "Talk" icon. Money, health and family lines are never put here.</figcaption></figure>
+
+<figure><div class="ph"><div class="n" style="justify-content:center;font:16px system-ui">
+<div class="msg">Write</div><div class="msg">Breathe</div><div class="msg">Help</div><p class="d">long-press the one icon</p></div></div>
+<figcaption><b>Shortcuts.</b> Three needs, no mode switches. Android 17 adds "Bubble" here itself.</figcaption></figure>
+
+<figure><div class="ph"><div class="clock">Notifications</div><div class="n" style="justify-content:flex-start">
+<div class="msg" style="border-radius:22px"><small>Jarvis · the note · silent</small>Two totals before five.<div class="type" style="background:var(--bg)">Reply to Jarvis…</div></div>
+<p class="d" style="font-size:15px">Swipe it away and it stays away until tomorrow. Tiles: Talk, Hush.</p></div></div>
+<figcaption><b>The note in the shade.</b> Type a thought without opening anything.</figcaption></figure>
+
+<figure><div class="ph"><div class="app" style="position:relative"><b style="position:absolute;right:14px;bottom:40px;width:58px;height:58px;border-radius:50%;background:var(--go);color:var(--bg);font:28px/58px Georgia;text-align:center">J</b></div></div>
+<figcaption><b>Over another app.</b> A bubble you made yourself (Android 17). No draw-over permission, no Payment mode.</figcaption></figure>
+</div>
+
 <h2>Hard moments</h2>
 <div class="row">
 <figure><div class="ph"><div class="n"><div class="breath"></div><p style="text-align:center">Out, slowly.</p><small style="text-align:center">You can close your eyes or lock the phone.</small></div></div>
@@ -154,7 +174,8 @@ s{color:var(--dim)}em{font-style:normal;color:var(--pencil);border-bottom:2px do
 <script>
 // the same foot on every phone screen that has none, except locked
 document.querySelectorAll('.ph').forEach(function(p){
- if(p.classList.contains('lock')||p.querySelector('.foot'))return;
+ // not on the phone's own surfaces (shade, icon menu, another app)
+ if(p.classList.contains('lock')||p.querySelector('.foot')||/long-press the one icon|Notifications/.test(p.textContent)||(p.querySelector('.app')&&!p.querySelector('.press')))return;
  p.insertAdjacentHTML('beforeend','<div class="foot"><span>Write</span><span>Breathe</span><span>Help</span><span>Hush</span></div>');
 });
 </script>
