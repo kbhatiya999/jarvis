@@ -201,12 +201,20 @@ internal class LivingDayUseCase(
     }
 
     /** Small Win #3: Polls `PhoneSync.version` every [pollEveryMs] (up to [timeoutMs]); when bumped above baseline, refreshes memory & returns true. */
-    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean {
-        val baseline = lastHandOffSyncVersion() ?: currentWorkingSet()?.sync?.version ?: baseSyncVersion() ?: return false
+    suspend fun awaitSyncBumpAndRefresh(
+        timeoutMs: Long = 120_000L,
+        pollEveryMs: Long = 2_000L,
+        baselineOverride: Long? = null,
+        shouldStop: (() -> Boolean)? = null,
+    ): Boolean {
+        if (shouldStop?.invoke() == true) return false
+        val baseline = baselineOverride ?: lastHandOffSyncVersion() ?: currentWorkingSet()?.sync?.version ?: baseSyncVersion() ?: return false
         val deadline = now() + timeoutMs
         while (now() < deadline) {
             delay(pollEveryMs)
+            if (shouldStop?.invoke() == true) return false
             val latest = readPhoneSyncVersion() ?: continue
+            if (shouldStop?.invoke() == true) return false
             if (latest > baseline) {
                 JarvisLog.i("HandOff", "PhoneSync bumped $baseline -> $latest; refreshing memory for auto-return")
                 refreshWorkingSet()

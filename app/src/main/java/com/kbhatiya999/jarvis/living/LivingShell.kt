@@ -518,6 +518,7 @@ fun LivingShell(vm: JarvisViewModel) {
                             onTalk = onTalkTap,
                             onCapture = { host.capture() },
                             onEverything = { panelOpen = true },
+                            onDraftChanged = { Redraw.draftWords = it },
                         )
                     }
                     if (!BARE) {

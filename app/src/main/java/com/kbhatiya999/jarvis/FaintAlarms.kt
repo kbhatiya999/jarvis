@@ -69,6 +69,7 @@ object FaintAlarms {
         val errors = HashMap<String, String?>()
 
         for (item in items) {
+            if (item.source == "gemini") continue // W33: coached and explicitly announced/undoable via GeminiCoachAlarms.
             val alarmId = PREFIX + item.id
             val at = item.dateMs
             val active = item.state == Faint.State.FAINT || item.state == Faint.State.YES

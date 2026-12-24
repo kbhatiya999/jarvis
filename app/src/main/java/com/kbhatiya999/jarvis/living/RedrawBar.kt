@@ -76,14 +76,16 @@ internal fun RedrawBar(
     onTalk: () -> Unit,
     onCapture: () -> Unit,
     onEverything: () -> Unit,
+    onDraftChanged: (String) -> Unit = {},
 ) {
     val look = LocalLook.current
     val context = LocalContext.current
     val view = LocalView.current
     var words by rememberSaveable { mutableStateOf("") }
+    LaunchedEffect(words) { onDraftChanged(words) }
     fun send() {
         val said = words.trim()
-        if (said.isNotEmpty()) { words = ""; onTold(said) }
+        if (said.isNotEmpty()) { words = ""; onDraftChanged(""); onTold(said) }
     }
     val ringPulse = remember { Animatable(0f) }
     val ringStill = remember(context) { StageEnvironment.systemAnimationsOff(context) }

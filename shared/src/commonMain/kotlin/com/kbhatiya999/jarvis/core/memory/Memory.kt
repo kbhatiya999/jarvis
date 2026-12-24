@@ -1992,10 +1992,15 @@ class Memory internal constructor(
     suspend fun readPhoneSyncVersion(): Long? = livingDayUseCase.readPhoneSyncVersion()
 
     /** Small Win #3: Polls `PhoneSync.version` every [pollEveryMs] (up to [timeoutMs]); when bumped above baseline, refreshes memory & returns true. */
-    suspend fun awaitSyncBumpAndRefresh(timeoutMs: Long = 120_000L, pollEveryMs: Long = 2_000L): Boolean = livingDayUseCase.awaitSyncBumpAndRefresh(timeoutMs, pollEveryMs)
+    suspend fun awaitSyncBumpAndRefresh(
+        timeoutMs: Long = 120_000L,
+        pollEveryMs: Long = 2_000L,
+        baselineOverride: Long? = null,
+        shouldStop: (() -> Boolean)? = null,
+    ): Boolean = livingDayUseCase.awaitSyncBumpAndRefresh(timeoutMs, pollEveryMs, baselineOverride, shouldStop)
 
     /** 30/4.3 Marks that the person started a hand-off to Gemini now (their own tap or words): the notices it brings are posted, and what had joined the Gemini card is cleared by it. */
-    internal fun handOffStarted() = livingDayUseCase.handOffStarted()
+    fun handOffStarted() = livingDayUseCase.handOffStarted()
 
     /**
      * 30/3.1 Every unprompted notification that is not a talk asks here before it is posted ("N changes ready", "Open Gemini", a helper notice, an answer that arrived late, a deeper answer): the gate decides,

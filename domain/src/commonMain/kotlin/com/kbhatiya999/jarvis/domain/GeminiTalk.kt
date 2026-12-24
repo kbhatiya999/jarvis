@@ -1,0 +1,552 @@
+package com.kbhatiya999.jarvis.domain
+
+/**
+ * Pure KMP rules for W30–W33 (Talk it over with Gemini):
+ * - W30: app vs web choice, installed fallback, and short plain caveats.
+ * - W31: what counts as Saved, Memory updated (unrelated/uncertain bump), Not seen yet, or Cannot check.
+ * - W32: one plain non-blocking setup/sign-in line naming the expected Google account.
+ * - W33: coaching rules for dated items kept from or sent to Gemini (one nudge before, one next step,
+ *   one "did it happen?" check after, respecting quiet hours, silence, Payment mode, containment, and privacy).
+ *
+ * Depends only on Kotlin stdlib and [PrivacyPolicy] inside `:domain` (iOS-safe, zero Android/Java APIs).
+ */
+object GeminiTalk {
+    enum class Channel { APP, WEB }
+
+    const val WEB_NOTE = "The web page cannot speak out loud."
+    const val APP_NOTE = "The Gemini app cannot connect to Jarvis memory."
+    const val WAIT_WINDOW_MS = 120_000L
+    const val PENDING_EXPIRY_MS = 6 * 60 * 60_000L
+    const val UNDATED_OFFER_MS = 24 * 60 * 60_000L
+    const val PRE_NUDGE_LEAD_MS = 24 * 60 * 60_000L
+    const val PRE_NUDGE_SHORT_LEAD_MS = 2 * 60 * 60_000L
+    const val POST_ASK_DELAY_MS = 60 * 60_000L
+
+    data class ChannelDecision(
+        val chosen: Channel,
+        val fallbackUsed: Boolean,
+        val notice: String? = null,
+        val note: String,
+    )
+
+    fun channelLabel(channel: Channel): String = when (channel) {
+        Channel.APP -> "Gemini app"
+        Channel.WEB -> "Gemini web"
+    }
+
+    fun otherChannel(channel: Channel): Channel = when (channel) {
+        Channel.APP -> Channel.WEB
+        Channel.WEB -> Channel.APP
+    }
+
+    fun channelNote(channel: Channel): String = when (channel) {
+        Channel.APP -> APP_NOTE
+        Channel.WEB -> WEB_NOTE
+    }
+
+    /** Normalized key for deduplicating repeated taps on the same words. */
+    fun normalizeKey(words: String): String =
+        words.trim().lowercase().replace(MULTI_SPACE_RE, " ")
+
+    /** W30: Resolves the target channel, falling back to web if the Gemini app is not installed. */
+    fun resolveChannel(preferred: Channel, appInstalled: Boolean): ChannelDecision = when {
+        preferred == Channel.APP && !appInstalled -> ChannelDecision(
+            chosen = Channel.WEB,
+            fallbackUsed = true,
+            notice = "The Gemini app is not installed on this phone. Opening Gemini web instead.",
+            note = WEB_NOTE,
+        )
+        preferred == Channel.APP -> ChannelDecision(
+            chosen = Channel.APP,
+            fallbackUsed = false,
+            notice = null,
+            note = APP_NOTE,
+        )
+        else -> ChannelDecision(
+            chosen = Channel.WEB,
+            fallbackUsed = false,
+            notice = null,
+            note = WEB_NOTE,
+        )
+    }
+
+    // ---- W31: Save verification rules
+
+    enum class CheckAbility { CAN_CHECK, SIGNED_OUT, OFFLINE }
+
+    enum class SaveStatus { IDLE, WAITING, SAVED, NOT_SAVED, CANNOT_CHECK }
+
+    data class ArrivedItem(
+        val id: String,
+        val title: String,
+        val kindLabel: String,
+        val where: String,
+    )
+
+    data class CheckInput(
+        val active: Boolean,
+        val channel: Channel,
+        val baselineVersion: Long?,
+        val latestVersion: Long?,
+        val checkAbility: CheckAbility,
+        val timedOut: Boolean,
+        val words: String,
+        val arrivedItems: List<ArrivedItem> = emptyList(),
+        val baselineCatalogueEmpty: Boolean = false,
+        val startedAtMs: Long,
+        val waitStartedAtMs: Long = startedAtMs,
+        val nowMs: Long,
+        val waitWindowMs: Long = WAIT_WINDOW_MS,
+    )
+
+    data class SaveVerdict(
+        val status: SaveStatus,
+        val headline: String,
+        val detail: String? = null,
+        val where: String? = null,
+        val offerOtherChannel: Channel? = null,
+        val unrelatedBumpWarning: Boolean = false,
+    )
+
+    fun isPendingExpired(startedAtMs: Long, nowMs: Long): Boolean =
+        startedAtMs > 0L && nowMs - startedAtMs >= PENDING_EXPIRY_MS
+
+    /**
+     * W31: Never claims "Saved" without:
+     * 1. A real live memory-version bump ([CheckInput.latestVersion] > [CheckInput.baselineVersion]),
+     * 2. Non-blank handed-off words,
+     * 3. A non-empty earlier catalogue snapshot to diff against, and
+     * 4. Strong evidence ([strongMatchArrived]) connecting the arrived items to the words.
+     *
+     * Otherwise reports the change honestly without claiming this talk caused it.
+     */
+    fun judgeSave(input: CheckInput): SaveVerdict {
+        if (!input.active || isPendingExpired(input.startedAtMs, input.nowMs)) {
+            return SaveVerdict(SaveStatus.IDLE, "")
+        }
+        when (input.checkAbility) {
+            CheckAbility.SIGNED_OUT -> return SaveVerdict(
+                status = SaveStatus.CANNOT_CHECK,
+                headline = "Cannot check if it saved",
+                detail = buildString {
+                    append("Memory is not signed in.")
+                    if (input.words.isNotBlank()) append(" Your words are kept on this phone.")
+                },
+            )
+            CheckAbility.OFFLINE -> return SaveVerdict(
+                status = SaveStatus.CANNOT_CHECK,
+                headline = "Cannot check if it saved",
+                detail = buildString {
+                    append("You are offline. Come back to Jarvis once online to check.")
+                    if (input.words.isNotBlank()) append(" Your words are kept on this phone.")
+                },
+            )
+            CheckAbility.CAN_CHECK -> Unit
+        }
+
+        val bumped = input.baselineVersion != null &&
+            input.latestVersion != null &&
+            input.latestVersion > input.baselineVersion
+
+        if (bumped) {
+            val arrived = input.arrivedItems
+            if (input.words.isBlank()) {
+                val changedNote = if (!input.baselineCatalogueEmpty && arrived.isNotEmpty()) {
+                    " Changed: ${arrived.take(3).joinToString(", ") { it.title }}."
+                } else {
+                    ""
+                }
+                return SaveVerdict(
+                    status = SaveStatus.SAVED,
+                    headline = "Memory updated",
+                    detail = "I cannot tell whether this talk caused the change.$changedNote",
+                    where = "Check Coming up or Working on.",
+                    unrelatedBumpWarning = true,
+                )
+            }
+            if (input.baselineCatalogueEmpty) {
+                return SaveVerdict(
+                    status = SaveStatus.SAVED,
+                    headline = "Memory updated",
+                    detail = "I had no earlier list to compare against, so I cannot tell whether this talk was saved.",
+                    where = "Check Coming up or Working on.",
+                    unrelatedBumpWarning = true,
+                )
+            }
+            val matched = strongMatchArrived(input.words, arrived)
+            return when {
+                matched.isNotEmpty() -> {
+                    val names = matched.take(3).joinToString(", ") { "${it.title} (${it.kindLabel})" }
+                    val more = if (matched.size > 3) " and ${matched.size - 3} more" else ""
+                    val places = matched.map { it.where }.distinct().joinToString(" and ")
+                    SaveVerdict(
+                        status = SaveStatus.SAVED,
+                        headline = "Saved",
+                        detail = "Arrived: $names$more.",
+                        where = if (places.isNotEmpty()) "See it in $places." else "See it in Coming up or Working on.",
+                    )
+                }
+                arrived.isNotEmpty() -> {
+                    val other = arrived.take(2).joinToString(", ") { it.title }
+                    SaveVerdict(
+                        status = SaveStatus.NOT_SAVED,
+                        headline = "Not confirmed saved",
+                        detail = "Memory changed ($other), but I cannot tell if it matches this talk." +
+                            " Your words are still kept on this phone.",
+                        where = "Check Coming up or Working on.",
+                        offerOtherChannel = otherChannel(input.channel),
+                        unrelatedBumpWarning = true,
+                    )
+                }
+                else -> SaveVerdict(
+                    status = SaveStatus.SAVED,
+                    headline = "Memory updated",
+                    detail = "Memory changed, but I cannot tell for sure if this talk caused it.",
+                    where = "Check Coming up or Working on.",
+                    unrelatedBumpWarning = true,
+                )
+            }
+        }
+
+        if (input.timedOut || input.nowMs - input.waitStartedAtMs >= input.waitWindowMs) {
+            val reason = when {
+                input.baselineVersion == null -> "No starting memory version was available to compare."
+                else -> "No memory change seen yet."
+            }
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not seen yet",
+                detail = reason + if (input.words.isNotBlank()) " Your words are still kept on this phone." else "",
+                offerOtherChannel = otherChannel(input.channel),
+            )
+        }
+
+        return SaveVerdict(
+            status = SaveStatus.WAITING,
+            headline = "Waiting to see if it saves\u2026",
+            detail = "Opened in ${channelLabel(input.channel)}. Come back when you are done.",
+        )
+    }
+
+    /**
+     * Strong evidence matcher so one generic 3-letter token never produces a false "Saved":
+     * - Near title match: normalized item title contains the core talk phrase (or vice versa, length >= 8), OR
+     * - At least 2 distinctive shared tokens (length >= 4, excluding stop words), OR
+     * - Single distinctive token of length >= 6 that accounts for >= 60% of the item's distinctive tokens.
+     */
+    fun strongMatchArrived(words: String, arrived: List<ArrivedItem>): List<ArrivedItem> {
+        val cleanWords = normalizeKey(words)
+        val talkTokens = distinctiveTokens(cleanWords)
+        if (talkTokens.isEmpty() && cleanWords.length < 8) return emptyList()
+        return arrived.filter { item ->
+            val cleanTitle = normalizeKey(item.title)
+            val phraseMatch = cleanTitle.length >= 8 && cleanWords.length >= 8 &&
+                (cleanWords.contains(cleanTitle) || cleanTitle.contains(cleanWords))
+            if (phraseMatch) return@filter true
+
+            val itemTokens = distinctiveTokens(cleanTitle)
+            if (itemTokens.isEmpty()) return@filter false
+            val shared = itemTokens.filter { it in talkTokens }
+            if (shared.size >= 2) return@filter true
+            shared.size == 1 && shared[0].length >= 6 && shared.size.toDouble() / itemTokens.size.toDouble() >= 0.6
+        }
+    }
+
+    private fun distinctiveTokens(text: String): Set<String> =
+        text.split(NON_WORD_RE)
+            .filter { it.length >= 4 && it !in STOP_WORDS }
+            .toSet()
+
+    // ---- W32: Single plain non-blocking setup notice
+
+    data class SetupNotice(
+        val line: String,
+        val buttonLabel: String,
+        val route: String,
+    )
+
+    /**
+     * W32: One plain sentence naming what needs sign-in/setup and which Google account is expected
+     * (or explicitly saying none is chosen yet). Never blocks the flow.
+     */
+    fun setupNotice(
+        memorySignedIn: Boolean,
+        memoryConfigured: Boolean,
+        skillAdded: Boolean,
+        expectedEmail: String?,
+    ): SetupNotice? {
+        val cleanEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
+        val accountPart = if (cleanEmail != null) {
+            "Expected Google account: $cleanEmail."
+        } else {
+            "No Google account is chosen yet."
+        }
+        return when {
+            !memoryConfigured || !memorySignedIn -> SetupNotice(
+                line = "Memory is not signed in. $accountPart Your words and dates are kept on this phone meanwhile.",
+                buttonLabel = "Sign in to memory",
+                route = "memory",
+            )
+            !skillAdded -> SetupNotice(
+                line = "The Gemini skill is not set up yet. $accountPart Your words and dates are kept on this phone meanwhile.",
+                buttonLabel = "Set up Gemini",
+                route = "set-gemini",
+            )
+            cleanEmail == null -> SetupNotice(
+                line = "No Google account is chosen yet. Your words and dates are kept on this phone meanwhile.",
+                buttonLabel = "Choose account",
+                route = "set-gemini",
+            )
+            else -> null
+        }
+    }
+
+    // ---- W33: Coaching rules for kept words and arrived memory items
+
+    data class CoachItem(
+        val id: String,
+        val title: String,
+        val dueMs: Long?,
+        val nextStep: String? = null,
+        val fromMemory: Boolean = false,
+        val aboutId: String? = null,
+        val visibility: String = "normal",
+        val contained: Boolean = false,
+        val preNudgeAtMs: Long? = null,
+        /** True once the pre-nudge notification has fired (so the OS alarm never fires twice). */
+        val preNudgeSent: Boolean = false,
+        val postAskAtMs: Long? = null,
+        /** True once the post-ask notification has fired (so the OS alarm never fires twice). */
+        val postAskSent: Boolean = false,
+        val answer: String? = null, // "yes", "not_yet", "not_doing", "no_remind"
+        val remindersAnnounced: Boolean = false,
+        val remindersUndone: Boolean = false,
+        val createdMs: Long = 0L,
+        /** Separate from [preNudgeSent]: tapping/swiping the notification keeps the card visible until dismissed. */
+        val preNudgeDismissed: Boolean = false,
+        /** True for items that arrived from memory so we ask "Remind me?" before arming alarms. */
+        val needsConfirm: Boolean = false,
+        /** Non-null when notifications are off, channel is muted, or scheduling failed. */
+        val armError: String? = null,
+    )
+
+    data class CoachContext(
+        val nowMs: Long,
+        val paymentMode: Boolean,
+        val silenced: Boolean,
+        val quietHours: Boolean,
+    )
+
+    sealed interface CoachDecision {
+        data object Silent : CoachDecision
+        data object OfferDatePick : CoachDecision
+        data class AskRemind(
+            val itemId: String,
+            val title: String,
+            val dueMs: Long,
+        ) : CoachDecision
+        data class ShowPreNudge(
+            val itemId: String,
+            val title: String,
+            val nextStep: String,
+            val sensitive: Boolean,
+        ) : CoachDecision
+        data class ShowPostAsk(
+            val itemId: String,
+            val title: String,
+            val question: String,
+            val sensitive: Boolean,
+        ) : CoachDecision
+    }
+
+    /**
+     * Chooses a single pre-nudge time before [dueMs], moved past quiet hours via [adjustOutOfQuiet].
+     * Returns null if too close, past, or moving past quiet hours would push it to/after [dueMs].
+     */
+    fun planPreNudgeMs(
+        dueMs: Long,
+        nowMs: Long,
+        adjustOutOfQuiet: (Long) -> Long = { it },
+    ): Long? {
+        val remaining = dueMs - nowMs
+        val raw = when {
+            remaining <= 15 * 60_000L -> return null
+            remaining > 36 * 60 * 60_000L -> dueMs - PRE_NUDGE_LEAD_MS
+            remaining > 3 * 60 * 60_000L -> dueMs - PRE_NUDGE_SHORT_LEAD_MS
+            else -> nowMs + remaining / 2L
+        }
+        val adjusted = adjustOutOfQuiet(raw)
+        return adjusted.takeIf { it > nowMs && it < dueMs }
+    }
+
+    /** Single check-in time after [dueMs] (1 hour later), moved past quiet hours via [adjustOutOfQuiet]. */
+    fun planPostAskMs(
+        dueMs: Long,
+        adjustOutOfQuiet: (Long) -> Long = { it },
+    ): Long = adjustOutOfQuiet(dueMs + POST_ASK_DELAY_MS)
+
+    /** Rule-based one next step with zero model calls. */
+    fun extractNextStep(words: String, fallbackTitle: String): String {
+        val firstLine = words
+            .split(CLAUSE_SPLIT_RE)
+            .map { it.trim().replace(LEADING_BULLET_RE, "").trim() }
+            .firstOrNull { it.length >= 4 }
+        val chosen = (firstLine ?: fallbackTitle.trim()).take(100)
+        return if (chosen.isNotBlank()) chosen else "Review this item"
+    }
+
+    /**
+     * Pure coaching decision for one item:
+     * - Already answered -> [CoachDecision.Silent].
+     * - Arrived from memory awaiting confirmation -> [CoachDecision.AskRemind].
+     * - No date -> [CoachDecision.OfferDatePick] for 24 hours, then [CoachDecision.Silent].
+     * - Payment mode, silence, quiet hours, or held/closed parent containment -> [CoachDecision.Silent].
+     * - Pre-nudge stays visible until [CoachItem.preNudgeDismissed] (independent of [CoachItem.preNudgeSent]).
+     * - Post-ask stays visible until [CoachItem.answer] != null (independent of [CoachItem.postAskSent]).
+     */
+    fun decideCoach(item: CoachItem, ctx: CoachContext): CoachDecision {
+        if (item.answer != null) return CoachDecision.Silent
+        val due = item.dueMs ?: return if (item.createdMs > 0L && ctx.nowMs - item.createdMs > UNDATED_OFFER_MS) {
+            CoachDecision.Silent
+        } else {
+            CoachDecision.OfferDatePick
+        }
+        if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return CoachDecision.Silent
+        if (item.needsConfirm && !item.remindersUndone) {
+            return CoachDecision.AskRemind(item.id, item.title, due)
+        }
+        val sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title)
+
+        val preAt = item.preNudgeAtMs
+        if (!item.remindersUndone && !item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt && ctx.nowMs < due) {
+            return CoachDecision.ShowPreNudge(
+                itemId = item.id,
+                title = item.title,
+                nextStep = item.nextStep?.takeIf { it.isNotBlank() } ?: extractNextStep(item.title, item.title),
+                sensitive = sensitive,
+            )
+        }
+
+        val postAt = item.postAskAtMs ?: planPostAskMs(due)
+        if (!item.remindersUndone && ctx.nowMs >= postAt) {
+            return CoachDecision.ShowPostAsk(
+                itemId = item.id,
+                title = item.title,
+                question = "Did it happen?",
+                sensitive = sensitive,
+            )
+        }
+
+        return CoachDecision.Silent
+    }
+
+    /** Ring-time notification check for a pre-nudge or post-ask alarm. */
+    fun canFireAlarm(item: CoachItem, ctx: CoachContext, isAfter: Boolean): Boolean {
+        val due = item.dueMs ?: return false
+        if (item.answer != null || item.remindersUndone || item.needsConfirm) return false
+        if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return false
+        return if (isAfter) !item.postAskSent else !item.preNudgeSent && !item.preNudgeDismissed && ctx.nowMs < due
+    }
+
+    /** Lock-screen-safe preview reusing [PrivacyPolicy]. */
+    fun lockScreenPreview(item: CoachItem, isAfter: Boolean): PrivacyPolicy.LockScreenPreview =
+        PrivacyPolicy.lockScreenPreview(
+            sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title),
+            ordinaryTitle = if (isAfter) "Did it happen?" else "Coming up",
+            ordinaryText = "Unlock to see details",
+        )
+
+    /** Pure stdlib tab-escaped encoding for [CoachItem] persistence (no serialization dependency). */
+    fun encodeCoachItems(items: List<CoachItem>): String = items.joinToString("\n") { item ->
+        listOf(
+            esc(item.id),
+            esc(item.title),
+            item.dueMs?.toString().orEmpty(),
+            esc(item.nextStep.orEmpty()),
+            if (item.fromMemory) "1" else "0",
+            esc(item.aboutId.orEmpty()),
+            esc(item.visibility),
+            if (item.contained) "1" else "0",
+            item.preNudgeAtMs?.toString().orEmpty(),
+            if (item.preNudgeSent) "1" else "0",
+            item.postAskAtMs?.toString().orEmpty(),
+            if (item.postAskSent) "1" else "0",
+            esc(item.answer.orEmpty()),
+            if (item.remindersAnnounced) "1" else "0",
+            if (item.remindersUndone) "1" else "0",
+            item.createdMs.toString(),
+            if (item.preNudgeDismissed) "1" else "0",
+            if (item.needsConfirm) "1" else "0",
+            esc(item.armError.orEmpty()),
+        ).joinToString("\t")
+    }
+
+    fun decodeCoachItems(raw: String): List<CoachItem> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence().mapNotNull { line ->
+            if (line.isBlank()) return@mapNotNull null
+            val p = line.split('\t')
+            if (p.size < 16) return@mapNotNull null
+            val id = unesc(p[0])
+            if (id.isEmpty()) return@mapNotNull null
+            CoachItem(
+                id = id,
+                title = unesc(p[1]),
+                dueMs = p[2].toLongOrNull(),
+                nextStep = unesc(p[3]).takeIf { it.isNotEmpty() },
+                fromMemory = p[4] == "1",
+                aboutId = unesc(p[5]).takeIf { it.isNotEmpty() },
+                visibility = unesc(p[6]).ifEmpty { "normal" },
+                contained = p[7] == "1",
+                preNudgeAtMs = p[8].toLongOrNull(),
+                preNudgeSent = p[9] == "1",
+                postAskAtMs = p[10].toLongOrNull(),
+                postAskSent = p[11] == "1",
+                answer = unesc(p[12]).takeIf { it.isNotEmpty() },
+                remindersAnnounced = p[13] == "1",
+                remindersUndone = p[14] == "1",
+                createdMs = p[15].toLongOrNull() ?: 0L,
+                preNudgeDismissed = p.getOrNull(16) == "1",
+                needsConfirm = p.getOrNull(17) == "1",
+                armError = p.getOrNull(18)?.let(::unesc)?.takeIf { it.isNotEmpty() },
+            )
+        }.toList()
+    }
+
+    private fun esc(s: String): String =
+        s.replace("\\", "\\\\").replace("\t", "\\t").replace("\n", "\\n").replace("\r", "")
+
+    private fun unesc(s: String): String = buildString(s.length) {
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            if (c == '\\' && i + 1 < s.length) {
+                when (s[i + 1]) {
+                    't' -> append('\t')
+                    'n' -> append('\n')
+                    '\\' -> append('\\')
+                    else -> append(s[i + 1])
+                }
+                i += 2
+            } else {
+                append(c)
+                i += 1
+            }
+        }
+    }
+
+    private val NON_WORD_RE = Regex("""[^a-z0-9]+""")
+    private val MULTI_SPACE_RE = Regex("""\s+""")
+    private val CLAUSE_SPLIT_RE = Regex("""[\n;]+|\.\s+""")
+    private val LEADING_BULLET_RE = Regex("""^(?:[-*\u2022]+|\d+[.)])\s*""")
+    private val STOP_WORDS = setOf(
+        "with", "that", "this", "from", "into", "about", "want", "need", "have",
+        "will", "would", "could", "should", "plan", "talk", "project", "gemini",
+        "jarvis", "make", "some", "more", "very", "just", "then", "than", "when",
+        "what", "your", "were", "been", "also", "like", "after", "before", "next",
+        "week", "month", "today", "tomorrow", "reminder", "remind", "notes", "note",
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday",
+        "january", "february", "march", "april", "june", "july", "august", "september",
+        "october", "november", "december", "morning", "afternoon", "evening", "tonight",
+    )
+}

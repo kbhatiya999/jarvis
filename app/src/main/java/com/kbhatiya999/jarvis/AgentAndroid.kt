@@ -167,6 +167,11 @@ class AgentAlarmReceiver : BroadcastReceiver() {
         if (id.startsWith(LeaveAlarms.RETRY_PREFIX)) { LeaveAlarms.fire(context, id, isRetry = true); return }
         // 145/40.51 Faint dates ring as a fixed, no-model notice even in Payment mode so a date is never silently held.
         if (id.startsWith(FaintAlarms.PREFIX)) { FaintAlarms.fire(context, id); return }
+        // W33: Coaching pre-nudge / post-ask alarms for Gemini hand-off items (quiet/payment/containment checked inside fire).
+        if (id.startsWith(GeminiCoachAlarms.PREFIX_PRE) || id.startsWith(GeminiCoachAlarms.PREFIX_POST)) {
+            GeminiCoachAlarms.fire(context, id)
+            return
+        }
         if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         // Wake alarms run on a cold start through WakeWorker (42/1.1 deferRearm), so avoid calling jarvis() here before onWakeAlarm checks payment.
         if (!id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX) && AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
@@ -187,6 +192,7 @@ class AgentRearmReceiver : BroadcastReceiver() {
         CalendarAlarms.rearm(context)
         LeaveAlarms.rearm(context)
         FaintAlarms.rearm(context)
+        GeminiCoachAlarms.rearm(context)
         PaymentSwitch.rearmTimer(context)
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent

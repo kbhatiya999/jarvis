@@ -1,0 +1,343 @@
+package com.kbhatiya999.jarvis.living
+
+import android.content.Context
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.AndroidPlatform
+import com.kbhatiya999.jarvis.GeminiHandOff
+import com.kbhatiya999.jarvis.GeminiTalkController
+import com.kbhatiya999.jarvis.GeminiTalkStore
+import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.QuietMode
+import com.kbhatiya999.jarvis.VoiceSnapshot
+import com.kbhatiya999.jarvis.domain.GeminiTalk
+import com.kbhatiya999.jarvis.live
+import com.kbhatiya999.jarvis.observe
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+private sealed interface HomeGeminiCard {
+    data object Picker : HomeGeminiCard
+    data object Verdict : HomeGeminiCard
+    data class Reminders(val item: GeminiTalk.CoachItem, val summary: String) : HomeGeminiCard
+    data class Coach(val item: GeminiTalk.CoachItem, val decision: GeminiTalk.CoachDecision) : HomeGeminiCard
+}
+
+/**
+ * W30–W33 Home screen section for talking a project over with Gemini.
+ * Keeps at most ONE Gemini card visible above the next-step card on Home; any extras sit behind
+ * a compact "N more from Gemini" toggle. UI only renders pure rules from [GeminiTalk] (`:domain`).
+ */
+@Composable
+internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    val settings = vm.jarvis.app.choices.live()
+    if (settings.paymentMode) return
+
+    val rev = GeminiTalkStore.revision.observe()
+    val preferred = remember(rev) { GeminiTalkStore.preferredChannel(context) }
+    val pending = remember(rev) { GeminiTalkStore.pending(context) }
+    val verdict = remember(rev, pending) { GeminiTalkController.verdict(context) }
+    val appInstalled = remember(rev) { GeminiHandOff.installed(context) }
+
+    var showPicker by remember { mutableStateOf(false) }
+    var launchNotice by remember { mutableStateOf<String?>(null) }
+    var showAllCards by remember { mutableStateOf(false) }
+    var pickingForId by remember { mutableStateOf<String?>(null) }
+
+    val expectedEmail = settings.webEmail()
+    val memoryConfigured = settings.neo4jConfigured
+    val memorySignedIn = !vm.jarvis.memory.isMemorySignedOut()
+    val skillAdded = settings.skillAdded
+    val setupNotice = remember(memorySignedIn, memoryConfigured, skillAdded, expectedEmail) {
+        GeminiTalk.setupNotice(
+            memorySignedIn = memorySignedIn,
+            memoryConfigured = memoryConfigured,
+            skillAdded = skillAdded,
+            expectedEmail = expectedEmail,
+        )
+    }
+
+    fun launchWith(channel: GeminiTalk.Channel, rememberChoice: Boolean) {
+        showPicker = false
+        launchNotice = "Opening ${GeminiTalk.channelLabel(channel)}\u2026"
+        GeminiTalkController.startTalk(
+            context = context,
+            rawWords = Redraw.draftWords,
+            preferred = channel,
+            rememberChoice = rememberChoice,
+            onResult = { res -> launchNotice = res.message },
+        )
+    }
+
+    // W30: One clear content-sized button, plus a quiet switch/change option when a default is already saved.
+    LivingButtons {
+        LivingButton("Talk it over with Gemini") {
+            if (preferred == null) {
+                showPicker = true
+            } else {
+                launchWith(preferred, rememberChoice = false)
+            }
+        }
+        if (preferred != null) {
+            val other = GeminiTalk.otherChannel(preferred)
+            LivingButton("Use ${if (other == GeminiTalk.Channel.APP) "app" else "web"}") {
+                launchWith(other, rememberChoice = false)
+            }
+            LivingButton("Change") { showPicker = !showPicker }
+        }
+    }
+
+    // W30 / Fix #9: Show plain launch message / error when no verdict card is currently active.
+    val shownNotice = (launchNotice ?: pending.notice)?.takeIf { it.isNotBlank() }
+    val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
+    if (shownNotice != null && !showVerdictCard && !showPicker) {
+        Text(shownNotice, style = LivingType.small, color = look.muted)
+    }
+
+    // Build ordered list of eligible cards so at most ONE card shows above NextStepCard by default.
+    val now = System.currentTimeMillis()
+    val ctx = remember(rev, now / 60_000L) {
+        GeminiTalk.CoachContext(
+            nowMs = now,
+            paymentMode = AndroidPlatform.paymentOn(context),
+            silenced = QuietMode.on(context),
+            quietHours = VoiceSnapshot.isQuietHourAt(context, now),
+        )
+    }
+    val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
+    val cards = buildList<HomeGeminiCard> {
+        if (showPicker) add(HomeGeminiCard.Picker)
+        if (showVerdictCard) add(HomeGeminiCard.Verdict)
+        coachItems.forEach { item ->
+            if (item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
+                GeminiTalkController.formatRemindersSummary(item)?.let { summary ->
+                    add(HomeGeminiCard.Reminders(item, summary))
+                }
+            }
+            val contained = GeminiTalkController.isContainedNow(context, item)
+            val decision = GeminiTalk.decideCoach(item.copy(contained = contained), ctx)
+            if (decision != GeminiTalk.CoachDecision.Silent) {
+                add(HomeGeminiCard.Coach(item, decision))
+            }
+        }
+    }
+
+    if (cards.isNotEmpty()) {
+        val visible = if (showAllCards) cards else cards.take(1)
+        visible.forEach { card ->
+            when (card) {
+                HomeGeminiCard.Picker -> PickerCard(
+                    appInstalled = appInstalled,
+                    preferred = preferred,
+                    setupNotice = setupNotice,
+                    look = look,
+                    onPick = { ch -> launchWith(ch, rememberChoice = true) },
+                    onSetup = { route -> vm.open(route, vm.screen) },
+                    onCancel = { showPicker = false },
+                )
+                HomeGeminiCard.Verdict -> VerdictCard(
+                    verdict = verdict,
+                    shownNotice = shownNotice,
+                    setupNotice = setupNotice,
+                    look = look,
+                    onRetry = {
+                        GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
+                    },
+                    onSetup = { route -> vm.open(route, vm.screen) },
+                    onDismiss = {
+                        launchNotice = null
+                        GeminiTalkController.dismissPending(context)
+                    },
+                )
+                is HomeGeminiCard.Reminders -> LivingCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            card.summary,
+                            style = LivingType.body,
+                            color = if (card.item.armError != null) look.amber else look.text,
+                        )
+                        LivingButtons {
+                            LivingButton("Got it") { GeminiTalkController.dismissReminderNotice(context, card.item.id) }
+                            LivingButton("Undo reminders") { GeminiTalkController.undoReminders(context, card.item.id) }
+                        }
+                    }
+                }
+                is HomeGeminiCard.Coach -> CoachCard(
+                    context = context,
+                    item = card.item,
+                    decision = card.decision,
+                    now = now,
+                    look = look,
+                    picking = pickingForId == card.item.id,
+                    onTogglePick = { pickingForId = if (pickingForId == card.item.id) null else card.item.id },
+                    onPicked = { ms ->
+                        GeminiTalkController.setItemDate(context, card.item.id, ms)
+                        pickingForId = null
+                    },
+                )
+            }
+        }
+        if (cards.size > 1) {
+            LivingButtons {
+                LivingButton(if (showAllCards) "Show less" else "${cards.size - 1} more from Gemini") {
+                    showAllCards = !showAllCards
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PickerCard(
+    appInstalled: Boolean,
+    preferred: GeminiTalk.Channel?,
+    setupNotice: GeminiTalk.SetupNotice?,
+    look: LivingLook,
+    onPick: (GeminiTalk.Channel) -> Unit,
+    onSetup: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    LivingCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Open Gemini where?", style = LivingType.title, color = look.text)
+            Text(
+                if (appInstalled) "${GeminiTalk.APP_NOTE} ${GeminiTalk.WEB_NOTE}"
+                else "The Gemini app is not installed on this phone. ${GeminiTalk.WEB_NOTE}",
+                style = LivingType.small,
+                color = look.muted,
+            )
+            if (setupNotice != null) {
+                Text(setupNotice.line, style = LivingType.small, color = look.muted)
+            }
+            LivingButtons {
+                LivingButton("Gemini app", primary = appInstalled && preferred == GeminiTalk.Channel.APP) {
+                    onPick(GeminiTalk.Channel.APP)
+                }
+                LivingButton("Gemini web", primary = !appInstalled || preferred == GeminiTalk.Channel.WEB) {
+                    onPick(GeminiTalk.Channel.WEB)
+                }
+                if (setupNotice != null) {
+                    LivingButton(setupNotice.buttonLabel) { onSetup(setupNotice.route) }
+                }
+                LivingButton("Cancel") { onCancel() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VerdictCard(
+    verdict: GeminiTalk.SaveVerdict,
+    shownNotice: String?,
+    setupNotice: GeminiTalk.SetupNotice?,
+    look: LivingLook,
+    onRetry: () -> Unit,
+    onSetup: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val headlineColor = when {
+        verdict.status == GeminiTalk.SaveStatus.SAVED && !verdict.unrelatedBumpWarning -> look.go
+        verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.unrelatedBumpWarning -> look.amber
+        else -> look.text
+    }
+    LivingCard {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(verdict.headline, style = LivingType.title, color = headlineColor)
+            verdict.detail?.let { Text(it, style = LivingType.body, color = look.text) }
+            verdict.where?.let { Text(it, style = LivingType.small, color = look.muted) }
+            if (shownNotice != null) {
+                Text(shownNotice, style = LivingType.small, color = look.muted)
+            }
+            if (setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED) {
+                Text(setupNotice.line, style = LivingType.small, color = look.muted)
+            }
+            LivingButtons {
+                val other = verdict.offerOtherChannel
+                if (other != null) {
+                    LivingButton("Try ${GeminiTalk.channelLabel(other)}", primary = true) { onRetry() }
+                }
+                if (setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED) {
+                    LivingButton(setupNotice.buttonLabel) { onSetup(setupNotice.route) }
+                }
+                LivingButton("Dismiss") { onDismiss() }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoachCard(
+    context: Context,
+    item: GeminiTalk.CoachItem,
+    decision: GeminiTalk.CoachDecision,
+    now: Long,
+    look: LivingLook,
+    picking: Boolean,
+    onTogglePick: () -> Unit,
+    onPicked: (Long) -> Unit,
+) {
+    when (decision) {
+        GeminiTalk.CoachDecision.Silent -> Unit
+        GeminiTalk.CoachDecision.OfferDatePick -> LivingCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("No date found: ${item.title}", style = LivingType.body, color = look.text)
+                Text("Add a date if you want a heads-up before and a check-in after.", style = LivingType.small, color = look.muted)
+                LivingButtons {
+                    LivingButton("Pick a date") { onTogglePick() }
+                    LivingButton("No date") { GeminiTalkController.answerItem(context, item.id, happened = false) }
+                }
+                if (picking) {
+                    DateWordsField(now, 9 * 60) { ms -> onPicked(ms) }
+                }
+            }
+        }
+        is GeminiTalk.CoachDecision.AskRemind -> {
+            val whenLabel = remember(decision.dueMs) {
+                SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(decision.dueMs))
+            }
+            LivingCard {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Remind me?", style = LivingType.title, color = look.text)
+                    Text("${decision.title} ($whenLabel)", style = LivingType.body, color = look.text)
+                    LivingButtons {
+                        LivingButton("Yes, remind me", primary = true) { GeminiTalkController.confirmMemoryRemind(context, decision.itemId) }
+                        LivingButton("No thanks") { GeminiTalkController.declineMemoryRemind(context, decision.itemId) }
+                    }
+                }
+            }
+        }
+        is GeminiTalk.CoachDecision.ShowPreNudge -> LivingCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Coming up: ${decision.title}", style = LivingType.title, color = look.text)
+                Text("Next step: ${decision.nextStep}", style = LivingType.body, color = look.muted)
+                LivingButtons {
+                    LivingButton("Got it", primary = true) { GeminiTalkController.dismissPreNudge(context, decision.itemId) }
+                    if (!item.remindersUndone) {
+                        LivingButton("Undo reminders") { GeminiTalkController.undoReminders(context, decision.itemId) }
+                    }
+                }
+            }
+        }
+        is GeminiTalk.CoachDecision.ShowPostAsk -> LivingCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(decision.title, style = LivingType.title, color = look.text)
+                Text(decision.question, style = LivingType.body, color = look.text)
+                LivingButtons {
+                    LivingButton("Yes", primary = true) { GeminiTalkController.answerItem(context, decision.itemId, happened = true) }
+                    LivingButton("Not yet") { GeminiTalkController.answerItem(context, decision.itemId, happened = false) }
+                }
+            }
+        }
+    }
+}

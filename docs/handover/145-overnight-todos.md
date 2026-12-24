@@ -686,3 +686,49 @@ Not compiled, not tested.
 7. **Second review (replaces parts of 1 and 4):** a repeating appointment takes one `Coming up:` row (its next time), so a daily one no longer pushes out later reminders; reminders are folded only into printed appointments, never deadline lines; `name(...)` hides only the three snooze placeholders, so items the catalogue has not caught up with keep their id.
 - Updated `docs/BEHAVIOR_SPEC.md` and `docs/ui-design/requirements.md`.
 Not compiled, not tested.
+
+### 145/40.76 One "Talk it over with Gemini" button on home with app/web choice (W30)
+
+- Added pure KMP `domain/GeminiTalk.kt` (`Channel`, `resolveChannel`, `channelLabel`, `otherChannel`, `APP_NOTE`, `WEB_NOTE`; stdlib only, iOS-safe).
+- Added `living/GeminiTalkUi.kt` (`GeminiTalkHomeSection`), wired into `RedrawDay.kt` (`Redraw.Shape.Day`) with one content-sized **Talk it over with Gemini** button (never full width). First use asks **Gemini app** or **Gemini web** with only the short plain caveats (`"The Gemini app cannot connect to Jarvis memory."` / `"The web page cannot speak out loud."`) and remembers the choice in `jarvis_gemini_talk`. Quiet **Use web** / **Use app** and **Change** buttons switch for this time or change the saved default. If the Gemini app is not installed, says so and opens Gemini web.
+- Added `Redraw.draftWords` (`RedrawDay.kt`), mirrored via `onDraftChanged` from `RedrawBar.kt` / `LivingShell.kt`, so typed text in the home field is sent via `HandOffHost.dispatchHandOff(..., autoReturn = true)` and blank text opens Gemini to talk via `HandOffHost.openGemini`. Reuses `GeminiHandOff`, `GeminiLinks`, and `GeminiAccountWatcher`. Payment mode opens, reads, or keeps nothing.
+- Not compiled, not tested.
+
+### 145/40.77 Standby watch and honest Saved / Not saved / Cannot check card (W31)
+
+- Added pure KMP save-verdict rules (`CheckAbility`, `SaveStatus`, `ArrivedItem`, `CheckInput`, `SaveVerdict`, `judgeSave`, `matchArrived`) in `domain/GeminiTalk.kt`. Never claims **Saved** without a real memory-version bump; detects unrelated/uncertain bumps honestly using word-overlap matching against arrived catalogue items.
+- Extended `LivingDayUseCase.awaitSyncBumpAndRefresh` and `Memory.awaitSyncBumpAndRefresh` with optional `baselineOverride: Long? = null` and made `Memory.handOffStarted()` public so the home standby watch reuses the existing 2-minute poller for both app and web without racing `GeminiAccountWatcher`.
+- Added `GeminiTalkStore` / `GeminiTalkController` (`app/.../GeminiTalkStore.kt`) persisting the active hand-off snapshot and checking on `MainActivity.onResume()` when returning later. On **Not saved** (or **Not confirmed saved**), offers one content-sized **Try Gemini app** / **Try Gemini web** button keeping the exact words already written (`reuseKeptItem = true`). Signed-out or offline states report **Cannot check if it saved**. Payment mode blocks opening, reading, keeping, and checking.
+- Not compiled, not tested.
+
+### 145/40.78 No setup homework on the way; keep words and dates locally (W32)
+
+- Added pure KMP `GeminiTalk.setupNotice(memorySignedIn, memoryConfigured, skillAdded, expectedEmail)` returning one plain non-blocking line naming what needs sign-in/setup and the expected Google account (or `"No Google account is chosen yet."`) with a route button to `"memory"` or `"set-gemini"`. Rendered neutrally (no red walls) in `GeminiTalkUi.kt`.
+- Added optional `syncAlarms: Boolean = true` to `PhoneFaint.addTyped` and skipped `item.source == "gemini"` in `FaintAlarms.sync` so words and `DateWords`-parsed dates are kept in `faint_items.txt` immediately with zero model calls and zero silent duplicate alarms.
+- Not compiled, not tested.
+
+### 145/40.79 Coaching on kept words and arrived memory items with undo (W33)
+
+- Added pure KMP coaching rules in `domain/GeminiTalk.kt` (`CoachItem`, `CoachContext`, `CoachDecision`, `planPreNudgeMs`, `planPostAskMs`, `extractNextStep`, `decideCoach`, `canFireAlarm`, `lockScreenPreview`, `encodeCoachItems`/`decodeCoachItems`). Enforces at most one pre-nudge (with one next step) before the date and one `"Did it happen?"` check-in (**Yes** / **Not yet**) after, respects quiet hours, silence, Payment mode, containment, and lock-screen privacy, and returns `OfferDatePick` when undated rather than inventing a date.
+- Added `app/.../GeminiCoachAlarms.kt` (prefix `gcoach:pre:` / `gcoach:post:`, channel `jarvis_gemini_coach`, lock-screen masking via `PrivacyPolicy.lockScreenPreview` with action buttons omitted on the lock screen for sensitive items), wired into `AgentAndroid.kt` (`AgentAlarmReceiver` + `AgentRearmReceiver`) and `ReminderActionReceiver.kt` (`ACTION_YES` / `ACTION_NOT_YET`).
+- Updated `GeminiTalkController.handleBump` to upgrade matching local coaching items to carry arrived memory `aboutId`/`visibility` (avoiding duplicate alarms) and `GeminiTalkUi.kt` to announce set reminders explicitly with **Undo reminders**, show **Pick a date** (`DateWordsField`) for undated words, show the pre-nudge card, and show **Did it happen?** (**Yes** / **Not yet**).
+- Updated `docs/ui-design/requirements.md`, `docs/BEHAVIOR_SPEC.md`, and `docs/DECISIONS.md` (ADR-041). Zero model calls; no features or files removed; `ios/` untouched.
+- Not compiled, not tested.
+
+### 145/40.80 Review fixes for Talk it over with Gemini (1b4d0b9, items 1–10)
+
+After the second review: repeat taps compare the full kept words (not the first line), an unrelated memory change no longer uses up the talk's reminder offer, and one smart-cast compile error is fixed. Left open: a memory version read slower than 2 s shows "Not seen yet"; "Bring back" does not re-arm until restart; a failed launch keeps nothing; a due check-in retries every 15 minutes during Payment mode.
+
+1. **Cancellation & attempt guard (`GeminiTalkStore.kt`):** Added `attemptId` on `PendingTalk` (`updatePendingIfMatch` checks `active && attemptId == ...` before every write) and rethrew `CancellationException` in every coroutine catch block so cancelled watches cannot mark a new attempt timed out or revive a dismissed card.
+2. **Strict save verification (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`):** Reads live `readPhoneSyncVersion()` before opening Gemini (2 s IO timeout); expires pending talks after 6 h (`PENDING_EXPIRY_MS`); never says **Saved** for blank words or when `baselineCatalogueEmpty` is true; replaced weak 3-letter overlap with `strongMatchArrived` (phrase match >= 8 chars, >= 2 distinctive >= 4-char tokens, or one >= 6-char token covering >= 60% of the item title).
+3. **No unchosen alarms (`GeminiTalkStore.kt`, `domain/GeminiTalk.kt`, `living/GeminiTalkUi.kt`):** Memory-arrived items set `needsConfirm = true` (**Remind me?** with **Yes, remind me** / **No thanks**) instead of auto-arming; guarded `handleBump` with `coachProcessed` so resume never re-processes or re-arms the same talk twice.
+4. **Prompt wrapping (`GeminiTalkStore.kt`):** Wrapped typed words with `HandOff.prompt(..., Source.TEXT, ...)` so Gemini receives `@jarvis` and the save context. Blank words keep `openGemini` and show `"Say @jarvis if you want Gemini to save to memory."` without claiming it will save.
+5. **Deduplicate repeat taps (`GeminiTalkStore.kt`, `domain/GeminiTalk.kt`):** Added `normalizeKey` and reused any active/recent matching local `CoachItem` instead of duplicating `PhoneFaint` entries and alarm pairs.
+6. **Honest reminders & quiet-hour shifting (`GeminiCoachAlarms.kt`, `domain/GeminiTalk.kt`, `GeminiTalkStore.kt`):** Shifted planned and armed times out of quiet hours via `VoiceSnapshot.nextQuietEndMs` (dropping pre-nudge if shifted to/after due); recorded `armError` when notifications are off, channel is muted, or `AlarmManager` throws; updated `formatRemindersSummary` to report errors honestly; rescheduled skipped alarms for quiet hours, silence, or Payment mode.
+7. **Sync kept items & memory dates (`PhoneFaint.kt`, `GeminiTalkStore.kt`):** `PhoneFaint.notDoing`, `bringBack`, and `fixDateFromWords` update/cancel/re-arm `source == "gemini"` coach alarms. `syncMemoryDates` re-arms or cancels memory-backed coach items when graph dates or archived/closed status change (called in `handleBump` and `onReturnedToJarvis`).
+8. **Separate notification-sent from card dismissal (`domain/GeminiTalk.kt`, `GeminiCoachAlarms.kt`, `GeminiTalkStore.kt`):** Added `preNudgeDismissed` (distinct from `preNudgeSent`), and `decideCoach` checks `!preNudgeDismissed` / `answer == null` so tapping or swiping away a notification never loses the home card question.
+9. **Show launch failures & start no pending talk (`GeminiTalkStore.kt`, `living/GeminiTalkUi.kt`):** Added `LaunchResult` + `isLaunchSuccess`; failed launches show the exact message and skip saving `PendingTalk` or starting the watch. Successful launches preserve the full helper/paste-and-send instruction.
+10. **Fresh wait on return & "Not seen yet" (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`):** Added `waitStartedAtMs` (reset on `onReturnedToJarvis` when no bump has arrived) and changed the timeout headline from `"Not saved"` to `"Not seen yet"`.
+- **Smaller:** Added `shouldStop` to `LivingDayUseCase.awaitSyncBumpAndRefresh` / `Memory.awaitSyncBumpAndRefresh` (stops immediately on Payment mode or attempt change); offline copy no longer promises auto-checking; undated date-pick offers expire after 24 h (`UNDATED_OFFER_MS`); Home shows at most one Gemini card above `NextStepCard` with extras behind **N more from Gemini**.
+- Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; `ios/` untouched.
+- Not compiled, not tested.
