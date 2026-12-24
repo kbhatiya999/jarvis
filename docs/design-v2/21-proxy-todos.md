@@ -1,0 +1,53 @@
+# Proxy to-dos, in order (2026-12-24)
+
+Covers W30-W38 from [20-walkthrough-todos.md](20-walkthrough-todos.md) and D-133, D-134. The proxy is the `human` agent: an imagined person, not proof.
+
+**Owner's wish: say that memory needs signing in early**, on the first screen, before the person sets off to Gemini. Not after, and not only in small print.
+
+A step is done when it is merged, `tilt:build` has passed and the check below has been done. Merging needs the owner's yes.
+
+## 1. Being built now (agy, branch `handoff-w34`)
+
+No commit or change was visible in that branch when this was written. Order follows D-133.
+
+| Id | When done, a person can | How the proxy checks it | Size |
+|---|---|---|---|
+| W34 | trust what Jarvis says it kept | Type only into Gemini, not Jarvis: the card must not say words or dates are kept. Then type in Jarvis first: it says so, and they are there | small |
+| W38 | see at once that memory is signed out, and sort it or ignore it | Open the app signed out: one short line on the first screen leads to sign-in. Ignore it: no repeated nag. Sign in: the line goes | small |
+| W35 | know what to tell Gemini, and whether it can be saved, before leaving | Press the Gemini button signed out and signed in: both say the words to use and the truth about saving, before Gemini opens | small |
+| W36 | pick only what works | With no Gemini app installed, it is not offered. "Change" says what it changes. "Memory is not signed in" shows once | small |
+| W37 (button only) | open their saved database file in Drive, app or web | Save a copy, press the button: Drive shows it. One plain line says the file is the password. Nothing is saved, sent or filled in without them | small to medium |
+
+W36 is the one to drop if time runs short.
+
+**Risk in W37:** today Jarvis does not remember where the copy was saved. It may not be able to open that exact file, above all on the web. Not verified. If only Drive itself can be opened, the button must say so.
+
+## 2. Blocked on the owner
+
+| Id | When done, a person can | How the proxy checks it | Size |
+|---|---|---|---|
+| O1 | use a signed-in memory (the owner enters the password themselves, on their phone; it never goes into chat or the repo) | Test the connection passes and the signed-out line is gone | small |
+| O2 | rely on it on a real phone: speech, the Gemini app, Drive, permission prompts | The owner tries the steps below and tells the proxy in plain words what happened | medium |
+
+## 3. Built but not properly tried (after section 1, O1 and O2)
+
+All compiled and merged. The proxy saw only part of W30 and the "cannot check" case, signed out.
+
+| Id | When done, a person can | How the proxy checks it | Size |
+|---|---|---|---|
+| W30 | start "Talk it over with Gemini" from the first screen, app or web, and have the choice remembered | Choose once, close Jarvis, come back: same choice | small |
+| W31 | learn whether it was saved, and take the other way if not | Describe an invented project: "Saved" only if it arrived. Force a miss: "Not saved", other way offered, words kept | medium |
+| W32 | go through with no setup homework | One line names what to sign in to and with which account; words and dates stay on the phone meanwhile | small |
+| W33 | be coached on what they told Gemini | A nudge before the date, one next step, then "did it happen?". Count the nudges: would they mute it? | medium |
+
+"Saved" is Jarvis matching your words against what arrived. Gemini does not confirm it.
+
+## Dropped (D-134)
+
+Automatic writing, uploading, downloading or filling in of the database file. So also: picking it up by itself after a reinstall or on a new phone. Saving and choosing it stay by hand.
+
+## Open questions for the proxy
+
+1. W38: after "ignore", is the line gone for good, until the next start, or until something needs memory? (Suggest: until something needs memory.)
+2. W35: signed out, should the Gemini button still go on, or offer sign-in first? (Suggest: offer sign-in, with "Go anyway".)
+3. W37: if the button can only open Drive, not the file itself, is it still worth having?
