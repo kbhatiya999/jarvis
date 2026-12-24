@@ -47,6 +47,7 @@ internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<S
     val tail = listOfNotNull(detail)
     return when (route) {
         LivingRoute.Home -> listOf("Jarvis")
+        LivingRoute.Note -> listOf("Today", "Note")
         LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Today", page) else listOf("Today")
         LivingRoute.Engage -> listOf("Today", when (page) { "Waiting" -> "Waiting for"; "Checklists" -> "Lists"; else -> "To do" })
         LivingRoute.InTray -> listOf("To sort")

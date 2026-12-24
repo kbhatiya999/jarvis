@@ -1,8 +1,11 @@
 package com.kbhatiya999.jarvis.living
 
 import com.kbhatiya999.jarvis.core.Jarvis
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.searchHereAsync
 import com.kbhatiya999.jarvis.domain.Letter
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -10,15 +13,15 @@ import java.util.Locale
 
 /**
  * 145/40.50 Reads today's phone copy into [Letter.Entry] rows for Piece A (docs/design-v2/17-first-piece.md, A3).
- * Sends nothing to any model. Uses the existing catalogue, calendar, V2 reads, queue view, pending phone reminders,
- * and local search.
+ * Sends nothing to any model. Uses the existing catalogue, calendar, V2 reads, queue view, pending/missed phone
+ * reminders, unsent inbox notes, and local async search.
  */
 internal object NoteSource {
     /** Plain list of what the phone's copy leaves out so "See all" never promises completeness it does not have. */
     const val LEFT_OUT =
         "What this copy leaves out: vault items, :Legacy nodes, untitled items, anything past the 5,000-item catalogue cap, " +
             "note bodies for non-normal/non-Note items (and text past 500 characters), owner names (not stored on the catalogue entry), " +
-            "and unsent or untranscribed items newer than the last read."
+            "and untranscribed audio newer than the last read."
 
     data class Snapshot(
         val entries: List<Letter.Entry>,
@@ -27,17 +30,25 @@ internal object NoteSource {
         val leftOut: String = LEFT_OUT,
     )
 
-    fun load(jarvis: Jarvis, host: LivingHost): Snapshot {
+    fun load(jarvis: Jarvis, host: LivingHost, locked: Boolean = false): Snapshot {
         val nowMs = System.currentTimeMillis()
         val todayIso = todayIso()
         val seen = HashSet<String>()
         val entries = ArrayList<Letter.Entry>()
+        val catalogue: List<CatalogueEntry> = jarvis.app.tray.livingCatalogue()
+        val visibilityById = catalogue.associate { it.id to it.visibility }
 
-        fun addUnique(entry: Letter.Entry) {
-            if (seen.add(entry.id)) entries.add(entry)
+        fun maskIfLocked(raw: Letter.Entry, visibility: String?): Letter.Entry {
+            if (!locked) return raw
+            val sensitive = PrivacyPolicy.isSensitive(visibility, raw.title, raw.detail.orEmpty())
+            return if (sensitive) raw.copy(title = "Important reminder", detail = "Locked") else raw
         }
 
-        // 1. Today: calendar appointments, hard deadlines, due tasks, missed hard deadlines, and pending phone reminders.
+        fun addUnique(entry: Letter.Entry, visibility: String? = visibilityById[entry.id]) {
+            if (seen.add(entry.id)) entries.add(maskIfLocked(entry, visibility))
+        }
+
+        // 1. Today: calendar appointments, hard deadlines, due tasks, missed hard deadlines, and pending/missed phone reminders.
         val day = host.reads.calendarDay(todayIso)
         day.appointments.sortedBy { it.startMin }.forEach { a ->
             addUnique(Letter.Entry(id = a.id, title = a.title, section = Letter.Section.TODAY, detail = "Appointment", time = hhmm(a.startMin)))
@@ -51,19 +62,28 @@ internal object NoteSource {
         day.dueTasks.forEach { d ->
             addUnique(Letter.Entry(id = d.id, title = d.title, section = Letter.Section.TODAY, detail = "Due today"))
         }
-        jarvis.agent.timedReminders.pending().forEach { r ->
-            val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(r.at))
-            val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(r.at))
-            val sec = if (dayFmt <= todayIso) Letter.Section.TODAY else Letter.Section.COMING
-            val detail = if (dayFmt <= todayIso) "Phone reminder" else "Phone reminder · ${formatDay(r.at)}"
-            addUnique(Letter.Entry(id = "rem:${r.id}", title = r.text, section = sec, detail = detail, time = timeFmt))
-        }
+        jarvis.agent.timedReminders.items.value
+            .filter { it.status == TimedReminders.Status.PENDING || it.status == TimedReminders.Status.MISSED }
+            .sortedBy { it.at }
+            .forEach { r ->
+                val dayFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date(r.at))
+                val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(r.at))
+                val missed = r.status == TimedReminders.Status.MISSED
+                val sec = if (missed || dayFmt <= todayIso) Letter.Section.TODAY else Letter.Section.COMING
+                val detail = when {
+                    missed -> "Missed reminder"
+                    dayFmt <= todayIso -> "Phone reminder"
+                    else -> "Phone reminder · ${formatDay(r.at)}"
+                }
+                val realId = r.aboutId?.takeIf { it.isNotBlank() } ?: "rem:${r.id}"
+                addUnique(Letter.Entry(id = realId, title = r.text, section = sec, detail = detail, time = timeFmt))
+            }
 
-        // 2. Coming: upcoming calendar warnings (next window).
+        // 2. Coming: upcoming calendar warnings (deduped on real item id).
         day.warnings.forEach { w ->
             addUnique(
                 Letter.Entry(
-                    id = "warn:${w.id}",
+                    id = w.id,
                     title = w.title,
                     section = Letter.Section.COMING,
                     detail = if (w.daysUntil <= 1) "Tomorrow" else "In ${w.daysUntil} days",
@@ -78,22 +98,35 @@ internal object NoteSource {
             addUnique(Letter.Entry(id = w.id, title = w.title, section = Letter.Section.WAITING, detail = detail))
         }
 
-        // 4. Not yet decided: In-Tray items.
+        // 4. Not yet decided: In-Tray items plus unsent phone-only notes (inbox: rows dropped by trayItems()).
         LivingV2.reads.trayItems().forEach { t ->
             addUnique(Letter.Entry(id = t.id, title = t.title, section = Letter.Section.UNDECIDED, detail = t.detail ?: "In-tray"))
         }
+        host.reads.list(ListKind.INBOX).sections.flatMap { it.rows }
+            .filter { it.id.startsWith("inbox:") }
+            .forEach { r ->
+                addUnique(
+                    Letter.Entry(
+                        id = r.id,
+                        title = r.title,
+                        section = Letter.Section.UNDECIDED,
+                        detail = r.detail ?: "Unsent phone note",
+                    ),
+                    visibility = "private",
+                )
+            }
 
         // 5. Stuck: stalled projects (no next action, waiting-for, or coming date).
         LivingV2.reads.projectIndex().filter { it.stalled }.forEach { p ->
             addUnique(Letter.Entry(id = p.id, title = p.title, section = Letter.Section.STUCK, detail = p.area?.let { "Stuck · $it" } ?: "No next step"))
         }
 
-        // 6. Catalogue items: remaining active tasks/projects/notes -> Saved; done/dropped/archived -> Finished.
-        val catalogue: List<CatalogueEntry> = jarvis.app.tray.livingCatalogue()
+        // 6. Catalogue items: finished -> Finished; future appointments & dated items/projects -> Coming; else Saved.
         catalogue.forEach { e ->
             if (e.visibility == "vault") return@forEach
             val status = e.status?.lowercase()
             val isFinished = e.archived || status in setOf("done", "dropped", "declined", "lapsed")
+            val futureMs = listOfNotNull(e.startsMs, e.dueMs).filter { it > nowMs }.minOrNull()
             when {
                 isFinished -> addUnique(
                     Letter.Entry(
@@ -102,26 +135,26 @@ internal object NoteSource {
                         section = Letter.Section.FINISHED,
                         detail = if (e.archived) "Archived" else e.status,
                     ),
+                    visibility = e.visibility,
                 )
-                "Task" in e.kinds || "Routine" in e.kinds -> {
-                    val sec = if (e.dueMs != null && e.dueMs > nowMs) Letter.Section.COMING else Letter.Section.SAVED
-                    addUnique(
-                        Letter.Entry(
-                            id = e.id,
-                            title = e.title,
-                            section = sec,
-                            detail = e.home ?: e.fit ?: e.kinds.firstOrNull(),
-                            time = e.dueMs?.let { formatDay(it) },
-                        ),
-                    )
-                }
+                futureMs != null -> addUnique(
+                    Letter.Entry(
+                        id = e.id,
+                        title = e.title,
+                        section = Letter.Section.COMING,
+                        detail = e.home ?: e.fit ?: e.kinds.firstOrNull(),
+                        time = formatDay(futureMs),
+                    ),
+                    visibility = e.visibility,
+                )
                 else -> addUnique(
                     Letter.Entry(
                         id = e.id,
                         title = e.title,
                         section = Letter.Section.SAVED,
-                        detail = e.home ?: e.kinds.firstOrNull() ?: "Note",
+                        detail = e.home ?: e.fit ?: e.kinds.firstOrNull() ?: "Note",
                     ),
+                    visibility = e.visibility,
                 )
             }
         }
@@ -146,11 +179,11 @@ internal object NoteSource {
         return Snapshot(entries = entries, readAtLabel = readAtLabel, syncSummary = syncSummary)
     }
 
-    /** Reuses on-phone search ([Memory.searchHere]) to jump inside See all when the user types a query. */
-    fun searchIds(jarvis: Jarvis, query: String): Set<String> {
+    /** Reuses off-main-thread search ([searchHereAsync]) to jump inside See all when the user types a query. */
+    suspend fun searchIdsAsync(jarvis: Jarvis, query: String, privateAllowed: Boolean): Set<String> {
         val q = query.trim()
         if (q.isEmpty()) return emptySet()
-        return jarvis.memory.searchHere(q, privateAllowed = true, limit = 50)
+        return jarvis.memory.searchHereAsync(q, privateAllowed = privateAllowed, limit = 50)
             .mapNotNull { it.doc.id }
             .toSet()
     }
