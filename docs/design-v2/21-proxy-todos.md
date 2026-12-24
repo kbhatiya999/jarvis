@@ -71,3 +71,15 @@ Not built yet, from `methods` and `wellbeing` (reading only):
 | W45 | A signed-in, end-to-end try: describe, find it, get the nudge, answer "Not yet" (needs the owner's sign-in) | methods |
 
 Open disagreement: `wellbeing` would not put a sign-in choice between a tired person and talking; the proxy wants it, with "Go anyway". The proxy's choice is what is built.
+
+## Third try on the emulator (fresh proxy, build 710adfe, 2026-12-24)
+
+Seen: the first screen said memory is not set up; the Gemini button offered "Set up memory" or "Go anyway"; nothing claimed words were kept. The proxy found it mostly honest but would not use it again for plans. No message was sent to Gemini this time.
+
+| id | What | Seen |
+|---|---|---|
+| W46 | Keep a plan and its dates, with reminders, without any database set up | Ten steps and a database password are where the proxy gives up |
+| W47 | On coming back, say "Not saved" plainly and let the person type the plan and dates right there | "Cannot check if it saved" sounds as if it might have, after being told it could not |
+| W48 | Tidy the result card: drop "Gemini is open" once back in Jarvis, and say what the account line is for | Both read as odd |
+
+Also: an old result card from an earlier try stayed on the first screen beside the top line, so memory was mentioned twice.
