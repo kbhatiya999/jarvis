@@ -35,7 +35,7 @@ object KeptPlan {
         return line.ifEmpty { words.trim() }.take(maxChars)
     }
 
-    /** True only when a single reminder alarm is genuinely armed and has not fired, been stopped, or failed. */
+    /** True only when a single reminder alarm is genuinely armed in the future and has not fired, been stopped, or failed. */
     fun hasActiveReminder(
         preNudgeAtMs: Long?,
         preNudgeSent: Boolean,
@@ -43,17 +43,39 @@ object KeptPlan {
         needsConfirm: Boolean,
         answer: String?,
         armError: String?,
+        nowMs: Long,
+    ): Boolean =
+        hasScheduledReminder(
+            preNudgeAtMs = preNudgeAtMs,
+            preNudgeSent = preNudgeSent,
+            remindersUndone = remindersUndone,
+            needsConfirm = needsConfirm,
+            answer = answer,
+            nowMs = nowMs,
+        ) && armError == null
+
+    /**
+     * True whenever a pending reminder alarm is scheduled in the future, even if notifications
+     * are off or muted (`armError != null`), so the person still gets a one-tap "Stop this".
+     */
+    fun hasScheduledReminder(
+        preNudgeAtMs: Long?,
+        preNudgeSent: Boolean,
+        remindersUndone: Boolean,
+        needsConfirm: Boolean,
+        answer: String?,
+        nowMs: Long,
     ): Boolean =
         preNudgeAtMs != null &&
+            preNudgeAtMs > nowMs &&
             !preNudgeSent &&
             !remindersUndone &&
             !needsConfirm &&
-            answer == null &&
-            armError == null
+            answer == null
 
     /**
      * Honest, calm reminder state line. Never uses "missed" or "overdue".
-     * Only says "Reminder set" when a reminder is genuinely armed without error.
+     * Never says "Reminder set" for a past time or an alarm that cannot ring.
      */
     fun reminderStateLabel(
         hasDate: Boolean,
@@ -62,11 +84,13 @@ object KeptPlan {
         reminded: Boolean,
         stopped: Boolean,
         armError: String?,
+        isPast: Boolean = false,
     ): String = when {
         armError != null && armError.isNotBlank() -> armError
         active && reminderAtLabel != null -> "Reminder set: $reminderAtLabel"
         reminded && reminderAtLabel != null -> "Reminded: $reminderAtLabel"
         stopped -> "Reminder stopped."
+        isPast && reminderAtLabel != null -> "Did not ring: $reminderAtLabel"
         hasDate -> NO_REMINDER_SET
         else -> "No date \u00b7 no reminder set."
     }

@@ -123,6 +123,7 @@ object PhoneFaint {
         dateMs: Long?,
         dateLabel: String?,
         source: String = KeptPlan.SOURCE_PLAN,
+        preserveExistingDate: Boolean = false,
     ): Faint.Item? {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return null
@@ -136,10 +137,11 @@ object PhoneFaint {
                     KeptPlan.isDuplicatePlan(it.words, clean)
             }
             if (existing != null) {
+                val keepOldDate = preserveExistingDate && dateMs == null && existing.dateMs != null
                 val updated = existing.copy(
                     words = clean,
-                    dateMs = dateMs,
-                    dateLabel = dateLabel?.takeIf { it.isNotBlank() },
+                    dateMs = if (keepOldDate) existing.dateMs else dateMs,
+                    dateLabel = if (keepOldDate) existing.dateLabel else dateLabel?.takeIf { it.isNotBlank() },
                     keepHere = existing.unsure || com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitive(null, clean),
                 )
                 saved = updated
@@ -278,30 +280,66 @@ object PhoneFaint {
     }
 
     /**
-     * W46: Extracts all readable dates across lines/clauses of [text] using [DateWords.read] (zero model calls).
+     * W46: Extracts all readable dates from [text] using [DateWords.read] (zero model calls).
+     * Splits ONLY on newlines or `;` (never commas, so "dentist 18 Jan, 7pm" stays one date).
+     * A time-only clause (e.g. a second line `"7pm"`) joins to the date immediately before it.
      * Returns (epochMs, readableLabel) pairs, deduped by minute and sorted soonest first.
      */
     fun parseAllDates(text: String): List<Pair<Long, String>> {
         val clean = text.trim()
         if (clean.isEmpty()) return emptyList()
-        val found = LinkedHashMap<Long, String>()
-        val clauses = clean.split(Regex("""[\n;,]+"""))
+        val nowMs = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val today = RoutineSchedule.Day(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+        fun toEpoch(day: RoutineSchedule.Day, minute: Int?, hadDay: Boolean): Long {
+            val min = minute ?: (9 * 60)
+            val target = Calendar.getInstance().apply {
+                set(day.year, day.month - 1, day.day, min / 60, min % 60, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (!hadDay && target.timeInMillis <= nowMs) {
+                target.add(Calendar.DAY_OF_MONTH, 1)
+            } else if (minute == null && day == today && target.timeInMillis <= nowMs) {
+                target.timeInMillis = nowMs + 2 * 60_000L
+            }
+            return target.timeInMillis
+        }
+
+        data class ParsedEntry(val day: RoutineSchedule.Day, val hasTime: Boolean, val ms: Long)
+        val entries = ArrayList<ParsedEntry>()
+        var lastDay: RoutineSchedule.Day? = null
+
+        val clauses = clean.split(Regex("""[\n;]+"""))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
         for (clause in clauses) {
-            val parsed = parseDateWords(clause)
-            val ms = parsed.first ?: continue
-            val lbl = parsed.second ?: formatDateLabel(ms)
-            val minuteKey = ms / 60_000L
-            if (!found.containsKey(minuteKey)) {
-                found[minuteKey] = lbl
+            val said = DateWords.read(clause, today) ?: continue
+            val prevDay = lastDay
+            if (said.day == null && said.minute != null && prevDay != null) {
+                val joinedMs = toEpoch(prevDay, said.minute, hadDay = true)
+                val lastIdx = entries.lastIndex
+                if (lastIdx >= 0 && entries[lastIdx].day == prevDay && !entries[lastIdx].hasTime) {
+                    entries[lastIdx] = ParsedEntry(prevDay, hasTime = true, ms = joinedMs)
+                } else {
+                    entries.add(ParsedEntry(prevDay, hasTime = true, ms = joinedMs))
+                }
+            } else {
+                val targetDay = said.day ?: today
+                val ms = toEpoch(targetDay, said.minute, hadDay = said.day != null)
+                entries.add(ParsedEntry(targetDay, hasTime = said.minute != null, ms = ms))
+                lastDay = targetDay
             }
         }
-        if (found.isEmpty()) {
-            val whole = parseDateWords(clean)
-            val ms = whole.first
-            if (ms != null) {
-                found[ms / 60_000L] = whole.second ?: formatDateLabel(ms)
+
+        val found = LinkedHashMap<Long, String>()
+        for (e in entries) {
+            val minuteKey = e.ms / 60_000L
+            if (!found.containsKey(minuteKey)) {
+                found[minuteKey] = formatDateLabel(e.ms)
             }
         }
         return found.entries

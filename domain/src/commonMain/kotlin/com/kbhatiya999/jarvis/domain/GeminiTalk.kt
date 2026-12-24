@@ -555,28 +555,23 @@ object GeminiTalk {
 
     /**
      * Pure coaching decision for one item (W33 + W44):
-     * - Already answered or stopped -> [CoachDecision.Silent].
-     * - No date -> [CoachDecision.OfferDatePick] for 24 hours, then [CoachDecision.Silent].
+     * - Already answered, stopped, or undated -> [CoachDecision.Silent] (no "Pick a date" card for undated plans).
      * - Payment mode, silence, quiet hours, or held/closed parent containment -> [CoachDecision.Silent].
-     * - Awaiting confirmation -> [CoachDecision.AskRemind] (only while still upcoming; no overdue pile).
-     * - At most ONE reminder per item ([CoachDecision.ShowPreNudge]) while active and before [dueMs].
+     * - Awaiting confirmation -> [CoachDecision.AskRemind] only when a future reminder time is stated.
+     * - At most ONE reminder per item ([CoachDecision.ShowPreNudge]) while active and in window.
      * - Never piles up past/overdue reminders and never uses "missed".
      */
     fun decideCoach(item: CoachItem, ctx: CoachContext): CoachDecision {
         if (item.answer != null || item.remindersUndone) return CoachDecision.Silent
-        val due = item.dueMs ?: return if (item.createdMs > 0L && ctx.nowMs - item.createdMs > UNDATED_OFFER_MS) {
-            CoachDecision.Silent
-        } else {
-            CoachDecision.OfferDatePick
-        }
+        val due = item.dueMs ?: return CoachDecision.Silent
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return CoachDecision.Silent
-        if (ctx.nowMs >= due) return CoachDecision.Silent
+        val preAt = item.preNudgeAtMs
         if (item.needsConfirm) {
-            return CoachDecision.AskRemind(item.id, item.title, due, item.preNudgeAtMs)
+            if (ctx.nowMs >= due || preAt == null || preAt <= ctx.nowMs) return CoachDecision.Silent
+            return CoachDecision.AskRemind(item.id, item.title, due, preAt)
         }
         val sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title)
 
-        val preAt = item.preNudgeAtMs
         if (!item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt) {
             val activeWindow = ctx.nowMs < due || (preAt >= due && ctx.nowMs - preAt < UNDATED_OFFER_MS)
             if (activeWindow) {
@@ -590,6 +585,21 @@ object GeminiTalk {
         }
 
         return CoachDecision.Silent
+    }
+
+    /**
+     * Keeps every item whose reminder is still pending (never trimmed!), plus the newest [maxInactive]
+     * finished/inactive items.
+     */
+    fun trimCoachItems(items: List<CoachItem>, maxInactive: Int = 30): List<CoachItem> {
+        val (pending, inactive) = items.partition { item ->
+            item.preNudgeAtMs != null &&
+                !item.preNudgeSent &&
+                !item.remindersUndone &&
+                item.answer == null
+        }
+        return (pending + inactive.sortedByDescending { it.createdMs }.take(maxInactive))
+            .sortedByDescending { it.createdMs }
     }
 
     /**

@@ -39,7 +39,7 @@ object GeminiCoachAlarms {
     private const val PAYMENT_RETRY_MS = 15 * 60_000L
 
     /** Arms pending coaching alarms for [item]. Returns an honest warning/error string, or null if OK. */
-    fun arm(context: Context, item: GeminiTalk.CoachItem): String? {
+    fun arm(context: Context, item: GeminiTalk.CoachItem, lateAfterReboot: Boolean = false): String? {
         val app = context.applicationContext
         val alarms = app.getSystemService(AlarmManager::class.java)
             ?: return "Alarm service is unavailable on this phone."
@@ -51,19 +51,51 @@ object GeminiCoachAlarms {
 
         val notifWarning = when {
             nm == null || !nm.areNotificationsEnabled() ->
-                "Notifications are off — reminders are scheduled but cannot alert you until allowed."
+                "Notifications are off — reminder is scheduled but cannot alert you until allowed."
             nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE ->
-                "Project follow-up notifications are muted — reminders cannot alert you."
+                "Project follow-up notifications are muted — reminder cannot alert you."
             else -> null
         }
 
         var scheduleError: String? = null
         val preAt = item.preNudgeAtMs
-        if (!item.preNudgeSent && !item.preNudgeDismissed && preAt != null && preAt > now) {
-            val safePre = VoiceSnapshot.nextQuietEndMs(app, preAt)
-            if (safePre < due || preAt >= due) {
-                val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safePre)
-                if (res != null) scheduleError = res
+        if (!item.preNudgeSent && !item.preNudgeDismissed && preAt != null) {
+            if (preAt > now) {
+                val safePre = VoiceSnapshot.nextQuietEndMs(app, preAt)
+                if (safePre < due || preAt >= due) {
+                    val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safePre)
+                    if (res != null) scheduleError = res
+                } else {
+                    scheduleError = "Did not schedule: quiet hours moved it past the date."
+                }
+            } else {
+                val label = PhoneFaint.formatDateLabel(preAt)
+                if (lateAfterReboot && now - preAt < GeminiTalk.UNDATED_OFFER_MS) {
+                    val paymentOn = AndroidPlatform.paymentOn(app)
+                    val silenced = QuietMode.on(app)
+                    val quietHours = VoiceSnapshot.isQuietHourAt(app, now)
+                    if (paymentOn || silenced || quietHours) {
+                        val retryAt = when {
+                            paymentOn -> now + PAYMENT_RETRY_MS
+                            silenced -> (AndroidPlatform.jarvis(app).memory.settings.quietUntil + 60_000L).coerceAtLeast(now + 60_000L)
+                            else -> VoiceSnapshot.nextQuietEndMs(app, now + 60_000L)
+                        }
+                        val safeRetry = VoiceSnapshot.nextQuietEndMs(app, retryAt)
+                        val inWindow = safeRetry < due || (preAt >= due && safeRetry - preAt < GeminiTalk.UNDATED_OFFER_MS)
+                        if (inWindow) {
+                            val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safeRetry)
+                            if (res != null) scheduleError = res
+                        } else {
+                            scheduleError = "Did not ring: $label."
+                        }
+                    } else {
+                        // Post the late reminder once instead of dropping it silently (never says "missed").
+                        fire(app, PREFIX_PRE + item.id, isLate = true)
+                        return notifWarning
+                    }
+                } else {
+                    scheduleError = "Did not ring: $label."
+                }
             }
         }
         // W44: At most ONE reminder per thing — never arm PREFIX_POST.
@@ -86,13 +118,13 @@ object GeminiCoachAlarms {
     fun rearm(context: Context) {
         val app = context.applicationContext
         runCatching {
-            GeminiTalkStore.coachItems(app).forEach { arm(app, it) }
+            GeminiTalkStore.coachItems(app).forEach { arm(app, it, lateAfterReboot = true) }
         }.onFailure {
             JarvisLog.w("GeminiCoachAlarms", "rearm failed", it)
         }
     }
 
-    fun fire(context: Context, alarmId: String) {
+    fun fire(context: Context, alarmId: String, isLate: Boolean = false) {
         val app = context.applicationContext
         val isAfter = alarmId.startsWith(PREFIX_POST)
         val itemId = when {
@@ -120,9 +152,18 @@ object GeminiCoachAlarms {
             quietHours = quietHours,
         )
         val checked = item.copy(contained = contained)
-        if (!GeminiTalk.canFireAlarm(checked, ctx, isAfter = isAfter)) {
-            // Fix #6: when skipped for quiet hours, silence, or Payment mode, reschedule so the alert is not silently lost.
-            if (!isAfter && item.answer == null && !item.remindersUndone && !item.needsConfirm && !contained) {
+        val itemPreAt = item.preNudgeAtMs
+        val allowLate = isLate && itemPreAt != null && now - itemPreAt < GeminiTalk.UNDATED_OFFER_MS
+        val canFireNow = if (allowLate) {
+            !isAfter && item.answer == null && !item.remindersUndone && !item.needsConfirm &&
+                !item.preNudgeSent && !item.preNudgeDismissed &&
+                !paymentOn && !silenced && !quietHours && !contained
+        } else {
+            GeminiTalk.canFireAlarm(checked, ctx, isAfter = isAfter)
+        }
+        if (!canFireNow) {
+            // Fix #6/#7: when skipped for quiet hours, silence, or Payment mode, reschedule (including at-the-time reminders within 24 h).
+            if (!isAfter && item.answer == null && !item.remindersUndone && !item.needsConfirm && !contained && !item.preNudgeSent && !item.preNudgeDismissed) {
                 val retryAt = when {
                     paymentOn -> now + PAYMENT_RETRY_MS
                     silenced -> (AndroidPlatform.jarvis(app).memory.settings.quietUntil + 60_000L).coerceAtLeast(now + 60_000L)
@@ -130,12 +171,18 @@ object GeminiCoachAlarms {
                     else -> null
                 }
                 val due = item.dueMs
-                if (retryAt != null && due != null && (isAfter || retryAt < due)) {
-                    val alarms = app.getSystemService(AlarmManager::class.java)
-                    if (alarms != null) {
-                        val safeRetry = VoiceSnapshot.nextQuietEndMs(app, retryAt)
-                        if (isAfter || safeRetry < due) {
+                val preAt = item.preNudgeAtMs
+                if (retryAt != null && due != null && preAt != null) {
+                    val safeRetry = VoiceSnapshot.nextQuietEndMs(app, retryAt)
+                    val inWindow = safeRetry < due || (preAt >= due && safeRetry - preAt < GeminiTalk.UNDATED_OFFER_MS)
+                    if (inWindow) {
+                        val alarms = app.getSystemService(AlarmManager::class.java)
+                        if (alarms != null) {
                             scheduleOne(app, alarms, alarmId, safeRetry)
+                        }
+                    } else {
+                        GeminiTalkStore.updateCoachItem(app, item.id) {
+                            it.copy(armError = "Did not ring: ${PhoneFaint.formatDateLabel(preAt)}.")
                         }
                     }
                 }
@@ -177,13 +224,19 @@ object GeminiCoachAlarms {
         )
 
         val preview = GeminiTalk.lockScreenPreview(item, isAfter = isAfter)
-        val title = "Reminder"
+        val title = if (isLate) "Reminder (late)" else "Reminder"
         val step = item.nextStep?.takeIf { it.isNotBlank() }
-        val body = if (step != null && step != item.title) {
+        val baseBody = if (step != null && step != item.title) {
             "${item.title}\nNext step: $step"
         } else {
             item.title
         }
+        val lateNote = if (isLate) {
+            item.preNudgeAtMs?.let { "\nSet for ${PhoneFaint.formatDateLabel(it)}" }.orEmpty()
+        } else {
+            ""
+        }
+        val body = baseBody + lateNote
 
         val actions = listOf(
             action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_THIS, offset = 3),
