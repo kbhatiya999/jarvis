@@ -118,14 +118,17 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
     val subtitle = when {
         vm.showChats -> "Previous talks and typed chats"
         vm.asking -> (step ?: "Working on it…") + if (waited >= 3) " · $waited s" else ""
-        vm.status.isNotBlank() -> vm.status
+        vm.status.isNotBlank() -> com.kbhatiya999.jarvis.domain.KeyError.plain(vm.status)
         else -> "Typed or spoken"
     }
+    val statusNeedsKeys = !vm.showChats && !vm.asking && vm.status.isNotBlank() &&
+        com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.status)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LivingHeader("Coach", subtitle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (vm.asking) LivingButton("Stop") { vm.stopAsking() }
+                if (statusNeedsKeys) LivingButton("API keys") { vm.open("accounts", vm.screen) }
                 LivingButton("Back") { if (vm.showChats) vm.showChats = false else host.back() }
                 if (!vm.showChats) LivingButton("Chats") { vm.showChats = true }
                 LivingButton("New") { vm.newChat() }

@@ -48,8 +48,8 @@ internal fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** What a key's last request or test found, as one line under its name: "✗ the key was rejected (HTTP 401) · 3 min ago". */
-internal fun healthLine(h: KeyHealth?) = h?.let { (if (!it.ok) "✗ " else if (it.partial) "◐ " else "✓ ") + it.note + " · " + ago(it.at) } ?: "Not used or tested yet"
+/** What a key's last request or test found, as one plain line under its name (no HTTP codes, URLs, or credit jargon). */
+internal fun healthLine(h: KeyHealth?) = h?.let { (if (!it.ok) "✗ " else if (it.partial) "◐ " else "✓ ") + com.kbhatiya999.jarvis.domain.KeyError.plain(it.note) + " · " + ago(it.at) } ?: "Not used or tested yet"
 
 @Composable
 internal fun KeyStatusChip(h: KeyHealth?) {

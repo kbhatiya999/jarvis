@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -168,6 +169,19 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
+        val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
+        val cannotWhy = (feedSnap.state as? com.kbhatiya999.jarvis.core.ConversationState.Cannot)?.why
+        if (Redraw.shape == Redraw.Shape.Day && !cannotWhy.isNullOrBlank()) {
+            val plainCannot = com.kbhatiya999.jarvis.domain.KeyError.plain(cannotWhy)
+            LivingCard {
+                Text(plainCannot, style = LivingType.body, color = look.amber)
+                if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotWhy)) {
+                    LivingButtons {
+                        LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                    }
+                }
+            }
+        }
         Redraw.why()?.let { Text(it, style = LivingType.small, color = look.muted) }
         if (!empty && latest != drawn) LivingButtons { LivingButton("Something new · Show") { acted++ } }
         when (val s = Redraw.shape) {
@@ -380,12 +394,19 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
         val shownLine = when {
             !reply.isNullOrBlank() -> reply
             vm.asking -> "Thinking…"
-            !note.isNullOrBlank() -> note
+            !note.isNullOrBlank() -> com.kbhatiya999.jarvis.domain.KeyError.plain(note)
             userText.isNotBlank() -> "Saved in your chat."
             else -> "Nothing sent yet."
         }
+        val openKeys = reply.isNullOrBlank() && !vm.asking && (
+            (!note.isNullOrBlank() && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(note)) ||
+                (vm.status.isNotBlank() && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.status))
+            )
         Text(shownLine, style = LivingType.body, color = look.text)
         LivingButtons {
+            if (openKeys) {
+                LivingButton("API keys") { vm.open("accounts", vm.screen) }
+            }
             if (offerSteps) {
                 LivingButton("Shall I keep these as steps?") {
                     StepPlan.fromAnswer(userText, reply!!)?.let { plan ->

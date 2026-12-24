@@ -228,11 +228,12 @@ fun CoachHomePane(
                     }
                 }
             } else {
+                val cannotWhy = (snapshot.state as? ConversationState.Cannot)?.why
                 val statusText = when (val s = snapshot.state) {
                     ConversationState.Listening -> "Listening…"
                     ConversationState.Thinking -> "Thinking…"
                     ConversationState.Speaking -> "Speaking…"
-                    is ConversationState.Cannot -> s.why.ifBlank { "Can't listen right now" }
+                    is ConversationState.Cannot -> com.kbhatiya999.jarvis.domain.KeyError.plain(s.why).ifBlank { "Can't listen right now" }
                     ConversationState.Idle -> ""
                 }
                 Text(
@@ -242,6 +243,11 @@ fun CoachHomePane(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (cannotWhy != null && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotWhy)) {
+                    LivingButtons {
+                        LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                    }
+                }
             }
         }
         }
@@ -300,7 +306,7 @@ fun CoachHomePane(
                                         if (need != null) fixNeed(need)
                                         else vm.open(item.route ?: "settings", "settings")
                                     }
-                                    NeedsYou.Kind.MODEL_LIMIT -> vm.open("models", "settings")
+                                    NeedsYou.Kind.MODEL_LIMIT -> vm.open("accounts", vm.screen)
                                     NeedsYou.Kind.QUESTION_WAITING, NeedsYou.Kind.HANDOVER_WAITING ->
                                         host.open(LivingRoute.Handover)
                                 }
