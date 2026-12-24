@@ -69,7 +69,9 @@ W19 and W21 are D-130 (free tier). Causes are not yet found.
 | W24 | "Open on my other device": the key page as a square code or link | So the laptop opens the right page |
 | W25 | Bring the key back without email or chat | "Point my phone at the laptop, or a copy that vanishes"; would not trust it in mail |
 
-Ways to do W25, not yet chosen:
+Ways to do W25. Owner chose the first on 2026-12-24 (D-131):
 - The phone serves a one-time page on the home Wi-Fi; the laptop pastes the key there. Needs care: plain Wi-Fi traffic can be read unless it is encrypted.
 - Skip the other device: sign in to that email in a private tab on the phone, copy, paste, close the tab. Nothing to build but the words.
 - Scan a code on the laptop screen. Google's key page shows none, so the laptop would need a helper page.
+
+Limits for the paste page: one key, one use, closes after a few minutes; the key is encrypted in the page with a one-time code shown on the phone. That stops someone listening on the Wi-Fi, not someone who can change the traffic, so home Wi-Fi only.
