@@ -84,12 +84,18 @@ object LeaveAlarms {
             wanted[e.id] = e
         }
 
-        // Report missed unfired entries and cancel deleted/moved alarms & active notices.
+        // Report missed unfired entries and cancel deleted/moved alarms.
+        // Keep unanswered active notices and queued post-Payment rings until handled or Payment ends.
+        val pendingPayment = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
+        val activePrefs = app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE)
         val oldIds = store.all.keys.toList()
         val storeEdit = store.edit()
         for (oldId in oldIds) {
             if (oldId !in wanted) {
                 val oldEntry = parse(oldId, store.getString(oldId, null))
+                val keepUnanswered = oldEntry != null && oldEntry.startMs <= now &&
+                    (pendingPayment.getBoolean(oldId, false) || activePrefs.getBoolean(oldId, false))
+                if (keepUnanswered) continue
                 if (oldEntry != null && oldEntry.startMs <= now && !fired.getBoolean(oldId, false)) {
                     reportMissed(app, oldEntry, fired)
                 }
@@ -139,10 +145,14 @@ object LeaveAlarms {
             afterPayment(app)
         }
         val now = System.currentTimeMillis()
+        val pendingPayment = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
+        val activePrefs = app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE)
         val storeEdit = store.edit()
         for (id in store.all.keys.toList()) {
             val entry = parse(id, store.getString(id, null)) ?: continue
             if (entry.startMs <= now) {
+                val keepUnanswered = pendingPayment.getBoolean(id, false) || activePrefs.getBoolean(id, false)
+                if (keepUnanswered) continue
                 if (!fired.getBoolean(id, false)) {
                     reportMissed(app, entry, fired)
                 }
@@ -232,12 +242,13 @@ object LeaveAlarms {
 
         val notifId = baseId.hashCode()
         val sensitive = entry.isPrivate || PrivacyPolicy.isSensitive(null, entry.title, entry.text)
-        val openIntent = PendingIntent.getBroadcast(
+        val openIntent = PendingIntent.getActivity(
             app,
             notifId * 4 + 1,
-            Intent(app, LeaveDismissReceiver::class.java)
+            Intent(app, MainActivity::class.java)
                 .setAction(ACTION_OPEN)
-                .putExtra(EXTRA_ALARM_ID, baseId),
+                .putExtra(EXTRA_ALARM_ID, baseId)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val dismissIntent = PendingIntent.getBroadcast(
@@ -329,6 +340,14 @@ object LeaveAlarms {
         for (baseId in ids) {
             post(app, baseId, isRetry = true, forceVibrateOnly = false, scheduleRetry = false)
         }
+    }
+
+    /** Called from [MainActivity] when a leave-now notification is tapped (avoids notification trampoline). */
+    fun handleTap(context: Context, intent: Intent?) {
+        if (intent?.action != ACTION_OPEN) return
+        val id = intent.getStringExtra(EXTRA_ALARM_ID) ?: return
+        cancelRetry(context, id)
+        context.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
     }
 
     /** Called when the leave-now notification is tapped or swiped: stops retry and post-Payment ring. */
@@ -436,16 +455,10 @@ object LeaveAlarms {
     )
 }
 
-/** Handles swipe-dismiss and tap-open on a leave-now notification so retry and post-Payment ring stop. */
+/** Handles swipe-dismiss on a leave-now notification so retry and post-Payment ring stop. */
 class LeaveDismissReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(LeaveAlarms.EXTRA_ALARM_ID) ?: return
         LeaveAlarms.cancelRetry(context, id)
-        if (intent.action == LeaveAlarms.ACTION_OPEN) {
-            context.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
-            context.startActivity(
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
-            )
-        }
     }
 }
