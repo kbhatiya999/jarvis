@@ -83,3 +83,10 @@ Seen: the first screen said memory is not set up; the Gemini button offered "Set
 | W48 | Tidy the result card: drop "Gemini is open" once back in Jarvis, and say what the account line is for | Both read as odd |
 
 Also: an old result card from an earlier try stayed on the first screen beside the top line, so memory was mentioned twice.
+
+## Proxy's next order (D-136, 2026-12-24)
+
+1. W46 with W44's reminder rules. 2. W47 with W48. 3. W41.
+Later: W42 (say "not on your calendar" meanwhile), W43, W40. Left: W39. W45 waits for the owner's sign-in.
+
+W46 starts from what exists: the phone already holds a reminder first and syncs later (D-129), and keeps typed words (`PhoneFaint`). The database stays replaceable.
