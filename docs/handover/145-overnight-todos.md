@@ -970,3 +970,11 @@ After the second review: repeat taps compare the full kept words (not the first 
 - Also removed the stale `parseKeyValue` mention from `145/40.101`.
 - Updated `docs/ui-design/requirements.md`. Payment mode checks unchanged; no tests added, no removals, `ios/` untouched; not compiled, not tested, no adb run.
 
+### 145/40.104 Fix RewriteResult nesting, pre-write re-read, blank rewrite guard, and real-password priority
+
+- Moved `RewriteResult` out of `AuraCredentials.Companion` into `AuraCredentials` so `AuraCredentials.RewriteResult` resolves (`AuraCredentials.kt`).
+- **(a)** **Save changes to the file** re-reads `targetUri` on `Dispatchers.IO` before writing and refuses plainly (leaving the file untouched) if the read fails or the text changed since loading (`MemoryScreen.kt`).
+- **(b)** `tryRewriteFileText` and `MemoryScreen.kt` map blank `url`/`user`/`database` (and empty `password`) to `null` so blank boxes never write empty `NEO4J_URI=` / `NEO4J_USERNAME=` / `NEO4J_DATABASE=` lines (`AuraCredentials.kt`, `MemoryScreen.kt`).
+- **(c)** In `parseKeyValues`, a placeholder or blank `NEO4J_PASSWORD` never outranks a real one, regardless of tier (`AuraCredentials.kt`).
+- Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested.
+

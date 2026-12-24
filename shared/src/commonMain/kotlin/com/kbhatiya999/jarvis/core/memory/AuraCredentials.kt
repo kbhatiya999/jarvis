@@ -30,6 +30,12 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
         if (database.isNullOrBlank()) add("Database")
     }
 
+    /** Outcome of checking and rewriting an existing credentials file in place (145/40.103). */
+    sealed class RewriteResult {
+        data class Safe(val text: String) : RewriteResult()
+        data class Unsafe(val reason: String) : RewriteResult()
+    }
+
     companion object {
         private const val KEY_URI = "NEO4J_URI"
         private const val KEY_USER = "NEO4J_USERNAME"
@@ -222,12 +228,6 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
         private const val TIER_PROSE = 2
         private const val TIER_LINE_START = 3
 
-        /** Outcome of checking and rewriting an existing credentials file in place (145/40.103). */
-        sealed class RewriteResult {
-            data class Safe(val text: String) : RewriteResult()
-            data class Unsafe(val reason: String) : RewriteResult()
-        }
-
         /**
          * Scans normalized text for Aura credential key/value pairs. Handles multi-line files, single-line joined
          * pastes, `export ` prefixes, `KEY: value`, Markdown backticks/bold/code fences, smart quotes, and NBSPs.
@@ -238,8 +238,19 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             val map = HashMap<String, String>()
             val bestTier = HashMap<String, Int>()
             fun record(key: String, value: String, tier: Int) {
-                val prev = bestTier[key] ?: 0
-                if (tier >= prev) {
+                val prevTier = bestTier[key] ?: 0
+                if (key == KEY_PASSWORD && map.containsKey(KEY_PASSWORD)) {
+                    val prevReal = !isPlaceholderPassword(map[KEY_PASSWORD])
+                    val nextReal = !isPlaceholderPassword(value)
+                    // A placeholder or blank password must never outrank a real password.
+                    if (prevReal && !nextReal) return
+                    if (!prevReal && nextReal) {
+                        bestTier[key] = tier
+                        map[key] = value
+                        return
+                    }
+                }
+                if (tier >= prevTier) {
                     bestTier[key] = tier
                     map[key] = value
                 }
@@ -503,10 +514,10 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                 return RewriteResult.Unsafe("This file is empty or does not use one KEY=value line per setting. Use Save a copy instead.")
             }
             val replacements = linkedMapOf<String, String?>(
-                KEY_URI to updated.url,
-                KEY_USER to updated.user,
-                KEY_PASSWORD to updated.password,
-                KEY_DATABASE to updated.database,
+                KEY_URI to updated.url?.takeIf { it.isNotBlank() },
+                KEY_USER to updated.user?.takeIf { it.isNotBlank() },
+                KEY_PASSWORD to updated.password?.takeIf { it.isNotEmpty() },
+                KEY_DATABASE to updated.database?.takeIf { it.isNotBlank() },
             )
             for ((key, value) in replacements) {
                 if (value == null) continue
@@ -598,16 +609,16 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             // Mandatory round-trip check: every updated value matches and every other line is preserved identically.
             val parsedBack = parse(rewritten)
                 ?: return RewriteResult.Unsafe("Could not verify the updated file safely. Use Save a copy instead.")
-            if (updated.url != null && (updated.url.isNotBlank() || KEY_URI in seen) && parsedBack.url != updated.url) {
+            if (updated.url != null && updated.url.isNotBlank() && parsedBack.url != updated.url) {
                 return RewriteResult.Unsafe("Could not verify the updated Address safely. Use Save a copy instead.")
             }
-            if (updated.user != null && (updated.user.isNotBlank() || KEY_USER in seen) && parsedBack.user != updated.user) {
+            if (updated.user != null && updated.user.isNotBlank() && parsedBack.user != updated.user) {
                 return RewriteResult.Unsafe("Could not verify the updated User safely. Use Save a copy instead.")
             }
-            if (updated.database != null && (updated.database.isNotBlank() || KEY_DATABASE in seen) && parsedBack.database != updated.database) {
+            if (updated.database != null && updated.database.isNotBlank() && parsedBack.database != updated.database) {
                 return RewriteResult.Unsafe("Could not verify the updated Database safely. Use Save a copy instead.")
             }
-            if (updated.password != null && parsedBack.password != updated.password) {
+            if (updated.password != null && updated.password.isNotEmpty() && parsedBack.password != updated.password) {
                 return RewriteResult.Unsafe("Could not verify the updated Password safely. Use Save a copy instead.")
             }
             val rewrittenOthers = ArrayList<String>()

@@ -1099,10 +1099,10 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         else com.kbhatiya999.jarvis.core.memory.AuraCredentials.tryRewriteFileText(
             original,
             com.kbhatiya999.jarvis.core.memory.AuraCredentials(
-                url.trim(),
-                user.trim(),
+                url.trim().ifBlank { null },
+                user.trim().ifBlank { null },
                 password.takeIf { passwordValid },
-                database.trim(),
+                database.trim().ifBlank { null },
             ),
         )
     }
@@ -1175,7 +1175,12 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                     val snapshot = CredFormValues(url, user, password, database)
                     val checked = com.kbhatiya999.jarvis.core.memory.AuraCredentials.tryRewriteFileText(
                         original,
-                        com.kbhatiya999.jarvis.core.memory.AuraCredentials(snapshot.url.trim(), snapshot.user.trim(), snapshot.password, snapshot.database.trim()),
+                        com.kbhatiya999.jarvis.core.memory.AuraCredentials(
+                            snapshot.url.trim().ifBlank { null },
+                            snapshot.user.trim().ifBlank { null },
+                            snapshot.password.takeIf { !com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(it) },
+                            snapshot.database.trim().ifBlank { null },
+                        ),
                     )
                     if (checked !is com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Safe) {
                         filled = (checked as com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Unsafe).reason
@@ -1185,6 +1190,29 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                     val updatedText = checked.text
                     savingFile = true
                     scope.launch {
+                        val currentRead = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            readTextFromUri(context, targetUri)
+                        }
+                        when (currentRead) {
+                            is ReadUriResult.Lost -> {
+                                savingFile = false
+                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Use Save a copy instead."
+                                filledTone = FilledTone.Error
+                                return@launch
+                            }
+                            is ReadUriResult.Failed -> {
+                                savingFile = false
+                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Try again or use Save a copy."
+                                filledTone = FilledTone.Error
+                                return@launch
+                            }
+                            is ReadUriResult.Ok -> if (currentRead.text != original) {
+                                savingFile = false
+                                filled = "The file changed since you loaded it, so nothing was overwritten. Tap Open my saved file to reload, or use Save a copy."
+                                filledTone = FilledTone.Warn
+                                return@launch
+                            }
+                        }
                         val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             writeTextToUri(context, targetUri, updatedText)
                         }
