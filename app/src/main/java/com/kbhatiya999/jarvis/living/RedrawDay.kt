@@ -142,8 +142,11 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     val context = androidx.compose.ui.platform.LocalContext.current
     val settings = vm.jarvis.app.choices.live()
     val geminiRev = GeminiTalkStore.revision.observe()
+    val todayIso = redrawToday()
     val memorySignedOut = !settings.neo4jConfigured || vm.jarvis.memory.isMemorySignedOut()
-    val signedOutIgnored = remember(geminiRev) { GeminiTalkStore.isSignedOutLineIgnored(context) }
+    val showSignedOutLine = remember(geminiRev, memorySignedOut, settings.paymentMode, todayIso) {
+        GeminiTalkStore.shouldShowSignedOutLine(context, memorySignedOut, settings.paymentMode, todayIso)
+    }
     androidx.compose.runtime.LaunchedEffect(memorySignedOut) {
         GeminiTalkStore.onMemorySignedOutObserved(context, memorySignedOut)
     }
@@ -202,7 +205,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
         if (!empty && latest != drawn) LivingButtons { LivingButton("Something new · Show") { acted++ } }
         when (val s = Redraw.shape) {
             Redraw.Shape.Day -> {
-                if (!settings.paymentMode && memorySignedOut && !signedOutIgnored) {
+                if (showSignedOutLine) {
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -215,7 +218,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                             modifier = Modifier.weight(1f),
                         )
                         LivingButton("Sign in") { vm.open("memory", vm.screen) }
-                        LivingButton("Ignore") { GeminiTalkStore.ignoreSignedOutLine(context) }
+                        LivingButton("Ignore") { GeminiTalkStore.ignoreSignedOutLine(context, todayIso) }
                     }
                 }
                 LivingCard {

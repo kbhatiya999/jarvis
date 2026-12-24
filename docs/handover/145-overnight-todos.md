@@ -768,3 +768,11 @@ After the second review: repeat taps compare the full kept words (not the first 
 - **Find in Drive** checks `AndroidPlatform.paymentOn(context)` (and again inside each dialog button handler, plus `GeminiHandOff.openInBrowser`) and opens a dialog offering **Drive app** (only when installed) or **Drive web** at the search URL with nothing secret in it. No automatic writing, uploading, downloading, reading, or form filling.
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; `ios/` untouched.
 - Not compiled, not tested.
+
+### 145/40.86 Proxy follow-up: W38 next-day return, W35 signed-out choice card, and Drive search button label (D-135)
+
+- **W38 (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`, `living/RedrawDay.kt`):** Added pure `GeminiTalk.showSignedOutHomeLine` and replaced `signed_out_home_ignored` with `signed_out_home_ignored_day` + `signed_out_home_ignore_count` (`shouldShowSignedOutLine`, `ignoreSignedOutLine(context, todayIso)`). After the first **Ignore**, the line stays hidden for that calendar day and returns at most once on the next calendar day if still signed out; after a second **Ignore**, it stays gone until memory signs in (`onMemorySignedOutObserved(false)`) and later signs out again. No popups or notifications.
+- **W35 (`living/GeminiTalkUi.kt`):** Added `HomeGeminiCard.SignedOutChoice`. Only while memory is signed out, tapping **Talk it over with Gemini** first shows one small card reading `"Gemini cannot save this yet."` with **Sign in first** beside **Go anyway** (one extra tap; neither clears `Redraw.draftWords`; **Go anyway** follows the existing flow; never says words are kept; no second warning on the card).
+- **W37 (`MemoryScreen.kt`):** Renamed **Find in Drive** to **Search Drive for file**, keeping **Choose the .txt file** right beside it in the same `FlowRow`.
+- Recorded D-135 in `docs/product/DECISIONS-LOG.md` and updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- Not compiled, not tested.

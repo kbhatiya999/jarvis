@@ -50,7 +50,8 @@ object GeminiTalkStore {
     private const val KEY_PENDING_COACH_DONE = "pending_coach_done"
     private const val KEY_PENDING_WORDS_KEPT = "pending_words_kept"
     private const val KEY_PENDING_DATES_KEPT = "pending_dates_kept"
-    private const val KEY_SIGNED_OUT_IGNORED = "signed_out_home_ignored"
+    private const val KEY_SIGNED_OUT_IGNORED_DAY = "signed_out_home_ignored_day"
+    private const val KEY_SIGNED_OUT_IGNORE_COUNT = "signed_out_home_ignore_count"
     private const val KEY_COACH_ITEMS = "coach_items"
 
     private val lock = Any()
@@ -96,28 +97,53 @@ object GeminiTalkStore {
         bump()
     }
 
-    /** W38: True once the person chose to ignore the signed-out home line for the current sign-out. */
-    fun isSignedOutLineIgnored(context: Context): Boolean = synchronized(lock) {
-        prefs(context).getBoolean(KEY_SIGNED_OUT_IGNORED, false)
+    /** W38 (D-135): Whether the signed-out home line should show today for the current sign-out. */
+    fun shouldShowSignedOutLine(
+        context: Context,
+        signedOut: Boolean,
+        paymentMode: Boolean,
+        todayIso: String,
+    ): Boolean = synchronized(lock) {
+        val p = prefs(context)
+        GeminiTalk.showSignedOutHomeLine(
+            signedOut = signedOut,
+            paymentMode = paymentMode,
+            todayIso = todayIso,
+            ignoredDayIso = p.getString(KEY_SIGNED_OUT_IGNORED_DAY, null),
+            ignoreCount = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0),
+        )
     }
 
-    /** W38: Hides the signed-out home line until memory signs in and later signs out again. */
-    fun ignoreSignedOutLine(context: Context) {
+    /**
+     * W38 (D-135): First Ignore hides the line for the rest of [todayIso] and lets it return once
+     * the next calendar day if still signed out. Second Ignore keeps it hidden until sign-in then sign-out.
+     */
+    fun ignoreSignedOutLine(context: Context, todayIso: String) {
         synchronized(lock) {
-            prefs(context).edit().putBoolean(KEY_SIGNED_OUT_IGNORED, true).apply()
+            val p = prefs(context)
+            val nextCount = (p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) + 1).coerceAtMost(2)
+            p.edit()
+                .putString(KEY_SIGNED_OUT_IGNORED_DAY, todayIso)
+                .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, nextCount)
+                .apply()
         }
         bump()
     }
 
-    /** W38: Clears the ignore flag once memory is signed in so a future sign-out shows the line again. */
+    /** W38: Clears ignore state once memory is signed in so a future sign-out starts fresh. */
     fun onMemorySignedOutObserved(context: Context, signedOut: Boolean) {
         if (signedOut) return
         val cleared = synchronized(lock) {
             val p = prefs(context)
-            if (!p.getBoolean(KEY_SIGNED_OUT_IGNORED, false)) {
+            val hasState = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) != 0 ||
+                p.contains(KEY_SIGNED_OUT_IGNORED_DAY)
+            if (!hasState) {
                 false
             } else {
-                p.edit().putBoolean(KEY_SIGNED_OUT_IGNORED, false).apply()
+                p.edit()
+                    .remove(KEY_SIGNED_OUT_IGNORED_DAY)
+                    .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0)
+                    .apply()
                 true
             }
         }

@@ -26,6 +26,7 @@ import java.util.Date
 import java.util.Locale
 
 private sealed interface HomeGeminiCard {
+    data object SignedOutChoice : HomeGeminiCard
     data object Picker : HomeGeminiCard
     data object Verdict : HomeGeminiCard
     data class Reminders(val item: GeminiTalk.CoachItem, val summary: String) : HomeGeminiCard
@@ -50,6 +51,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     val verdict = remember(rev, pending) { GeminiTalkController.verdict(context) }
     val appInstalled = remember(rev, showPicker) { GeminiHandOff.installed(context) }
 
+    var showSignedOutChoice by remember { mutableStateOf(false) }
     var showPicker by remember { mutableStateOf(false) }
     var launchNotice by remember { mutableStateOf<String?>(null) }
     var showAllCards by remember { mutableStateOf(false) }
@@ -58,6 +60,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     val expectedEmail = settings.webEmail()
     val memoryConfigured = settings.neo4jConfigured
     val memorySignedIn = !vm.jarvis.memory.isMemorySignedOut()
+    val memorySignedOut = !memoryConfigured || !memorySignedIn
     val skillAdded = settings.skillAdded
     val checkAbility = remember(memorySignedIn, memoryConfigured, rev, showPicker) {
         GeminiTalkController.checkAbility(context)
@@ -102,13 +105,23 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         )
     }
 
+    fun proceedToGemini() {
+        if (preferred == null) {
+            showPicker = true
+        } else {
+            launchWith(preferred, rememberChoice = false)
+        }
+    }
+
     // W30: One clear content-sized button, plus a quiet switch/change option when a default is already saved.
     LivingButtons {
         LivingButton("Talk it over with Gemini") {
-            if (preferred == null) {
-                showPicker = true
+            if (memorySignedOut) {
+                showPicker = false
+                showSignedOutChoice = true
             } else {
-                launchWith(preferred, rememberChoice = false)
+                showSignedOutChoice = false
+                proceedToGemini()
             }
         }
         if (preferred != null) {
@@ -125,7 +138,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     // W30 / Fix #9: Show plain launch message / error when no verdict card is currently active.
     val shownNotice = (launchNotice ?: pending.notice)?.takeIf { it.isNotBlank() }
     val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
-    if (shownNotice != null && !showVerdictCard && !showPicker) {
+    if (shownNotice != null && !showVerdictCard && !showPicker && !(showSignedOutChoice && memorySignedOut)) {
         Text(shownNotice, style = LivingType.small, color = look.muted)
     }
 
@@ -141,6 +154,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     }
     val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
     val cards = buildList<HomeGeminiCard> {
+        if (showSignedOutChoice && memorySignedOut) add(HomeGeminiCard.SignedOutChoice)
         if (showPicker) add(HomeGeminiCard.Picker)
         if (showVerdictCard) add(HomeGeminiCard.Verdict)
         coachItems.forEach { item ->
@@ -161,6 +175,21 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         val visible = if (showAllCards) cards else cards.take(1)
         visible.forEach { card ->
             when (card) {
+                HomeGeminiCard.SignedOutChoice -> LivingCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Gemini cannot save this yet.", style = LivingType.body, color = look.text)
+                        LivingButtons {
+                            LivingButton("Sign in first", primary = true) {
+                                showSignedOutChoice = false
+                                vm.open("memory", vm.screen)
+                            }
+                            LivingButton("Go anyway") {
+                                showSignedOutChoice = false
+                                proceedToGemini()
+                            }
+                        }
+                    }
+                }
                 HomeGeminiCard.Picker -> PickerCard(
                     appInstalled = appInstalled,
                     preferred = preferred,

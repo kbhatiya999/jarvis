@@ -485,7 +485,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             val clip = runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
             fill(clip)
         }
-        AppButton("Find in Drive", ButtonKind.Secondary, compact = true) {
+        AppButton("Search Drive for file", ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
                 filled = "Payment mode is on. Exit it to open Google Drive."
             } else {

@@ -264,6 +264,27 @@ object GeminiTalk {
             .filter { it.length >= 4 && it !in STOP_WORDS }
             .toSet()
 
+    // ---- W38: Home signed-out line timing
+
+    /**
+     * W38 (D-135): Show the signed-out line on My day unless Payment mode is on or it was ignored.
+     * After the first Ignore it returns at most once on the next calendar day if still signed out;
+     * after the second Ignore it stays hidden until memory signs in and later signs out again.
+     */
+    fun showSignedOutHomeLine(
+        signedOut: Boolean,
+        paymentMode: Boolean,
+        todayIso: String,
+        ignoredDayIso: String?,
+        ignoreCount: Int,
+    ): Boolean {
+        if (!signedOut || paymentMode) return false
+        if (ignoreCount <= 0) return true
+        if (ignoreCount >= 2) return false
+        val day = ignoredDayIso ?: return false
+        return todayIso > day
+    }
+
     // ---- W35: Plain guidance before leaving for Gemini
 
     /**
