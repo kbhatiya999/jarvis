@@ -57,6 +57,8 @@ Offload heavy reading to agy when its quota allows: agy MCP tools only (never `a
 "Read-only. Do not edit, create or delete any file, and do not run shell commands." Check what it cites before relying on it. If it is
 low, refused or unavailable, do the work yourself and say so.
 
+Check every design and plan against docs/design-v2/13-owner-instructions.md, the owner's own instructions.
+
 ## Learned (2026-12-24)
 
 - Requirements say what the app must do and show, never which screens. Designs may replace or delete screens on paper.
