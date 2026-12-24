@@ -131,3 +131,11 @@ W52 built (145/40.95-40.96) and seen: the empty card and the kept card match the
 | id | What | Seen |
 |---|---|---|
 | W54 | A date with no time shows "9:00 AM", which the person never said | Reads as made up and slows the reader |
+
+## A reminder rang (emulator, 2026-12-24)
+
+"drink water today 8:48pm" with the at-the-time choice: the alarm was set, and at 8:48 the app (in the background) posted "Reminder: drink water today 8:48pm". Its channel is default importance with sound, no vibration and no pop-up; the sound was not heard or checked. Not tried: a later day, after a restart, the day-before one, the phone itself.
+
+| id | What | Proxy |
+|---|---|---|
+| W55 | A plan reminder should buzz and pop up, respect Do Not Disturb, and stand apart from "Jarvis active" | Would probably miss it |
