@@ -41,7 +41,7 @@
 
 **Jarvis leaves you a note, comes when you call, and has already chewed everything. You only say yes, fix it, or drop it.**
 
-1. **The note.** One page written to you. Touch anything to ask what it is, and act from there ([What is this?](#what-is-this-every-thing-has-a-back-2026-12-24-not-judged)).
+1. **The note.** One page written to you. Touch anything to ask what it is, and act from there ([What is this?](#what-is-this-every-thing-has-a-back-2026-12-24)).
 2. **Faint and dark.** Whatever it hears or sees arrives **already worked out, in faint dotted writing**. It turns dark only when you say Yes, never by waiting. Touch any one faint word to fix just that. A changed fact is written over the struck old one.
 3. **Talk, type or photograph** from the note, its notification's reply box, one tile or the widget. Typing finds as you type.
 4. **Size of the day.** Short (one sentence), Usual, Long. Choosing hides reading and moves nothing.
@@ -70,7 +70,7 @@ You handle the thing itself. Buttons stay as the second way, not the only one.
 
 | Move | What it does | Tap and screen reader way |
 |---|---|---|
-| Strike through a line | Done, with Undo beside it | Tap the line, then Done. A custom action. |
+| Strike through a line | Done, with Undo beside it | Tap its circle: Done. A custom action. |
 | Hold a finger and speak | Shows "I heard: make it Friday" and waits for Yes | Say its name |
 | Turn a time like a wheel (not judged) | New time, notches you feel | Named steps or typing; announced as a slider |
 | A card changes to its receipt | Three answers, then receipt with Undo | The new state is announced |
@@ -181,16 +181,28 @@ If the rules cannot tell which it is, it rings. You can quiet one, one at a time
 
 **Today's code does not do this** (code finding, not rechecked here): a change is copied once onto direct children and each alarm checks only its own state.
 
-## What is this? Every thing has a back (2026-12-24, not judged)
+## What is this? Every thing has a back (2026-12-24)
 
 Owner's feedback, edited by the owner's proxy: "Sometimes the app shows me something and I don't know what it is." [Pictures](14-revolution-mockups.html#whats).
 
-**Touch it and it turns over.** A line, a ring, a warning, an idea, a heading, a mark: touching it shows its back, and **touching never changes anything**. No icon to find, because touching what puzzles you is what you do anyway. This replaces "tap a line: Done": Done is now on the back (striking through still works).
+**Proxy's verdict (imagined, not tested).** "Yes, by 20 Jan" and the "Inside:" path work well. Its changes are applied below and not judged again.
+
+| Proxy said | Now |
+|---|---|
+| Keep one-tap tick. | The circle ticks; the words turn over. |
+| Get rid must be safe. | Undo right there, a bin you can find, and "this also gets rid of 3 things". |
+| "Yes, no date" must not be big or naggy. | Small plain writing. |
+| "You haven't decided" grates. | **Up to you**. |
+| Wrong: let me just say what is wrong. | Say or type it. No picking which line. |
+| Too many buttons. | **Done · Not now · Ask**; Wrong and Get rid sit under **More**. |
+| Keep Done on notices. | **Done** stays beside **What's this?** |
+
+**Touch the words and it turns over.** A line, a ring, a warning, an idea, a heading, a mark: touching it shows its back, and **touching words never changes anything**. No icon to find, because touching what puzzles you is what you do anyway. A thing you can finish also has a **circle** (a tick box on the widget): one tap there is Done, with Undo.
 
 **The back is three lines, biggest first:**
 
-1. **Must you?** One of **Yes, by 20 January** (or **Yes, no date**), **No**, **You haven't decided**.
-2. **What it is, and what it is part of,** the whole chain: "A bill, in Hall repaint, in Home."
+1. **Must you?** One of **Yes, by 20 January**, a small **Yes, no date**, **No**, or **Up to you** (not decided).
+2. **What it is, and what it is part of,** the whole chain: "A bill. Inside: Hall repaint, Home."
 3. **Where it came from, and why now:** "You said, 2 March: 'scaffold, four two, by the twentieth'. Showing: due in 3 days."
 
 | Shown thing | Its back says |
@@ -212,20 +224,21 @@ Owner's feedback, edited by the owner's proxy: "Sometimes the app shows me somet
 
 | Action | What happens |
 |---|---|
-| **Wrong** | Touch the wrong line, or say it. A fix is written over the struck old one. Your quoted words are never rewritten. |
-| **Get rid** | A thing: gone from your days, kept, **Bring back**. A warning: "**Warning off. The bill is still due on the 20th.**" Anyone still expecting you shows in orange. |
+| **Done** (or **Yes**, **Paid**) | When there is something to finish or confirm. |
 | **Not now** | The same **Not until...** as everywhere. |
 | **Ask** | Speak or type about this one thing. |
+| **More: Wrong** | Just say or type what is wrong. It shows the fix and waits for Yes, written over the struck old one. Your quoted words are never rewritten. |
+| **More: Get rid** | Gone from your days, with **Undo** right there and, if it holds others, "**This also gets rid of 3 things**". It goes to the **bin**: a "Bin" line at the end of See all, or say "what did I get rid of?"; **Bring back** from there. A warning: "**Warning off. The bill is still due on the 20th.**" Anything that still costs you shows in orange, as in the fold. |
 
-**Done** or **Yes** sits there too when there is one. **Hold** is the other half: hold any thing and talk, and your words are about it ("why the 20th?", "move it to Friday"; a change waits for Yes).
+**Hold** is the other half: hold any thing and talk, and your words are about it ("why the 20th?", "move it to Friday"; a change waits for Yes).
 
 **Ask** can use a model. Its reply sits below in its own block, "**Extra, worded by AI. May be wrong**", with where the words went. It never writes or changes the three lines. With no signal: "I can't answer more without signal. What's above is what I know."
 
-**On a notice** the three lines are already in the opened card, and one of its three answers is **What's this?** where there was Open. **Widget:** touching a row opens a small window with its back. **By voice,** "what's this?" means what just rang; if two did, it names both. **Screen reader:** activating a thing reads the three lines.
+**On a notice** the three lines are already in the opened card, and one of its three answers is **What's this?** where there was Open; **Done** or **Paid** stays beside it. **Widget:** touching a row opens a small window with its back. **By voice,** "what's this?" means what just rang; if two did, it names both. **Screen reader:** activating a thing reads the three lines.
 
 **Private.** Kept words are as private as the thing: locked, the back says only "Unlock to see what this is"; hidden things follow your sign; **forget** and delete for good erase the words too; money and health are not read aloud.
 
-**What it costs:** Done by touch takes two taps, and your exact words are stored.
+**What it costs:** a circle on each thing you can finish, Wrong and Get rid are one tap further in (you asked for them right there), and your exact words are stored.
 
 ## Weekly
 
