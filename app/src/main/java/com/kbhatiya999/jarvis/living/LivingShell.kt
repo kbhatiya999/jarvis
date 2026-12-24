@@ -97,6 +97,8 @@ fun LivingShell(vm: JarvisViewModel) {
     val personaId = settings.activePersonaPluginId
     val payment = settings.paymentMode // 107/1.1
     var paymentOpen by remember { mutableStateOf(false) }
+    var paymentTalkNotice by remember { mutableStateOf(false) }
+    LaunchedEffect(payment) { if (!payment) paymentTalkNotice = false }
     val look = LivingLook.plain() // T112: no persona colours
     // 86/1.10 the background stays alive in Battery Saver too (drawn at a capped rate); "animations off" still freezes it
     val still = StageEnvironment.systemAnimationsOff(context)
@@ -213,6 +215,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val pageAsk = remember(asked) { asked?.let { a -> PageAsk(a.page, a.id) { if (vm.pageAsk === a) vm.pageAsk = null } } }
     // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
     val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
+    LaunchedEffect(wake.awake) { if (wake.awake) vm.clearQuietStopNotice() }
     // W9: tapping Talk asks only for the microphone in plain words — never Active mode's notifications/battery/accessibility wall.
     // Notifications on Android 13+ are offered once optionally when Talk starts so the Stop notification can show; Talk works even if refused.
     val shellActivity = remember(context) {
@@ -257,7 +260,10 @@ fun LivingShell(vm: JarvisViewModel) {
         when {
             vm.listening -> vm.toggleVoice()
             ActiveModeService.awake -> ActiveModeService.sleep(context)
-            payment -> vm.talkNow() // Hits the single Payment mode gate in toggleVoice() and sets the paused status.
+            payment -> {
+                paymentTalkNotice = true
+                vm.talkNow() // Hits the single Payment mode gate in toggleVoice() and sets the paused status.
+            }
             com.kbhatiya999.jarvis.granted(context, android.Manifest.permission.RECORD_AUDIO) -> startTalkWithOptionalNotif()
             else -> askMicDialog = true
         }
@@ -472,14 +478,48 @@ fun LivingShell(vm: JarvisViewModel) {
                         }
                     }
                     // T102 / 145/40.47 the bar never moves: My day, the box, the plain Talk button, Everything
-                    if (REDRAW && !peeking) RedrawBar(
-                        listening = vm.listening || wake.awake,
-                        onMyDay = { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) },
-                        onTold = { Redraw.told(vm, host, it) },
-                        onTalk = onTalkTap,
-                        onCapture = { host.capture() },
-                        onEverything = { panelOpen = true },
-                    )
+                    if (REDRAW && !peeking) {
+                        val talkActive = vm.listening || wake.awake
+                        val showPaymentTalkNotice = payment && paymentTalkNotice
+                        val showQuietStopNotice = !payment && !talkActive && vm.stoppedForQuiet
+                        if (showPaymentTalkNotice || showQuietStopNotice) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(top = 6.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(look.card)
+                                    .border(1.dp, look.line, RoundedCornerShape(12.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = if (showPaymentTalkNotice) {
+                                        "Payment mode is on. Exit it to talk."
+                                    } else {
+                                        "Stopped because I heard nothing."
+                                    },
+                                    style = LivingType.small,
+                                    color = look.muted,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                if (showPaymentTalkNotice) {
+                                    LivingCompactButton("Exit") { paymentOpen = true }
+                                } else {
+                                    LivingCompactButton("Dismiss") { vm.clearQuietStopNotice() }
+                                }
+                            }
+                        }
+                        RedrawBar(
+                            listening = vm.listening || wake.awake,
+                            onMyDay = { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) },
+                            onTold = { Redraw.told(vm, host, it) },
+                            onTalk = onTalkTap,
+                            onCapture = { host.capture() },
+                            onEverything = { panelOpen = true },
+                        )
+                    }
                     if (!BARE) {
                     Spacer(Modifier.height(8.dp))
                     val reflecting = route.fullScreen || route.workspace == Workspace.HORIZONS || (wide && planMode)

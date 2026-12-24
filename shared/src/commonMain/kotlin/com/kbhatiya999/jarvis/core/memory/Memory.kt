@@ -3050,6 +3050,7 @@ class Memory internal constructor(
             dayPlan = { dayPlan() },
             changes = changes,
             queueView = { queueView() },
+            timedReminders = { jarvis.agent.timedReminders.pending() },
         )
     }
 

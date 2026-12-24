@@ -257,15 +257,15 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val existingIds = (expanded.appointments.map { it.id } + expanded.hardDeadlines.map { it.id } + expanded.dueTasks.map { it.id }).toHashSet()
         val nowMs = System.currentTimeMillis()
         val catById = memory.livingCatalogue().associateBy { it.id }
-        val localReminderRows = jarvis.agent.timedReminders.pending()
-            .filter { r ->
-                val held = r.heldUntil
-                clock.localDate(r.at) == expanded.day.toString() &&
-                    (held == null || held <= nowMs) &&
-                    com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(r.aboutId, catById, nowMs, r.text).show &&
-                    (r.aboutId == null || r.aboutId !in existingIds) &&
-                    com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(r.text) !in existingWords
-            }
+        val localReminderRows = com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter.visible(
+            reminders = jarvis.agent.timedReminders.pending(),
+            catById = catById,
+            clock = clock,
+            nowMs = nowMs,
+            existingIds = existingIds,
+            existingWords = existingWords,
+            dayIso = expanded.day.toString(),
+        )
             .map { r ->
                 val min = localMinuteOfDay(r.at)
                 CalendarAppointmentRow(

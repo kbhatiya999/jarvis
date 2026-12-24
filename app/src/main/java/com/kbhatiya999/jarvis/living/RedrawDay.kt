@@ -114,13 +114,13 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
     val soonFmt = SimpleDateFormat("EEE, h:mm a", Locale.getDefault())
     val laterFmt = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
     val catById = vm.jarvis.memory.livingCatalogue().associateBy { it.id }
-    val upcoming = vm.jarvis.agent.timedReminders.pending()
-        .filter { r ->
-            val held = r.heldUntil
-            clock.localDate(r.at) > today &&
-                (held == null || held <= now) &&
-                com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(r.aboutId, catById, now, r.text).show
-        }
+    val upcoming = com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter.visible(
+        reminders = vm.jarvis.agent.timedReminders.pending(),
+        catById = catById,
+        clock = clock,
+        nowMs = now,
+        afterDayIso = today,
+    )
         .map { r ->
             val label = if (r.at - now < 7 * 86_400_000L) soonFmt.format(java.util.Date(r.at)) else laterFmt.format(java.util.Date(r.at))
             MorningScreen.Line(label, r.text, MorningScreen.Tone.PLAIN, "local-rem:${r.id}")
