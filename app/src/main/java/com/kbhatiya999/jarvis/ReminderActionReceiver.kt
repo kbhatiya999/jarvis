@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
+import androidx.core.app.RemoteInput
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import kotlinx.coroutines.CoroutineScope
@@ -64,14 +65,41 @@ internal object ReminderActions {
 /** Handles silent "Done" and "Not now" taps from reminder notifications (including on the lock screen). */
 class ReminderActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        val action = intent.action ?: return
+        val app = context.applicationContext
+        val notificationId = intent.getIntExtra(ReminderActions.EXTRA_NOTIFICATION_ID, 0)
+        // 145/40.51 Faint-date notice actions (Yes / Wrong date with inline reply, zero model calls).
+        if (action == FaintAlarms.ACTION_YES || action == FaintAlarms.ACTION_WRONG_DATE) {
+            val faintId = intent.getStringExtra(FaintAlarms.EXTRA_FAINT_ID)?.trim().orEmpty()
+            if (faintId.isEmpty()) return
+            when (action) {
+                FaintAlarms.ACTION_YES -> {
+                    if (notificationId != 0) {
+                        context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                    }
+                    PhoneFaint.confirm(app, faintId)
+                }
+                FaintAlarms.ACTION_WRONG_DATE -> {
+                    val typed = RemoteInput.getResultsFromIntent(intent)
+                        ?.getCharSequence(FaintAlarms.KEY_NEW_DATE)
+                        ?.toString()
+                        ?.trim()
+                        .orEmpty()
+                    if (typed.isEmpty() || !PhoneFaint.fixDateFromWords(app, faintId, typed)) {
+                        // Keep the original notice so the date is never lost; post retry feedback with tap target.
+                        FaintAlarms.notifyUnreadableDate(app, faintId)
+                    } else if (notificationId != 0) {
+                        context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                    }
+                }
+            }
+            return
+        }
         val itemId = intent.getStringExtra(ReminderActions.EXTRA_ITEM_ID)?.trim().orEmpty()
         if (itemId.isEmpty()) return
-        val notificationId = intent.getIntExtra(ReminderActions.EXTRA_NOTIFICATION_ID, 0)
         if (notificationId != 0) {
             context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
         }
-        val action = intent.action ?: return
-        val app = context.applicationContext
         val pending = goAsync()
         CoroutineScope(Dispatchers.Main).launch {
             try {

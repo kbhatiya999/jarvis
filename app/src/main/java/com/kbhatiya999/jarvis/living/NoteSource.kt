@@ -1,9 +1,11 @@
 package com.kbhatiya999.jarvis.living
 
+import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.searchHereAsync
+import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.Letter
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import java.text.SimpleDateFormat
@@ -25,23 +27,80 @@ internal object NoteSource {
 
     data class Snapshot(
         val entries: List<Letter.Entry>,
+        val faintItems: List<Faint.Item>,
+        val unconfirmedCount: Int,
         val readAtLabel: String,
         val syncSummary: String?,
         val leftOut: String = LEFT_OUT,
     )
 
-    fun load(jarvis: Jarvis, host: LivingHost, locked: Boolean = false): Snapshot {
+    /** Main-thread snapshot of all graph/UI reads so [build] can run safely on [kotlinx.coroutines.Dispatchers.Default]. */
+    data class RawInput(
+        val nowMs: Long,
+        val todayIso: String,
+        val day: CalendarDaySnapshot,
+        val waiting: List<WaitingItem>,
+        val tray: List<TrayItem>,
+        val inboxRows: List<ListRow>,
+        val stalledProjects: List<ProjectIndexRow>,
+        val catalogue: List<CatalogueEntry>,
+        val reminders: List<TimedReminders.Reminder>,
+        val queueSummary: String?,
+        val readAtLabel: String,
+        val locked: Boolean,
+    )
+
+    /** Capture all main-thread-only state before leaving the main thread. */
+    fun capture(jarvis: Jarvis, host: LivingHost, locked: Boolean): RawInput {
         val nowMs = System.currentTimeMillis()
         val todayIso = todayIso()
+        val qv = jarvis.app.shell.queueView()
+        val syncSummary = buildList {
+            if (qv.reviewCount > 0) add("${qv.reviewCount} waiting for your review")
+            if (qv.count > 0) add("${qv.count} queued to send")
+            if (qv.failedWrites > 0) add("${qv.failedWrites} failed write${if (qv.failedWrites == 1) "" else "s"}")
+        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
+        val catReadAt = jarvis.app.shell.catalogue.value.readAt
+        val wsReadAt = jarvis.app.shell.workingSet.value?.readAt ?: 0L
+        val lastRead = maxOf(catReadAt, wsReadAt)
+        val readAtLabel = if (lastRead > 0L) {
+            "Copy last read ${SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(lastRead))}"
+        } else {
+            "Copy has not been read from the database yet"
+        }
+        return RawInput(
+            nowMs = nowMs,
+            todayIso = todayIso,
+            day = host.reads.calendarDay(todayIso),
+            waiting = LivingV2.reads.waitingItems(),
+            tray = LivingV2.reads.trayItems(),
+            inboxRows = host.reads.list(ListKind.INBOX).sections.flatMap { it.rows }.filter { it.id.startsWith("inbox:") },
+            stalledProjects = LivingV2.reads.projectIndex().filter { it.stalled },
+            catalogue = jarvis.app.tray.livingCatalogue(),
+            reminders = jarvis.agent.timedReminders.items.value,
+            queueSummary = syncSummary,
+            readAtLabel = readAtLabel,
+            locked = locked,
+        )
+    }
+
+    fun load(jarvis: Jarvis, host: LivingHost, locked: Boolean = false, faintItems: List<Faint.Item> = emptyList()): Snapshot =
+        build(capture(jarvis, host, locked), faintItems)
+
+    /** Pure background build from a pre-captured [RawInput] snapshot. */
+    fun build(raw: RawInput, faintItems: List<Faint.Item>): Snapshot {
+        val nowMs = raw.nowMs
+        val todayIso = raw.todayIso
+        val locked = raw.locked
         val seen = HashSet<String>()
         val entries = ArrayList<Letter.Entry>()
-        val catalogue: List<CatalogueEntry> = jarvis.app.tray.livingCatalogue()
+        val catalogue = raw.catalogue
         val visibilityById = catalogue.associate { it.id to it.visibility }
 
-        fun maskIfLocked(raw: Letter.Entry, visibility: String?): Letter.Entry {
-            if (!locked) return raw
-            val sensitive = PrivacyPolicy.isSensitive(visibility, raw.title, raw.detail.orEmpty())
-            return if (sensitive) raw.copy(title = "Important reminder", detail = "Locked") else raw
+        fun maskIfLocked(entry: Letter.Entry, visibility: String?): Letter.Entry {
+            if (!locked) return entry
+            val sensitive = PrivacyPolicy.isSensitive(visibility, entry.title, entry.detail.orEmpty())
+            return if (sensitive) entry.copy(title = "Important reminder", detail = "Locked") else entry
         }
 
         fun addUnique(entry: Letter.Entry, visibility: String? = visibilityById[entry.id]) {
@@ -49,7 +108,7 @@ internal object NoteSource {
         }
 
         // 1. Today: calendar appointments, hard deadlines, due tasks, missed hard deadlines, and pending/missed phone reminders.
-        val day = host.reads.calendarDay(todayIso)
+        val day = raw.day
         day.appointments.sortedBy { it.startMin }.forEach { a ->
             addUnique(Letter.Entry(id = a.id, title = a.title, section = Letter.Section.TODAY, detail = "Appointment", time = hhmm(a.startMin)))
         }
@@ -62,7 +121,7 @@ internal object NoteSource {
         day.dueTasks.forEach { d ->
             addUnique(Letter.Entry(id = d.id, title = d.title, section = Letter.Section.TODAY, detail = "Due today"))
         }
-        jarvis.agent.timedReminders.items.value
+        raw.reminders
             .filter { it.status == TimedReminders.Status.PENDING || it.status == TimedReminders.Status.MISSED }
             .sortedBy { it.at }
             .forEach { r ->
@@ -75,7 +134,8 @@ internal object NoteSource {
                     dayFmt <= todayIso -> "Phone reminder"
                     else -> "Phone reminder · ${formatDay(r.at)}"
                 }
-                val realId = r.aboutId?.takeIf { it.isNotBlank() } ?: "rem:${r.id}"
+                // Never collapse distinct "kept" reminders into one entry.
+                val realId = r.aboutId?.takeIf { it.isNotBlank() && it != "kept" } ?: "rem:${r.id}"
                 addUnique(Letter.Entry(id = realId, title = r.text, section = sec, detail = detail, time = timeFmt))
             }
 
@@ -93,31 +153,29 @@ internal object NoteSource {
         }
 
         // 3. Waiting.
-        LivingV2.reads.waitingItems().forEach { w ->
+        raw.waiting.forEach { w ->
             val detail = w.who?.takeIf { it.isNotBlank() }?.let { "Waiting on $it" } ?: "Waiting"
             addUnique(Letter.Entry(id = w.id, title = w.title, section = Letter.Section.WAITING, detail = detail))
         }
 
         // 4. Not yet decided: In-Tray items plus unsent phone-only notes (inbox: rows dropped by trayItems()).
-        LivingV2.reads.trayItems().forEach { t ->
+        raw.tray.forEach { t ->
             addUnique(Letter.Entry(id = t.id, title = t.title, section = Letter.Section.UNDECIDED, detail = t.detail ?: "In-tray"))
         }
-        host.reads.list(ListKind.INBOX).sections.flatMap { it.rows }
-            .filter { it.id.startsWith("inbox:") }
-            .forEach { r ->
-                addUnique(
-                    Letter.Entry(
-                        id = r.id,
-                        title = r.title,
-                        section = Letter.Section.UNDECIDED,
-                        detail = r.detail ?: "Unsent phone note",
-                    ),
-                    visibility = "private",
-                )
-            }
+        raw.inboxRows.forEach { r ->
+            addUnique(
+                Letter.Entry(
+                    id = r.id,
+                    title = r.title,
+                    section = Letter.Section.UNDECIDED,
+                    detail = r.detail ?: "Unsent phone note",
+                ),
+                visibility = "private",
+            )
+        }
 
         // 5. Stuck: stalled projects (no next action, waiting-for, or coming date).
-        LivingV2.reads.projectIndex().filter { it.stalled }.forEach { p ->
+        raw.stalledProjects.forEach { p ->
             addUnique(Letter.Entry(id = p.id, title = p.title, section = Letter.Section.STUCK, detail = p.area?.let { "Stuck · $it" } ?: "No next step"))
         }
 
@@ -159,24 +217,50 @@ internal object NoteSource {
             }
         }
 
-        // Queue status summary (read-only, no model call).
-        val qv = jarvis.app.shell.queueView()
-        val syncSummary = buildList {
-            if (qv.reviewCount > 0) add("${qv.reviewCount} waiting for your review")
-            if (qv.count > 0) add("${qv.count} queued to send")
-            if (qv.failedWrites > 0) add("${qv.failedWrites} failed write${if (qv.failedWrites == 1) "" else "s"}")
-        }.takeIf { it.isNotEmpty() }?.joinToString(" · ")
-
-        val catReadAt = jarvis.app.shell.catalogue.value.readAt
-        val wsReadAt = jarvis.app.shell.workingSet.value?.readAt ?: 0L
-        val lastRead = maxOf(catReadAt, wsReadAt)
-        val readAtLabel = if (lastRead > 0L) {
-            "Copy last read ${SimpleDateFormat("d MMM, h:mm a", Locale.getDefault()).format(Date(lastRead))}"
+        // 0. Faint items kept on this phone (never deleted; included in See all and counted when unconfirmed).
+        val visibleFaint = if (locked) {
+            faintItems.map { item ->
+                val sensitive = item.keepHere || PrivacyPolicy.isSensitive(null, item.words)
+                if (sensitive) item.copy(words = "Important reminder, not confirmed", dateLabel = null) else item
+            }
         } else {
-            "Copy has not been read from the database yet"
+            faintItems
+        }
+        visibleFaint.forEach { item ->
+            val sec = when (item.state) {
+                Faint.State.NOT_DOING -> Letter.Section.FINISHED
+                Faint.State.FAINT, Faint.State.YES -> when {
+                    item.dateMs != null && item.dateMs <= nowMs -> Letter.Section.TODAY
+                    item.dateMs != null -> Letter.Section.COMING
+                    else -> Letter.Section.SAVED
+                }
+            }
+            val detail = buildList {
+                if (item.state == Faint.State.NOT_DOING) add("Kept (not doing it)")
+                else if (item.state == Faint.State.FAINT) add("Not confirmed")
+                if (item.keepHere) add("Keep here")
+                add(item.source)
+            }.joinToString(" · ")
+            entries.add(
+                Letter.Entry(
+                    id = item.id,
+                    title = item.words,
+                    section = sec,
+                    detail = detail,
+                    time = item.dateLabel,
+                    faint = item.state == Faint.State.FAINT,
+                ),
+            )
+            seen.add(item.id)
         }
 
-        return Snapshot(entries = entries, readAtLabel = readAtLabel, syncSummary = syncSummary)
+        return Snapshot(
+            entries = entries,
+            faintItems = visibleFaint,
+            unconfirmedCount = Faint.unconfirmedCount(faintItems),
+            readAtLabel = raw.readAtLabel,
+            syncSummary = raw.queueSummary,
+        )
     }
 
     /** Reuses off-main-thread search ([searchHereAsync]) to jump inside See all when the user types a query. */
