@@ -16,11 +16,14 @@ import android.os.Build
 object Notices {
     const val QUIET = "jarvis_quiet"
     const val RINGING = "jarvis_ringing"
+    /** D-126: During Payment mode, leave-now alerts make no sound, vibrate hard, and show prominently. */
+    const val VIBRATE_ONLY = "jarvis_ringing_vibrate"
 
     fun ensure(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         ensureQuiet(nm)
         ensureRinging(nm)
+        ensureVibrateOnly(nm)
     }
 
     fun ensureQuiet(nm: NotificationManager) {
@@ -47,6 +50,18 @@ object Notices {
             setSound(alarmSound, attrs)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 400)
+            lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+        }
+        nm.createNotificationChannel(ch)
+    }
+
+    fun ensureVibrateOnly(nm: NotificationManager) {
+        if (nm.getNotificationChannel(VIBRATE_ONLY) != null) return
+        val ch = NotificationChannel(VIBRATE_ONLY, "Urgent (vibrate only)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Silent hard-vibrating alerts shown during Payment mode."
+            setSound(null, null)
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 600, 200, 600, 200, 600)
             lockscreenVisibility = Notification.VISIBILITY_PRIVATE
         }
         nm.createNotificationChannel(ch)

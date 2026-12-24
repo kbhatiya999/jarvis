@@ -40,6 +40,8 @@ object LeaveAlarms {
 
     private const val STORE = "leave_alarms"
     private const val FIRED_PREFS = "leave_alarms_fired"
+    /** D-126: unanswered leave-now alerts that stayed silent during Payment mode, persisted across restarts. */
+    private const val PENDING_PAYMENT_PREFS = "leave_alarms_after_payment"
 
     data class Entry(
         val id: String,
@@ -72,6 +74,9 @@ object LeaveAlarms {
         }
 
         Notices.ensure(app)
+        if (!AndroidPlatform.paymentOn(app)) {
+            afterPayment(app)
+        }
         val now = System.currentTimeMillis()
         val wanted = LinkedHashMap<String, Entry>()
         for (e in entries) {
@@ -122,6 +127,9 @@ object LeaveAlarms {
         }
 
         Notices.ensure(app)
+        if (!AndroidPlatform.paymentOn(app)) {
+            afterPayment(app)
+        }
         val now = System.currentTimeMillis()
         for ((id, raw) in store.all) {
             val entry = parse(id, raw) ?: continue
@@ -137,7 +145,11 @@ object LeaveAlarms {
         }
     }
 
-    /** Fires a loud, insistent leave-now notification (never blocked by Payment mode, never calls ReminderCard). */
+    /**
+     * Fires a leave-now notification (never calls ReminderCard, zero model calls).
+     * D-126: during Payment mode, makes NO sound, vibrates hard, shows prominently, and queues itself
+     * in [PENDING_PAYMENT_PREFS] so [afterPayment] rings it out loud as soon as Payment mode ends if unanswered.
+     */
     fun fire(context: Context, alarmId: String, isRetry: Boolean) {
         val app = context.applicationContext
         if (!FirstPiece.on(app)) return
@@ -145,9 +157,22 @@ object LeaveAlarms {
         val store = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val entry = parse(baseId, store.getString(baseId, null)) ?: return
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        Notices.ensureRinging(nm)
+        val inPayment = AndroidPlatform.paymentOn(app)
+        val channelId = if (inPayment) {
+            Notices.ensureVibrateOnly(nm)
+            Notices.VIBRATE_ONLY
+        } else {
+            Notices.ensureRinging(nm)
+            Notices.RINGING
+        }
 
         app.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE).edit().putBoolean(baseId, true).apply()
+        val pendingPayment = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
+        if (inPayment) {
+            pendingPayment.edit().putBoolean(baseId, true).apply()
+        } else {
+            pendingPayment.edit().remove(baseId).apply()
+        }
 
         val notifId = baseId.hashCode()
         val sensitive = entry.isPrivate || PrivacyPolicy.isSensitive(null, entry.title, entry.text)
@@ -165,11 +190,14 @@ object LeaveAlarms {
                 .putExtra(EXTRA_ALARM_ID, baseId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-            ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val alarmSound = if (inPayment) null else (
+            RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+                ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+            )
+        val vibratePattern = if (inPayment) longArrayOf(0, 600, 200, 600, 200, 600) else longArrayOf(0, 400, 200, 400, 200, 400)
 
         val bodyText = if (isRetry) "${entry.text} (second ring)" else entry.text
-        val builder = NotificationCompat.Builder(app, Notices.RINGING)
+        val builder = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(entry.title)
             .setContentText(bodyText)
@@ -178,7 +206,7 @@ object LeaveAlarms {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setSound(alarmSound)
-            .setVibrate(longArrayOf(0, 400, 200, 400, 200, 400))
+            .setVibrate(vibratePattern)
             .setAutoCancel(true)
 
         val preview = PrivacyPolicy.lockScreenPreview(
@@ -186,7 +214,7 @@ object LeaveAlarms {
             ordinaryTitle = "Time to leave",
             ordinaryText = bodyText,
         )
-        val publicVersion = NotificationCompat.Builder(app, Notices.RINGING)
+        val publicVersion = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(preview.title)
             .setContentText(preview.text)
@@ -202,12 +230,14 @@ object LeaveAlarms {
         builder.setPublicVersion(publicVersion)
 
         val notification = builder.build()
-        // Repeat sound until answered or swiped away.
-        notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        // Repeat sound until answered or swiped away (outside Payment mode only; D-126).
+        if (!inPayment) {
+            notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        }
         runCatching { nm.notify(notifId, notification) }
             .onFailure { JarvisLog.w("LeaveAlarms", "notify failed for $baseId", it) }
 
-        // If not answered/swiped, ring once more 5 minutes later (only if start hasn't passed).
+        // If not answered/swiped, ring once more 5 minutes later (no more; D-126).
         if (!isRetry) {
             val retryAt = System.currentTimeMillis() + RETRY_DELAY_MS
             if (retryAt < entry.startMs + 60_000L) {
@@ -216,9 +246,24 @@ object LeaveAlarms {
         }
     }
 
-    /** Called when the leave-now notification is swiped or answered: cancels the 5-minute retry. */
+    /** D-126: When Payment mode ends (by any path or after restart), ring any unanswered leave-now alerts out loud. */
+    fun afterPayment(context: Context) {
+        val app = context.applicationContext
+        if (AndroidPlatform.paymentOn(app)) return
+        val pendingPrefs = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
+        val ids = pendingPrefs.all.keys.toList()
+        if (ids.isEmpty()) return
+        pendingPrefs.edit().clear().apply()
+        if (!FirstPiece.on(app)) return
+        for (baseId in ids) {
+            fire(app, baseId, isRetry = true)
+        }
+    }
+
+    /** Called when the leave-now notification is swiped or answered: cancels the 5-minute retry and post-payment ring. */
     fun cancelRetry(context: Context, baseId: String) {
         val app = context.applicationContext
+        app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
         cancelAlarm(app, app.getSystemService(AlarmManager::class.java), retryIdOf(baseId))
     }
 
@@ -255,6 +300,7 @@ object LeaveAlarms {
             cancelAlarm(context, alarms, retryIdOf(oldId))
         }
         store.edit().clear().apply()
+        context.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     private fun parse(id: String, raw: Any?): Entry? {
