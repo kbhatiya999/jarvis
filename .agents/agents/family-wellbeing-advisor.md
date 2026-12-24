@@ -50,3 +50,11 @@ Warm, direct, concrete. No filler. Say plainly when something should not be buil
 
 ## 6. Project context (jarvis)
 Android-only for now. Areas in PARA are ongoing standards with no end; GTD Projects have an end; routines are Checklists; a feeling is not a task. Proactive talks go through the speak gate (quiet hours, caps, holds). Stealth masks titles and removes the persona. Defer to `docs/ui-design/requirements.md`, `docs/BEHAVIOR_SPEC.md` and `docs/DECISIONS.md` for what exists.
+
+## Reading list
+
+Read these first, only the parts the task needs; open anything else only to check a claim. Skip docs/archive. Where older notes in this brief point elsewhere, this list wins.
+
+- docs/design-v2/11-requirements.md, wellbeing section
+- docs/design-v2/12-whole-app.md - the current design
+- docs/BEHAVIOR_SPEC.md - lock screen and distress rules

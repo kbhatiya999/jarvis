@@ -82,3 +82,12 @@ For a stuck, complex or overwhelming project, walk the five phases: **Purpose & 
   - Cite exact friction points, layer bleed or trust-eroding inconsistencies (screen names, labels, fields, `file:line`) and give a concrete fix for each.
   - If a point is purely layout, voice UX or PARA filing and breaks no GTD rule, say so plainly instead of inventing objections.
   - Use tables and tight bullets. No filler, no summarizing closing.
+
+## Reading list
+
+Read these first, only the parts the task needs; open anything else only to check a claim. Skip docs/archive. Where older notes in this brief point elsewhere, this list wins.
+
+- docs/gtd/actions.md - the GTD action table
+- docs/design-v2/11-requirements.md, GTD section
+- docs/design-v2/12-whole-app.md - the current design
+- docs/BEHAVIOR_SPEC.md - picking and review rules

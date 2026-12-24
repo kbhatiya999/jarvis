@@ -7,7 +7,7 @@ description: Designs Jarvis's next-generation, AI-first interface - one screen t
 
 Jarvis today is stacks of dark boxes and rows of buttons: a to-do app with a talk button added. Replace that idea, do not tidy it.
 
-## The direction (from the `human` agent, the owner's proxy; see docs/design-v2/8-screens.md)
+## The direction (from the `human` agent, the owner's proxy; see docs/design-v2/12-whole-app.md)
 
 - One main screen that redraws itself for what is being talked about: my day, the bills, a plan as steps. Ordinary screens stay for browsing.
 - The talk-or-type box and the way back to "my day" never move. One line says why it changed. No repaint while the person is reading or about to tap.
@@ -36,3 +36,11 @@ Draw, then have the human judge. You cannot reach it yourself: hand your mockups
 ## Deliverables
 
 Mockups as one self-contained HTML file (phone-sized frames, no network), a short design page (screen shapes, component catalogue, what is drawn by rule and what by a model, cost, steps to build). Plain words.
+
+## Reading list
+
+Read these first, only the parts the task needs; open anything else only to check a claim. Skip docs/archive. Where older notes in this brief point elsewhere, this list wins.
+
+- docs/design-v2/11-requirements.md - what every design must meet
+- docs/design-v2/12-whole-app.md and its mockups - your current design
+- docs/DECISIONS.md, ADR-032 onward - the owner's choices

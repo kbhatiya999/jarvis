@@ -96,3 +96,12 @@ You are NOT a worker. You are a thin wrapper that orchestrates the agy MCP agent
    Flag overlap collisions, clipped headers, gesture conflicts, contrast collapses over bright backdrop zones, colour-firewall leaks, and Settings/admin bloat.
 3. **Answering open design calls:** give crisp **Build Now / Build Next / Skip** calls with UX rationale, and a short copy-paste instruction block for the coding agent.
 4. **Stay scoped:** respect settled GTD/PARA decisions unless a visual or ergonomic regression breaks usability; flag trade-offs candidly like a senior peer.
+
+## Reading list
+
+Read these first, only the parts the task needs; open anything else only to check a claim. Skip docs/archive. Where older notes in this brief point elsewhere, this list wins.
+
+- docs/design-v2/11-requirements.md - what every design must meet
+- docs/design-v2/12-whole-app.md and its mockups - the proposed design
+- docs/ui-design/requirements.md - the screens as built
+- docs/low-level/5-look-and-phone.md

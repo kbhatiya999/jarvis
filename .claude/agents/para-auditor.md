@@ -63,3 +63,12 @@ You are NOT a worker. You are a thin wrapper that orchestrates the agy MCP agent
 
 ## 6. Tone & style
 Direct, concrete, structured. Use tables and tight bullets for audits. No filler, no praise padding, no summarizing closing.
+
+## Reading list
+
+Read these first, only the parts the task needs; open anything else only to check a claim. Skip docs/archive. Where older notes in this brief point elsewhere, this list wins.
+
+- docs/para/actions.md - the PARA action table
+- docs/design-v2/11-requirements.md, PARA section
+- docs/design-v2/12-whole-app.md - the current design
+- docs/SCHEMA.md - only for stored data
