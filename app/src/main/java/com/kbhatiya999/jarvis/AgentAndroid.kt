@@ -162,6 +162,9 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
+        // 145/40.54 Leave-now alarms ring loudly even in Payment mode so a leave time is never silently held.
+        if (id.startsWith(LeaveAlarms.PREFIX)) { LeaveAlarms.fire(context, id, isRetry = false); return }
+        if (id.startsWith(LeaveAlarms.RETRY_PREFIX)) { LeaveAlarms.fire(context, id, isRetry = true); return }
         // 145/40.51 Faint dates ring as a fixed, no-model notice even in Payment mode so a date is never silently held.
         if (id.startsWith(FaintAlarms.PREFIX)) { FaintAlarms.fire(context, id); return }
         if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
@@ -182,6 +185,7 @@ class AgentRearmReceiver : BroadcastReceiver() {
         // 144/1.1 setting alarms posts nothing, so it happens in Payment mode too: what comes due there is held, not lost
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
         CalendarAlarms.rearm(context)
+        LeaveAlarms.rearm(context)
         FaintAlarms.rearm(context)
         PaymentSwitch.rearmTimer(context)
         val wasArmed = AgentAndroid.isArmed

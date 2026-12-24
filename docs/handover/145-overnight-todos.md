@@ -572,3 +572,7 @@ Added pure KMP faint item rules and line-encoded storage port (`domain/Faint.kt`
 ### 145/40.53 White by default
 
 With nothing chosen (or an old choice) the app is Light, not the phone's setting; Light/Dark/Match phone stay in Appearance. Settings and form screens follow the theme too (`MonolithTheme` was always built on the dark scheme). Compiled with `tilt:build`; not seen on a phone.
+
+### 145/40.54 Next three A1–A2: Quiet/Ringing channels and loud leave-now alarms
+
+Behind `FirstPiece.on` (off by default): added `app/Notices.kt` (`jarvis_quiet` silent channel and `jarvis_ringing` alarm-stream channel with vibration and `ringingWarning`), `app/LeaveAlarms.kt` (own `leave:` / `leave-retry:` ids and `leave_alarms` store, fixed no-model words, never calls `ReminderCard`, `Notification.FLAG_INSISTENT` until answered/swiped, single 5-minute retry cancelled by `LeaveDismissReceiver`, rings immediately if added between leave time and start, safe lock-screen preview via `PrivacyPolicy.lockScreenPreview`, clears all alarms when `FirstPiece` is off). Handed over appointments with a leave time from `CalendarAlarms.plan` (never both `cal:` and `leave:`), routed `leave:`/`leave-retry:` before Payment mode in `AgentAlarmReceiver`, re-armed in `AgentRearmReceiver` (`AgentAndroid.kt`), registered `LeaveDismissReceiver` (`AndroidManifest.xml`), and surfaced `LeaveAlarms.armWarning` on `NotePage.kt`. Updated `docs/BEHAVIOR_SPEC.md` and `docs/ui-design/requirements.md`. Nothing removed; zero model calls. Not compiled, not tested, not tried on a phone.
