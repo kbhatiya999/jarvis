@@ -131,3 +131,15 @@ From the code: after a web hand-off sent by the Accessibility helper, Jarvis wai
 Asked afterwards, the proxy was not satisfied with the calendar, did not believe telling Gemini is as good as telling Jarvis, and would stop using this route without coaching. The nudging Jarvis does for things it already holds was not tried.
 
 W30-W33 built the same day (145/40.76-40.80) and merged; compiled for Android and shared iOS, not yet tried on a device. "Saved" is a careful match of your words against what arrived, not a confirmation from Gemini.
+
+## Second try with the Gemini button (proxy, on the emulator, 2026-12-24, after W30-W33)
+
+The button was found at once and Jarvis said honestly that it could not check. The proxy would still give up: memory was not signed in, nothing had been typed in Jarvis first, so nothing was kept and no reminders were set.
+
+| To-do | What | Seen |
+|---|---|---|
+| W34 | Do not say words and dates are kept when nothing was typed in Jarvis | The card said so after the words were typed only into Gemini |
+| W35 | Say what to tell Gemini, and whether it can be saved, before leaving Jarvis | Gemini opened with an empty box; "Say @jarvis" appeared only afterwards |
+| W36 | Do not offer "Gemini app" or "Use app" when the app is not installed; say what "Change" changes | Both were offered beside "not installed" |
+
+Also: "Memory is not signed in" appears twice in the same card. The database sign-in can already use Aura's credentials file (**Choose the .txt file**); the emulator has no Drive in its file list, so that was not tried.
