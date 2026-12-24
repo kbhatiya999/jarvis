@@ -33,3 +33,9 @@ Mockups: [23-card-and-helper.html](23-card-and-helper.html). Drawn, not rendered
 - Whether naming controls (no screenshot) is enough for useful answers. Needs a trial.
 - Whether "Read aloud" uses an on-device voice on every phone.
 - Whether the proxy reads "No plan to keep" as safe, and finds "What is this screen?".
+
+## Proxy's judgement of the drawings (2026-12-24, from the pictures only)
+
+Card: much clearer. Before building: (1) "No plan to keep" must say what happens to typed words and never lose them by a slip; (2) a kept card shows all the words, not just the first.
+Helper: would try it when stuck. Before building: "Jarvis is not listening" confuses while talking to it; no visible way to stop it; "your plans are not sent" is untrue if spoken aloud. Stopping and the no-allowance screen were not judged (picture cut off).
+Removals: the proxy says yes to hiding "Where it opens" with no Gemini app and "try Gemini again" when memory is not set up. **Not removed until the owner says yes.** Also to check with the owner: the drawing drops "Use exact time".
