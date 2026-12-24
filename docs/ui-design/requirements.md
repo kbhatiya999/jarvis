@@ -525,6 +525,6 @@ capture, search and going anywhere.
 - **Offline reminders & fresh-install flow (145/40.61–40.66, ADR-040, D-129):**
   - The key/email screen offers **Skip for now** with a note that notes and reminders work without a key or email; the app asks for a key only when something needs AI.
   - Typed words are saved locally before anything else and stay visible even if voice/model closes.
-  - `"Remind me ... <day/time>"` creates a local reminder immediately with no key, network, or model, visible in **My day** and **Coming up**. Its confirmation shows what, day, time, `"On this phone only."` when unsynced, a warning with **Turn on notifications** when notifications are off, and **Change** / **Undo**.
+  - `"Remind me ... <day/time>"` creates a local reminder immediately with no key, network, or model, visible in **My day** (including future-day reminders under **Coming up**, never showing `"Nothing is waiting on you."` while one is pending; tapping opens its reminder card with Change and Undo) and **Coming up**. Its confirmation shows what, day, time, `"On this phone only."` when unsynced, a warning with **Turn on notifications** when notifications are off, and **Change** / **Undo**.
   - Failed model calls show one plain sentence with no codes or URLs and never hide the person's words; the talk card never says `"Kept what you said."` unless saved and findable.
   - No `"Some things are not saved to Gemini yet."` banner appears when the Gemini skill was never added and nothing is queued.

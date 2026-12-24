@@ -110,9 +110,17 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
         .filter { it.startMin >= minute || it.id.startsWith("local-rem:") }
         .sortedBy { it.startMin }
         .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
+    val soonFmt = SimpleDateFormat("EEE, h:mm a", Locale.getDefault())
+    val laterFmt = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
+    val upcoming = vm.jarvis.agent.timedReminders.pending()
+        .filter { clock.localDate(it.at) > today }
+        .map { r ->
+            val label = if (r.at - now < 7 * 86_400_000L) soonFmt.format(java.util.Date(r.at)) else laterFmt.format(java.util.Date(r.at))
+            MorningScreen.Line(label, r.text, MorningScreen.Tone.PLAIN, "local-rem:${r.id}")
+        }
     val late = LivingV2.reads.waitingItems().filter { w -> w.sinceMs != null && now - w.sinceMs > 3 * 86_400_000L }
         .map { MorningScreen.Line("late", "${it.who ?: "Someone"} owes you a reply", MorningScreen.Tone.FAINT, it.id) }
-    return MorningScreen.of(MorningScreen.Input(nowHour(), fix, questions, timed, todos, late, toSend))
+    return MorningScreen.of(MorningScreen.Input(nowHour(), fix, questions, timed, todos, late, toSend, upcoming = upcoming))
 }
 
 /** The top reads, the thumb acts: one sentence, up to three lines, two quiet doors and one card. */
@@ -125,12 +133,24 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     // T104 drawn on opening and after your own action; anything that arrives meanwhile waits behind "Show"
     val drawn = remember(acted, fix, Redraw.shape) { screenOf(vm, host, fix, questions, toSend) }
     val latest = remember(stamp, acted, questions, toSend, fix) { screenOf(vm, host, fix, questions, toSend) }
-    val empty = drawn.card.kind == NextStep.Kind.ADD && drawn.lines.isEmpty()
+    val empty = drawn.card.kind == NextStep.Kind.ADD && drawn.lines.isEmpty() && drawn.upcoming.isEmpty()
     val shown = if (empty) latest else drawn
     var all by remember { mutableStateOf(false) }
+    var allUpcoming by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf<String?>(null) }
     var stoppedUndo by remember { mutableStateOf(false) }
     val savedPlan = remember(acted, Redraw.shape, stoppedUndo) { StepPlanStore.load(context) }
+    fun openLine(id: String?) {
+        if (id == null) return
+        if (id.startsWith("local-rem:")) {
+            val rid = id.removePrefix("local-rem:")
+            vm.jarvis.agent.timedReminders.pending().firstOrNull { it.id == rid }?.let { r ->
+                Redraw.shape = Redraw.Shape.Reminded(r.id, r.text, r.at, unsynced = r.aboutId == null)
+                return
+            }
+        }
+        host.open(LivingRoute.Item(id))
+    }
     // T123/T124 (ADR-036): on some mornings (1 in 4, rolled once a day), offer a short skippable surprise clip if Fan extras are on and nothing urgent is waiting.
     androidx.compose.runtime.LaunchedEffect(Unit) {
         if (Redraw.shape == Redraw.Shape.Day && nowHour() in 6..11 && !com.kbhatiya999.jarvis.FanExtras.morningRolledToday(context)) {
@@ -158,10 +178,24 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                         Text(
                             "${line.time}  ${line.title}", style = LivingType.body,
                             color = when (line.tone) { MorningScreen.Tone.CARE -> look.amber; MorningScreen.Tone.FAINT -> look.muted; else -> look.text },
-                            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { line.id?.let { host.open(LivingRoute.Item(it)) } }.padding(vertical = 4.dp),
+                            modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { openLine(line.id) }.padding(vertical = 4.dp),
                         )
                     }
                     if (shown.more > 0 && !all) LivingButtons { LivingButton("and ${shown.more} more today") { all = true } }
+                    if (shown.upcoming.isNotEmpty()) {
+                        Text("Coming up", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = if (shown.lines.isNotEmpty()) 6.dp else 2.dp))
+                        val shownUp = if (allUpcoming) shown.upcoming else shown.upcoming.take(3)
+                        shownUp.forEach { line ->
+                            Text(
+                                "${line.time}  ${line.title}", style = LivingType.body,
+                                color = look.text,
+                                modifier = Modifier.fillMaxWidth().clickable(role = Role.Button) { openLine(line.id) }.padding(vertical = 4.dp),
+                            )
+                        }
+                        if (shown.upcoming.size > 3 && !allUpcoming) {
+                            LivingButtons { LivingButton("and ${shown.upcoming.size - 3} more coming up") { allUpcoming = true } }
+                        }
+                    }
                 }
                 if (shown.doors.isNotEmpty()) LivingButtons { shown.doors.forEach { d -> LivingButton(d.label) { host.open(LivingRoute.Handover) } } }
                 if (FirstPiece.on(context)) LivingButtons { LivingButton("Note") { host.open(LivingRoute.Note) } }
