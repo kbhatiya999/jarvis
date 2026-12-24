@@ -149,7 +149,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     )
     val memoryNotReady = memoryLinkState != com.kbhatiya999.jarvis.domain.GeminiTalk.MemoryLinkState.SIGNED_IN
     val showSignedOutLine = remember(geminiRev, memoryNotReady, settings.paymentMode, todayIso) {
-        GeminiTalkStore.shouldShowSignedOutLine(context, memoryNotReady, settings.paymentMode, todayIso)
+        GeminiTalkStore.shouldShowSignedOutLine(context, memoryNotReady, settings.paymentMode, todayIso) &&
+            !com.kbhatiya999.jarvis.GeminiTalkController.isShowingSignedOutVerdict(context, settings.paymentMode)
     }
     androidx.compose.runtime.LaunchedEffect(memoryNotReady) {
         GeminiTalkStore.onMemorySignedOutObserved(context, memoryNotReady)

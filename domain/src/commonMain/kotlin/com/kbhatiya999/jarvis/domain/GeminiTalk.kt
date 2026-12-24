@@ -106,6 +106,7 @@ object GeminiTalk {
         val wordsKept: Boolean = words.isNotBlank(),
         val appInstalled: Boolean = true,
         val hasSavedMemoryConfig: Boolean = true,
+        val skillAdded: Boolean = true,
         val arrivedItems: List<ArrivedItem> = emptyList(),
         val baselineCatalogueEmpty: Boolean = false,
         val startedAtMs: Long,
@@ -128,37 +129,53 @@ object GeminiTalk {
         startedAtMs > 0L && nowMs - startedAtMs >= PENDING_EXPIRY_MS
 
     /**
-     * W31: Never claims "Saved" without:
-     * 1. A real live memory-version bump ([CheckInput.latestVersion] > [CheckInput.baselineVersion]),
-     * 2. Non-blank handed-off words,
-     * 3. A non-empty earlier catalogue snapshot to diff against, and
-     * 4. Strong evidence ([strongMatchArrived]) connecting the arrived items to the words.
-     *
-     * Otherwise reports the change honestly without claiming this talk caused it.
+     * W31 + W47: Honest verdict after returning from Gemini.
+     * - Says **"Not saved"** plainly whenever it could not save (signed out / not set up, skill missing,
+     *   Gemini app which cannot connect to memory) or did not arrive after waiting / mismatched bump.
+     * - Says **"Cannot check if it saved"** ONLY where it genuinely might have saved (offline on web
+     *   with memory signed in and skill set up, or no starting memory version to compare).
+     * - Never claims **"Saved"** without a live version bump, non-blank words, non-empty baseline, and
+     *   strong word/title match.
      */
     fun judgeSave(input: CheckInput): SaveVerdict {
         if (!input.active || isPendingExpired(input.startedAtMs, input.nowMs)) {
             return SaveVerdict(SaveStatus.IDLE, "")
         }
-        when (input.checkAbility) {
-            CheckAbility.SIGNED_OUT -> return SaveVerdict(
-                status = SaveStatus.CANNOT_CHECK,
-                headline = "Cannot check if it saved",
-                detail = buildString {
-                    append(if (input.hasSavedMemoryConfig) "Memory is not signed in." else "Memory is not set up yet.")
-                    if (input.wordsKept) append(" Your words are kept on this phone.")
-                },
+        val keptSuffix = if (input.wordsKept) " Your words are kept on this phone." else ""
+        if (input.checkAbility == CheckAbility.SIGNED_OUT) {
+            val why = if (input.hasSavedMemoryConfig) {
+                "Memory is not signed in, so Gemini could not save this."
+            } else {
+                "Memory is not set up yet, so Gemini could not save this."
+            }
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = why + keptSuffix,
                 signedOutNotice = true,
             )
-            CheckAbility.OFFLINE -> return SaveVerdict(
+        }
+        if (!input.skillAdded) {
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = "The Gemini skill is not set up yet, so Gemini could not save this.$keptSuffix",
+            )
+        }
+        if (input.channel == Channel.APP) {
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = "The Gemini app cannot connect to Jarvis memory.$keptSuffix",
+                offerOtherChannel = Channel.WEB,
+            )
+        }
+        if (input.checkAbility == CheckAbility.OFFLINE) {
+            return SaveVerdict(
                 status = SaveStatus.CANNOT_CHECK,
                 headline = "Cannot check if it saved",
-                detail = buildString {
-                    append("You are offline. Come back to Jarvis once online to check.")
-                    if (input.wordsKept) append(" Your words are kept on this phone.")
-                },
+                detail = "You are offline. Come back to Jarvis once online to check.$keptSuffix",
             )
-            CheckAbility.CAN_CHECK -> Unit
         }
 
         val bumped = input.baselineVersion != null &&
@@ -207,9 +224,8 @@ object GeminiTalk {
                     val other = arrived.take(2).joinToString(", ") { it.title }
                     SaveVerdict(
                         status = SaveStatus.NOT_SAVED,
-                        headline = "Not confirmed saved",
-                        detail = "Memory changed ($other), but I cannot tell if it matches this talk." +
-                            if (input.wordsKept) " Your words are still kept on this phone." else "",
+                        headline = "Not saved",
+                        detail = "Memory changed ($other), but I cannot tell if it matches this talk.$keptSuffix",
                         where = "Check Coming up or Working on.",
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
@@ -226,14 +242,18 @@ object GeminiTalk {
         }
 
         if (input.timedOut || input.nowMs - input.waitStartedAtMs >= input.waitWindowMs) {
-            val reason = when {
-                input.baselineVersion == null -> "No starting memory version was available to compare."
-                else -> "No memory change seen yet."
+            if (input.baselineVersion == null) {
+                return SaveVerdict(
+                    status = SaveStatus.CANNOT_CHECK,
+                    headline = "Cannot check if it saved",
+                    detail = "No starting memory version was available to compare.$keptSuffix",
+                    offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
+                )
             }
             return SaveVerdict(
                 status = SaveStatus.NOT_SAVED,
-                headline = "Not seen yet",
-                detail = reason + if (input.wordsKept) " Your words are still kept on this phone." else "",
+                headline = "Not saved",
+                detail = "Nothing arrived in memory.$keptSuffix",
                 offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
             )
         }
@@ -340,9 +360,20 @@ object GeminiTalk {
         val route: String,
     )
 
+    /** W48: Removes "Gemini is open." / "Opening Gemini…" text from result cards once back in Jarvis. */
+    fun cleanReturnNotice(notice: String?): String? {
+        if (notice.isNullOrBlank()) return null
+        val cleaned = notice
+            .replace(GEMINI_OPEN_RE, "")
+            .replace(OPENING_GEMINI_RE, "")
+            .replace(MULTI_SPACE_RE, " ")
+            .trim()
+        return cleaned.takeIf { it.isNotEmpty() }
+    }
+
     /**
-     * W32 + W34: One plain sentence naming what needs sign-in/setup and which Google account is expected
-     * (or explicitly saying none is chosen yet). Only says words/dates are kept when something was stored.
+     * W32 + W34 + W48: One plain sentence naming what needs sign-in/setup and why the Google account matters.
+     * Only says words/dates are kept when something was stored.
      */
     fun setupNotice(
         memorySignedIn: Boolean,
@@ -355,9 +386,9 @@ object GeminiTalk {
     ): SetupNotice? {
         val cleanEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
         val accountPart = if (cleanEmail != null) {
-            "Expected Google account: $cleanEmail."
+            "Use $cleanEmail in Gemini so it connects to the same memory."
         } else {
-            "No Google account is chosen yet."
+            "Pick a Google account in Gemini settings so it connects to your memory."
         }
         val keptPart = when {
             wordsKept && datesKept -> " Your words and dates are kept on this phone meanwhile."
@@ -647,6 +678,8 @@ object GeminiTalk {
 
     private val NON_WORD_RE = Regex("""[^a-z0-9]+""")
     private val MULTI_SPACE_RE = Regex("""\s+""")
+    private val GEMINI_OPEN_RE = Regex("""\bGemini is open\.?\s*""")
+    private val OPENING_GEMINI_RE = Regex("""\bOpening Gemini(?:\s+(?:app|web))?(?:\u2026|\.\.\.|\.)?\s*""")
     private val CLAUSE_SPLIT_RE = Regex("""[\n;]+|\.\s+""")
     private val LEADING_BULLET_RE = Regex("""^(?:[-*\u2022]+|\d+[.)])\s*""")
     private val STOP_WORDS = setOf(

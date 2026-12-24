@@ -651,6 +651,11 @@ object GeminiTalkController {
         }
         val p = GeminiTalkStore.pending(app)
         if (!p.active) return
+        // W48: Remove "Gemini is open." / "Opening Gemini…" once back in Jarvis.
+        val cleanedNotice = GeminiTalk.cleanReturnNotice(p.notice)
+        if (cleanedNotice != p.notice) {
+            GeminiTalkStore.updatePendingIfMatch(app, p.attemptId) { it.copy(notice = cleanedNotice) }
+        }
         val ability = checkAbility(app)
         if (ability != GeminiTalk.CheckAbility.CAN_CHECK) {
             GeminiTalkStore.revision.value = GeminiTalkStore.revision.value + 1
@@ -933,6 +938,7 @@ object GeminiTalkController {
                 wordsKept = p.wordsKept,
                 appInstalled = GeminiHandOff.installed(context),
                 hasSavedMemoryConfig = AndroidPlatform.jarvis(context).memory.settings.hasSavedMemoryConfig,
+                skillAdded = AndroidPlatform.jarvis(context).memory.settings.skillAdded,
                 arrivedItems = p.arrived,
                 baselineCatalogueEmpty = p.baselineCatalogueEmpty,
                 startedAtMs = p.startedAtMs,
@@ -1188,6 +1194,15 @@ object GeminiTalkController {
             AndroidPlatform.jarvis(context).memory.livingCatalogue().associateBy { it.id }
         }.getOrDefault(emptyMap())
         return !ContainmentGate.checkById(item.aboutId, catById, System.currentTimeMillis(), item.title).show
+    }
+
+    /** True when the active result card already tells the person memory is signed out / not set up. */
+    fun isShowingSignedOutVerdict(context: Context, paymentMode: Boolean): Boolean {
+        if (paymentMode) return false
+        val p = GeminiTalkStore.pending(context)
+        if (!p.active) return false
+        val v = verdict(context)
+        return v.status != GeminiTalk.SaveStatus.IDLE && v.signedOutNotice
     }
 
     /** W44: honest single-reminder summary — never says "Reminder set" when notifications are off or scheduling failed. */

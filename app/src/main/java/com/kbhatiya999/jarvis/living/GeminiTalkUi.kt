@@ -260,9 +260,13 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 )
                 HomeGeminiCard.Verdict -> VerdictCard(
                     verdict = verdict,
+                    attemptId = pending.attemptId,
+                    initialWords = if (pending.wordsKept) pending.words else "",
                     appInstalled = appInstalled,
                     shownNotice = shownNotice,
                     setupNotice = verdictSetupNotice,
+                    faintRev = faintRev,
+                    talkRev = rev,
                     look = look,
                     onRetry = {
                         GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
@@ -365,38 +369,80 @@ private fun PickerCard(
 @Composable
 private fun VerdictCard(
     verdict: GeminiTalk.SaveVerdict,
+    attemptId: String,
+    initialWords: String,
     appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
+    faintRev: Int,
+    talkRev: Int,
     look: LivingLook,
     onRetry: () -> Unit,
     onSetup: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var keptItemId by remember(attemptId) { mutableStateOf<String?>(null) }
     val headlineColor = when {
         verdict.status == GeminiTalk.SaveStatus.SAVED && !verdict.unrelatedBumpWarning -> look.go
         verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.unrelatedBumpWarning -> look.amber
         else -> look.text
     }
+    val canKeepHere = verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK
+    val keptItem = remember(keptItemId, faintRev) {
+        keptItemId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id } }
+    }
+    val keptCoach = remember(keptItemId, talkRev) {
+        keptItemId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
+    }
+    // W48: Never show "Gemini is open." / "Opening Gemini…" once back in Jarvis.
+    val cleanNotice = remember(shownNotice, verdict.status) {
+        if (verdict.status == GeminiTalk.SaveStatus.WAITING) shownNotice
+        else GeminiTalk.cleanReturnNotice(shownNotice)
+    }
+    val detailText = verdict.detail
+    val whereText = verdict.where
+    val offerOther = verdict.offerOtherChannel
     LivingCard {
         val showSetupNotice = setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED
         val hideDuplicateDetail = showSetupNotice && verdict.signedOutNotice && setupNotice?.route == "memory"
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(verdict.headline, style = LivingType.title, color = headlineColor)
-            if (!hideDuplicateDetail) {
-                verdict.detail?.let { Text(it, style = LivingType.body, color = look.text) }
+            if (!hideDuplicateDetail && detailText != null) {
+                Text(detailText, style = LivingType.body, color = look.text)
             }
-            verdict.where?.let { Text(it, style = LivingType.small, color = look.muted) }
-            if (shownNotice != null) {
-                Text(shownNotice, style = LivingType.small, color = look.muted)
+            if (whereText != null) {
+                Text(whereText, style = LivingType.small, color = look.muted)
+            }
+            if (cleanNotice != null) {
+                Text(cleanNotice, style = LivingType.small, color = look.muted)
             }
             if (showSetupNotice && setupNotice != null) {
                 Text(setupNotice.line, style = LivingType.small, color = look.muted)
             }
+            if (canKeepHere) {
+                if (keptItem != null) {
+                    KeptPlanRow(
+                        item = keptItem,
+                        coach = keptCoach,
+                        onChanged = {
+                            if (PhoneFaint.list(context).none { it.id == keptItem.id }) {
+                                keptItemId = null
+                            }
+                        },
+                    )
+                } else {
+                    KeepPlanBox(
+                        initialWords = initialWords,
+                        heading = "Keep your plan and dates here",
+                        saveLabel = "Keep on phone",
+                        onSaved = { saved -> keptItemId = saved.id },
+                    )
+                }
+            }
             LivingButtons {
-                val other = verdict.offerOtherChannel
-                if (other != null && (other != GeminiTalk.Channel.APP || appInstalled)) {
-                    LivingButton("Try ${GeminiTalk.channelLabel(other)}", primary = true) { onRetry() }
+                if (offerOther != null && (offerOther != GeminiTalk.Channel.APP || appInstalled)) {
+                    LivingButton("Try ${GeminiTalk.channelLabel(offerOther)}", primary = true) { onRetry() }
                 }
                 if (showSetupNotice && setupNotice != null) {
                     LivingButton(setupNotice.buttonLabel) { onSetup(setupNotice.route) }
