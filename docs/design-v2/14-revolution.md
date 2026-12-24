@@ -59,7 +59,7 @@
 
 "Where is the passport?", "What did Ravi charge?" get **one line in large writing** that says **whose** it is and **where it came from** ("you said, 2 March", "school letter, photo"). Four paragraphs appear only for "what am I carrying?".
 
-It is never confidently wrong: the line is quoted from what is stored, never composed by a model. Two possible answers are both shown and you pick. A fact not yet confirmed is faint and says so. An old one says how old. Nothing found says "I have nothing on that."
+It is never confidently wrong: the line is quoted from what is stored, never composed by a model. Two possible answers are both shown and you pick. A fact not yet confirmed is faint and says so. An old one says how old. Nothing found says "Nothing I can show here." (see Only for me).
 
 ## Stuck things
 
@@ -84,6 +84,35 @@ Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used t
 - Words sent have known names and amounts swapped for stand-ins. It does not catch everything.
 - "Keep this here" sends nothing. Live talk sends your voice whole, so it is off until you turn it on.
 - The note, search, reminders, Calm me, Get help and Quiet never need to leave the phone.
+
+## Only for me: your sign
+
+The owner's idea. **There is no lock icon, no hidden folder and no password box. The note simply has a second side that only your sign brings out.** Not yet judged by the proxy.
+
+**Hiding.** Touch **Only for me** on any sentence, or say it as you type. You can also let the phone hide money and health by word lists (it will miss some). Hidden words are kept on the phone and never sent to a model.
+
+**Opening.** Press on **Write** (always in the same place), and without lifting draw your own small shape. No trail shows. A wrong shape does exactly what no shape does: nothing, no message. Hidden lines then appear in their own places, marked with a thin edge. They close when the screen turns off, the phone is folded or put face down, you leave, after 30 seconds untouched, or with one tap. Screenshots and the recent-apps picture are blocked while open. If you cannot draw, a secret word typed in Write does the same.
+
+**Why not the fingerprint:** every finger enrolled on the phone passes, perhaps a child's or a partner's. It is offered only with that warning.
+
+| Place | Without your sign |
+|---|---|
+| Note, widget, story pages, weekly letter, drafts | Hidden things are simply not there. |
+| Reminder (locked or not) | It still rings at its time and says only "Reminder". No date slips. |
+| Typing or asking | "**Nothing I can show here.**" The same words whether it is hidden or never existed, so it neither leaks nor lies. |
+| See all and counts | Count only what is shown. With the sign: "53, and 4 only for me". |
+| Voice | Never speaks a hidden thing, even when open. |
+| Get help, Calm me, Quiet | **Never need the sign.** Get help says "Call my person", with no name until tapped. |
+
+**Forgetting it.** Ask for a new sign with the phone's own lock. It takes effect **a day later**, with a notice that cannot be missed meanwhile, so a borrower cannot quietly reset it. Nothing is ever deleted by forgetting or by wrong tries.
+
+**How strong, honestly: it is hiding, not a safe.**
+
+- **Stops:** a glance over your shoulder at a closed note, a borrowed phone, a child tapping about.
+- **Does not stop:** someone watching you draw; someone with the phone's lock who waits a day and resets (you would see the notice); spyware; a computer with debugging access (whether this build allows that is not checked); someone who makes you open it.
+- **Not covered:** the original photo in your gallery, the messages app after you send, the phone's own call log after Get help, and anything already sent to Google or the database before you marked it.
+- **To be true to this**, hidden things must be left out of the database copy, exports, logs and Android backup. So **losing the phone loses them.** A sealed backup would need real encryption and a written recovery code: later, not promised.
+- Android encrypts the phone's storage; the sign adds no encryption of its own.
 
 ## Calm, help, quiet
 
