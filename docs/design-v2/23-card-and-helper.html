@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis: the result card and the voice helper</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#fff;color:#161616;font:15px/1.4 system-ui,Roboto,sans-serif;padding:24px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:18px;margin:32px 0 4px}
+p{margin:4px 0}.sub{color:#5c5c5c;max-width:70ch}
+.row{display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start;margin-top:14px}
+figure{margin:0;width:300px}figcaption{font-size:13px;color:#444;margin-top:8px}figcaption b{color:#111}
+.phone{width:300px;height:620px;border:1px solid #bbb;border-radius:30px;padding:14px 12px 10px;display:flex;flex-direction:column;gap:10px;overflow:hidden;background:#fff}
+.top{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#666;min-height:32px}
+.day{font-size:20px;font-weight:600}
+.card{border:1px solid #d9d9d9;border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.t{font-size:17px;font-weight:600}.s{font-size:13px;color:#606060}
+.field{border:1.5px solid #999;border-radius:12px;padding:10px;min-height:58px;color:#777}
+.field.full{color:#161616}
+.btns{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b{display:inline-block;border:1px solid #999;border-radius:22px;padding:11px 14px;font-size:13px;background:#fff;white-space:nowrap}
+.go{background:#146c3a;border-color:#146c3a;color:#fff;font-weight:600}
+.off{background:#eee;border-color:#eee;color:#888}
+.pick{border:2px solid #146c3a;color:#146c3a;font-weight:600}
+.drop{color:#a42a20;border-color:#d9a09b}
+.ln{font-size:13px;color:#333;text-decoration:underline;padding:8px 0;display:inline-block}
+.bar{margin-top:auto;display:flex;gap:8px;align-items:center;justify-content:space-between;border-top:1px solid #eee;padding-top:8px}
+.bar .box{border:1px solid #ccc;border-radius:12px;padding:9px 12px;color:#777;font-size:13px;flex:1}
+.mic{width:44px;height:44px;border-radius:50%;border:2px solid #161616;display:grid;place-items:center;font-size:11px}
+.spot{outline:4px solid #5b2bd6;outline-offset:4px;position:relative}
+.tag{align-self:flex-start;background:#5b2bd6;color:#fff;border-radius:8px;padding:2px 8px;font-size:13px}
+.help{margin-top:auto;background:#1d1433;color:#fff;border-radius:20px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.help .s{color:#cfc6ea}.help .b{background:transparent;color:#fff;border-color:#8d7cc4}
+.help .b.stop{background:#fff;color:#1d1433;border-color:#fff;font-weight:700}
+.on{background:#1d1433;color:#fff;border-radius:14px;padding:5px 10px}
+.wave{letter-spacing:2px;color:#b9a4ff}
+table{border-collapse:collapse;margin-top:12px;max-width:900px;font-size:14px}
+td,th{border:1px solid #ddd;padding:6px 10px;text-align:left;vertical-align:top}
+.old{background:#fbfbfb}
+</style>
+</head>
+<body>
+<h1>The result card, then the voice helper</h1>
+<p class="sub">Drawn only, not built or tested. Invented example content. Violet belongs to the helper and nothing else.</p>
+
+<h2>1. The card after Gemini (W52)</h2>
+<p class="sub">The card was an error message with a notepad stuck under it. Now it is one job: keep your plan. What went wrong is one line under the job.</p>
+<div class="row">
+
+<figure><div class="phone old">
+<div class="top"><span>My day</span><span>&#9679; Listening</span></div>
+<div class="btns"><span class="b">Keep a plan</span><span class="b">Talk it over with Gemini</span><span class="b">Where it opens</span></div>
+<div class="card"><div class="t">Not saved</div><div class="s">Memory is not set up.</div><div class="t">Keep your plan and dates here</div><div class="field">Write your plan and dates</div><div class="btns"><span class="b">Keep on phone</span></div><div class="btns"><span class="b">Set up memory</span><span class="b">Dismiss</span></div></div>
+</div><figcaption><b>Before (simplified).</b> Only the box and "Keep on phone" were understood.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span>My day</span><span>&#9679; Listening</span></div>
+<div class="card">
+<div class="t">Keep your plan on this phone</div>
+<div class="s">Gemini did not save it: Jarvis has no memory database yet.</div>
+<div class="field">Type it, for example: dentist 18 Jan, 7pm</div>
+<div class="btns"><span class="b off">Keep on phone</span><span class="b">No plan to keep</span></div>
+</div>
+<div class="bar"><span>My day</span><span class="box">Type here</span><span class="mic">Talk</span></div>
+</div><figcaption><b>Nothing typed.</b> One box, two buttons. "Keep on phone" turns green once there are words. "No plan to keep" closes the card. The buttons above the card are hidden while it is open.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span>My day</span><span>&#9679; Listening</span></div>
+<div class="card">
+<div class="t">Keep your plan on this phone</div>
+<div class="s">Gemini did not save it: Jarvis has no memory database yet.</div>
+<div class="field full">dentist 18 Jan, 7pm</div>
+<div>Date: <b>Mon 18 Jan, 7:00 PM</b></div>
+<div class="s">Not on your calendar.</div>
+<div class="btns"><span class="b">Remind me Sun 17 Jan, 7 PM</span></div>
+<div class="s">No reminder unless you tap it.</div>
+<div class="btns"><span class="b go">Keep on phone</span><span class="b">No plan to keep</span></div>
+</div>
+<div class="bar"><span>My day</span><span class="box">Type here</span><span class="mic">Talk</span></div>
+</div><figcaption><b>Typed.</b> One reminder chip. Tapped, it shows a tick: "Will remind Sun 17 Jan, 7 PM". No second button meaning the same thing.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span>My day</span><span>&#9679; Listening</span></div>
+<div class="card">
+<div class="t" style="color:#146c3a">Kept on this phone</div>
+<div><b>dentist</b><br>Mon 18 Jan, 7:00 PM</div>
+<div class="s">Reminder: Sun 17 Jan, 7:00 PM. Not on your calendar.</div>
+<div class="btns"><span class="b">Change</span><span class="b">Stop reminder</span><span class="b drop">Delete plan</span></div>
+<div class="btns"><span class="b go">Done, plan stays</span></div>
+<div class="s">Gemini cannot see this plan. <span class="ln">Set up Gemini's memory (needs a database)</span></div>
+</div>
+<div class="btns"><span class="b">See kept plans (1)</span><span class="b">Talk it over with Gemini</span></div>
+<div class="bar"><span>My day</span><span class="box">Type here</span><span class="mic">Talk</span></div>
+</div><figcaption><b>Kept.</b> Good news first. "Delete" still asks in place. Setting up memory is a quiet link at the bottom that says what it costs.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span>My day</span><span>&#9679; Listening</span></div>
+<div class="card">
+<div class="t">Keep a copy on this phone</div>
+<div class="s">Gemini may have saved it. Jarvis could not check: you are offline.</div>
+<div class="field full">dentist 18 Jan, 7pm</div>
+<div>Date: <b>Mon 18 Jan, 7:00 PM</b></div>
+<div class="s">Not on your calendar.</div>
+<div class="btns"><span class="b">Remind me Sun 17 Jan, 7 PM</span></div>
+<div class="btns"><span class="b go">Keep on phone</span><span class="b">No plan to keep</span></div>
+</div>
+<div class="bar"><span>My day</span><span class="box">Type here</span><span class="mic">Talk</span></div>
+</div><figcaption><b>Cannot check.</b> Same shape, honest line: it never says "not saved" when it might be.</figcaption></figure>
+</div>
+
+<table>
+<tr><th>Was</th><th>Now</th></tr>
+<tr><td>Not saved (heading)</td><td>Heading names the job; "Gemini did not save it" plus the reason sits under it</td></tr>
+<tr><td>Dismiss</td><td>"No plan to keep", or "Done, plan stays"</td></tr>
+<tr><td>Set up memory</td><td>Leaves the card until the plan is kept; then "Set up Gemini's memory (needs a database)"</td></tr>
+<tr><td>Keep a plan</td><td>Hidden while this box is open. Kept at other times</td></tr>
+<tr><td>Where it opens</td><td><b>Propose removing</b> when there is no Gemini app (nothing to choose). With the app: "Opens in web. Change" under the Gemini button. Needs your yes</td></tr>
+<tr><td>Try Gemini web / app (on the card)</td><td><b>Propose removing</b> when memory is not set up: the retry cannot save either. Needs your yes</td></tr>
+<tr><td>Account line</td><td>Not shown while memory is not set up</td></tr>
+<tr><td>Plans (1)</td><td>See kept plans (1)</td></tr>
+</table>
+
+<h2>2. The voice helper (W53)</h2>
+<p class="sub">A friend beside you who points and never touches. It starts from one button, shows a violet ring on the real control, and you do the tapping. It is told the names and states of controls, not your words.</p>
+<div class="row">
+
+<figure><div class="phone">
+<div class="top"><span>My day</span><span class="b">What is this screen?</span></div>
+<div class="card"><div class="t">Keep your plan on this phone</div><div class="s">Gemini did not save it: Jarvis has no memory database yet.</div><div class="field">Type it, for example: dentist 18 Jan, 7pm</div><div class="btns"><span class="b off">Keep on phone</span><span class="b">No plan to keep</span></div></div>
+<div class="bar"><span>My day</span><span class="box">Type here</span><span class="mic">Talk</span></div>
+</div><figcaption><b>Off.</b> Just a button, on every Jarvis screen. Never starts by itself, no tour, no badge. Asking "what is this?" in Talk offers the same button.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span>Before voice help starts</span></div>
+<div class="card">
+<div class="t">Your voice goes to Google</div>
+<p><b>Sent:</b> what you say, and the names of the buttons on this screen.</p>
+<p><b>Not sent:</b> what you typed, your plans or your email address.</p>
+<p>This is Google's free service. Google may use what is sent to improve its products, and people there may read it. <b>Do not say anything private.</b></p>
+<p class="s">For adults (18+). Uses the microphone only while help is on. Free, with a daily limit.</p>
+<div class="btns"><span class="b go">Start voice help</span><span class="b pick">No, show written help</span></div>
+</div>
+</div><figcaption><b>Before the first call.</b> "No" is as easy as yes and still helps. Android then asks for the microphone if not already allowed.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span class="on">Help is on</span><span>Jarvis is not listening</span></div>
+<div class="card"><div class="t">Keep your plan on this phone</div><div class="s">Gemini did not save it: Jarvis has no memory database yet.</div><span class="tag">Here</span><div class="field spot">Type it, for example: dentist 18 Jan, 7pm</div><div class="btns"><span class="b off">Keep on phone</span><span class="b">No plan to keep</span></div></div>
+<div class="help">
+<div class="wave">&#9615;&#9613;&#9609;&#9613;&#9615; speaking</div>
+<div>"Tap the ringed box and type your plan with its day. Tell me if you want something else."</div>
+<div class="btns"><span class="b stop">Stop help</span><span class="b">Say it again</span></div>
+</div>
+</div><figcaption><b>On.</b> A violet panel replaces the bottom bar, so it cannot pass for "Listening". One spot, one step. Speak any time to interrupt.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span class="on">Help is on</span><span>Jarvis is not listening</span></div>
+<div class="card"><div class="t">Keep your plan on this phone</div><div class="field full">dentist 18 Jan, 7pm</div><div>Date: <b>Mon 18 Jan, 7:00 PM</b></div><div class="btns"><span class="b">Remind me Sun 17 Jan, 7 PM</span></div><span class="tag">Here</span><div class="btns"><span class="b go spot">Keep on phone</span><span class="b">No plan to keep</span></div></div>
+<div class="help">
+<div class="wave">&#9679; your turn to talk</div>
+<div class="s">You: "Will it remind me?"</div>
+<div>"Not yet. Tap 'Remind me' first if you want that. Then 'Keep on phone'."</div>
+<div class="btns"><span class="b stop">Stop help</span></div>
+</div>
+</div><figcaption><b>It follows what you do.</b> The app tells it "date found", so the ring moves. It cannot press, type, save or delete. After a minute of quiet it stops.</figcaption></figure>
+
+<figure><div class="phone" style="background:#f4f4f4">
+<div class="top"><span>Phone settings (not Jarvis)</span></div>
+<div class="card" style="background:#fff"><div class="s">Jarvis notification</div><div class="t">Help is paused</div><div>I cannot see this screen. Come back to Jarvis to go on.</div><div class="btns"><span class="b">Back to Jarvis</span><span class="b">Stop help</span></div></div>
+<div class="card" style="background:#fff;color:#888"><div>Another app's own settings</div></div>
+</div><figcaption><b>Cannot see.</b> Leaving Jarvis pauses the microphone. Nothing is drawn over other apps. It says where to go before you leave.</figcaption></figure>
+
+<figure><div class="phone">
+<div class="top"><span class="on">Written help</span><span>&#9679; Listening</span></div>
+<div class="card"><div class="t">Keep your plan on this phone</div><div class="field">Type it, for example: dentist 18 Jan, 7pm</div><div class="btns"><span class="b off spot">Keep on phone</span><span class="b">No plan to keep</span></div></div>
+<div class="help">
+<div class="s">Voice help is used up for today.</div>
+<div><b>Keep on phone</b> saves your words here. No account needed. Tap anything on the screen to read what it does.</div>
+<div class="btns"><span class="b stop">Close help</span><span class="b">Next</span><span class="b">Read aloud</span></div>
+</div>
+</div><figcaption><b>No allowance, no key, or "No".</b> Fixed text written into the app: no AI, no microphone, works offline. While it is open a tap explains a control instead of pressing it. No offer to pay or add a key.</figcaption></figure>
+</div>
+</body>
+</html>
