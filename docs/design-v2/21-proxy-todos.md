@@ -141,3 +141,11 @@ W52 built (145/40.95-40.96) and seen: the empty card and the kept card match the
 | W55 | A plan reminder should buzz and pop up, respect Do Not Disturb, and stand apart from "Jarvis active" | Would probably miss it |
 
 W55 built (145/40.97) and seen on the emulator: at 9:00 PM the plan reminder popped up over the home screen with "Stop reminder", on its own "Plan reminders" channel (high importance, vibration on, does not bypass Do Not Disturb). Buzz and sound not felt or heard; locked screen, restart, a later day and Do Not Disturb not tried. Someone who had silenced "Project follow-ups" will have plan reminders pop up again. The proxy would notice it when looking at the phone.
+
+## How insistent should reminders be (proxy, and a web search, 2026-12-24)
+
+| id | What | Proxy |
+|---|---|---|
+| W56 | Ordinary things: as now, once. Appointments and bills: stay on the lock screen and list until dealt with, with "Done" and "Later", buzz once or twice more if ignored, then stop. A full-screen ringing alarm only for what the person marks "must not miss". Never over a call, while driving or through Do Not Disturb. Without asking: at most one pop-up, buzz and sound at the chosen time, then sit quietly. No guilt or streak messages | Too short for things that must not be missed; endless repeats would make them uninstall |
+
+Seen on the web (search summaries, pages not opened): open-source Android reminder apps ring until answered or raise an ignored reminder to full screen ([habits-reminders-todos](https://github.com/wwwescape/habits-reminders-todos), [Cadence](https://github.com/shreyansh-deb/Cadence)); blockers and scheduled AI calls are the stricter kind, pets and forgiving streaks the gentler ([survey](https://www.routinery.app/blog/apps-that-nudge-you-when-you-skip-goal)). From Android 14, full-screen alerts are granted by default only to alarm and call apps ([Android](https://developer.android.com/about/versions/14/behavior-changes-14)). Jarvis already declares full-screen, draw-over and exact-alarm permissions.
