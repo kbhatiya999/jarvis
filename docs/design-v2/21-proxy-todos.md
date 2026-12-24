@@ -139,3 +139,5 @@ W52 built (145/40.95-40.96) and seen: the empty card and the kept card match the
 | id | What | Proxy |
 |---|---|---|
 | W55 | A plan reminder should buzz and pop up, respect Do Not Disturb, and stand apart from "Jarvis active" | Would probably miss it |
+
+W55 built (145/40.97) and seen on the emulator: at 9:00 PM the plan reminder popped up over the home screen with "Stop reminder", on its own "Plan reminders" channel (high importance, vibration on, does not bypass Do Not Disturb). Buzz and sound not felt or heard; locked screen, restart, a later day and Do Not Disturb not tried. Someone who had silenced "Project follow-ups" will have plan reminders pop up again. The proxy would notice it when looking at the phone.
