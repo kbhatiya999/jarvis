@@ -717,6 +717,8 @@ Not compiled, not tested.
 
 ### 145/40.80 Review fixes for Talk it over with Gemini (1b4d0b9, items 1–10)
 
+After the second review: repeat taps compare the full kept words (not the first line), an unrelated memory change no longer uses up the talk's reminder offer, and one smart-cast compile error is fixed. Left open: a memory version read slower than 2 s shows "Not seen yet"; "Bring back" does not re-arm until restart; a failed launch keeps nothing; a due check-in retries every 15 minutes during Payment mode.
+
 1. **Cancellation & attempt guard (`GeminiTalkStore.kt`):** Added `attemptId` on `PendingTalk` (`updatePendingIfMatch` checks `active && attemptId == ...` before every write) and rethrew `CancellationException` in every coroutine catch block so cancelled watches cannot mark a new attempt timed out or revive a dismissed card.
 2. **Strict save verification (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`):** Reads live `readPhoneSyncVersion()` before opening Gemini (2 s IO timeout); expires pending talks after 6 h (`PENDING_EXPIRY_MS`); never says **Saved** for blank words or when `baselineCatalogueEmpty` is true; replaced weak 3-letter overlap with `strongMatchArrived` (phrase match >= 8 chars, >= 2 distinctive >= 4-char tokens, or one >= 6-char token covering >= 60% of the item title).
 3. **No unchosen alarms (`GeminiTalkStore.kt`, `domain/GeminiTalk.kt`, `living/GeminiTalkUi.kt`):** Memory-arrived items set `needsConfirm = true` (**Remind me?** with **Yes, remind me** / **No thanks**) instead of auto-arming; guarded `handleBump` with `coachProcessed` so resume never re-processes or re-arms the same talk twice.

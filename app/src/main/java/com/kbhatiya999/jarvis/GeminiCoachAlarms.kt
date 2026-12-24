@@ -43,7 +43,8 @@ object GeminiCoachAlarms {
         val nm = app.getSystemService(NotificationManager::class.java)
         val now = System.currentTimeMillis()
         cancel(app, item.id)
-        if (item.remindersUndone || item.answer != null || item.needsConfirm || item.dueMs == null) return null
+        if (item.remindersUndone || item.answer != null || item.needsConfirm) return null
+        val due = item.dueMs ?: return null
 
         val notifWarning = when {
             nm == null || !nm.areNotificationsEnabled() ->
@@ -57,7 +58,7 @@ object GeminiCoachAlarms {
         val preAt = item.preNudgeAtMs
         if (!item.preNudgeSent && !item.preNudgeDismissed && preAt != null && preAt > now) {
             val safePre = VoiceSnapshot.nextQuietEndMs(app, preAt)
-            if (safePre < item.dueMs) {
+            if (safePre < due) {
                 val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safePre)
                 if (res != null) scheduleError = res
             }

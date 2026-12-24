@@ -429,12 +429,14 @@ object GeminiTalkController {
                 // W32 + W33 + Fix #5: keep typed words locally (reusing recent matching coach item on repeat taps).
                 if (words.isNotBlank() && !reuseKeptItem) {
                     val normKey = GeminiTalk.normalizeKey(words)
+                    // The stored title is only the first line, so compare the full kept words.
+                    val keptWords = PhoneFaint.list(app).associate { it.id to it.words }
                     val duplicate = GeminiTalkStore.coachItems(app).firstOrNull { item ->
                         !item.fromMemory &&
                             item.answer == null &&
                             !item.remindersUndone &&
                             now - item.createdMs < GeminiTalk.UNDATED_OFFER_MS &&
-                            GeminiTalk.normalizeKey(item.title) == normKey
+                            GeminiTalk.normalizeKey(keptWords[item.id] ?: item.title) == normKey
                     }
                     if (duplicate == null) {
                         val kept = PhoneFaint.addTyped(app, words, source = "gemini", syncAlarms = false)
@@ -676,7 +678,6 @@ object GeminiTalkController {
                 latestVersion = latestVersion,
                 timedOut = false,
                 arrived = arrived,
-                coachProcessed = true,
             )
         }
         if (!updatedOk) return
@@ -687,6 +688,8 @@ object GeminiTalkController {
         // Fix #3: only process coaching suggestions ONCE per talk, and ask "Remind me?" for memory items (never auto-arm).
         if (!alreadyProcessed && pending.words.isNotBlank() && arrived.isNotEmpty()) {
             val matchedIds = GeminiTalk.strongMatchArrived(pending.words, arrived).map { it.id }.toSet()
+            // An unrelated sync must not use up this talk's one chance to offer reminders.
+            if (matchedIds.isNotEmpty()) GeminiTalkStore.updatePendingIfMatch(context, attemptId) { it.copy(coachProcessed = true) }
             val now = System.currentTimeMillis()
             val existingCoach = GeminiTalkStore.coachItems(context)
             for (e in arrivedEntries) {
