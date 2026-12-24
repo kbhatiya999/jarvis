@@ -143,3 +143,13 @@ The button was found at once and Jarvis said honestly that it could not check. T
 | W36 | Do not offer "Gemini app" or "Use app" when the app is not installed; say what "Change" changes | Both were offered beside "not installed" |
 
 Also: "Memory is not signed in" appears twice in the same card. The database sign-in can already use Aura's credentials file (**Choose the .txt file**); the emulator has no Drive in its file list, so that was not tried.
+
+## Paste once, then pick the database file up by itself (owner's idea, 2026-12-24)
+
+| To-do | What |
+|---|---|
+| W37 | After a paste, offer (never silently) to keep a copy in Drive, remember it and read it next time; open its folder in the Drive app or on the web |
+
+Today: **Paste copied text** fills the form, **Save a copy (Google Drive)…** writes the file where the person chooses, and **Choose the .txt file** reads it back. Nothing remembers the file, and Jarvis does not open a Drive folder.
+
+The proxy wants not to paste again (new phone, reinstall), does not care about opening the folder, and would be put off by silent saving, a request for all Drive files, another sign-in, a stale file picked up silently, or the password on screen. They want to be asked, told which Google account, and able to remove it.
