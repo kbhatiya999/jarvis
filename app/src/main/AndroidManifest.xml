@@ -39,6 +39,8 @@
         <receiver android:name=".WakeReplyReceiver" android:exported="false" />
         <!-- T17 + Piece A A6: Silent "Done" / "Not now" and faint-date "Yes" / "Wrong date" actions on reminder notifications. -->
         <receiver android:name=".ReminderActionReceiver" android:exported="false" />
+        <!-- 145/40.54 Cancels the 5-minute leave-now retry when the person swipes the alert away. -->
+        <receiver android:name=".LeaveDismissReceiver" android:exported="false" />
         <receiver android:name=".AgentRearmReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />

@@ -38,6 +38,8 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.FaintAlarms
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.LeaveAlarms
+import com.kbhatiya999.jarvis.Notices
 import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.Letter
@@ -96,9 +98,12 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
 
     val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
         FaintAlarms.sync(context)
+        LeaveAlarms.rearm(context)
     }
     LaunchedEffect(Unit) {
+        Notices.ensure(context)
         FaintAlarms.sync(context)
+        LeaveAlarms.rearm(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -129,11 +134,13 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
         if (dow == Calendar.SUNDAY) 7 else dow - 1
     }
     val armWarning = remember(faintRev, current.faintItems) {
-        if (current.faintItems.any { (it.state == Faint.State.FAINT || it.state == Faint.State.YES) && it.dateMs != null }) {
+        val faintWarn = if (current.faintItems.any { (it.state == Faint.State.FAINT || it.state == Faint.State.YES) && it.dateMs != null }) {
             FaintAlarms.armWarning(context)
         } else {
             null
         }
+        val leaveWarn = LeaveAlarms.armWarning(context)
+        listOfNotNull(faintWarn, leaveWarn).distinct().joinToString(" · ").takeIf { it.isNotEmpty() }
     }
     val note = remember(current, hour, length, dayOfWeekIso) {
         Letter.compose(

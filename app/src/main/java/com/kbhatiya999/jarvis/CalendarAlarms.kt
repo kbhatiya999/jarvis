@@ -56,6 +56,13 @@ object CalendarAlarms {
         app?.let { context -> scope.launch { sync(context) } }
     }
 
+    /** Immediately replan calendar and leave alarms from the local phone copy (works offline and in Payment mode). */
+    internal fun replanNow(context: Context) {
+        val target = context.applicationContext
+        app = target
+        scope.launch { sync(target) }
+    }
+
     /** Reads everything upcoming again, then sets the alarms. Never throws. */
     suspend fun refresh(context: Context) {
         app = context.applicationContext
@@ -86,10 +93,12 @@ object CalendarAlarms {
     }
 
     private fun plan(context: Context, reads: LivingPhoneData, sources: LivingPhoneData.CalendarSources) {
-        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
+        // Replan even in Payment mode so deleted/moved appointments never ring at the old time.
         val zone = ZoneId.systemDefault()
         val now = sources.nowMs
         val wanted = LinkedHashMap<String, Alarm>()
+        val leaveWanted = ArrayList<LeaveAlarms.Entry>()
+        val useLeaveAlarms = com.kbhatiya999.jarvis.living.FirstPiece.on(context)
         for (i in 0..DAYS) {
             val day = reads.expandCalendar(sources, RoutineSchedule.Day.ofEpochDay(sources.today.epochDay + i))
             for (a in day.appointments) {
@@ -98,7 +107,12 @@ object CalendarAlarms {
                 val time = Instant.ofEpochMilli(a.occurrenceStartMs).atZone(zone).toLocalTime()
                 val text = if (a.isBill) "Bill due at %02d:%02d".format(time.hour, time.minute) else "Appointment at %02d:%02d".format(time.hour, time.minute)
                 val sensitive = a.isBill || PrivacyPolicy.isSensitive(a.visibility, a.title, text)
-                add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, text, sensitive), now)
+                // 145/40.54 Behind First piece, appointments with a leave time hand over to LeaveAlarms (never both).
+                if (useLeaveAlarms && a.leaveMin != null && lead > 0L) {
+                    leaveWanted.add(LeaveAlarms.entryFor(a.id, at, a.occurrenceStartMs, a.title, a.isBill, sensitive))
+                } else {
+                    add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, text, sensitive), now)
+                }
             }
             for (d in day.hardDeadlines) {
                 val due = Instant.ofEpochMilli(d.occurrenceDueMs).atZone(zone)
@@ -108,6 +122,7 @@ object CalendarAlarms {
                 add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, text, sensitive), now)
             }
         }
+        LeaveAlarms.plan(context, if (useLeaveAlarms) leaveWanted else emptyList())
         reportMissed(context, Agent.LATE_GRACE_MS)
         val store = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val scheduler = AlarmScheduler(context)

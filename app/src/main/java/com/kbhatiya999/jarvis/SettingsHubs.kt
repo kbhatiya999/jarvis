@@ -152,6 +152,7 @@ fun AdvancedSettingsScreen(vm: JarvisViewModel) {
             ) {
                 com.kbhatiya999.jarvis.living.FirstPiece.set(context, it)
                 firstPiece = it
+                CalendarAlarms.replanNow(context)
             }
         }
         Group("Search & repair") {
