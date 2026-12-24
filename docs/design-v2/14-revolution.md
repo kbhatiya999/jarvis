@@ -146,27 +146,34 @@ Owner: "I shift something parent then still child objects chase me." [Pictures](
 
 **Seeing it.** A thing you can finish is one outlined card with its **jobs** inside the line. Nothing outside the line belongs to it. There are only two levels: a side of life that never ends (Home, Car) is a small word above, and a job holds nothing. A job seen elsewhere carries its thing's name under it. Closed, the card shows edges stacked beneath and "7 jobs". The words parent, child, project and next action never appear.
 
-**Putting it off: fold it, once.** Say "not the repaint till March", or touch **Not until...** on the card. The card folds shut and its jobs go with it. **Anything that would still cost you sticks out of the fold**, in orange, before you lift or say Yes. Then one line and Undo: "Repaint sleeps till 2 March. The visit on 5 January and the 4,200 hire bill still ring." No question per job.
+**Proxy's verdict on this section (imagined, not tested): gets it, would use it.** Fixed dates and bills do ring. Its changes are applied below and not judged again.
+
+**Putting it off: fold it, once.** Say "not the repaint till March", or touch **Not until...** on the card. A vague answer is fine: "after Easter" shows the day it picked, faint, to fix; "when we have money" gets no invented date and is asked about in the weekly letter. The card folds shut and its jobs go with it. **Anything that would still cost you sticks out of the fold**, in orange, before you lift or say Yes. Then one line and Undo, and the shut card reads "**Back in March. 2 still ringing**". No question per job.
 
 **Does a fixed appointment or a bill inside still ring? Yes**, with its usual early warnings. Putting a thing off never cancels what someone else expects of you.
 
+**Orange lines say what you must do, and never look sorted.** "Dave is still booked for the 14th. Ring him?" No tick, no calm colour: folding dealt with the thing, not with Dave. Each is answered there: **Keep it**, **I've cancelled it** (or **Paid**), or the call or draft. Unanswered ones stay orange. When there are none it says "**Nothing I know of still needs you**", never "nothing to do".
+
 | Inside the folded thing | What happens |
 |---|---|
-| Appointment or visit at a set time; bill, renewal or form with a due date; medicine; anything you marked "must ring" | **Sticks out and rings.** |
+| Appointment at a set time; someone coming to the house; bill, renewal or form with a due date; anything that expires; a deposit you paid; money owed to you; medicine | **Sticks out and rings.** |
 | A date read but not confirmed | Sticks out; rings marked "not confirmed". |
-| Something another thing needs | Sticks out with the reason ("Mum's stay needs the paint dry"); quiet until you touch **Keep**. |
-| Waiting on someone | Listed, quiet; **Keep chasing** keeps it. Jarvis can draft "we have put this off" for you to send. |
+| Anything for family or a pet | Sticks out before your Yes, even if it has no date. |
+| Something another thing needs | Sticks out with the reason ("Mum's stay needs the paint dry"); quiet until you touch **Keep it**. |
+| Other waiting on someone | Quiet; **Keep chasing** keeps it. |
 | Your own jobs, days and habits | Quiet. |
 
-If the rules cannot tell which it is, it rings. Each orange line has **Quiet this too**, one at a time, saying what it may cost. Silencing does not cancel the appointment; Jarvis can draft the message.
+If the rules cannot tell which it is, it rings. You can quiet one, one at a time, told what it may cost. Silencing does not cancel anything; Jarvis can draft the message.
+
+**A reply does not wake it all.** When you tell Jarvis, or share the message, that someone answered, one line says so ("Ravi's quote came. Repaint stays till March") and only that job is open to you. Jarvis does not read your messages by itself.
 
 **Quiet is worked out, never written.** No job's date or state is changed. A job is quiet because what holds it is folded, checked again at the moment anything would ring or show. So a job added later is quiet too ("Added inside Repaint, asleep till March. Wake it?"), and Undo is exact. Already-showing notices and widget lines for those jobs go at once. A copy of a date in another app, such as a calendar, will still remind.
 
-**Every quiet thing says why:** "Quiet because Repaint sleeps till 2 March. **Wake all · Just this one**." A job with its own later date keeps it after the thing wakes.
+**Every quiet thing says why:** "Quiet because Repaint sleeps till 2 March. **Bring it all back · Bring back just this**." A job with its own later date keeps it after the thing wakes.
 
 **From a notice.** "Not until..." on one job puts off that job only, and the receipt offers **All of Repaint too** and Undo. This is where the chasing usually starts.
 
-**Waking.** One line on the note, not seven notices: "Repaint is back. Start with: measure two walls." A day of your own that passed while it slept is shown as "was 12 January", never late. This is how the dates "move with it" without being rewritten.
+**Waking.** A few days before, one silent line on the note: "Repaint comes back Tuesday. Still right?" Then on the day one line, not seven notices: "Repaint is back. Start with: measure two walls." A day of your own that passed while it slept is shown as "was 12 January", never late. This is how the dates "move with it" without being rewritten.
 
 **Never lost.** See all counts it as one line with its number inside, and the weekly letter names what is asleep, including things folded with no date. **Finished** and **Not doing it** fold the same way, with the same orange lines, after a skippable "keep anything?".
 
