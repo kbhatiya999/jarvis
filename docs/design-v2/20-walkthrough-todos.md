@@ -56,3 +56,20 @@ After the key was replaced with a free-tier one (the person pasted it; Save key 
 | W22 | Clear the old failure as soon as the key changes | The "credits ran out" card stayed on the home screen |
 
 W19 and W21 are D-130 (free tier). Causes are not yet found.
+
+## A key from another email, on another device (owner's need, tried by the proxy 2026-12-24)
+
+**Owner:** keep Gemini keys in one bucket per email. Those other emails are only for keys, not for Gemini in the app. The email may be signed in only on another device.
+
+**Today:** up to 5 keys, More, "Add a key from another account", and an "Opens Google as" email per key. No list by email and no help with another device. The proxy was stuck: "I don't know how it can be done."
+
+| No. | To-do | The proxy's wish |
+|---|---|---|
+| W23 | List keys under their email; "Add another email" leaves the main one and the Gemini app's account alone | "Change" looks like it swaps the main email |
+| W24 | "Open on my other device": the key page as a square code or link | So the laptop opens the right page |
+| W25 | Bring the key back without email or chat | "Point my phone at the laptop, or a copy that vanishes"; would not trust it in mail |
+
+Ways to do W25, not yet chosen:
+- The phone serves a one-time page on the home Wi-Fi; the laptop pastes the key there. Needs care: plain Wi-Fi traffic can be read unless it is encrypted.
+- Skip the other device: sign in to that email in a private tab on the phone, copy, paste, close the tab. Nothing to build but the words.
+- Scan a code on the laptop screen. Google's key page shows none, so the laptop would need a helper page.
