@@ -51,6 +51,8 @@ internal object Redraw {
 
     var shape by mutableStateOf<Shape>(Shape.Day)
     var swampAsked by mutableIntStateOf(0)
+    /** W30: Mirrored text from [RedrawBar] so "Talk it over with Gemini" takes what is typed. */
+    var draftWords by mutableStateOf("")
 
     fun why(): String? = when (val s = shape) {
         Shape.Day -> null
@@ -217,6 +219,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                     }
                 }
                 if (shown.doors.isNotEmpty()) LivingButtons { shown.doors.forEach { d -> LivingButton(d.label) { host.open(LivingRoute.Handover) } } }
+                GeminiTalkHomeSection(vm)
                 if (FirstPiece.on(context)) LivingButtons { LivingButton("Note") { host.open(LivingRoute.Note) } }
                 if (savedPlan != null) {
                     LivingButtons {

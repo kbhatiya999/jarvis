@@ -91,7 +91,12 @@ object PhoneFaint {
         readLocked(fileOf(context.applicationContext))?.items.orEmpty()
     }
 
-    fun addTyped(context: Context, rawWords: String, source: String = "typed"): Faint.Item? {
+    fun addTyped(
+        context: Context,
+        rawWords: String,
+        source: String = "typed",
+        syncAlarms: Boolean = true,
+    ): Faint.Item? {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return null
         val parsed = parseDateWords(clean)
@@ -104,7 +109,7 @@ object PhoneFaint {
             nowMs = System.currentTimeMillis(),
             unsure = parsed.first == null && looksDated(clean),
         )
-        return if (mutate(context) { it + item }) item else null
+        return if (mutate(context, syncAlarms = syncAlarms) { it + item }) item else null
     }
 
     fun add(context: Context, item: Faint.Item): Boolean = mutate(context) { it + item }

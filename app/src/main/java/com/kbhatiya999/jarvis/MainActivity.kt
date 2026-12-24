@@ -228,6 +228,8 @@ class MainActivity : ComponentActivity() {
         jarvis.relay.pollAsync()
         // v3: run what was waiting, and see what the Gemini app wrote since a hand-off.
         jarvis.memory.onAppOpened()
+        // W31: Check whether a recent Gemini hand-off saved when returning to Jarvis later.
+        GeminiTalkController.onReturnedToJarvis(applicationContext)
         // 86/1.3 and on opening the app.
         lifecycleScope.launch { CalendarAlarms.refresh(applicationContext) }
         // 42/1.1 Opening Jarvis while unlocked triggers the morning check-in if it hasn't fired yet.
