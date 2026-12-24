@@ -48,9 +48,68 @@
 5. **Load can leave you.** **Ask Meera** writes the message; you send it. **Not doing it** strikes it and keeps it. **Put it down** takes a worry away until the time you choose.
 6. **The fold is the depth.** Closed is the note; open like a book, the story behind what you touched.
 
+## How it looks: white, composed for the moment (2026-12-24, not yet judged)
+
+**White by default**; dark only if you choose it. Large heavy headlines, soft rounded blocks, one floating bar for Write, Calm me, Get help, Quiet.
+
+**The AI composes the page inside a fence**: A2UI-shaped messages over our own blocks (headline, block, faint proposal, comparison, draft, wheel, slider, photo stop, count). Rules first place what must show; the model only orders, words and shapes the rest by item number, and the app fills in names, dates and amounts. A page missing a must-show item or using an unknown block is thrown away for the rules' page, which is also the offline page. The model never writes lock screen or notice words and never sees hidden things. Nothing rearranges while you read. A composed morning page is one call (estimate 2,000 tokens in, 500 out).
+
+## Past the button
+
+You handle the thing itself. Buttons stay as the second way, not the only one.
+
+| Move | What it does | Tap and screen reader way |
+|---|---|---|
+| Strike through a line | Done | Tap the line: Done. A custom action. |
+| Trace a faint proposal | Yes; it inks as you go | Yes |
+| Pull a time or date | A wheel with notches you feel | Named steps or typing; announced as a slider |
+| Drag along an amount | How much came back | All, none, or type |
+| Carry a line onto a time or person | Not until, or a draft for them | Tap the line: the same names |
+| Hold a finger and speak | "Make it Friday", about that thing | Say its name |
+| A card changes shape | Proposal, receipt, one line with Undo | The new state is announced |
+| Slide a knob to the end | Delete for good only | Two-step confirm |
+
+**Rules that stop accidents** (from [WCAG pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) and [dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements)): nothing happens on touch-down; lift to act, slide back to cancel; every drag has a single-tap way; every change has Undo. Jarvis never sends or pays: a gesture only opens the draft or your app. Get help is tap only.
+
+**Finding them:** a draggable word is underlined, and the first one of each kind moves once by itself. A missed gesture costs nothing, since the tap is there.
+
+**Feel:** ticks on each notch and at the point where letting go will act, using Android's [standard feedback](https://developer.android.com/develop/ui/views/haptics/haptics-apis), which follows the phone's touch setting. Screen readers get [custom actions](https://developer.android.com/develop/ui/compose/accessibility/semantics). Reduced motion stops the movement, not the function. Not tested on any person or phone.
+
+## The family of notices
+
+| Form | Moment | Grows into | Done without opening |
+|---|---|---|---|
+| Glance, one silent line | Minor news | Folds into the note | Nothing needed |
+| Note, stays and expands | The day | A tall card | Reply by typing, talk |
+| Countdown, live | Leave-by | Full card when nearly up | Left, 5 more |
+| Trip, live with a filling bar | "I'm out" | Next item each tick | Got it, skip |
+| Proposal | Something to agree | Receipt, then one line | Yes, wrong date, undo |
+| Ringing, not confirmed | Its time | Receipt | Step the day, type it |
+| Person | A debt or a reply | Draft | Softer, open in messages |
+| Question run | Weekly three | Next question in place | Answer |
+| Tools | Microphone, music, fault | | Stop, pause, fix |
+| Full screen | Urgent and locked | | Later, unlock |
+| Sign reset | Someone asked | Returns until answered | Stop |
+
+At most one rings at a time; only timed things make a sound. Limits: a notice allows [taps, a custom layout](https://developer.android.com/develop/ui/views/notifications/custom-notification) and a reply box, **not dragging**; some versions guarantee only 48, 88 and 252 dp of height (closed, popped up, open). [Countdown numbers](https://developer.android.com/develop/ui/views/notifications/metric-style) need Android 17; live notices are for something in progress, not the all-day note.
+
+## Over other apps, reopened
+
+I earlier proposed removing this. With drag now central, it is worth offering again. **The owner chooses.**
+
+| | Without the permission | With it (off at first) |
+|---|---|---|
+| Get | Heads-up cards, a bubble you make | Also an edge handle you pull, a time pill, drop-to-share, the persona view (ADR-034) |
+| Drag, ink, strike over another app | No | Yes |
+| Cost | Nothing | A sensitive permission; banking apps may object, so Payment mode or knowing the front app comes back |
+
+Pass-through overlays are [restricted since Android 12](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events), so ours are small windows you touch, never see-through layers over another app's buttons. Over other apps money, health and family stay unnamed. **Recommendation:** offer it, off, for the handle and the persona view only.
+
+The separate list of what Android allows (18-surfaces.md) was not there when this was written; check these forms against it.
+
 ## Nothing goes missing
 
-- The note is written by rules from what is stored, not by a model, so a model cannot leave something out.
+- What must show is placed by rules from what is stored, so a model cannot leave it out.
 - Its last line always reads like "5 here. **See all 53**."
 - **See all** unrolls the note into one long page: every thing, one line each, in sentences' order (today, coming, waiting, not yet decided, stuck, saved, finished), with typing to jump. No tabs or filters. It is honestly a list; the worry is worth it.
 - **A faint date still rings**, marked "not confirmed", with **Yes** and **Wrong date** on the reminder itself; the new date can be typed right there. Locked, it says only "Important reminder, not confirmed". Waiting for your Yes must never cost a date. A date in words not yet read cannot ring, and the note says so.
@@ -179,6 +238,16 @@ Each part was asked "do we need this at all?". Counted from the code. **Every re
 ## Today or later, and cost
 
 Today: the note, faint writing, the photo stop, on-phone text reading for print, widget, tile, reply box, fold. Later: [A2UI in Compose](https://developer.android.com/develop/ui/compose/agentic) (alpha), good on-phone speech (Hindi [beta](https://developers.google.com/ml-kit/genai/speech-recognition/android)), an on-phone model. The note costs no call; capture one (about 1,500 tokens in, 100 out, estimated in [9-redraw.md](9-redraw.md)); photo and weekly letter one each. Free daily limits not verified.
+
+## What we took from 2027 Android, and refused
+
+| Seen | Took | Refused |
+|---|---|---|
+| [A2UI 1.0](https://developers.googleblog.com/en/a2ui-10-build-delightful-fast-reliable-agentic-experiences/), 11 Nov 2026 | Message shape and component fence | Its [Compose library](https://developer.android.com/jetpack/androidx/releases/a2ui-compose) for now: alpha, still 0.9.1 |
+| [Material 3 Expressive](https://blog.google/products-and-platforms/platforms/android/material-3-expressive-android-wearos-launch/) (2025) | Springy motion, shape morphing, haptics on snapping, live notices | Blur (battery, half-shown private words), wallpaper colours, shapes with no meaning |
+| [Metric style](https://developer.android.com/develop/ui/views/notifications/metric-style), Android 17 | The leave-by countdown | Using it for the all-day note |
+| [App bubbles](https://android-developers.googleblog.com/2026/06/Android-17.html) | Jarvis over apps with no permission | |
+| [Best of Play 2026](https://blog.google/products-and-platforms/platforms/google-play/best-of-play-awards-2026) (summaries only): Wispr Flow, Notability | Speak from anywhere; a page you write on | Streaks and daily puzzles |
 
 ## What still breaks something asked for
 

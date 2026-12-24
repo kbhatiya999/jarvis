@@ -2,319 +2,246 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Jarvis: a note and a press</title>
 <style>
-:root{--bg:#fbf8f1;--ink:#22201b;--dim:#8a8274;--line:#e5ded0;--go:#1d7350;--care:#a9501a;--pencil:#5f6b86;--page:#e6e1d6;--soft:#f0ebdf}
-@media(prefers-color-scheme:dark){:root{--bg:#16140f;--ink:#ece6da;--dim:#948c7e;--line:#322e25;--go:#5cc596;--care:#e3925a;--pencil:#9fb0d6;--page:#0b0a08;--soft:#232016}}
+:root{color-scheme:light;--bg:#fff;--ink:#16181c;--dim:#666d78;--tone:#f2f4f7;--line:#e4e7ec;--go:#0b7a55;--gosoft:#e3f5ec;--care:#b04a12;--caresoft:#fdeee2;--faint:#4f5fa8;--page:#e9ebef}
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:var(--page);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:24px}
-h1{font-size:24px}h2{font-size:18px;margin:32px 0 12px}p.i{color:var(--dim);max-width:640px}
+h1{font-size:26px}h2{font-size:19px;margin:36px 0 6px}.intro{color:var(--dim);max-width:680px;margin:4px 0 12px}
 .row{display:flex;flex-wrap:wrap;gap:24px}
 figure{width:360px}figcaption{font-size:13px;color:var(--dim);margin-top:8px}figcaption b{color:var(--ink)}
-.ph{height:788px;background:var(--bg);border:6px solid #111;border-radius:34px;overflow:hidden;display:flex;flex-direction:column}
-.clock{padding:14px 28px 0;font:12px system-ui;color:var(--dim)}
-.n{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 30px 6px;font:21px/1.45 Georgia,serif;min-height:0}
-.n p{margin-top:16px}.n small,.count{display:block;font:13px/1.5 system-ui,sans-serif;color:var(--dim)}
-.count{margin-top:22px;border-top:1px solid var(--line);padding-top:10px}
-u{text-decoration:none;border-bottom:2px solid var(--go);color:var(--go)}
-s{color:var(--dim)}em{font-style:normal;color:var(--pencil);border-bottom:2px dotted var(--pencil)}
-.c{color:var(--care)}.d{color:var(--dim)}.q{border-left:3px solid var(--line);padding-left:14px}
-.foot{display:flex;gap:24px;padding:14px 30px 22px;font:14px system-ui;color:var(--dim)}.foot span:first-child{margin-right:auto}
-.lock{background:#0f1419;color:#eee}
-.w{background:var(--bg);color:var(--ink);margin:0 14px 30px;border-radius:26px;padding:20px 22px;font:19px/1.45 Georgia,serif}
-.app{flex:1;background:repeating-linear-gradient(var(--soft) 0 52px,var(--bg) 52px 68px)}
-.press{border-top:2px solid var(--go);background:var(--bg);border-radius:28px 28px 0 0;padding:20px 28px 8px;font:20px/1.45 Georgia,serif}
-.press small{font:700 13px system-ui;color:var(--care);display:block;margin-bottom:8px}
-.msg{font:16px/1.5 system-ui,sans-serif;background:var(--soft);border-radius:18px 18px 4px 18px;padding:14px 16px;margin-top:16px}
-.type{background:var(--soft);border-radius:99px;padding:12px 18px;font:16px system-ui;margin-top:14px}
-.keys{height:230px;background:var(--soft);display:grid;place-items:center;color:var(--dim);font:13px system-ui}
-.breath{width:220px;height:220px;border-radius:50%;background:var(--go);opacity:.35;margin:auto;animation:b 9s ease-in-out infinite}@keyframes b{50%{transform:scale(1.4)}}
-.wide{width:740px}.wide .ph{height:720px;flex-direction:row}.leaf{flex:1;display:flex;flex-direction:column;min-width:0}.leaf+.leaf{border-left:2px solid var(--line)}
-.table{width:420px}.table .ph{height:640px}.table .top{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font:32px/1.35 Georgia,serif;padding:24px;border-bottom:3px solid var(--line)}
+.ph{height:788px;background:var(--bg);border:6px solid #1b1d21;border-radius:40px;overflow:hidden;display:flex;flex-direction:column}
+.clock{padding:14px 24px 0;font-size:12px;color:var(--dim);display:flex;justify-content:space-between;gap:8px}
+.n{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:12px 18px;gap:10px;min-height:0}
+.n.top{justify-content:flex-start}
+.hero{font-size:35px;line-height:1.08;font-weight:800;letter-spacing:-.02em;padding:6px 6px 10px}
+.big{font-size:24px;line-height:1.16;font-weight:750;letter-spacing:-.01em}
+.k{background:var(--tone);border-radius:26px;padding:14px 18px}
+.k.go{background:var(--gosoft)}.k.care{background:var(--caresoft)}
+.k.faint{background:var(--bg);border:2px dashed #aab4dd}
+.k.mine{border-left:6px solid var(--ink)}
+small{display:block;color:var(--dim);font-size:13px;line-height:1.35}
+em{font-style:normal;color:var(--faint);border-bottom:2px dotted var(--faint)}
+s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
+.w{text-decoration:none;border-bottom:3px solid var(--go);font-weight:800;padding:0 2px}
+.a{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.a.r{justify-content:flex-end}
+.a i{font-style:normal;font-weight:650;font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:99px;padding:10px 15px}
+.a i.y{background:var(--go);border-color:var(--go);color:#fff}
+.a i.x{background:var(--care);border-color:var(--care);color:#fff}
+.bar{margin:0 14px 18px;display:flex;align-items:center;gap:2px;background:var(--bg);border:1px solid var(--line);box-shadow:0 6px 20px #0001;border-radius:99px;padding:6px}
+.bar span{flex:1;text-align:center;font-size:13px;font-weight:600;padding:13px 2px}
+.bar span:first-child{background:var(--ink);color:#fff;border-radius:99px;flex:1.3}
+.size{display:inline-flex;background:var(--tone);border-radius:99px;padding:3px}.size b,.size span{padding:4px 10px;border-radius:99px;font-weight:600}.size b{background:var(--bg);color:var(--ink)}
+.shade{background:var(--tone)}
+.nt{background:var(--bg);border-radius:28px;padding:14px 18px}
+.nt .h{font-size:12px;color:var(--dim);display:flex;justify-content:space-between;margin-bottom:6px}
+.nt.care{background:var(--caresoft)}
+.metric{display:flex;gap:10px;margin-top:6px}.metric div{flex:1}.metric b{display:block;font-size:30px;line-height:1.1}
+.prog{height:10px;border-radius:9px;margin-top:12px;background:linear-gradient(90deg,var(--go) 62%,var(--line) 62%)}
+.seg{display:flex;gap:4px;margin-top:12px}.seg u{flex:1;height:10px;border-radius:9px;background:var(--line);text-decoration:none}.seg u.on{background:var(--go)}
+.chip{display:inline-block;background:var(--go);color:#fff;font-weight:700;border-radius:99px;padding:3px 10px;font-size:12px}
+.time{font-size:72px;font-weight:300;text-align:center;line-height:1.1;padding:20px 0}
+.field{background:var(--tone);border-radius:99px;padding:12px 18px;color:var(--dim);margin-top:10px}
+.lockbg{background:linear-gradient(#eef3ff,#fdf6ee)}
+.app{flex:1;background:repeating-linear-gradient(var(--tone) 0 52px,var(--bg) 52px 68px);position:relative;min-height:0}
+.sheet{border-radius:32px 32px 0 0;box-shadow:0 -8px 30px #0002;padding:16px 18px;display:flex;flex-direction:column;gap:10px;background:var(--bg)}
+.dot{width:60px;height:60px;border-radius:22px;background:var(--go);color:#fff;font:800 28px/60px system-ui;text-align:center}
+.keys{height:210px;background:var(--tone);display:grid;place-items:center;color:var(--dim)}
+.breath{width:230px;height:230px;border-radius:44% 56% 50% 50%;background:var(--go);opacity:.22;margin:auto;animation:br 9s ease-in-out infinite}@keyframes br{50%{transform:scale(1.3) rotate(60deg);border-radius:50%}}
+.wide{width:744px}.wide .ph{height:720px;flex-direction:row}.leaf{flex:1;display:flex;flex-direction:column;min-width:0}.leaf+.leaf{border-left:2px solid var(--line)}
+.finger{position:absolute;width:44px;height:44px;border-radius:50%;background:#16181c22;border:2px solid #16181c55;pointer-events:none}
+.rel{position:relative}
+/* gestures */
+.strike{position:relative;display:inline-block}.strike:after{content:"";position:absolute;left:0;top:52%;height:3px;background:var(--ink);width:0;animation:st 3.6s infinite}
+@keyframes st{20%{width:0}60%,90%{width:100%}100%{width:0}}
+.strike .finger{top:-10px;left:0;animation:sf 3.6s infinite}@keyframes sf{0%,20%{left:0}60%{left:calc(100% - 30px)}75%,100%{left:calc(100% - 30px);opacity:0}}
+.inking{background:linear-gradient(90deg,var(--gosoft) 50%,#fff 50%);background-size:200% 100%;animation:ik 3.6s infinite}
+@keyframes ik{0%,15%{background-position:100% 0}65%,92%{background-position:0 0}100%{background-position:100% 0}}
+.wheel{height:168px;overflow:hidden;text-align:center;font-weight:800;mask-image:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.wheel div{animation:wh 4s ease-in-out infinite}.wheel p{font-size:34px;height:56px;line-height:56px}
+@keyframes wh{0%,15%{transform:translateY(0)}55%,85%{transform:translateY(-112px)}100%{transform:translateY(0)}}
+.track{height:64px;border-radius:99px;background:var(--tone);position:relative;display:grid;place-items:center;color:var(--dim);font-weight:600}
+.knob{position:absolute;left:5px;top:5px;width:54px;height:54px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;animation:kn 4s infinite}
+@keyframes kn{15%{left:5px}60%,85%{left:calc(100% - 59px)}100%{left:5px}}
+.money{height:64px;border-radius:22px;background:linear-gradient(90deg,var(--gosoft) 60%,var(--tone) 60%);position:relative}
+.money:after{content:"";position:absolute;left:calc(60% - 4px);top:6px;bottom:6px;width:8px;border-radius:9px;background:var(--go)}
+.morph{animation:mo 6s infinite;overflow:hidden}
+@keyframes mo{0%,28%{min-height:190px;border-radius:30px;background:#fff;border:2px dashed #aab4dd}38%,66%{min-height:110px;border-radius:30px;background:var(--gosoft);border:2px solid var(--gosoft)}76%,100%{min-height:60px;border-radius:99px;background:var(--tone);border:2px solid var(--tone)}}
+.m1,.m2,.m3{display:none}.morph>div{animation:6s infinite}
+.morph .m1{display:block;animation-name:v1}.morph .m2{display:block;animation-name:v2}.morph .m3{display:block;animation-name:v3}
+.morph{display:grid}.morph>div{grid-area:1/1;align-self:center}
+@keyframes v1{0%,28%{opacity:1}32%,100%{opacity:0}}@keyframes v2{0%,32%{opacity:0}38%,66%{opacity:1}70%,100%{opacity:0}}@keyframes v3{0%,72%{opacity:0}78%,100%{opacity:1}}
+.edge{position:absolute;right:0;bottom:200px;width:12px;height:110px;border-radius:12px 0 0 12px;background:var(--go)}
+.peek{position:absolute;right:0;bottom:120px;width:280px;border-radius:30px 0 0 30px;box-shadow:0 8px 34px #0003;background:#fff;padding:16px;animation:pk 6s infinite}
+@keyframes pk{0%,15%{transform:translateX(268px)}35%,85%{transform:none}100%{transform:translateX(268px)}}
+.pill{position:absolute;top:10px;left:50%;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:99px;padding:9px 18px;font-weight:700;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){*,*:after{animation:none!important}.strike:after{width:100%}.m2,.m3{opacity:0}.peek{transform:none}}
 </style></head><body>
 <h1>A note and a press</h1>
-<p class="i">Invented data. Green underline: touch to act. Dotted blue: faint, worked out by Jarvis and waiting for your Yes. Plain: decided. Struck: what it was. The foot is the same everywhere. Revised after the proxy's verdict.</p>
+<p class="intro">Invented data. White by default. Green underline: a word you can drag or touch. Dashed blue: faint, waiting for your Yes. Grey circle: where the thumb is. Moving pictures stand still if your phone asks for reduced motion.</p>
 
-<h2>After the verdict</h2>
+<h2>Past the button: you handle the thing itself</h2>
+<p class="intro">Every move below also works by one tap on the same thing (it lists the same choices) and by screen reader actions. Nothing happens until you lift; slide back to cancel.</p>
 <div class="row">
-<figure><div class="ph"><div class="clock">First run · once</div><div class="n" style="font-size:19px">
-<p>What may leave this phone about your family, health and money?</p>
-<small>To understand you, words go to Google, which may use free-tier words to improve its products.</small>
-<p><u>Nothing I say</u><small>Only dates and times are understood.</small></p>
-<p><u>Not family, health or money</u><small>The phone spots these itself and will miss some.</small></p>
-<p><u>Send, names and amounts swapped</u><small>The subject still shows.</small></p></div></div>
-<figcaption><b>One early choice,</b> changeable by saying so.</figcaption></figure>
+<figure data-bar data-c="<b>Strike it.</b> Draw through a line and it is done. The line follows your thumb; lift early and nothing happens.">
+<div class="n"><div class="big"><span class="strike">Water the plants<span class="finger"></span></span></div><div class="big">Ring the bank</div><small>Struck lines stay a while. Touch one to bring it back.</small></div></figure>
 
-<figure><div class="ph"><div class="clock">Said just now</div><div class="n">
-<p>"Mum's sugar tablets run out Friday."</p>
-<p class="c">Sent to Google.</p>
-<small>Her name was swapped. It still shows that a parent takes medicine for sugar. This cannot be called back.</small>
-<p><em>Buy tablets by Thursday</em>. <u>Yes</u></p>
-<small>Next time, touch <u>Keep this here</u> first.</small></div></div>
-<figcaption><b>Told at the moment,</b> if you chose to send.</figcaption></figure>
+<figure data-bar data-c="<b>Ink it.</b> Trace along a faint proposal and it turns real, with rising ticks you feel. Or tap Yes.">
+<div class="n"><div class="k faint inking rel"><div class="big"><em>Buy tablets by Thursday</em></div><small>from what you said</small><span class="finger" style="right:40%;bottom:-6px"></span></div><div class="a r"><i>Not that</i><i class="y">Yes</i></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Said just now</div><div class="n">
-<p>"Fees for Nila go from the savings account."</p>
-<p class="go">Stayed on this phone.</p>
-<small>About a child and money. Kept as said; not read for meaning. <u>Set a date</u></small></div></div>
-<figcaption><b>Kept here.</b> Needs on-phone speech, or type it.</figcaption></figure>
+<figure data-bar data-c="<b>A time is a wheel.</b> Put your thumb on 8:10 and pull. Each notch ticks. Screen readers hear a slider: up, down.">
+<div class="n"><div class="big">Leave by <span class="w">8:10</span></div><div class="k wheel rel"><div><p class="d">8:00</p><p>8:05</p><p>8:10</p><p>8:15</p><p class="d">8:20</p></div></div><div class="a r"><i>8:00</i><i>8:05</i><i class="y">8:15</i><i>type it</i></div></div></figure>
 
-<figure><div class="ph"><div class="clock">9:00 · reminder</div><div class="n">
-<div class="msg" style="border-radius:22px"><small>Jarvis · not confirmed</small>Picnic on <em>24 March</em>?<br><small>From the school letter photo</small><p><u>Yes</u> · <u>Wrong date</u> · <u>Later</u></p><div class="type" style="background:var(--bg)">Right date…</div></div></div></div>
-<figcaption><b>Fixed where it rings.</b> Locked, it says only "Important reminder, not confirmed".</figcaption></figure>
+<figure data-bar data-c="<b>Money is a slider.</b> Drag to how much came back. Exact figure can be typed.">
+<div class="n"><div class="big">Anil paid <span class="w">300</span> of 500</div><div class="money rel"><span class="finger" style="left:54%;top:10px"></span></div><small>200 still owed. Chase again Saturday.</small><div class="a r"><i>All of it</i><i>None</i><i>type it</i></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Before it leaves</div><div class="n">
-<div class="msg">Photo: school letter<br>Dear parent of <b style="background:var(--ink);color:var(--ink)">Nila</b>, Class 4<br>Picnic on 24 March. Fee 300 by the 18th.<br><small>Drag your thumb to cover more</small></div>
-<p><u>Send words only</u> · <u>Send picture</u> · <u>Keep on phone</u></p>
-<small>"Words only" is read on this phone first, names hidden.</small></div></div>
-<figcaption><b>The stop before any photo.</b></figcaption></figure>
+<figure data-bar data-c="<b>Drag it onto a time or a person.</b> Pick up a line: times and people rise under the thumb. A person only gets a draft.">
+<div class="n"><div class="k rel" style="transform:rotate(-2deg);box-shadow:0 12px 30px #0002">Ring the painter<span class="finger" style="right:20px;bottom:-14px"></span></div><div style="height:40px"></div><div class="a r"><i>Tonight</i><i>Saturday</i><i>January</i></div><div class="a r"><i>Ask Meera</i><i>Ask Ravi</i></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Fix one thing</div><div class="n">
-<p>Picnic <em style="background:var(--soft)">24 March</em>. Fee <em>300</em> by <em>the 18th</em>.</p>
-<p class="d" style="font-size:17px">Picnic date: <u>23</u> · <u>25</u> · <u>type it</u></p>
-<p><u>Yes</u></p>
-<small>Until Yes, the 16th still rings, marked "not confirmed".</small></div></div>
-<figcaption><b>"Not that" for one date.</b> The rest stays. A faint date still rings.</figcaption></figure>
+<figure data-bar data-c="<b>Touch and talk.</b> Hold a finger on anything and say what to do with it.">
+<div class="n"><div class="k" style="outline:3px solid var(--go)">Ravi, Thursday 10:00<div class="rel"><span class="finger" style="right:30px;top:-6px"></span></div></div><div class="k faint" style="margin-top:26px">"make it Friday"<br><em>Friday 10:00</em><div class="a"><i class="y">Yes</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">9:12</div><div class="n">
-<p class="d">You typed: dentist</p>
-<p>Two. Which one?</p>
-<p style="font-size:26px">Mum's: Tue 17 March, 4:30</p><small>You said, 2 March</small>
-<p style="font-size:26px">Yours: 12 May, 10:00</p><small>Photo of the clinic card</small>
-<p class="d">You typed: passport</p>
-<p style="font-size:26px">Yours: blue folder, top shelf</p>
-<small>You said, 9 January, two months ago. <u>Still right?</u></small></div></div>
-<figcaption><b>Small facts.</b> Whose, and where from. Two answers are both shown; nothing is guessed.</figcaption></figure>
+<figure data-bar data-c="<b>It becomes the next thing.</b> A proposal turns into a green receipt, then folds into one line with Undo.">
+<div class="n"><div class="k morph"><div class="m1"><div class="big"><em>Picnic, 24 March</em></div><p>Fee 300 by the 18th</p></div><div class="m2"><div class="big g">Set.</div><small>Rings on the 16th</small></div><div class="m3">Picnic set. <span class="w">Undo</span></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">All 53 · type to jump</div><div class="n" style="font-size:17px;justify-content:flex-start">
-<p><b>Today, 4.</b> Leave 8:10. Trip fee. Eye check, 11. Figures.</p>
-<p><b>Coming, 9.</b> Picnic 24 Mar. Bill Friday. <u>7 more lines</u></p>
-<p><b>Waiting, 3.</b> Anil 500. Painter's quote. Meera.</p>
-<p><b>Not decided, 3.</b> <em>Loft damp.</em> <em>Tap.</em> <em>Cap.</em></p>
-<p><b>Stuck, 1.</b> Loft damp has no first step.</p>
-<p><b>Saved, 25. Finished or not doing, 8.</b></p>
-<small>4 + 9 + 3 + 3 + 1 + 25 + 8 = 53. Scroll for every line.</small></div></div>
-<figcaption><b>See all 53.</b> Nothing can be hiding.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">For "Get help"</div><div class="n">
-<p>On a bad day, one tap can ring someone you trust. Who?</p>
-<p><u>Choose from contacts</u></p>
-<p class="d">Nothing is ever sent to them or called unless you tap. They are not told you chose them.</p></div></div>
-<figcaption><b>Your choice, stays yours.</b></figcaption></figure>
+<figure data-bar data-c="<b>Deleting for good is never a swipe.</b> Slide the knob all the way and lift. Slide back to stop. A screen reader gets a two-step confirm. Jarvis never sends or pays: it opens your app.">
+<div class="n"><div class="hero">Delete "old passwords note" for ever?</div><div class="track">Slide to delete<span class="knob">›</span></div><div class="a r"><i>Keep it</i></div></div></figure>
 </div>
 
-<h2>The note</h2>
+<h2>The family of notices</h2>
+<p class="intro">One thing each, private words hidden when locked, answers act on lifting, nothing outward or destructive from a notice. Android does not allow dragging inside a notification: there you get taps, typed replies and a card that changes in place.</p>
 <div class="row">
-<figure><div class="ph lock"><div class="n" style="justify-content:flex-start;font:64px system-ui;text-align:center">7:05</div>
-<div class="w"><b>Important reminder.</b><br><span class="d" style="font-size:15px">Unlock to read.</span></div></div>
-<figcaption><b>Locked.</b> Nothing about money, health or family.</figcaption></figure>
+<figure data-c="<b>1 Glance</b> (one line, silent) and <b>2 Note</b> (tall, stays, expands). The note is today; pull it open.">
+<div class="clock"><span>13:00</span></div><div class="n top shade"><div class="nt"><div class="h"><span>Jarvis · glance</span></div>Painter replied. Folded into today's note.</div><div class="nt"><div class="h"><span>Jarvis · today · no sound</span><span>▴</span></div><div class="big">Two totals before five</div><p style="margin-top:10px">14:00 <b>Figures</b></p><p>16:30 <b>Children</b></p><p>18:00 <b>Washers, hardware shop</b></p><small>2 wait for your yes</small><div class="a"><i>Talk</i><i>Open</i></div><div class="field">Write to Jarvis…</div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Thursday, 7:06 &nbsp; Short · <b>Usual</b> · Long</div><div class="n">
-<p>Leave by <b>8:10</b> for sports day.</p>
-<p>The <span class="c">trip fee is due today</span>. <u>Open the school app</u>.</p>
-<p>Your mum's eye check is at eleven. Take her old glasses.</p>
-<p><u>Anil</u> has owed you 500 for ten days. <u>I wrote him a line</u>.</p>
-<span class="count">5 here. <u>3 not decided</u> · <u>1 stuck</u> · <u>See all 53</u></span></div></div>
-<figcaption><b>Usual day.</b> The count adds up.</figcaption></figure>
+<figure data-c="<b>3 Countdown, live.</b> Big numbers, status chip and always-on screen (Android 17).">
+<div class="clock"><span class="chip">12 min</span><span>7:58</span></div><div class="n top shade"><div class="nt"><div class="h"><span>Jarvis · live</span></div><div class="metric"><div><b>12</b><small>minutes</small></div><div><b>8:10</b><small>leave</small></div></div><div class="prog"></div><div class="a"><i class="y">Left</i><i>5 more</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Monday, 7:10 &nbsp; <b>Short</b> · Usual · Long</div><div class="n">
-<p style="font-size:30px">Just this: your mum's medicine at nine.</p>
-<p class="d">The rest is safe, 14 things. <u>A bit more</u></p></div></div>
-<figcaption><b>Swamped.</b> Touch "Short". Less to read, nothing moved, nothing called late.</figcaption></figure>
+<figure data-c="<b>4 Trip, live.</b> Started by 'I'm out'. Each tap ticks a thing and the bar fills.">
+<div class="clock"><span class="chip">2 of 5</span><span>17:55</span></div><div class="n top shade"><div class="nt"><div class="h"><span>Jarvis · out</span></div><div class="big">Next: off-white paint</div><small>Hardware shop</small><div class="seg"><u class="on"></u><u class="on"></u><u></u><u></u><u></u></div><div class="a"><i class="y">Got it</i><i>Skip</i><i>Home</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="app"></div><div class="press"><small>Listening. Tap to stop</small>"Plumber's Friday now, not Thursday. And washers."
-<p style="margin-top:12px">Ravi: <s>Thursday</s> <em>Friday at ten</em><br><em>Washers</em>, <em>hardware shop</em></p><p><u>Yes, both</u> · <u>Not that</u></p></div></div>
-<figcaption><b>Press, and the page builds as you talk.</b> Still faint: heard is not decided.</figcaption></figure>
+<figure data-c="<b>5 Proposal that morphs.</b> Faint, then Yes, then a receipt, in the same spot.">
+<div class="clock"><span>16:10</span></div><div class="n top shade"><div class="k morph" style="background:#fff"><div class="m1"><small>From your photo</small><div class="big"><em>Picnic 24 March</em></div><div class="a"><i class="y">Yes</i><i>Wrong date</i></div></div><div class="m2"><div class="big g">Set</div><small>Rings on the 16th</small></div><div class="m3">Picnic set · <span class="w">Undo</span></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Thursday, 13:22 · judging 2 of 3</div><div class="n">
-<p class="d">You said on Tuesday: "it's damp up in the loft."</p>
-<p><em>A job: fix the loft damp.</em></p>
-<p><em>First step: photograph the wet corner.</em></p>
-<p><em>Done when: dry after a rain.</em></p>
-<p><u>Yes</u> · <u>Not that</u> · <u>Just keep it</u> · <u>Another day</u> · <u>Not doing it</u></p><small>"Not doing it" is kept and can be brought back.</small></div></div>
-<figcaption><b>Ruling.</b> It arrives chewed. You judge, never file.</figcaption></figure>
+<figure data-c="<b>6 Ringing, not confirmed.</b> Fixed where it rings, by steps or typing.">
+<div class="clock"><span>9:00</span></div><div class="n top shade"><div class="nt care"><div class="h"><span>Jarvis · not confirmed</span></div><div class="big">Picnic on 24 March?</div><small>school letter photo</small><div class="a"><i>− day</i><i>+ day</i><i class="y">Yes</i></div><div class="field">or type the date…</div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Friday, 9:00</div><div class="n">
-<p>The painter's quote is still open.</p>
-<p>A two-line message might be easier than a call. <u>Write it</u></p>
-<p><u>Done</u> · <u>Not until…</u> · <u>Ask Meera</u> · <u>Not doing it</u></p><p class="d" style="font-size:17px">Not until: <u>next week</u> · <u>January</u> · <u>say it</u></p></div></div>
-<figcaption><b>Stuck, worded afresh.</b> One a day at most, a new way out each time. A swipe cannot remove it.</figcaption></figure>
+<figure data-c="<b>7 A person.</b> Looks like a chat. The reply is a draft; sending opens your messages.">
+<div class="clock"><span>9:01</span></div><div class="n top shade"><div class="nt"><div class="h"><span>Anil · owes 500, ten days</span></div><div class="k" style="margin-left:30px">Hi Anil, a small reminder about the 500.</div><div class="a r"><i>Softer</i><i class="y">Open in messages</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Friday, 9:01</div><div class="n">
-<p class="d">To Meera</p>
-<div class="msg">Could you ring the painter about the quote? I'm stretched this week.</div>
-<p><u>Open in messages</u> · <u>Softer</u></p>
-<small>After you send: waiting on Meera, I'll ask you about it Monday.</small></div></div>
-<figcaption><b>Hand the load to a person.</b> Written for you; you send it.</figcaption></figure>
+<figure data-c="<b>8 Questions, one after another.</b> The weekly three, answered in the card.">
+<div class="clock"><span>Sunday</span></div><div class="n top shade"><div class="nt"><div class="h"><span>Jarvis · 2 of 3</span></div><div class="big">Loft damp has no first step</div><div class="seg"><u class="on"></u><u class="on"></u><u></u></div><div class="a"><i class="y">Photograph it</i><i>Other</i><i>Later</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Saturday, 10:00 · Anil</div><div class="n">
-<p>500, since 2 March.</p>
-<div class="msg">Hi Anil, a small reminder about the 500. Whenever it suits you this week.</div>
-<p><u>Chase</u> · <u>Got it</u> · <u>Change</u> · <u>Take back</u></p></div></div>
-<figcaption><b>Waiting on someone.</b> Touch the name.</figcaption></figure>
+<figure data-c="<b>9 Tools.</b> Microphone (Android requires it; Stop), music, a broken thing with its fix.">
+<div class="clock"><span class="chip">Listening</span></div><div class="n top shade"><div class="nt"><div class="h"><span>microphone on</span></div><div class="big">Listening</div><div class="a"><i class="x">Stop</i></div></div><div class="nt"><div class="h"><span>music</span></div><b>Relax, 2 of 8</b><div class="a"><i>Back</i><i>Pause</i><i>Next</i></div></div><div class="nt care"><b>Reminders can't ring</b><small>Alarms are off for Jarvis</small><div class="a"><i class="y">Turn on</i></div></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Tuesday, 23:40</div><div class="n">
-<p class="d">You said: "I keep going over the school fees."</p>
-<p>I have it. You can put it down.</p>
-<p>Bring it back <u>Sunday</u> · <u>after payday</u> · <u>only if I ask</u></p></div></div>
-<figcaption><b>Put a worry down.</b> Not a task, not counted.</figcaption></figure>
+<figure data-c="<b>Locked: the whole family.</b> Money, health and family are never named; hidden things say Reminder.">
+<div class="n top lockbg"><div class="time">9:00</div><div class="nt"><b>Important reminder</b><small>Not confirmed. Unlock to check.</small></div><div class="nt"><b>Reminder</b></div><div class="nt"><b>Jarvis · today</b><small>2 wait for your yes</small></div></div></figure>
 
-<figure><div class="ph"><div class="clock">Friday, 16:10</div><div class="n">
-<p class="d">From your photo of the school letter</p>
-<p>Picnic <em>24 March</em>. Fee <em>300</em> by <em>the 18th</em>.</p>
-<p><em>Remind me on the 16th</em>. <em>Cap</em> to buy.</p>
-<p><u>Yes</u> · <u>Change</u></p>
-<small>Read on this phone. Words only sent, names hidden.</small></div></div>
-<figcaption><b>A glance, not typing.</b></figcaption></figure>
+<figure data-c="<b>10 Full screen, urgent and locked.</b> Persona picture only with Fan extras on; at most two a day.">
+<div class="n lockbg"><div class="time">16:30</div><div class="hero">Important reminder</div><div class="a r"><i>10 more, back 16:40</i><i class="y">Unlock</i></div></div></figure>
 
-<figure><div class="ph"><div class="n"><p class="d">ravi</p>
-<p>Ravi, plumber: <b>Friday at ten</b>.</p><p class="q d">"Ravi charged 650 last time" <small>you, 2 February</small></p>
-<div class="type">ravi|</div><p style="font:14px system-ui"><u>Keep this here</u></p></div><div class="foot" style="padding-bottom:8px"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div><div class="keys">keyboard</div></div>
-<figcaption><b>Silently.</b> Write finds as you type, or keeps what you typed. Works offline.</figcaption></figure>
+<figure data-c="<b>11 New sign asked for.</b> Returns until answered.">
+<div class="n top lockbg"><div class="time">15:10</div><div class="nt care"><b class="big">A new sign was asked for</b><small>Starts tomorrow at 15:10</small><div class="a"><i class="x" style="flex:1;text-align:center;font-size:22px">Stop</i></div></div></div></figure>
+</div>
 
-<figure><div class="ph"><div class="clock">Saturday, 18:00</div><div class="n">
-<p class="d">What you are carrying</p>
-<p><b>To finish, three.</b> The <u>repaint</u>. <u>School admission</u>. The <u>loft damp</u>.</p>
-<p><b>Ongoing.</b> <u>Family</u>, <u>health</u>, the <u>car</u> (quiet three weeks), <u>garden</u> (empty).</p>
-<p><b>Saved.</b> <u>Recipes</u>, <u>warranties</u>.</p>
-<p class="d"><u>Old and done</u>, eight.</p></div></div>
-<figcaption><b>Browsing without a place.</b> Written when asked. Empty areas stay.</figcaption></figure>
+<h2>Over other apps: open again</h2>
+<p class="intro">A choice for the owner. Without the permission you get heads-up cards and a bubble. With it (off at first) you also get these, where dragging works. Money, health and family are unnamed here too.</p>
+<div class="row">
+<figure data-c="<b>No permission: heads-up.</b> Needs nothing extra.">
+<div class="app"><div style="padding:14px"><div class="nt" style="box-shadow:0 10px 30px #0002"><div class="h"><span>Jarvis</span></div><b>Important reminder</b><div class="a"><i>Show</i><i>Tonight at 8</i></div></div></div></div></figure>
+<figure data-c="<b>No permission: bubble</b> (Android 17), made by you.">
+<div class="app"><div class="dot" style="position:absolute;right:14px;bottom:90px;border-radius:50%">J</div></div></figure>
+<figure data-c="<b>Edge handle.</b> A sliver under the thumb. Pull for the note; strike or ink without leaving your app.">
+<div class="app"><div class="peek"><div class="big">Two totals</div><p><span class="strike">Washers</span></p><div class="k faint" style="margin-top:8px"><em>Call bank Monday</em></div></div><div class="edge"></div></div></figure>
+<figure data-c="<b>Drop to keep.</b> Drag the handle onto words or a picture, lift, and share it to Jarvis. Jarvis cannot read the other app by itself.">
+<div class="app rel"><div class="dot" style="position:absolute;right:120px;top:300px;border-radius:50%">+</div><div class="sheet" style="position:absolute;left:0;right:0;bottom:0"><b>Keep this in Jarvis?</b><small>You choose what to share.</small><div class="a r"><i>No</i><i class="y">Share</i></div></div></div></figure>
+<figure data-c="<b>Time to go, over anything.</b> A pill; drag it down to move the time. If nearly up it grows into the full card.">
+<div class="app rel"><div class="pill">12 min · leave</div></div></figure>
+<figure data-c="<b>Fan view</b> (only with Fan extras on): the persona full screen over an app, after you finish what you are doing.">
+<div class="n" style="background:linear-gradient(#f3eefe,#fff)"><div class="dot" style="width:220px;height:220px;line-height:220px;border-radius:50%;margin:auto;background:#d9cdf5">★</div><div class="hero">Time to stand up.</div><div class="a r"><i>Not now</i><i class="y">Done</i></div></div></figure>
+</div>
 
-<figure><div class="ph"><div class="clock">Sunday letter · 3 questions</div><div class="n" style="font-size:18px">
-<p class="d">I checked the last two weeks, the next four, to do, waiting, projects, checklists and maybe. <u>Show me</u></p>
-<p>1. The painter owes a quote. <u>Chase</u> · <u>Not doing it</u></p>
-<p>2. Loft damp has no first step. <u>Photograph it</u> · <u>Other</u></p>
-<p>3. The tap came up three times. <u>Make a job</u> · <u>Leave</u></p>
-<p><u>Stop here</u></p></div></div>
-<figcaption><b>Weekly.</b> Three questions, by touch, nothing said aloud.</figcaption></figure>
+<h2>The note, composed for the moment</h2>
+<div class="row">
+<figure data-bar data-c="<b>Morning.</b> Blocks sized by how much they need you. Underlined words can be dragged.">
+<div class="clock"><span>Thu 7:06</span><span class="size"><span>Short</span><b>Usual</b><span>Long</span></span></div><div class="n"><div class="hero">Leave by <span class="w">8:10</span><br><span class="d">sports day</span></div><div class="k care"><b>Trip fee due today</b><div class="a"><i class="y">Open school app</i></div></div><div class="k">11:00 Mum's eye check<small>Take her old glasses</small></div><div class="k">Anil owes you <span class="w">500</span></div><small>5 here · <u>3 not decided</u> · <u>1 stuck</u> · <u>See all 53</u></small></div></figure>
+<figure data-bar data-c="<b>Short day.</b>">
+<div class="clock"><span>Mon 7:10</span><span class="size"><b>Short</b><span>Usual</span><span>Long</span></span></div><div class="n"><div class="hero" style="font-size:44px">Just this: medicine at nine.</div><small>The rest is safe. <u>See all 53</u></small></div></figure>
+<figure data-bar data-c="<b>Two dentists</b> side by side, whose and from where.">
+<div class="clock"><span>You typed: dentist</span></div><div class="n"><div class="big">Two. Which one?</div><div class="k"><small>Mum's · you said, 2 March</small><div class="big">Tue 17 Mar, 4:30</div></div><div class="k"><small>Yours · clinic card photo</small><div class="big">12 May, 10:00</div></div><div class="k"><small>Yours · passport · you said, 9 January</small><div class="big">Blue folder, top shelf</div></div></div></figure>
+<figure data-bar data-c="<b>Stuck, worded afresh.</b> It springs back if swiped.">
+<div class="clock"><span>Fri 9:00</span></div><div class="n"><div class="big">The painter's quote is still open</div><div class="k">A two-line message may be easier than a call.<div class="a"><i class="y">Write it</i></div></div><div class="a r"><i>Done</i><i>Not until…</i><i>Ask Meera</i><i>Not doing it</i></div></div></figure>
+<figure data-bar data-c="<b>See all 53.</b> The one long page, so nothing can hide.">
+<div class="clock"><span>All 53 · type to jump</span></div><div class="n top"><b>Today, 4</b><p>Leave 8:10 · Trip fee · Eye check 11 · Figures</p><b>Coming, 9</b><p>Picnic 24 Mar · Bill Friday · 7 more lines</p><b>Waiting, 3</b><p>Anil 500 · Painter's quote · Meera</p><b>Not decided, 3</b><p><em>Loft damp</em> · <em>Tap</em> · <em>Cap</em></p><b>Stuck, 1</b><p>Loft damp, no first step</p><b>Saved, 25 · Finished or not doing, 8</b><small>4+9+3+3+1+25+8 = 53. Scroll for every line.</small></div></figure>
+<figure data-bar data-c="<b>What am I carrying?</b> Written when asked.">
+<div class="n"><div class="k"><small>To finish, three</small><div class="big">Repaint · Admission · Loft damp</div></div><div class="k"><small>Ongoing</small>Family · Health · Car, quiet 3 weeks · Garden, empty</div><div class="k"><small>Saved</small>Recipes · Warranties</div><small>Eight old and done</small></div></figure>
+<figure data-bar data-c="<b>Worry.</b> Put down, never a task.">
+<div class="n"><div class="hero">I have it. You can put it down.</div><small>"I keep going over the school fees"</small><div class="a r"><i>Sunday</i><i>After payday</i><i>Only if I ask</i></div></div></figure>
+<figure data-c="<b>Silently.</b> Write finds as you type.">
+<div class="n"><small>ravi</small><div class="k"><small>Ravi, plumber · you said today</small><div class="big">Friday, 10:00</div></div><div class="field">ravi|</div><div class="a"><i>Keep this here</i></div></div><div class="bar"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div><div class="keys">keyboard</div></figure>
+</div>
 
-<figure><div class="ph"><div class="clock">Offline</div><div class="n">
-<p class="q">Your words from 8:39, <u>0:12</u></p>
-<p class="c">Saved on this phone. Not read yet.</p>
-<p>A time inside it will not ring until it is read. <u>Set one now</u>.</p></div></div>
-<figcaption><b>No signal or quota.</b></figcaption></figure>
+<h2>Talk, photo, and what leaves</h2>
+<div class="row">
+<figure data-c="<b>First run, once.</b>">
+<div class="n"><div class="big">What may leave this phone about family, health and money?</div><small>To understand you, words go to Google, which may use free-tier words to improve its products.</small><div class="k"><b>Nothing I say</b><small>Only dates and times are understood.</small></div><div class="k"><b>Not family, health or money</b><small>The phone spots these and will miss some.</small></div><div class="k"><b>Send, names and amounts swapped</b><small>The subject still shows.</small></div></div></figure>
+<figure data-c="<b>Press and talk.</b> The page builds as you speak.">
+<div class="app"></div><div class="sheet"><span class="chip" style="background:var(--care);align-self:flex-start">Listening · tap to stop</span><div class="big">"Plumber's Friday now, not Thursday. And washers."</div><div class="k faint"><em>Fri 10:00</em> · <em>washers, hardware shop</em><div class="a"><i class="y">Yes</i><i>Not that</i></div></div></div></figure>
+<figure data-bar data-c="<b>Told at the moment.</b>">
+<div class="n"><div class="big">"Mum's sugar tablets run out Friday"</div><div class="k care"><b>Sent to Google</b><small>Her name was swapped. It still shows a parent takes medicine for sugar. This cannot be called back.</small></div><div class="k faint"><em>Buy tablets by Thursday</em><div class="a"><i class="y">Yes</i></div></div><div class="k go"><b>"Fees for Nila, from savings"</b><small>Stayed on this phone.</small></div></div></figure>
+<figure data-bar data-c="<b>A stop before any photo.</b> Paint over with your thumb.">
+<div class="n"><div class="k rel">Dear parent of <b style="background:var(--ink);color:var(--ink)">Nila</b>, Class 4<br>Picnic on 24 March. Fee 300 by the 18th.<span class="finger" style="left:120px;top:4px"></span></div><div class="a r"><i>Keep on phone</i><i>Send picture</i><i class="y">Send words only</i></div></div></figure>
 </div>
 
 <h2>The phone around it</h2>
 <div class="row">
-<figure><div class="ph lock"><div class="n" style="justify-content:flex-start;padding-top:40px">
-<div class="w" style="margin:0"><b>Leave by 8:10.</b><br>2 wait for your yes.<p style="font:14px system-ui;margin-top:10px"><u>Write</u> · <u>Talk</u> · <u>Calm me</u> · <u>Get help</u></p></div></div>
-<div style="text-align:center;padding:40px;font:13px system-ui">one icon<br><br><b style="display:inline-block;width:58px;height:58px;border-radius:18px;background:#fbf8f1;color:#1d7350;font:30px/58px Georgia">J</b><br>Jarvis</div></div>
-<figcaption><b>Home screen.</b> One icon, one widget. No second "Talk" icon. Money, health and family lines are never put here.</figcaption></figure>
-
-<figure><div class="ph"><div class="n" style="justify-content:center;font:16px system-ui">
-<div class="msg">Write</div><div class="msg">Calm me</div><div class="msg">Get help</div><p class="d">long-press the one icon</p></div></div>
-<figcaption><b>Shortcuts.</b> Three needs, no mode switches. Android 17 adds "Bubble" here itself.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Notifications</div><div class="n" style="justify-content:flex-start">
-<p style="font-size:15px">It only makes a sound when something has a time.</p><div class="msg" style="border-radius:22px"><small>Jarvis · today's note · no sound</small>Two totals before five.<div class="type" style="background:var(--bg)">Reply to Jarvis…</div></div>
-<p class="d" style="font-size:15px">Swipe it away and it stays away until tomorrow. Tiles: Talk, Quiet.</p></div></div>
-<figcaption><b>The note in the shade.</b> Type a thought without opening anything.</figcaption></figure>
-
-<figure><div class="ph"><div class="app" style="position:relative"><b style="position:absolute;right:14px;bottom:40px;width:58px;height:58px;border-radius:50%;background:var(--go);color:var(--bg);font:28px/58px Georgia;text-align:center">J</b></div></div>
-<figcaption><b>Over another app.</b> A bubble you made yourself (Android 17). No draw-over permission, no Payment mode.</figcaption></figure>
+<figure data-c="<b>Home.</b> One icon, one widget. No private lines.">
+<div class="n top lockbg"><div class="nt"><div class="hero">Leave by 8:10</div><small>2 wait for your yes</small><div class="a"><i class="y">Talk</i><i>Write</i><i>Calm me</i><i>Get help</i></div></div><div style="margin:auto auto 40px;text-align:center"><div class="dot">J</div>Jarvis</div></div></figure>
+<figure data-c="<b>Long press the icon.</b> Needs, not modes.">
+<div class="n lockbg"><div class="nt">Write</div><div class="nt">Calm me</div><div class="nt">Get help</div><div class="dot" style="margin:8px auto 80px">J</div></div></figure>
 </div>
 
-<h2>Only for me: your sign</h2>
+<h2>Only for me</h2>
 <div class="row">
-<figure><div class="ph"><div class="clock">Thursday, 7:06</div><div class="n">
-<p>Leave by <b>8:10</b> for sports day.</p>
-<p>Take the old glasses at eleven.</p>
-<span class="count">2 here. <u>See all 49</u></span></div></div>
-<figcaption><b>What a borrower sees.</b> A whole, ordinary note. No lock, no gap, no hint of how much.</figcaption></figure>
-
-<figure><div class="ph"><div class="n"><p>Leave by <b>8:10</b> for sports day.</p>
-<svg viewBox="0 0 300 150" width="100%" height="150" aria-label="a shape drawn starting on Write"><path d="M10 140 L60 40 L110 120 L160 40" fill="none" stroke="#8a8274" stroke-width="3" stroke-dasharray="3 7"/></svg></div></div>
-<figcaption><b>Your sign.</b> Start on "Write" and draw. The dotted line is only for this picture: nothing shows on the phone.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Thursday, 7:06 · only for me is open · <u>close</u></div><div class="n">
-<p>Leave by <b>8:10</b> for sports day.</p>
-<p class="q">Your own test result, Friday at ten.</p>
-<p>Take the old glasses at eleven.</p>
-<p class="q">Loan payment, 4,200, on the 20th.</p>
-<span class="count">4 here. <u>See all 49, and 4 only for me</u></span></div></div>
-<figcaption><b>Open.</b> In their own places, thin edge. Closes by itself.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Set your sign · practice 2 of 3</div><div class="n">
-<p>Draw it again, from "Write".</p>
-<svg viewBox="0 0 300 150" width="100%" height="150" aria-label="the practised shape, visible during practice"><path d="M10 140 L60 40 L110 120 L160 40" fill="none" stroke="#1d7350" stroke-width="4"/></svg>
-<p class="go">That's it.</p>
-<small>This hides things from anyone looking at Jarvis; it does not scramble them. After practice no line shows.</small></div></div>
-<figcaption><b>Practise first.</b></figcaption></figure>
-
-<figure><div class="ph"><div class="clock">First time you hide</div><div class="n">
-<p><b>Hidden things live only on this phone.</b></p>
-<p>Moving to a new phone takes them. Losing or breaking this one loses them.</p>
-<p><u>Hide it</u> · <u>Not now</u></p></div></div>
-<figcaption><b>Said before, not after.</b></figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Hidden</div><div class="n">
-<p>Loan payment, on the 20th.</p>
-<p class="c">Already sent to Google, on Tuesday. Hiding cannot call it back.</p>
-<small>It will not be sent again. It still rings as "Reminder".</small>
-<p style="margin-top:36px">Test result, Friday.</p>
-<p class="go">Never sent to Google.</p>
-<p style="margin-top:36px">Bank form.</p>
-<p class="go">Was waiting to be sent: stopped.</p></div></div>
-<figcaption><b>Every hide says which.</b> Three cases, shown together.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Move to a new phone · only for me is open</div><div class="n">
-<p>Type this on the new phone:</p>
-<p style="font-size:40px;letter-spacing:6px">482 913</p>
-<small>Everything goes across, hidden things and your sign too. Nothing is left on a server. Keep both phones close.</small></div></div>
-<figcaption><b>A planned move</b> loses nothing.</figcaption></figure>
-
-<figure><div class="ph lock"><div class="n" style="justify-content:flex-start;font:64px system-ui;text-align:center">9:00</div>
-<div class="w"><b>Reminder.</b><br><span class="d" style="font-size:15px">Open and use your sign.</span></div></div>
-<figcaption><b>It still rings.</b> Says nothing about what. The hint "use your sign" shows only if you allow it.</figcaption></figure>
-
-<figure><div class="ph"><div class="n"><p class="d">You typed: loan</p>
-<p style="font-size:30px">Nothing I can show here.</p></div></div>
-<figcaption><b>Search and voice.</b> The same words for hidden and for never existed.</figcaption></figure>
-
-<figure><div class="ph"><div class="clock">Forgot your sign?</div><div class="n">
-<p>Unlock with the phone's lock, and a new sign starts <b>tomorrow at this time</b>.</p>
-<p><u>Start</u> · <u>Cancel</u></p>
-<small>A notice stays until then. Nothing is deleted. Get help never needs a sign.</small></div></div>
-<figcaption><b>Forgetting</b> costs a day, not your words.</figcaption></figure>
-
-<figure><div class="ph lock"><div class="n" style="justify-content:flex-start;font:64px system-ui;text-align:center">15:10</div>
-<div class="w"><b>A new sign was asked for.</b><br><span class="d" style="font-size:15px">It starts tomorrow at 15:10.</span>
-<div style="margin-top:16px;background:var(--care);color:var(--bg);border-radius:18px;padding:18px;text-align:center;font:700 24px system-ui">Stop</div></div></div>
-<figcaption><b>If it wasn't you.</b> No unlock needed. Comes back if swiped away.</figcaption></figure>
+<figure data-bar data-c="<b>What a borrower sees.</b>">
+<div class="n"><div class="hero">Leave by 8:10</div><div class="k">Old glasses at eleven</div><small>2 here · <u>See all 49</u></small></div></figure>
+<figure data-bar data-c="<b>Open,</b> after your sign drawn from Write.">
+<div class="clock"><span>Only for me is open</span><u>close</u></div><div class="n"><div class="hero">Leave by 8:10</div><div class="k mine">Test result, Friday at ten</div><div class="k">Old glasses at eleven</div><div class="k mine">Loan payment, 4,200, on the 20th</div><small>4 here · <u>See all 49, and 4 only for me</u></small></div></figure>
+<figure data-bar data-c="<b>Practise the sign.</b> No line shows after practice.">
+<div class="n"><div class="big">Draw it again, from Write. 2 of 3</div><svg viewBox="0 0 300 150" width="100%" height="180" aria-label="practice shape"><path d="M20 145 L70 40 L120 120 L170 40" fill="none" stroke="#0b7a55" stroke-width="5" stroke-linecap="round"/></svg><div class="big g">That's it.</div><small>This hides things from anyone looking at Jarvis; it does not scramble them.</small></div></figure>
+<figure data-bar data-c="<b>First hide.</b>">
+<div class="n"><div class="hero">Hidden things live only on this phone.</div><small>Moving to a new phone takes them. Losing or breaking this one loses them.</small><div class="a r"><i>Not now</i><i class="y">Hide it</i></div></div></figure>
+<figure data-bar data-c="<b>Every hide says which.</b>">
+<div class="n"><div class="k care">Loan payment<small class="c">Already sent to Google on Tuesday. Hiding cannot call it back.</small></div><div class="k go">Test result<small>Never sent to Google.</small></div><div class="k go">Bank form<small>Was waiting to be sent: stopped.</small></div></div></figure>
+<figure data-bar data-c="<b>Search and voice.</b> Same words for hidden and never existed.">
+<div class="clock"><span>You typed: loan</span></div><div class="n"><div class="hero">Nothing I can show here.</div></div></figure>
+<figure data-bar data-c="<b>New phone, or forgot.</b>">
+<div class="n"><div class="k"><small>Move to a new phone. Type this there:</small><div class="hero" style="letter-spacing:5px">482 913</div><small>Hidden things and your sign go too.</small></div><div class="k"><b>Forgot your sign?</b><small>Use the phone's lock; a new one starts tomorrow.</small><div class="a"><i>Start</i></div></div></div></figure>
 </div>
 
-<h2>Hard moments</h2>
+<h2>Hard moments and the fold</h2>
 <div class="row">
-<figure><div class="ph"><div class="n"><p class="d" style="text-align:center">A minute to calm down</p><div class="breath"></div><p style="text-align:center">Out, slowly.</p><small style="text-align:center"><u>Also feel it in my hand</u></small></div></div>
-<figcaption><b>Calm me.</b> On screen, offline. Vibration only if you choose.</figcaption></figure>
-
-<figure><div class="ph"><div class="n">
-<p>That sounds serious. You do not have to carry it alone.</p>
-<p><u>Call Meena</u></p><p><u class="c">Call the emergency line</u></p><p><u>Calm me</u></p>
-<p class="d">I'm staying quiet today.</p><p><u>I'm safe</u></p></div></div>
-<figcaption><b>A crisis day is plain.</b> Only people and numbers you set; if none, calm words only.</figcaption></figure>
-</div>
-
-<h2>The fold is the depth</h2>
-<div class="row">
-<figure class="wide"><div class="ph">
-<div class="leaf"><div class="clock">Behind "repaint"</div><div class="n" style="font-size:19px;justify-content:flex-start">
-<p><b>Hall repaint.</b> Done means two coats, dry, by the 28th.</p>
-<p>You wanted <u>off-white, not cream</u>.<small>you, 5 March</small></p>
-<p>Next: measure the two long walls, <em>a quarter of an hour</em>.</p>
-<p><u>Finished</u> · <u>Drop</u> · <u>colour-card.jpg</u></p></div></div>
-<div class="leaf"><div class="clock">Saturday · Smaller</div><div class="n" style="font-size:19px"><p>A free morning. The <u>repaint</u> could move: measure the walls.</p><p>Chemist by Monday.</p><span class="count"><u>2 in pencil</u></span></div><div class="foot"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div></div>
-</div><figcaption><b>Open like a book.</b> Note on the right, under the thumb.</figcaption></figure>
-
-<figure class="table"><div class="ph"><div class="top">Step 2.<br>Move the sofa from the long wall.</div><div class="n" style="justify-content:center;text-align:center"><p><u>Done</u> &nbsp; <u>Smaller step</u></p><p class="d">or press and say it</p></div></div>
-<figcaption><b>Half open on a table.</b></figcaption></figure>
+<figure data-bar data-c="<b>Calm me.</b> Vibration only if chosen.">
+<div class="n"><div class="breath"></div><div class="big" style="text-align:center">Out, slowly.</div><div class="a" style="justify-content:center"><i>Also feel it in my hand</i><i>Stop</i></div></div></figure>
+<figure data-bar data-c="<b>A crisis day is plain: big, still, tap only.</b> No drags here. The name shows after a tap.">
+<div class="n"><div class="hero">You don't have to carry it alone.</div><div class="a" style="flex-direction:column;align-items:flex-end"><i class="y" style="font-size:20px">Call my person</i><i class="x" style="font-size:20px">Call emergency line</i><i>Calm me</i><i>I'm safe</i></div></div></figure>
+<figure data-bar data-c="<b>Choosing the person.</b>">
+<div class="n"><div class="big">On a bad day, one tap can ring someone you trust. Who?</div><div class="a"><i class="y">Choose from contacts</i></div><small>Nothing is sent or called unless you tap. They are not told.</small></div></figure>
+<figure data-bar data-c="<b>No signal.</b>">
+<div class="clock"><span class="c">Offline</span></div><div class="n"><div class="k care"><b>Saved on this phone. Not read yet.</b><small>A time in it will not ring until read.</small><div class="a"><i class="y">Set a time</i><i>Play</i></div></div></div></figure>
+<figure class="wide" data-c="<b>Open like a book.</b> Note on the right, under the thumb; drag a line left to open its story.">
+<div class="leaf"><div class="clock"><span>Behind "repaint"</span></div><div class="n top"><div class="hero">Hall repaint</div><div class="k">Two coats, dry, by the <span class="w">28th</span></div><div class="k">"Off-white, not cream"<small>you, 5 March</small></div><div class="k">Next: measure two walls, <em>15 min</em></div></div></div>
+<div class="leaf"><div class="clock"><span>Saturday</span></div><div class="n"><div class="hero">A free morning.</div><div class="k">Chemist by Monday</div></div><div class="bar"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div></div></figure>
+<figure data-c="<b>Half open on a table.</b>">
+<div class="n top" style="border-bottom:3px solid var(--line)"><div class="hero" style="font-size:46px;margin-top:60px">Move the sofa from the long wall.</div></div><div class="n"><div class="a" style="justify-content:center"><i>Smaller step</i><i class="y">Done</i></div></div></figure>
 </div>
 
 <script>
-// the same foot on every phone screen that has none, except locked
-document.querySelectorAll('.ph').forEach(function(p){
- // not on the phone's own surfaces (shade, icon menu, another app)
- if(p.classList.contains('lock')||p.querySelector('.foot')||/long-press the one icon|Notifications/.test(p.textContent)||(p.querySelector('.app')&&!p.querySelector('.press')))return;
- p.insertAdjacentHTML('beforeend','<div class="foot"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div>');
+document.querySelectorAll('figure').forEach(function(f){
+ var p=document.createElement('div');p.className='ph';
+ while(f.firstChild)p.appendChild(f.firstChild);
+ if(f.hasAttribute('data-bar'))p.insertAdjacentHTML('beforeend','<div class="bar"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div>');
+ f.appendChild(p);
+ var c=document.createElement('figcaption');c.innerHTML=f.dataset.c;f.appendChild(c);
 });
 </script>
 </body></html>
