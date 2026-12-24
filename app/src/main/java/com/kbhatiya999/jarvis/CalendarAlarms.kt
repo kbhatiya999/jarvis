@@ -56,6 +56,13 @@ object CalendarAlarms {
         app?.let { context -> scope.launch { sync(context) } }
     }
 
+    /** Immediately replan calendar and leave alarms from the local phone copy (works offline and in Payment mode). */
+    internal fun replanNow(context: Context) {
+        val target = context.applicationContext
+        app = target
+        scope.launch { sync(target) }
+    }
+
     /** Reads everything upcoming again, then sets the alarms. Never throws. */
     suspend fun refresh(context: Context) {
         app = context.applicationContext
@@ -86,7 +93,7 @@ object CalendarAlarms {
     }
 
     private fun plan(context: Context, reads: LivingPhoneData, sources: LivingPhoneData.CalendarSources) {
-        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
+        // Replan even in Payment mode so deleted/moved appointments never ring at the old time.
         val zone = ZoneId.systemDefault()
         val now = sources.nowMs
         val wanted = LinkedHashMap<String, Alarm>()

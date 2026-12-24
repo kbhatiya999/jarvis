@@ -18,30 +18,32 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * 145/40.54 Standalone loud leave-now alarms (docs/design-v2/19-next-three.md, A2).
+ * 145/40.54 Standalone loud leave-now alarms (docs/design-v2/19-next-three.md, A2; D-126).
  *
  * Behind [FirstPiece.on]:
  * - Replaces the `cal:` alarm for any appointment with a leave time (never both).
- * - Own id prefix ([PREFIX]), retry prefix ([RETRY_PREFIX]), and SharedPreferences store.
- * - Sound repeats until answered or swiped ([Notification.FLAG_INSISTENT]).
- * - If not answered/swiped, rings once more 5 minutes later ([RETRY_DELAY_MS]).
- * - Rings in Payment mode (routed before the Payment check in [AgentAlarmReceiver]).
+ * - Own id prefix ([PREFIX]), retry prefix ([RETRY_PREFIX]), and SharedPreferences stores.
+ * - Sound repeats until answered, tapped, or swiped ([Notification.FLAG_INSISTENT]).
+ * - If not answered/tapped/swiped, rings once more 5 minutes later ([RETRY_DELAY_MS]); retries persist across restart.
+ * - During Payment mode: NO sound, vibrates hard, shows prominently on [Notices.VIBRATE_ONLY], and rings out loud
+ *   when Payment mode ends (by any path or after restart) if still unanswered. Already-sounding alerts entering
+ *   Payment mode are cancelled, reposted vibrate-only, and queued to ring after.
+ * - Missed alerts (past start without firing) are reported once via [MissedReminders.show].
  * - Never calls `ReminderCard` (no drawing over other apps) and sends nothing to any model.
- * - Added between leave time and start time: rings at once (once per occurrence).
- * - Re-armed on restart, update, or clock/time-zone change via [AgentRearmReceiver].
- * - Off switch cancels all `leave:` alarms and hands control back to [CalendarAlarms].
  */
 object LeaveAlarms {
     const val PREFIX = "leave:"
     const val RETRY_PREFIX = "leave-retry:"
     const val ACTION_DISMISS = "com.kbhatiya999.jarvis.action.LEAVE_DISMISS"
+    const val ACTION_OPEN = "com.kbhatiya999.jarvis.action.LEAVE_OPEN"
     const val EXTRA_ALARM_ID = "leave_alarm_id"
     const val RETRY_DELAY_MS = 5 * 60_000L
 
     private const val STORE = "leave_alarms"
     private const val FIRED_PREFS = "leave_alarms_fired"
-    /** D-126: unanswered leave-now alerts that stayed silent during Payment mode, persisted across restarts. */
     private const val PENDING_PAYMENT_PREFS = "leave_alarms_after_payment"
+    private const val RETRY_PREFS = "leave_alarms_retries"
+    private const val ACTIVE_PREFS = "leave_alarms_active"
 
     data class Entry(
         val id: String,
@@ -60,23 +62,21 @@ object LeaveAlarms {
 
     /**
      * Replaces the saved leave-time alarm plan with [entries].
-     * When [FirstPiece.on] is false, cancels every saved leave-time alarm and clears the store.
+     * When [FirstPiece.on] is false, cancels every saved leave-time alarm, notice, and retry.
      */
     fun plan(context: Context, entries: List<Entry>) {
         val app = context.applicationContext
         val store = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val fired = app.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
         val alarms = app.getSystemService(AlarmManager::class.java)
+        val nm = app.getSystemService(NotificationManager::class.java)
 
         if (!FirstPiece.on(app)) {
-            clearAll(app, store, alarms)
+            clearAll(app, store, alarms, nm)
             return
         }
 
         Notices.ensure(app)
-        if (!AndroidPlatform.paymentOn(app)) {
-            afterPayment(app)
-        }
         val now = System.currentTimeMillis()
         val wanted = LinkedHashMap<String, Entry>()
         for (e in entries) {
@@ -84,45 +84,53 @@ object LeaveAlarms {
             wanted[e.id] = e
         }
 
-        // Cancel alarms that are no longer wanted.
-        for (oldId in store.all.keys) {
+        // Report missed unfired entries and cancel deleted/moved alarms & active notices.
+        val oldIds = store.all.keys.toList()
+        val storeEdit = store.edit()
+        for (oldId in oldIds) {
             if (oldId !in wanted) {
-                cancelAlarm(app, alarms, oldId)
-                cancelAlarm(app, alarms, retryIdOf(oldId))
+                val oldEntry = parse(oldId, store.getString(oldId, null))
+                if (oldEntry != null && oldEntry.startMs <= now && !fired.getBoolean(oldId, false)) {
+                    reportMissed(app, oldEntry, fired)
+                }
+                cancelAllFor(app, alarms, nm, oldId)
+                storeEdit.remove(oldId)
             }
         }
 
-        val edit = store.edit()
-        for (oldId in store.all.keys) {
-            if (oldId !in wanted) edit.remove(oldId)
-        }
-        val firedEdit = fired.edit()
+        // Persist wanted entries BEFORE firing so fire() always finds the record.
+        val toFireNow = ArrayList<String>()
+        val toArm = ArrayList<Pair<String, Long>>()
         for (e in wanted.values) {
             val safeTitle = e.title.replace('\n', ' ')
-            edit.putString(e.id, "${e.leaveMs}\n${e.startMs}\n${e.text}\n$safeTitle\n${if (e.isPrivate) "1" else "0"}")
+            storeEdit.putString(e.id, "${e.leaveMs}\n${e.startMs}\n${e.text}\n$safeTitle\n${if (e.isPrivate) "1" else "0"}")
             if (e.leaveMs <= now) {
-                // Added after leave time but before start: ring at once (once per occurrence).
-                if (!fired.getBoolean(e.id, false)) {
-                    firedEdit.putBoolean(e.id, true)
-                    fire(app, e.id, isRetry = false)
-                }
+                if (!fired.getBoolean(e.id, false)) toFireNow.add(e.id)
             } else {
-                armOne(app, alarms, e.id, e.leaveMs)
+                toArm.add(e.id to e.leaveMs)
             }
         }
-        edit.apply()
-        firedEdit.apply()
+        storeEdit.commit()
+
+        for ((id, at) in toArm) {
+            armOne(app, alarms, id, at)
+        }
+        for (id in toFireNow) {
+            fire(app, id, isRetry = false)
+        }
     }
 
-    /** Re-arms all saved leave-time alarms after restart, update, or clock/time-zone change. */
+    /** Re-arms all saved leave-time alarms AND retries after restart, update, or clock/time-zone change. */
     fun rearm(context: Context) {
         val app = context.applicationContext
         val store = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val fired = app.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE)
+        val retries = app.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE)
         val alarms = app.getSystemService(AlarmManager::class.java)
+        val nm = app.getSystemService(NotificationManager::class.java)
 
         if (!FirstPiece.on(app)) {
-            clearAll(app, store, alarms)
+            clearAll(app, store, alarms, nm)
             return
         }
 
@@ -131,34 +139,90 @@ object LeaveAlarms {
             afterPayment(app)
         }
         val now = System.currentTimeMillis()
-        for ((id, raw) in store.all) {
-            val entry = parse(id, raw) ?: continue
-            if (entry.startMs <= now) continue
+        val storeEdit = store.edit()
+        for (id in store.all.keys.toList()) {
+            val entry = parse(id, store.getString(id, null)) ?: continue
+            if (entry.startMs <= now) {
+                if (!fired.getBoolean(id, false)) {
+                    reportMissed(app, entry, fired)
+                }
+                cancelAllFor(app, alarms, nm, id)
+                storeEdit.remove(id)
+                continue
+            }
             if (entry.leaveMs <= now) {
                 if (!fired.getBoolean(id, false)) {
-                    fired.edit().putBoolean(id, true).apply()
                     fire(app, id, isRetry = false)
                 }
             } else {
                 armOne(app, alarms, id, entry.leaveMs)
             }
         }
+        storeEdit.commit()
+
+        // Re-arm pending 5-minute retries after restart.
+        for (baseId in retries.all.keys.toList()) {
+            val retryAt = retries.getLong(baseId, 0L)
+            val entry = parse(baseId, store.getString(baseId, null))
+            if (entry == null || retryAt <= 0L || now >= entry.startMs + 60_000L) {
+                retries.edit().remove(baseId).apply()
+                continue
+            }
+            if (retryAt <= now) {
+                retries.edit().remove(baseId).apply()
+                fire(app, retryIdOf(baseId), isRetry = true)
+            } else {
+                armOne(app, alarms, retryIdOf(baseId), retryAt)
+            }
+        }
     }
 
     /**
-     * Fires a leave-now notification (never calls ReminderCard, zero model calls).
-     * D-126: during Payment mode, makes NO sound, vibrates hard, shows prominently, and queues itself
-     * in [PENDING_PAYMENT_PREFS] so [afterPayment] rings it out loud as soon as Payment mode ends if unanswered.
+     * D-126: Entering Payment mode silences any currently sounding insistent leave-now alert,
+     * reposts it on [Notices.VIBRATE_ONLY] (no sound, hard vibrate, prominent), and queues it
+     * to ring out loud when Payment mode ends if still unanswered.
      */
+    fun onEnterPayment(context: Context) {
+        val app = context.applicationContext
+        if (!FirstPiece.on(app)) return
+        val active = app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE)
+        val ids = active.all.keys.toList()
+        if (ids.isEmpty()) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        for (baseId in ids) {
+            nm?.cancel(baseId.hashCode())
+            post(app, baseId, isRetry = true, forceVibrateOnly = true, scheduleRetry = false)
+        }
+    }
+
+    /** Fires a leave-now notification (never calls ReminderCard, zero model calls). */
     fun fire(context: Context, alarmId: String, isRetry: Boolean) {
         val app = context.applicationContext
         if (!FirstPiece.on(app)) return
         val baseId = if (isRetry) alarmId.removePrefix(RETRY_PREFIX).let { PREFIX + it } else alarmId
+        if (isRetry) {
+            app.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
+        }
+        post(
+            app = app,
+            baseId = baseId,
+            isRetry = isRetry,
+            forceVibrateOnly = AndroidPlatform.paymentOn(app),
+            scheduleRetry = !isRetry,
+        )
+    }
+
+    private fun post(
+        app: Context,
+        baseId: String,
+        isRetry: Boolean,
+        forceVibrateOnly: Boolean,
+        scheduleRetry: Boolean,
+    ) {
         val store = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val entry = parse(baseId, store.getString(baseId, null)) ?: return
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        val inPayment = AndroidPlatform.paymentOn(app)
-        val channelId = if (inPayment) {
+        val channelId = if (forceVibrateOnly) {
             Notices.ensureVibrateOnly(nm)
             Notices.VIBRATE_ONLY
         } else {
@@ -166,20 +230,14 @@ object LeaveAlarms {
             Notices.RINGING
         }
 
-        app.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE).edit().putBoolean(baseId, true).apply()
-        val pendingPayment = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
-        if (inPayment) {
-            pendingPayment.edit().putBoolean(baseId, true).apply()
-        } else {
-            pendingPayment.edit().remove(baseId).apply()
-        }
-
         val notifId = baseId.hashCode()
         val sensitive = entry.isPrivate || PrivacyPolicy.isSensitive(null, entry.title, entry.text)
-        val openIntent = PendingIntent.getActivity(
+        val openIntent = PendingIntent.getBroadcast(
             app,
-            notifId,
-            Intent(app, MainActivity::class.java),
+            notifId * 4 + 1,
+            Intent(app, LeaveDismissReceiver::class.java)
+                .setAction(ACTION_OPEN)
+                .putExtra(EXTRA_ALARM_ID, baseId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val dismissIntent = PendingIntent.getBroadcast(
@@ -190,11 +248,11 @@ object LeaveAlarms {
                 .putExtra(EXTRA_ALARM_ID, baseId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val alarmSound = if (inPayment) null else (
+        val alarmSound = if (forceVibrateOnly) null else (
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             )
-        val vibratePattern = if (inPayment) longArrayOf(0, 600, 200, 600, 200, 600) else longArrayOf(0, 400, 200, 400, 200, 400)
+        val vibratePattern = if (forceVibrateOnly) longArrayOf(0, 600, 200, 600, 200, 600) else longArrayOf(0, 400, 200, 400, 200, 400)
 
         val bodyText = if (isRetry) "${entry.text} (second ring)" else entry.text
         val builder = NotificationCompat.Builder(app, channelId)
@@ -230,23 +288,36 @@ object LeaveAlarms {
         builder.setPublicVersion(publicVersion)
 
         val notification = builder.build()
-        // Repeat sound until answered or swiped away (outside Payment mode only; D-126).
-        if (!inPayment) {
+        if (!forceVibrateOnly) {
             notification.flags = notification.flags or Notification.FLAG_INSISTENT
         }
-        runCatching { nm.notify(notifId, notification) }
-            .onFailure { JarvisLog.w("LeaveAlarms", "notify failed for $baseId", it) }
 
-        // If not answered/swiped, ring once more 5 minutes later (no more; D-126).
-        if (!isRetry) {
+        // Mark fired only AFTER notify() succeeds so a failed post can be retried.
+        val notified = runCatching { nm.notify(notifId, notification) }
+            .onFailure { JarvisLog.w("LeaveAlarms", "notify failed for $baseId", it) }
+            .isSuccess
+        if (!notified) return
+
+        app.getSharedPreferences(FIRED_PREFS, Context.MODE_PRIVATE).edit().putBoolean(baseId, true).apply()
+        app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE).edit().putBoolean(baseId, true).apply()
+        val pendingPayment = app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE)
+        if (forceVibrateOnly) {
+            pendingPayment.edit().putBoolean(baseId, true).apply()
+        } else {
+            pendingPayment.edit().remove(baseId).apply()
+        }
+
+        // Single 5-minute repeat (no more; D-126), persisted so restart keeps it.
+        if (scheduleRetry) {
             val retryAt = System.currentTimeMillis() + RETRY_DELAY_MS
             if (retryAt < entry.startMs + 60_000L) {
+                app.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit().putLong(baseId, retryAt).apply()
                 armOne(app, app.getSystemService(AlarmManager::class.java), retryIdOf(baseId), retryAt)
             }
         }
     }
 
-    /** D-126: When Payment mode ends (by any path or after restart), ring any unanswered leave-now alerts out loud. */
+    /** D-126: When Payment mode ends (by any path or after restart), ring unanswered leave-now alerts out loud. */
     fun afterPayment(context: Context) {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return
@@ -256,14 +327,16 @@ object LeaveAlarms {
         pendingPrefs.edit().clear().apply()
         if (!FirstPiece.on(app)) return
         for (baseId in ids) {
-            fire(app, baseId, isRetry = true)
+            post(app, baseId, isRetry = true, forceVibrateOnly = false, scheduleRetry = false)
         }
     }
 
-    /** Called when the leave-now notification is swiped or answered: cancels the 5-minute retry and post-payment ring. */
+    /** Called when the leave-now notification is tapped or swiped: stops retry and post-Payment ring. */
     fun cancelRetry(context: Context, baseId: String) {
         val app = context.applicationContext
+        app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
         app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
+        app.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
         cancelAlarm(app, app.getSystemService(AlarmManager::class.java), retryIdOf(baseId))
     }
 
@@ -292,15 +365,36 @@ object LeaveAlarms {
         )
     }
 
+    private fun reportMissed(app: Context, entry: Entry, fired: android.content.SharedPreferences) {
+        fired.edit().putBoolean(entry.id, true).apply()
+        val itemId = entry.id.removePrefix(PREFIX).substringBeforeLast(':').takeIf { it.isNotBlank() }
+        MissedReminders.show(app, entry.id, entry.title, entry.leaveMs, isPrivate = entry.isPrivate, itemId = itemId)
+    }
+
+    private fun cancelAllFor(app: Context, alarms: AlarmManager?, nm: NotificationManager?, baseId: String) {
+        cancelAlarm(app, alarms, baseId)
+        cancelAlarm(app, alarms, retryIdOf(baseId))
+        nm?.cancel(baseId.hashCode())
+        app.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
+        app.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
+        app.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit().remove(baseId).apply()
+    }
+
     private fun retryIdOf(baseId: String): String = RETRY_PREFIX + baseId.removePrefix(PREFIX)
 
-    private fun clearAll(context: Context, store: android.content.SharedPreferences, alarms: AlarmManager?) {
-        for (oldId in store.all.keys) {
-            cancelAlarm(context, alarms, oldId)
-            cancelAlarm(context, alarms, retryIdOf(oldId))
+    private fun clearAll(
+        context: Context,
+        store: android.content.SharedPreferences,
+        alarms: AlarmManager?,
+        nm: NotificationManager?,
+    ) {
+        for (oldId in store.all.keys.toList()) {
+            cancelAllFor(context, alarms, nm, oldId)
         }
         store.edit().clear().apply()
         context.getSharedPreferences(PENDING_PAYMENT_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences(RETRY_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        context.getSharedPreferences(ACTIVE_PREFS, Context.MODE_PRIVATE).edit().clear().apply()
     }
 
     private fun parse(id: String, raw: Any?): Entry? {
@@ -342,10 +436,16 @@ object LeaveAlarms {
     )
 }
 
-/** Handles swipe-dismiss on a leave-now notification so the 5-minute repeat does not ring after dismissal. */
+/** Handles swipe-dismiss and tap-open on a leave-now notification so retry and post-Payment ring stop. */
 class LeaveDismissReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(LeaveAlarms.EXTRA_ALARM_ID) ?: return
         LeaveAlarms.cancelRetry(context, id)
+        if (intent.action == LeaveAlarms.ACTION_OPEN) {
+            context.getSystemService(NotificationManager::class.java)?.cancel(id.hashCode())
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            )
+        }
     }
 }

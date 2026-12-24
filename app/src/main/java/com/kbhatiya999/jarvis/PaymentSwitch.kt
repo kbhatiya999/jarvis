@@ -48,6 +48,7 @@ internal object PaymentSwitch {
         // 144/1.2 unread reminders stay in the shade: switching Payment mode on is not having dealt with them
         val reminders = setOf(CalendarAlarms.CHANNEL, AndroidProactive.CHANNEL, Notices.RINGING, Notices.VIBRATE_ONLY, FaintAlarms.CHANNEL)
         nm.activeNotifications.filter { n -> n.notification.flags and keep == 0 && n.notification.channelId !in reminders }.forEach { n -> nm.cancel(n.tag, n.id) }
+        LeaveAlarms.onEnterPayment(app) // D-126: silence already-sounding alerts and repost vibrate-only
         nm.cancel(OVER_ID)
         schedule(app, s.paymentUntilMs)
         showNotice(app, s.paymentUntilMs)
