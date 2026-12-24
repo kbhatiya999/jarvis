@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Jarvis, the whole app</title>
+<style>
+:root{--bg:#faf7f2;--ink:#23201c;--dim:#7c756b;--line:#e2dbd0;--soft:#f0eae0;--go:#1f7a53;--care:#b0561c;--page:#e9e4db}
+@media(prefers-color-scheme:dark){:root{--bg:#171512;--ink:#efeae2;--dim:#9b9388;--line:#35302a;--soft:#242019;--go:#4fbf8b;--care:#e39256;--page:#0c0b0a}}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);color:var(--ink);font:15px/1.4 system-ui,sans-serif;padding:24px}
+h1{font-size:24px}h2{font-size:18px;margin:32px 0 12px}p.i{color:var(--dim);max-width:640px}
+.row{display:flex;flex-wrap:wrap;gap:24px}
+figure{width:360px}figcaption{font-size:13px;margin-top:8px;color:var(--dim)}figcaption b{color:var(--ink)}
+.ph{height:788px;background:var(--bg);border-radius:34px;border:6px solid #111;display:flex;flex-direction:column;overflow:hidden}
+.top{padding:12px 24px 0;font-size:12px;color:var(--dim);display:flex;justify-content:space-between}
+.body{flex:1;display:flex;flex-direction:column;justify-content:flex-end;padding:16px 24px 8px;overflow:hidden}
+.body.up{justify-content:flex-start}
+.t{border-left:2px solid var(--line);margin-left:4px;padding:7px 0 7px 18px;position:relative}
+.t:before{content:"";position:absolute;width:8px;height:8px;border-radius:9px;background:var(--line);left:-5px;top:14px}
+.t small,.r small,small{display:block;color:var(--dim);font-size:12.5px}
+.t.past{color:var(--dim)}
+.t.now{border-color:var(--go);padding-top:14px;padding-bottom:14px}.t.now:before{background:var(--go);width:12px;height:12px;left:-7px;top:22px}
+.t.warn:before{background:var(--care)}
+.say{font-size:24px;line-height:1.25;font-weight:600}
+.big{font-size:28px;line-height:1.22;font-weight:600;margin:8px 0}
+.care{color:var(--care)}.go{color:var(--go)}.dim{color:var(--dim)}
+a.u{color:var(--go);font-weight:600;margin-right:14px;display:inline-block;padding-top:4px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:8px 16px}
+.b{border-radius:99px;padding:12px 18px;background:var(--soft);font-weight:500}
+.b.go{background:var(--go);color:var(--bg)}.b.care{background:var(--care);color:var(--bg)}
+.ans{display:flex;flex-direction:column;align-items:flex-end;gap:10px;padding:8px 20px 20px}
+.ans .b{min-width:200px;text-align:center;padding:16px}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 12px 18px;border-top:1px solid var(--line)}
+.bar span{font-size:12.5px;color:var(--dim);padding:8px 4px}.bar span.on{color:var(--ink);font-weight:700}
+.bar .box{flex:1;background:var(--soft);border-radius:99px;padding:12px 16px;font-size:14px}
+.bar .mic{width:54px;height:54px;border-radius:99px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-size:11px;padding:0}
+h3{font-size:12.5px;color:var(--dim);font-weight:600;margin:16px 0 2px}
+.r{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-bottom:1px solid var(--line)}
+.r em{font-style:normal;color:var(--dim);white-space:nowrap}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}.chips .b{padding:9px 14px;font-size:14px}
+blockquote{border-left:3px solid var(--line);padding-left:12px;margin:8px 0}
+.circle{width:200px;height:200px;border-radius:999px;border:14px solid var(--go);opacity:.6;margin:60px auto;animation:br 8s ease-in-out infinite}
+@keyframes br{50%{transform:scale(1.3)}}
+.lock{background:#101418;color:#eee}.lock .dim{color:#aaa}
+.card{background:var(--bg);color:var(--ink);border-radius:24px;padding:20px;border:1px solid var(--line)}
+.other{background:repeating-linear-gradient(var(--soft) 0 46px,var(--bg) 46px 60px)}
+.fold{width:760px}.fold .ph{height:760px;flex-direction:row}.half{flex:1;display:flex;flex-direction:column;min-width:0}.half+.half{border-left:1px solid var(--line)}
+</style></head><body>
+<h1>Jarvis: your day, one question at a time, and a shelf</h1>
+<p class="i">Invented data. Folded phone frames, then unfolded. The bottom bar is the same everywhere you browse. Green is "do this"; the warm colour is "careful".</p>
+
+<h2>Today: one line of time</h2>
+<div class="row">
+
+<figure><div class="ph"><div class="top"><span>7:05</span><span>Thu 12 Mar</span></div>
+<div class="body">
+<div class="t past"><small>Last night</small>Laid out sports kit. Done.</div>
+<div class="t now"><div class="say">Leave by 8:10.<br>Don't miss the school trip fee, due today.</div><small>450, by the school app</small></div>
+<div class="t"><small>8:30</small>School drop, sports day</div>
+<div class="t"><small>11:00 · Family</small>Mum's eye check. Take her old glasses.</div>
+<div class="t"><small>17:00 · Work</small>Send the quarter figures</div>
+<div class="t past"><small>Fri</small>Electricity bill, 1,240</div></div>
+<div class="btns"><span class="b go">Pay fee: open school app</span><span class="b">Remind me at 8</span><span class="b">Five minutes?</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>Morning.</b> One sentence: when to leave, what not to miss. Family and fixed things follow in time order. Scroll up for the past, down for the week.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>13:20</span><span>Thu</span></div>
+<div class="body">
+<div class="t past"><small>9:02</small>Trip fee paid. Done.</div>
+<div class="t"><small>You said, 13:19</small>"Ravi the plumber is coming Friday not Thursday, and get washers"
+</div>
+<div class="t now"><div class="say">Changed and kept.</div>
+<small>Plumber: <b>Fri 10:00</b>, was Thu.</small><a class="u">Undo</a><a class="u">Not that</a>
+<small style="margin-top:8px">Washers: on your buying list.</small><a class="u">Undo</a></div>
+<div class="t"><small>17:00 · Work</small>Send the quarter figures. Next: check two totals.</div>
+<div class="t past">Home things are folded away until 18:00.</div></div>
+<div class="btns"><span class="b">Start the totals</span><span class="b">What now?</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>Blurting at work.</b> No sorting. It says what it did, with Undo and "Not that". The old day is gone from view.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>19:40</span><span>Sat</span></div>
+<div class="body">
+<div class="t"><small>You asked</small>"What did I say about the paint shop?"</div>
+<div class="t now"><div class="say">The one by the bus stand.</div>
+<blockquote>"Paint shop near the bus stand, quoted 2,100 for two coats"<small>you, 3 March</small></blockquote>
+<blockquote class="dim">"Try the shop on Mill Road"<small>9 January · put away, was in Doing / Hall repaint</small></blockquote>
+<a class="u">Open</a><a class="u">That's not it</a></div></div>
+<div class="btns"><span class="b">Remind me Sunday</span><span class="b">Add to shopping</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>Asking.</b> Dated words, your own. Put-away results are grey, marked, and below.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>17:55</span><span>Sat</span></div>
+<div class="body up">
+<div class="say">Out? Here's everything, old ones too.</div>
+<h3>Hardware shop</h3><div class="r">Washers<em>Thu</em></div><div class="r">Two tins, off-white<em>3 Mar</em></div>
+<h3>Chemist</h3><div class="r">Mum's drops<em class="care">by Monday</em></div>
+<h3>Anywhere</h3><div class="r">Post the form<em>due Tue</em></div><div class="r">Glue stick for school<em>16 days ago</em></div></div>
+<div class="btns"><span class="b">Done out here</span><span class="b">Add one</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>"I'm out".</b> One reply, no location tracking. Tap a line to tick it; it gives a small flourish and offers Undo.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>21:30</span><span>Thu</span></div>
+<div class="body">
+<div class="t past"><small>Done today</small>Trip fee · figures sent · Mum's eye check</div>
+<div class="t past"><small>Moved</small>Call the bank, to Monday</div>
+<div class="t now"><div class="say">A full day. Put the water bottle and the plumber's money out tonight.</div></div>
+<div class="t"><small>Tomorrow 10:00</small>Plumber</div></div>
+<div class="btns"><span class="b go">Both ready</span><span class="b">Not tonight</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>Night.</b> Done, moved, get ready. No score, nothing called failed.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>8:40</span><span style="color:var(--care)">Offline</span></div>
+<div class="body">
+<div class="t"><small>Spoken, 8:39</small>Recording, 0:12 <a class="u">Play</a></div>
+<div class="t now warn"><div class="say">Saved on this phone. Not read yet.</div><small>If there's a time in it, it won't ring until I can read it.</small><a class="u">Set a time myself</a><a class="u">Type it</a></div>
+<div class="t"><small>11:00</small>Mum's eye check (reminder set, works offline)</div></div>
+<div class="btns"><span class="b">What now?</span></div>
+<div class="bar" data-on="0"></div></div><figcaption><b>No signal or no AI quota.</b> Says exactly what is and isn't true.</figcaption></figure>
+</div>
+
+<h2>Sittings: one question at a time</h2>
+<div class="row">
+<figure><div class="ph"><div class="top"><span>Sorting · 4 left</span><span>Stop here</span></div>
+<div class="body"><small>Kept Tuesday</small><div class="big">"Something about the loft, it's damp up there"</div><div class="dim">Is there something to do?</div></div>
+<div class="ans"><span class="b">Bin it</span><span class="b">Not now</span><span class="b">Just keep it</span><span class="b go">Yes</span></div></div>
+<figcaption><b>Sorting.</b> "Yes" then asks the next step, and "done looks like" if it is bigger. "Not now" asks: on a date, or maybe one day.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Weekly look · 4 of 10</span><span>Stop here</span></div>
+<div class="body"><small>Last two weeks</small><div class="big">Fri 6 Mar: "Parents' evening"</div><div class="dim">Anything left over from it?</div></div>
+<div class="ans"><span class="b">Yes, say it</span><span class="b go">Nothing, next</span></div></div>
+<figcaption><b>Weekly.</b> Ten steps in order; comes back to step 4 if stopped.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Make room</span><span>Stop here</span></div>
+<div class="body up"><div class="say">Too much today. Nothing has moved yet.</div>
+<h3>Keep today</h3><div class="r">Mum's eye check<em>11:00</em></div><div class="r">Send figures<em>due</em></div>
+<h3>Move to Saturday</h3><div class="r">Clear the loft<em>change</em></div><div class="r">Ring the bank<em>change</em></div><div class="r">Frame photos<em>change</em></div></div>
+<div class="ans"><span class="b">One small thing instead</span><span class="b">Calm me first</span><span class="b go">Move these three</span></div></div>
+<figcaption><b>Swamped.</b> Shown before it changes anything. Tap any line to flip it.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Steps · Hall repaint</span><span>Stop here</span></div>
+<div class="body"><div class="dim">Exams till the 20th, guests on the 28th, money tight. So: no weekend work before the 21st.</div>
+<small style="margin-top:24px">Step 1 of 5 · 15 minutes</small><div class="big">Measure the two long walls</div></div>
+<div class="ans"><span class="b">Make it smaller</span><span class="b">Another one</span><span class="b go">Done</span></div></div>
+<figcaption><b>Big job.</b> Asks what's in the way first, then one step.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span></span><span>Stop</span></div>
+<div class="body"><div class="circle"></div><div class="say" style="text-align:center;margin-bottom:120px">Breathe out, slowly.</div></div></div>
+<figcaption><b>Calm.</b> Starts at once. No question, no signal needed.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span></span><span>Close</span></div>
+<div class="body"><div class="big">That sounds serious. You don't have to manage it alone.</div><div class="dim">If anyone is in danger now, call for help.</div></div>
+<div class="ans"><span class="b go">Call Meena</span><span class="b care">Call emergency line</span><span class="b">I'm safe, go back</span></div></div>
+<figcaption><b>Danger words.</b> Plain, no persona, no nudges. The person and number are ones you set.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Fix · 1 of 1</span><span>Later</span></div>
+<div class="body"><div class="big">Reminders can't ring.</div><div class="dim">The phone has alarms turned off for Jarvis. I'll come back and check.</div></div>
+<div class="ans"><span class="b go">Open that setting</span></div></div>
+<figcaption><b>Set up and repair.</b> Replaces the set-up, permission and repair pages. One step, only when needed.</figcaption></figure>
+</div>
+
+<h2>Shelf and Thing</h2>
+<div class="row">
+<figure><div class="ph"><div class="top"><span>Shelf</span><span></span></div>
+<div class="body up">
+<div class="chips"><span class="b">To do 14</span><span class="b">Waiting 3</span><span class="b">Maybe later 9</span><span class="b">Checklists 4</span><span class="b">To sort 4</span></div>
+<h3>Doing · 3</h3><div class="r"><span>Hall repaint<small>Two coats, before guests</small></span><em>28 Mar</em></div><div class="r"><span>School admission<small>Form accepted</small></span><em>1 Apr</em></div><div class="r"><span>Loft damp<small class="care">nothing next</small></span><em></em></div>
+<h3>Looking after</h3><div class="r">Family<em></em></div><div class="r">Home<em></em></div><div class="r">Health<em class="dim">quiet 3 weeks</em></div>
+<h3>Kept</h3><div class="r">Recipes<em>12</em></div><div class="r">Car papers<em>5</em></div>
+<h3>Put away · 8</h3><div class="r">For Gemini<em>2 waiting</em></div><div class="r">What I know, Settings, Fan corner, Under the hood<em></em></div></div>
+<div class="bar" data-on="1"></div></div><figcaption><b>The shelf.</b> The only browsing page: lists on top, four groups below, the rest at the foot.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Back</span><span>More</span></div>
+<div class="body up"><small>Doing · Home</small><div class="big">Hall repaint</div>
+<div class="r">Done looks like<em>two coats, dry</em></div><div class="r">By<em>28 March</em></div>
+<h3>Next</h3><div class="r">Measure the two long walls<em>15 min</em></div>
+<h3>Waiting</h3><div class="r">Quote from the painter<em>since 3 Mar</em></div>
+<h3>Notes and files</h3><blockquote>"Off-white, not cream"<small>you, 5 March</small></blockquote><div class="r">colour-card.jpg<em></em></div></div>
+<div class="btns"><span class="b">Finished</span><span class="b">Pause</span><span class="b">Move</span><span class="b go">Add to this</span></div>
+<div class="bar" data-on="1"></div></div><figcaption><b>A thing.</b> The same page for a project, folder, note or person. Tap words to change them.</figcaption></figure>
+
+<figure><div class="ph"><div class="top"><span>Finishing · Hall repaint</span><span>Skip</span></div>
+<div class="body"><div class="big">Nicely done. Keep anything for next time?</div>
+<div class="r">"Off-white, not cream"<em class="go">keep</em></div><div class="r">Painter's number<em class="go">keep</em></div><div class="r">colour-card.jpg<em>put away</em></div></div>
+<div class="ans"><span class="b go">Keep two, put away</span></div></div>
+<figcaption><b>Finishing.</b> Asked once, skippable. It all stays findable and comes back in one step.</figcaption></figure>
+</div>
+
+<h2>Outside the app</h2>
+<div class="row">
+<figure><div class="ph lock"><div class="body"><div style="font-size:64px;text-align:center;margin-bottom:250px">16:30</div>
+<div class="card"><small>Now</small><div class="say">Pick up the children by 17:00</div></div></div>
+<div class="ans"><span class="b go">On my way</span><span class="b">10 more minutes, back 16:40</span></div></div>
+<figcaption><b>Locked, urgent.</b> Full screen; persona picture only if Fan extras is on. Private things show no detail.</figcaption></figure>
+
+<figure><div class="ph other"><div style="padding:36px 12px"><div class="card"><small>Due today</small><b>Electricity bill, 1,240</b><br><a class="u">Show me</a><a class="u">Tonight at 8</a></div></div></div>
+<figcaption><b>Over another app.</b> A small card first. It never pays. Never during a call, driving or paying.</figcaption></figure>
+</div>
+
+<h2>Unfolded</h2>
+<div class="row"><figure class="fold"><div class="ph">
+<div class="half"><div class="top"><span>Hall repaint</span><span>Close</span></div><div class="body up"><div class="big">Hall repaint</div><div class="r">By<em>28 March</em></div><div class="r">Next: measure walls<em>15 min</em></div><div class="r">Waiting: painter's quote<em>since 3 Mar</em></div><blockquote>"Off-white, not cream"<small>5 March</small></blockquote></div></div>
+<div class="half"><div class="top"><span>7:05</span><span>Thu</span></div><div class="body"><div class="t now"><div class="say">Leave by 8:10.</div></div><div class="t"><small>11:00</small>Mum's eye check</div><div class="t"><small>17:00</small>Figures</div></div><div class="btns"><span class="b">Five minutes?</span></div><div class="bar" data-on="0"></div></div>
+</div><figcaption><b>Two halves.</b> Today and the bar stay right, under the thumb. What you open sits left.</figcaption></figure></div>
+
+<script>
+document.querySelectorAll('.bar').forEach(function(b){
+ var on=+b.dataset.on;
+ b.innerHTML='<span class="'+(on==0?'on':'')+'">Today</span><span class="'+(on==1?'on':'')+'">Shelf</span><div class="box dim">Say or type</div><span class="mic">Talk</span>';
+});
+</script>
+</body></html>
