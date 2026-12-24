@@ -25,8 +25,11 @@ if [ -z "$serial" ]; then
   mkdir -p .tilt-inputs/logs
   emu_args=(-avd "$avd" -gpu "${EMU_GPU:-swiftshader_indirect}" -dns-server "${EMU_DNS:-8.8.8.8,1.1.1.1}" -no-snapshot-load -no-snapshot-save)
   if [ "${EMU_HEADLESS:-0}" = "1" ]; then emu_args+=(-no-window -no-audio); fi
+  # Its own process group, so Tilt ending this step does not close the emulator.
+  set -m
   nohup "$EMULATOR" "${emu_args[@]}" </dev/null >.tilt-inputs/logs/emulator-proc.log 2>&1 &
   emu_pid=$!
+  set +m
   disown 2>/dev/null || true
 fi
 

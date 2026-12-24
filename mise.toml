@@ -193,6 +193,10 @@ run = "scripts/tilt-run.sh 06-emu-boot"
 description = "Install the latest built signed APK onto the running emulator"
 run = "scripts/tilt-run.sh 07-emu-install"
 
+[tasks."tilt:emu-uninstall"]
+description = "Remove the app and its data from the running emulator (never a phone)"
+run = "scripts/tilt-run.sh 07-emu-uninstall"
+
 [tasks."tilt:emu-logs"]
 description = "Jarvis's own log from the running emulator (dev builds): mise run tilt:emu-logs [filter] [lines]"
 usage = '''
@@ -637,6 +641,12 @@ description = "Install the latest built signed APK onto a running emulator"
 hide = true
 depends = ["setup"]
 run = "scripts/emu-install.sh"
+
+[tasks."emu:uninstall"]
+description = "Remove the app and its data from a running emulator"
+hide = true
+depends = ["setup"]
+run = "scripts/emu-uninstall.sh"
 
 [tasks."emu:logs"]
 description = "Show Jarvis's log from a running emulator"

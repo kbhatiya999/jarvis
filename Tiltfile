@@ -98,6 +98,7 @@ task_step('06-phone-connect', 'phone:connect', ['android-dev', 'phone'])
 task_step('06-emu-boot', 'emu:boot', ['android-emu'])
 task_step('07-phone-install', 'install:apk', ['android-dev', 'phone'])
 task_step('07-emu-install', 'emu:install', ['android-emu'])
+task_step('07-emu-uninstall', 'emu:uninstall', ['android-emu'])
 task_step('08-phone-logs', 'phone:logs', ['android-dev', 'phone'])
 task_step('08-emu-logs', 'emu:logs', ['android-emu'])
 
