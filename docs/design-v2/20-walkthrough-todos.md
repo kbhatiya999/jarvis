@@ -153,3 +153,9 @@ Also: "Memory is not signed in" appears twice in the same card. The database sig
 Today: **Paste copied text** fills the form, **Save a copy (Google Drive)…** writes the file where the person chooses, and **Choose the .txt file** reads it back. Nothing remembers the file, and Jarvis does not open a Drive folder.
 
 The proxy wants not to paste again (new phone, reinstall), does not care about opening the folder, and would be put off by silent saving, a request for all Drive files, another sign-in, a stale file picked up silently, or the password on screen. They want to be asked, told which Google account, and able to remove it.
+
+| To-do | What |
+|---|---|
+| W38 | Say on the first screen, in one short line that can be sorted or ignored, when memory is signed out; not a repeated nag |
+
+Asked afterwards, the proxy was bothered to learn it only in small print after setting off for Gemini, while the home screen read "Next up" as if all was well.
