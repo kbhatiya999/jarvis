@@ -1,11 +1,14 @@
 package com.kbhatiya999.jarvis
 
 import android.app.AlarmManager
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
@@ -15,11 +18,14 @@ import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.KeptPlan
 
 /**
- * W33 + W44 + W46: Exact alarms for single reminders on plans and items kept on this phone or from Gemini.
+ * W33 + W44 + W46 + W55: Exact alarms for single reminders on plans and items kept on this phone or from Gemini.
  *
  * Rules live in [GeminiTalk] and [KeptPlan] (`:domain`):
  * - At most ONE reminder per item (never schedules a second post-due alarm).
  * - Only armed after the person chose or saw the time stated before it was set.
+ * - Plan reminders use [PLAN_CHANNEL] (`"Plan reminders"`, high importance, notification sound, vibration,
+ *   own notification group [PLAN_GROUP], never bypassing Do Not Disturb); other follow-up notices stay on
+ *   [CHANNEL] (`"Project follow-ups"`).
  * - One-tap "Stop reminder" action on the notification cancels the reminder immediately.
  * - Moves scheduled times out of quiet hours (`VoiceSnapshot.nextQuietEndMs`).
  * - Returns an honest error string when notifications are off, the channel is muted, or AlarmManager fails.
@@ -31,6 +37,8 @@ object GeminiCoachAlarms {
     const val PREFIX_PRE = "gcoach:pre:"
     const val PREFIX_POST = "gcoach:post:"
     const val CHANNEL = "jarvis_gemini_coach"
+    const val PLAN_CHANNEL = "jarvis_plan_reminders"
+    const val PLAN_GROUP = "jarvis_plan_reminders"
     const val ACTION_YES = "com.kbhatiya999.jarvis.action.GCOACH_YES"
     const val ACTION_NOT_YET = "com.kbhatiya999.jarvis.action.GCOACH_NOT_YET"
     const val ACTION_STOP = "com.kbhatiya999.jarvis.action.GCOACH_STOP"
@@ -48,12 +56,20 @@ object GeminiCoachAlarms {
         cancel(app, item.id)
         if (item.remindersUndone || item.answer != null || item.needsConfirm) return null
         val due = item.dueMs ?: return null
+        val isPlan = isPlanReminder(app, item)
+        val channelId = if (isPlan) PLAN_CHANNEL else CHANNEL
+        val hasPendingPre = !item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs != null
+        if (nm != null && hasPendingPre) ensureChannel(nm, isPlan)
 
         val notifWarning = when {
             nm == null || !nm.areNotificationsEnabled() ->
                 "Notifications are off — reminder is scheduled but cannot alert you until allowed."
-            nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE ->
-                "Project follow-up notifications are muted — reminder cannot alert you."
+            nm.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE ->
+                if (isPlan) {
+                    "Plan reminder notifications are muted — reminder cannot alert you."
+                } else {
+                    "Project follow-up notifications are muted — reminder cannot alert you."
+                }
             else -> null
         }
 
@@ -198,10 +214,18 @@ object GeminiCoachAlarms {
             }
             return
         }
-        ensureChannel(nm)
-        if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+        val isPlan = isPlanReminder(app, item, isAfter = isAfter)
+        val channelId = if (isPlan) PLAN_CHANNEL else CHANNEL
+        ensureChannel(nm, isPlan)
+        if (nm.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE) {
             GeminiTalkStore.updateCoachItem(app, item.id) {
-                it.copy(armError = "Project follow-up notifications are muted.")
+                it.copy(
+                    armError = if (isPlan) {
+                        "Plan reminder notifications are muted."
+                    } else {
+                        "Project follow-up notifications are muted."
+                    },
+                )
             }
             return
         }
@@ -242,17 +266,24 @@ object GeminiCoachAlarms {
             action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_REMINDER, offset = 3),
         )
 
-        val builder = NotificationCompat.Builder(app, CHANNEL)
+        val builder = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setContentIntent(openIntent)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (isPlan || preview.sensitive) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .apply { actions.forEach { addAction(it) } }
+            .apply {
+                if (isPlan) {
+                    setCategory(NotificationCompat.CATEGORY_REMINDER)
+                    setGroup(PLAN_GROUP)
+                    setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
+                }
+                actions.forEach { addAction(it) }
+            }
 
-        val publicVersion = NotificationCompat.Builder(app, CHANNEL)
+        val publicVersion = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(preview.title)
             .setContentText(preview.text)
@@ -267,9 +298,6 @@ object GeminiCoachAlarms {
         builder
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setPublicVersion(publicVersion)
-        if (preview.sensitive) {
-            builder.setPriority(NotificationCompat.PRIORITY_HIGH)
-        }
 
         runCatching { nm.notify(notifId, builder.build()) }
             .onFailure { JarvisLog.w("GeminiCoachAlarms", "notify failed for $itemId", it) }
@@ -323,7 +351,36 @@ object GeminiCoachAlarms {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun ensureChannel(nm: NotificationManager) {
+    /**
+     * W55: Plan reminders (kept on this phone, even if later linked to memory) use [PLAN_CHANNEL]
+     * and [PLAN_GROUP]; memory-only follow-ups and legacy post-due check-ins stay on [CHANNEL].
+     */
+    private fun isPlanReminder(app: Context, item: GeminiTalk.CoachItem, isAfter: Boolean = false): Boolean =
+        !isAfter && (!item.fromMemory || PhoneFaint.list(app).any { it.id == item.id && KeptPlan.isCoachedSource(it.source) })
+
+    private fun ensureChannel(nm: NotificationManager, isPlan: Boolean) {
+        if (isPlan) ensurePlanChannel(nm) else ensureFollowUpChannel(nm)
+    }
+
+    private fun ensurePlanChannel(nm: NotificationManager) {
+        if (nm.getNotificationChannel(PLAN_CHANNEL) != null) return
+        val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        nm.createNotificationChannel(
+            NotificationChannel(PLAN_CHANNEL, "Plan reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Reminders you chose for plans kept on this phone."
+                setSound(soundUri, attrs)
+                enableVibration(true)
+                setBypassDnd(false)
+                lockscreenVisibility = Notification.VISIBILITY_PRIVATE
+            },
+        )
+    }
+
+    private fun ensureFollowUpChannel(nm: NotificationManager) {
         if (nm.getNotificationChannel(CHANNEL) != null) return
         nm.createNotificationChannel(
             NotificationChannel(CHANNEL, "Project follow-ups", NotificationManager.IMPORTANCE_DEFAULT).apply {
