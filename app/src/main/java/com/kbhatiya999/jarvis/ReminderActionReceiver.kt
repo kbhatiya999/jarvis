@@ -72,11 +72,13 @@ class ReminderActionReceiver : BroadcastReceiver() {
         if (action == FaintAlarms.ACTION_YES || action == FaintAlarms.ACTION_WRONG_DATE) {
             val faintId = intent.getStringExtra(FaintAlarms.EXTRA_FAINT_ID)?.trim().orEmpty()
             if (faintId.isEmpty()) return
-            if (notificationId != 0) {
-                context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
-            }
             when (action) {
-                FaintAlarms.ACTION_YES -> PhoneFaint.confirm(app, faintId)
+                FaintAlarms.ACTION_YES -> {
+                    if (notificationId != 0) {
+                        context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+                    }
+                    PhoneFaint.confirm(app, faintId)
+                }
                 FaintAlarms.ACTION_WRONG_DATE -> {
                     val typed = RemoteInput.getResultsFromIntent(intent)
                         ?.getCharSequence(FaintAlarms.KEY_NEW_DATE)
@@ -84,7 +86,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         ?.trim()
                         .orEmpty()
                     if (typed.isEmpty() || !PhoneFaint.fixDateFromWords(app, faintId, typed)) {
+                        // Keep the original notice so the date is never lost; post retry feedback with tap target.
                         FaintAlarms.notifyUnreadableDate(app, faintId)
+                    } else if (notificationId != 0) {
+                        context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
                     }
                 }
             }

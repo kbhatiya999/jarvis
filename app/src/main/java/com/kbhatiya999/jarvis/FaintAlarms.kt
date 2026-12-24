@@ -17,9 +17,9 @@ import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 
 /**
- * 145/40.51 Standalone exact alarms for Piece A faint dates (docs/design-v2/17-first-piece.md, A6).
- * Fixed notification with NO model call, sound enabled, **Yes** and **Wrong date** (inline reply).
- * Never silently dropped by Payment mode: routed before the Payment-mode block in [AgentAlarmReceiver].
+ * 145/40.51 Standalone exact alarms for Piece A faint AND confirmed (`YES`) dates (docs/design-v2/17-first-piece.md, A6).
+ * Fixed notification with NO model call, sound enabled, **Yes** (for faint) and **Wrong date** (inline reply).
+ * Never silently dropped by Payment mode, never silently cancelled when missed, and still armed when notifications are off.
  */
 object FaintAlarms {
     const val PREFIX = "faint:"
@@ -28,6 +28,7 @@ object FaintAlarms {
     const val ACTION_WRONG_DATE = "com.kbhatiya999.jarvis.action.FAINT_WRONG_DATE"
     const val EXTRA_FAINT_ID = "faint_id"
     const val KEY_NEW_DATE = "new_date"
+    private const val MISSED_PREFS = "jarvis_faint_missed"
 
     sealed class ArmResult {
         data object Exact : ArmResult()
@@ -35,49 +36,71 @@ object FaintAlarms {
         data class Failed(val reason: String) : ArmResult()
     }
 
-    /** Plain-English warning when alarms cannot be armed reliably on this phone, or null if OK. */
+    /** Plain-English warning when alarms/notifications cannot ring reliably on this phone, or null if OK. */
     fun armWarning(context: Context): String? {
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm != null && !nm.areNotificationsEnabled()) {
-            return "Notifications are off — faint dates cannot alert you."
+        if (nm == null || !nm.areNotificationsEnabled()) {
+            return "Notifications are off — dates cannot alert you until allowed."
+        }
+        val ch = nm.getNotificationChannel(CHANNEL)
+        if (ch != null && ch.importance == NotificationManager.IMPORTANCE_NONE) {
+            return "The reminder notification channel is muted — dates cannot alert you."
         }
         val alarms = context.getSystemService(AlarmManager::class.java)
         if (alarms == null) {
-            return "Alarm service unavailable — faint dates cannot ring."
+            return "Alarm service unavailable — dates cannot ring."
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarms.canScheduleExactAlarms()) {
-            return "Exact alarms are not allowed — faint dates may ring late."
+            return "Exact alarms are not allowed — dates may ring late."
         }
         return null
     }
 
-    /** Syncs OS alarms with all faint items in [PhoneFaint]. */
+    /** Syncs OS alarms for both `FAINT` and `YES` items; posts overdue alerts instead of silently dropping missed times. */
     fun sync(context: Context) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         val items = PhoneFaint.list(app)
         val alarms = app.getSystemService(AlarmManager::class.java)
         val nm = app.getSystemService(NotificationManager::class.java)
-        val notifOff = nm != null && !nm.areNotificationsEnabled()
+        val missedPrefs = app.getSharedPreferences(MISSED_PREFS, Context.MODE_PRIVATE)
+        val notifOff = nm == null || !nm.areNotificationsEnabled()
+        val channelOff = nm?.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
         val errors = HashMap<String, String?>()
 
         for (item in items) {
             val alarmId = PREFIX + item.id
             val at = item.dateMs
-            if (item.state != Faint.State.FAINT || at == null || at <= now) {
+            val active = item.state == Faint.State.FAINT || item.state == Faint.State.YES
+            if (!active || at == null) {
                 cancel(app, alarms, alarmId)
+                missedPrefs.edit().remove(item.id).apply()
                 errors[item.id] = null
                 continue
             }
-            if (notifOff) {
+            if (at <= now) {
+                // Missed time: never silently cancel; post once per scheduled timestamp as overdue.
                 cancel(app, alarms, alarmId)
-                errors[item.id] = "Notifications are off"
+                if (missedPrefs.getLong(item.id, -1L) != at) {
+                    missedPrefs.edit().putLong(item.id, at).apply()
+                    fire(app, alarmId, overdue = true)
+                }
+                errors[item.id] = when {
+                    notifOff -> "Missed while notifications were off"
+                    channelOff -> "Missed while reminder channel was muted"
+                    else -> "Overdue — time passed"
+                }
                 continue
             }
-            when (val res = armOne(app, alarms, alarmId, at)) {
-                ArmResult.Exact -> errors[item.id] = null
-                ArmResult.Inexact -> errors[item.id] = "Exact alarm not allowed; may ring late"
-                is ArmResult.Failed -> errors[item.id] = res.reason
+            // Still arm the OS alarm even if notifications/channel are currently off so it rings once re-enabled.
+            val armRes = armOne(app, alarms, alarmId, at)
+            errors[item.id] = when {
+                notifOff -> "Notifications are off — alarm armed but cannot alert"
+                channelOff -> "Reminder channel is muted — alarm armed but cannot alert"
+                armRes is ArmResult.Exact -> null
+                armRes is ArmResult.Inexact -> "Exact alarm not allowed; may ring late"
+                armRes is ArmResult.Failed -> armRes.reason
+                else -> null
             }
         }
         PhoneFaint.setArmErrors(app, errors)
@@ -89,19 +112,26 @@ object FaintAlarms {
             .onFailure { JarvisLog.w("FaintAlarms", "rearm failed", it) }
     }
 
-    /** Fires a fixed, no-model notification for a faint dated item (never blocked by Payment mode). */
-    fun fire(context: Context, alarmId: String) {
+    /** Fires a fixed, no-model notification for a faint or confirmed dated item (never blocked by Payment mode). */
+    fun fire(context: Context, alarmId: String, overdue: Boolean = false) {
         val app = context.applicationContext
         val faintId = alarmId.removePrefix(PREFIX)
         val item = PhoneFaint.list(app).firstOrNull { it.id == faintId } ?: return
-        if (item.state != Faint.State.FAINT) return
+        val active = item.state == Faint.State.FAINT || item.state == Faint.State.YES
+        if (!active) return
 
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(nm)
 
+        val isConfirmed = item.state == Faint.State.YES
         val notifId = alarmId.hashCode()
         val sensitive = item.keepHere || PrivacyPolicy.isSensitive(null, item.words)
-        val body = listOfNotNull(item.dateLabel, "Not confirmed").joinToString(" · ")
+        val body = buildList {
+            if (overdue) add("Overdue")
+            item.dateLabel?.let { add(it) }
+            if (!isConfirmed) add("Not confirmed")
+        }.joinToString(" · ").ifEmpty { if (isConfirmed) "Reminder" else "Not confirmed" }
+
         val openIntent = PendingIntent.getActivity(
             app,
             notifId,
@@ -109,7 +139,7 @@ object FaintAlarms {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
-        val yesAction = buildYesAction(app, item.id, notifId)
+        val yesAction = if (!isConfirmed) buildYesAction(app, item.id, notifId) else null
         val wrongDateAction = buildWrongDateAction(app, item.id, notifId)
 
         val builder = NotificationCompat.Builder(app, CHANNEL)
@@ -123,26 +153,41 @@ object FaintAlarms {
             .setVibrate(longArrayOf(0, 250, 120, 250))
             .setAutoCancel(true)
 
-        // Reuse LockScreenNotifications pattern, but locked title always says "not confirmed".
+        val ordinaryLockedTitle = when {
+            overdue && isConfirmed -> "Overdue reminder"
+            overdue -> "Overdue reminder, not confirmed"
+            isConfirmed -> "Reminder"
+            else -> "Reminder, not confirmed"
+        }
+        val sensitiveLockedTitle = when {
+            overdue && isConfirmed -> "Overdue important reminder"
+            overdue -> "Overdue important reminder, not confirmed"
+            isConfirmed -> "Important reminder"
+            else -> "Important reminder, not confirmed"
+        }
         val preview = PrivacyPolicy.lockScreenPreview(
             sensitive = sensitive,
-            ordinaryTitle = "Reminder, not confirmed",
-            ordinaryText = "Unlock to confirm or fix date",
+            ordinaryTitle = ordinaryLockedTitle,
+            ordinaryText = "Unlock to view or fix date",
         )
-        val lockedTitle = if (preview.sensitive) "Important reminder, not confirmed" else preview.title
-        val lockedActions = if (preview.sensitive) listOf(wrongDateAction) else listOf(yesAction, wrongDateAction)
+        val lockedTitle = if (preview.sensitive) sensitiveLockedTitle else preview.title
+        val lockedActions = buildList {
+            if (!preview.sensitive && yesAction != null) add(yesAction)
+            add(wrongDateAction)
+        }
         val publicVersion = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(lockedTitle)
-            .setContentText("Unlock to confirm or fix date")
+            .setContentText("Unlock to view or fix date")
             .setSubText(if (preview.sensitive) "Important" else null)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setContentIntent(openIntent)
             .setAutoCancel(true)
             .apply { lockedActions.forEach { addAction(it) } }
             .build()
 
-        builder.addAction(yesAction)
+        yesAction?.let { builder.addAction(it) }
         builder.addAction(wrongDateAction)
         builder.setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         builder.setPublicVersion(publicVersion)
@@ -151,16 +196,23 @@ object FaintAlarms {
             .onFailure { JarvisLog.w("FaintAlarms", "notify failed for $faintId", it) }
     }
 
-    /** Small fixed feedback when a typed notification reply could not be read as a date. */
+    /** Small fixed feedback when a typed notification reply is unreadable or in the past, with a tap target to open the app. */
     fun notifyUnreadableDate(context: Context, faintId: String) {
         val app = context.applicationContext
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         ensureChannel(nm)
         val notifId = (PREFIX + faintId + ":retry").hashCode()
+        val openIntent = PendingIntent.getActivity(
+            app,
+            notifId,
+            Intent(app, MainActivity::class.java),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
         val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Could not read that date")
-            .setContentText("Open Note to fix it.")
+            .setContentTitle("Could not use that date")
+            .setContentText("Type a future date or tap to open Note.")
+            .setContentIntent(openIntent)
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
@@ -222,7 +274,6 @@ object FaintAlarms {
             .setAction(ACTION_WRONG_DATE)
             .putExtra(EXTRA_FAINT_ID, faintId)
             .putExtra(ReminderActions.EXTRA_NOTIFICATION_ID, notifId)
-        // RemoteInput requires FLAG_MUTABLE on Android 12+.
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         } else {
@@ -243,7 +294,7 @@ object FaintAlarms {
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         val ch = NotificationChannel(CHANNEL, "Faint dates (unconfirmed)", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Fixed, no-model reminders for dates not yet confirmed."
+            description = "Fixed, no-model reminders for dates kept on this phone."
             setSound(soundUri, attrs)
             enableVibration(true)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE

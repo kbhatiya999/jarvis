@@ -1,7 +1,13 @@
 package com.kbhatiya999.jarvis.living
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -87,11 +94,23 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
 
     BackHandler(enabled = seeAll) { seeAll = false }
 
-    val snapshot by produceState<NoteSource.Snapshot?>(initialValue = null, stamp, reminders, faintRev, locked) {
-        val faint = withContext(Dispatchers.IO) { PhoneFaint.list(context) }
-        value = withContext(Dispatchers.Default) {
-            NoteSource.load(vm.jarvis, host, locked = locked, faintItems = faint)
+    val notifPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        FaintAlarms.sync(context)
+    }
+    LaunchedEffect(Unit) {
+        FaintAlarms.sync(context)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+    }
+
+    // Snapshot main-thread-only state on main before sorting/building on Dispatchers.Default.
+    val raw = remember(stamp, reminders, locked) { NoteSource.capture(vm.jarvis, host, locked = locked) }
+    val snapshot by produceState<NoteSource.Snapshot?>(initialValue = null, raw, faintRev) {
+        val faint = withContext(Dispatchers.IO) { PhoneFaint.list(context) }
+        value = withContext(Dispatchers.Default) { NoteSource.build(raw, faint) }
     }
     val current = snapshot
     if (current == null) {
@@ -110,7 +129,7 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
         if (dow == Calendar.SUNDAY) 7 else dow - 1
     }
     val armWarning = remember(faintRev, current.faintItems) {
-        if (current.faintItems.any { it.state == Faint.State.FAINT && it.dateMs != null }) {
+        if (current.faintItems.any { (it.state == Faint.State.FAINT || it.state == Faint.State.YES) && it.dateMs != null }) {
             FaintAlarms.armWarning(context)
         } else {
             null
