@@ -87,9 +87,24 @@ Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used t
 
 ## Only for me: your sign
 
-The owner's idea. **There is no lock icon, no hidden folder and no password box. The note simply has a second side that only your sign brings out.** Not yet judged by the proxy.
+The owner's idea. **There is no lock icon, no hidden folder and no password box. The note simply has a second side that only your sign brings out.**
 
-**Hiding.** Touch **Only for me** on any sentence, or say it as you type. You can also let the phone hide money and health by word lists (it will miss some). Hidden words are kept on the phone and never sent to a model.
+**Proxy's verdict (imagined, not tested): wants it, "fine".** It accepts that counts show less, and that the sign hides without scrambling. Four changes, made below and not judged again:
+
+| Must change | Now |
+|---|---|
+| Moving to a new phone on purpose must carry hidden things; only a lost or broken one may lose them. Say so at first hide. | Move to a new phone; "only on this phone" at first hide. |
+| Family know the phone's lock and could reset the sign. | A big **Stop** on a notice that keeps coming back. |
+| When hiding, say if it has gone or will still go to Google. | One line on every hide. |
+| Practise the shape when setting it. | Three tries with the line showing. |
+
+**In one plain sentence, said once when you set it up:** "This hides things from anyone looking at Jarvis; it does not scramble them."
+
+**Setting the sign.** Draw it, then draw it twice more with your line showing and "that's it" or "try again". After that no line ever shows.
+
+**Hiding.** Touch **Only for me** on any sentence, or say it as you type. You can also let the phone hide money and health by word lists (it will miss some). At the first hide: "**Hidden things live only on this phone.** Moving to a new phone takes them. Losing or breaking this one loses them." Every hide then says which is true: "**Never sent to Google**", "**Was waiting to be sent: stopped**", or "**Already sent to Google. Hiding cannot call it back.**" A hidden thing is never sent afterwards.
+
+**Moving to a new phone, on purpose.** With the old phone in hand, draw your sign and choose **Move to a new phone**. The new phone takes everything, hidden things and sign included, using a one-time code the old one shows; nothing is left on a server. It is new work, needs both phones working, and on newer Android may need permission to reach the other phone. Android's own phone-to-phone copy can be set to include these files and leave them out of cloud backup, but whether it works for an app installed this way is not checked, so it is not relied on.
 
 **Opening.** Press on **Write** (always in the same place), and without lifting draw your own small shape. No trail shows. A wrong shape does exactly what no shape does: nothing, no message. Hidden lines then appear in their own places, marked with a thin edge. They close when the screen turns off, the phone is folded or put face down, you leave, after 30 seconds untouched, or with one tap. Screenshots and the recent-apps picture are blocked while open. If you cannot draw, a secret word typed in Write does the same.
 
@@ -104,15 +119,14 @@ The owner's idea. **There is no lock icon, no hidden folder and no password box.
 | Voice | Never speaks a hidden thing, even when open. |
 | Get help, Calm me, Quiet | **Never need the sign.** Get help says "Call my person", with no name until tapped. |
 
-**Forgetting it.** Ask for a new sign with the phone's own lock. It takes effect **a day later**, with a notice that cannot be missed meanwhile, so a borrower cannot quietly reset it. Nothing is ever deleted by forgetting or by wrong tries.
+**Forgetting it.** Ask for a new sign with the phone's own lock. Family may know that lock, so it takes effect only **a day later**, and until then a notice stays on the lock screen and in the shade with a big **Stop**. Swipe it away and it comes back. Stop needs no unlock and cancels at once, then says "Someone asked for a new sign at 15:10". If Jarvis's notices are turned off, the reset does not go ahead. Nothing is ever deleted by forgetting or by wrong tries.
 
 **How strong, honestly: it is hiding, not a safe.**
 
 - **Stops:** a glance over your shoulder at a closed note, a borrowed phone, a child tapping about.
-- **Does not stop:** someone watching you draw; someone with the phone's lock who waits a day and resets (you would see the notice); spyware; a computer with debugging access (whether this build allows that is not checked); someone who makes you open it.
+- **Does not stop:** someone watching you draw; someone who has your phone and its lock for a whole day while you do not see the notice; spyware; a computer with debugging access (whether this build allows that is not checked); someone who makes you open it.
 - **Not covered:** the original photo in your gallery, the messages app after you send, the phone's own call log after Get help, and anything already sent to Google or the database before you marked it.
-- **To be true to this**, hidden things must be left out of the database copy, exports, logs and Android backup. So **losing the phone loses them.** A sealed backup would need real encryption and a written recovery code: later, not promised.
-- Android encrypts the phone's storage; the sign adds no encryption of its own.
+- **To be true to this**, hidden things are left out of the database copy, exports, logs and cloud backup. So **a lost or broken phone loses them**; a planned move does not.
 
 ## Calm, help, quiet
 
