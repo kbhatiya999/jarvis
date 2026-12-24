@@ -93,6 +93,36 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
      */
     fun exactTimers(): List<ReminderIdentity.Timer> = items.value.filter { it.status != Status.CANCELLED }.map { ReminderIdentity.Timer(it.aboutId, it.text, it.at) }
 
+    /** Sets a reminder at an explicit epoch time [atMs] without needing a model or network. */
+    fun addAt(text: String, atMs: Long, aboutId: String? = null): Result {
+        val t = text.trim()
+        if (t.isEmpty()) return Result.Error("What should I remind you about?")
+        if (atMs <= agent.now) return Result.Error("${agent.clock.describe(atMs)} has already passed.")
+        if (pending().size >= MAX_PENDING) return Result.Error("You already have $MAX_PENDING timed reminders; cancel one first.")
+        val r = Reminder(newId(), t.take(MAX_TEXT), atMs, Status.PENDING, aboutId = aboutId)
+        save(items.value + r)
+        agent.schedule(timerId(r.id), atMs)
+        return Result.Ok(r)
+    }
+
+    /** Moves the reminder with exact [id] to [atMs]. */
+    fun moveById(id: String, atMs: Long): Result {
+        val r = items.value.firstOrNull { it.id == id && it.status == Status.PENDING } ?: return Result.Error("That reminder is no longer waiting.")
+        if (atMs <= agent.now) return Result.Error("${agent.clock.describe(atMs)} has already passed.")
+        val moved = r.copy(at = atMs)
+        save(items.value.map { if (it.id == r.id) moved else it })
+        agent.schedule(timerId(r.id), atMs)
+        return Result.Ok(moved)
+    }
+
+    /** Cancels the reminder with exact [id]. Returns true if a pending reminder was cancelled. */
+    fun cancelById(id: String): Boolean {
+        val r = items.value.firstOrNull { it.id == id && it.status == Status.PENDING } ?: return false
+        save(items.value.map { if (it.id == id) it.copy(status = Status.CANCELLED) else it })
+        agent.cancel(timerId(r.id))
+        return true
+    }
+
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
         val r = find(what) ?: return notFound(what)

@@ -200,6 +200,7 @@ data class ListsAttention(
     val needsAsking: Int = 0,
     val skillWarning: String? = null,
     val authIssues: kotlin.collections.List<String> = emptyList(),
+    val skillAdded: Boolean = true,
 ) {
     val any: Boolean get() = signedOut || failedWrites > 0 || needsAsking > 0 || skillWarning != null || authIssues.isNotEmpty()
 }
@@ -303,7 +304,7 @@ fun syncBlocked(
     return when {
         attention.authIssues.isNotEmpty() -> attention.authIssues.first().trim().ifEmpty { "sign in needed" }
         syncStatus.signedOut || attention.signedOut -> "sign in via Settings"
-        !attention.skillWarning.isNullOrBlank() -> attention.skillWarning.trim()
+        !attention.skillWarning.isNullOrBlank() && (attention.skillAdded || syncStatus.queued > 0) -> attention.skillWarning.trim()
         attention.failedWrites > 0 -> "${attention.failedWrites} failed sync${if (attention.failedWrites == 1) "" else "s"}"
         else -> null
     }

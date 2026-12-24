@@ -61,6 +61,48 @@ object DateWords {
         return if (day == null && minute == null) null else Said(day, minute)
     }
 
+    /**
+     * Strips leading/trailing date and time phrases from a reminder body (e.g.
+     * "pay the electricity bill on Friday" -> "pay the electricity bill") so the
+     * reminder title stays readable while keeping the original words intact.
+     */
+    fun stripReminderWords(body: String): String {
+        val dateTail = Regex(
+            """\s*\b(?:on|at|by|for|this|next|in|after)?\s*(?:""" +
+                """day after tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj|""" +
+                """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
+                """next week|next month|""" +
+                """(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten) (?:day|week|month)s?|""" +
+                """\d{4}-\d{2}-\d{2}|""" +
+                """\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|""" +
+                """(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?|""" +
+                """the \d{1,2}(?:st|nd|rd|th)|""" +
+                """\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|""" +
+                """\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)|""" +
+                """at \d{1,2}|noon|morning|afternoon|evening""" +
+                """)\s*$""",
+            RegexOption.IGNORE_CASE,
+        )
+        val dateHead = Regex(
+            """^\s*(?:on|at|this|next|in)?\s*(?:""" +
+                """day after tomorrow|tomorrow|tmrw|kal|today|tonight|aaj|""" +
+                """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
+                """\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)""" +
+                """)\s+(?:to\s+)?""",
+            RegexOption.IGNORE_CASE,
+        )
+        var s = body.trim()
+        repeat(3) {
+            val next = dateTail.replace(s, "").trim()
+            if (next.length >= 2) s = next
+        }
+        repeat(2) {
+            val next = dateHead.replace(s, "").trim()
+            if (next.length >= 2) s = next
+        }
+        return s.removePrefix("to ").trim().ifBlank { body.trim() }
+    }
+
     private fun hour(h: Int, half: String) = when (half) {
         "pm" -> if (h < 12) h + 12 else h
         "am" -> if (h == 12) 0 else h

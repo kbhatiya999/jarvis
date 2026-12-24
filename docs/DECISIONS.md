@@ -329,3 +329,11 @@ Replaces copy-down pause on direct children in `Overlay.kt`, `ReorgRequest.kt`, 
 2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; forms, renewals, family/pet, cost/legal terms, and unconfirmed/unclassified dates still show/ring, while a person's own soft day goes quiet.
 3. Exceptions still show and ring for `HELD`, `CLOSED`, and legacy cascade-paused items sharing a paused ancestor's `wakeAtMs`. Private/vault parent titles never leak (`(inside something put off)` / `finished` / `dropped`). Urgency matching runs on the unsuffixed body; full-screen alerts and cards receive the same suffixed text.
 4. Quieted timed reminders re-arm at parent wake time (`heldUntil`), or move to `QUIET` (kept outside both the 30 `PENDING` cap and the 20 `done` cap) until `wakeQuiet()` restores them on `planNextWake()` (any local change including offline resume, or working-set refresh).
+
+## ADR-040 · Offline-first typing and reminders without a key or email (D-129, 2026-12-24)
+
+**Decided by proxy (newcomer walkthrough, `docs/design-v2/20-walkthrough-todos.md`, W1–W6):**
+
+1. **Typing and reminders work with no key, email, network, or model.** The key/email screen is skippable (`key_screen_skipped`), and the app asks for a key only when something needs AI (such as live voice).
+2. **The phone holds a reminder first, syncs later.** Typed words are saved locally before anything else; `"remind me ... <day/time>"` creates a `TimedReminders` alarm locally (re-armed on reboot), shows in **My day** and **Coming up**, confirms what/day/time with **Change**, **Undo**, `"On this phone only."`, and a notifications-off warning. Nothing leaves the phone without the person's action, and sync never silently overwrites or deletes local reminders (deduped via `ReminderIdentity`).
+3. **Plain failures and honest status.** Model failures emit one plain line with no close codes or URLs and never hide the person's words; the talk card never says `"Kept what you said."` unless saved and findable; the `"not saved to Gemini"` banner stays hidden when the skill was never added and nothing is queued.

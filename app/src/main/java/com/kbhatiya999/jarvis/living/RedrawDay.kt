@@ -23,6 +23,9 @@ import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Watchable
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.core.memory.DateWords
+import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.FreeWords
 import com.kbhatiya999.jarvis.domain.MorningScreen
@@ -41,6 +44,7 @@ internal object Redraw {
     sealed interface Shape {
         data object Day : Shape
         data class Kept(val words: String) : Shape
+        data class Reminded(val id: String, val words: String, val atMs: Long, val unsynced: Boolean = true) : Shape
         data class Found(val topic: String) : Shape
         data class Plan(val plan: StepPlan.Plan) : Shape
         data object Talk : Shape
@@ -52,22 +56,78 @@ internal object Redraw {
     fun why(): String? = when (val s = shape) {
         Shape.Day -> null
         is Shape.Kept -> "You told me something to remember"
+        is Shape.Reminded -> "You asked for a reminder"
         is Shape.Found -> "You asked about ${s.topic}"
         is Shape.Plan -> StepPlan.whyLine(s.plan)
         Shape.Talk -> "You asked me something"
     }
 
+    private fun parseReminderAt(body: String, nowMs: Long): Long? {
+        val now = Calendar.getInstance().apply { timeInMillis = nowMs }
+        val today = RoutineSchedule.Day(now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH))
+        val said = DateWords.read(body, today) ?: return null
+        val day = said.day ?: today
+        val minute = said.minute ?: (9 * 60)
+        var atMs = Calendar.getInstance().apply {
+            clear()
+            set(day.year, day.month - 1, day.day, minute / 60, minute % 60)
+        }.timeInMillis
+        if (atMs <= nowMs && said.day == null) {
+            atMs += 86_400_000L
+        } else if (atMs <= nowMs && day == today && said.minute == null) {
+            // Same day with no explicit time after 9 am: bump 1 hour ahead (or 2 min if late evening).
+            val next = nowMs + 3_600_000L
+            atMs = if (next < Calendar.getInstance().apply {
+                    clear(); set(today.year, today.month - 1, today.day, 23, 59)
+                }.timeInMillis
+            ) next else nowMs + 120_000L
+        }
+        return atMs.takeIf { it > nowMs }
+    }
+
     /** T105/T109 Typed words from the bar. Rules first; the rest is the normal talk. */
     fun told(vm: JarvisViewModel, host: LivingHost, words: String) {
-        when (val want = FreeWords.of(words)) {
+        val trimmed = words.trim()
+        when (val want = FreeWords.of(trimmed)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
             FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())
-            is FreeWords.Want.Music -> com.kbhatiya999.jarvis.VoiceQuickCommands.handle(vm.getApplication(), words)
+            is FreeWords.Want.Music -> com.kbhatiya999.jarvis.VoiceQuickCommands.handle(vm.getApplication(), trimmed)
             is FreeWords.Want.Recall -> shape = Shape.Found(want.topic)
+            is FreeWords.Want.Remind -> {
+                // W1: save exact words locally before anything else.
+                val tid = vm.jarvis.chats.typedThread()
+                vm.jarvis.chats.add(tid, Message.USER, trimmed)
+                val atMs = parseReminderAt(want.body, System.currentTimeMillis())
+                val title = DateWords.stripReminderWords(want.body)
+                if (atMs != null) {
+                    when (val res = vm.jarvis.agent.timedReminders.addAt(title, atMs)) {
+                        is TimedReminders.Result.Ok -> {
+                            val whenText = SimpleDateFormat("EEEE d MMMM, h:mm a", Locale.getDefault()).format(java.util.Date(res.reminder.at))
+                            vm.jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).")
+                            shape = Shape.Reminded(res.reminder.id, res.reminder.text, res.reminder.at, unsynced = true)
+                        }
+                        is TimedReminders.Result.Error -> {
+                            vm.jarvis.chats.add(tid, Message.DECISION, res.message)
+                            shape = Shape.Talk
+                        }
+                    }
+                } else {
+                    val outcome = host.actions.capture(title)
+                    host.note(outcome)
+                    shape = Shape.Kept(title)
+                }
+            }
             is FreeWords.Want.Keep -> {
                 val outcome = host.actions.capture(want.words)
                 host.note(outcome)
-                if (outcome != Outcome.NOT_SAVED) shape = Shape.Kept(want.words) else { shape = Shape.Talk; vm.sendText(words) }
+                if (outcome != Outcome.NOT_SAVED) {
+                    val tid = vm.jarvis.chats.typedThread()
+                    vm.jarvis.chats.add(tid, Message.USER, trimmed)
+                    shape = Shape.Kept(want.words)
+                } else {
+                    shape = Shape.Talk
+                    vm.sendText(trimmed)
+                }
             }
             is FreeWords.Want.Talk -> { shape = Shape.Talk; vm.sendText(want.words) }
         }
@@ -88,7 +148,10 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
         NextStep.Todo(it.id, it.title, overdue = due != null && due < now && clock.localDate(due) != today, dueToday = due != null && clock.localDate(due) == today, movable = due == null)
     }
     val minute = nowMinute()
-    val timed = day.appointments.filter { it.startMin >= minute }.sortedBy { it.startMin }.map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
+    val timed = day.appointments
+        .filter { it.startMin >= minute || it.id.startsWith("local-rem:") }
+        .sortedBy { it.startMin }
+        .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
     val late = LivingV2.reads.waitingItems().filter { w -> w.sinceMs != null && now - w.sinceMs > 3 * 86_400_000L }
         .map { MorningScreen.Line("late", "${it.who ?: "Someone"} owes you a reply", MorningScreen.Tone.FAINT, it.id) }
     return MorningScreen.of(MorningScreen.Input(nowHour(), fix, questions, timed, todos, late, toSend))
@@ -164,6 +227,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                 androidx.compose.runtime.LaunchedEffect(Redraw.swampAsked) { if (Redraw.swampAsked > 0) Redraw.swampAsked = 0 }
             }
             is Redraw.Shape.Kept -> KeptShape(vm, s.words)
+            is Redraw.Shape.Reminded -> RemindedShape(vm, host, s)
             is Redraw.Shape.Found -> FoundShape(host, s.topic)
             is Redraw.Shape.Plan -> StepPlanView(
                 initial = s.plan,
@@ -200,6 +264,70 @@ private fun KeptShape(vm: JarvisViewModel, words: String) {
             LivingButton("No date, just keep it") { Redraw.shape = Redraw.Shape.Day }
         }
         if (picking) DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> remind(ms) }
+    }
+}
+
+/** W2/W3 Clear confirmation for an offline reminder: what, day, time, unsynced note, notifications warning, Change and Undo. */
+@Composable
+private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape.Reminded) {
+    val look = LocalLook.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var picking by remember(s.id) { mutableStateOf(false) }
+    var error by remember(s.id) { mutableStateOf<String?>(null) }
+    val notifsOff = remember(s.id, picking) { !com.kbhatiya999.jarvis.areNotificationsEnabled(context) }
+    val whenLabel = remember(s.atMs) {
+        SimpleDateFormat("EEEE d MMMM, h:mm a", Locale.getDefault()).format(java.util.Date(s.atMs))
+    }
+    LivingCard {
+        Text("Reminder set: ${s.words}", style = LivingType.title, color = look.text)
+        Text(whenLabel, style = LivingType.body, color = look.text)
+        if (s.unsynced) {
+            Text("On this phone only.", style = LivingType.small, color = look.muted)
+        }
+        if (notifsOff) {
+            Text(
+                "Notifications are off, so this won't alert you until you turn them on.",
+                style = LivingType.small,
+                color = look.amber,
+            )
+            LivingButtons {
+                LivingButton("Turn on notifications") {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    runCatching { context.startActivity(intent) }
+                }
+            }
+        }
+        error?.let { Text(it, style = LivingType.small, color = look.amber) }
+        LivingButtons {
+            LivingButton("Change") { picking = !picking }
+            LivingButton("Undo") {
+                val cancelled = vm.jarvis.agent.timedReminders.cancelById(s.id)
+                if (cancelled) {
+                    val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                    vm.jarvis.chats.add(tid, Message.DECISION, "Reminder undone: ${s.words}.")
+                }
+                host.note(if (cancelled) Outcome.APPLIED else Outcome.NOT_SAVED)
+                Redraw.shape = Redraw.Shape.Day
+            }
+            LivingButton("Done") { Redraw.shape = Redraw.Shape.Day }
+        }
+        if (picking) {
+            DateWordsField(s.atMs, 9 * 60) { newMs ->
+                when (val res = vm.jarvis.agent.timedReminders.moveById(s.id, newMs)) {
+                    is TimedReminders.Result.Ok -> {
+                        error = null
+                        picking = false
+                        val updated = SimpleDateFormat("EEEE d MMMM, h:mm a", Locale.getDefault()).format(java.util.Date(res.reminder.at))
+                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder moved: ${res.reminder.text} — $updated (on this phone only).")
+                        Redraw.shape = s.copy(atMs = res.reminder.at)
+                    }
+                    is TimedReminders.Result.Error -> error = res.message
+                }
+            }
+        }
     }
 }
 
@@ -242,12 +370,21 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     val userText = if (asked >= 0) messages[asked].text else ""
     val after = if (asked < 0) emptyList() else messages.drop(asked + 1)
     val reply = after.lastOrNull { it.role == Message.JARVIS }?.text
+    val note = after.lastOrNull { it.role == Message.DECISION || it.role == Message.ROUTE }?.text
     val saved = after.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
     val context = androidx.compose.ui.platform.LocalContext.current
     val offerSteps = remember(userText, reply) { !reply.isNullOrBlank() && StepPlan.isHowDoI(userText) }
     LivingCard {
+        if (userText.isNotBlank()) Text("You: $userText", style = LivingType.small, color = look.muted)
         saved?.let { Text(it, style = LivingType.small, color = look.muted) }
-        Text(reply ?: if (vm.asking) "Thinking…" else "Kept what you said.", style = LivingType.body, color = look.text)
+        val shownLine = when {
+            !reply.isNullOrBlank() -> reply
+            vm.asking -> "Thinking…"
+            !note.isNullOrBlank() -> note
+            userText.isNotBlank() -> "Saved in your chat."
+            else -> "Nothing sent yet."
+        }
+        Text(shownLine, style = LivingType.body, color = look.text)
         LivingButtons {
             if (offerSteps) {
                 LivingButton("Shall I keep these as steps?") {

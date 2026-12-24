@@ -31,6 +31,7 @@ class Chats internal constructor(private val platform: Platform) {
     private var nextId = 1L
     private var lastPrune = 0L
     private var voiceId: String? = null
+    private var lastClosedVoiceId: String? = null
     private var typedId: String? = null
     private var pinnedId: String? = null
 
@@ -155,10 +156,13 @@ class Chats internal constructor(private val platform: Platform) {
         return id
     }
 
-    /** The talk is over: typed lines no longer go to its thread. */
+    /** The talk is over: typed lines no longer go to its thread, though [peekTyped] keeps it visible for [Talks.GAP_MS] when it has lines. */
     fun voiceClosed(talk: Talk) {
         openTalks.remove(talk.id)
-        if (voiceId == talk.id) voiceId = null
+        if (voiceId == talk.id) {
+            if (talk.id in byId && pinnedId == null) lastClosedVoiceId = talk.id
+            voiceId = null
+        }
     }
 
     /** A writer for the lines of a voice talk, in its thread (opened here when it was not). */
@@ -169,14 +173,20 @@ class Chats internal constructor(private val platform: Platform) {
 
     /**
      * The typed thread that is current, without making one: one the owner started with New chat ([typedThread] with `newChat`); else the voice talk that is open; else the
-     * typed thread last used no more than [Talks.GAP_MS] ago. Null when there is none.
+     * typed thread last used no more than [Talks.GAP_MS] ago; else the voice thread that just closed within [Talks.GAP_MS] so its lines stay visible. Null when there is none.
      */
     fun peekTyped(now: Long = now()): String? {
         fun recent(id: String?) = id?.takeIf { thread(it)?.let { t -> now - t.lastAt <= Talks.GAP_MS } == true }
         recent(pinnedId)?.let { return it }
         voiceId?.let { return it }
         recent(typedId)?.let { return it }
-        return byId.values.filter { it.kind == ThreadKind.TYPED }.maxByOrNull { it.lastAt }?.takeIf { now - it.lastAt <= Talks.GAP_MS }?.id
+        val latestTyped = byId.values.filter { it.kind == ThreadKind.TYPED }.maxByOrNull { it.lastAt }?.takeIf { now - it.lastAt <= Talks.GAP_MS }
+        val closedVoice = recent(lastClosedVoiceId)?.let { byId[it] }
+        return when {
+            latestTyped != null && closedVoice != null -> if (closedVoice.lastAt > latestTyped.lastAt) closedVoice.id else latestTyped.id
+            latestTyped != null -> latestTyped.id
+            else -> closedVoice?.id
+        }
     }
 
     /** The thread a typed line goes to: [peekTyped], or a new typed thread. [newChat] always starts a new one (and typed lines go to it, even while a voice talk goes on). */
@@ -185,7 +195,12 @@ class Chats internal constructor(private val platform: Platform) {
         val id = ThreadIds.typed(now)
         fresh[id] = ChatThread(id, ThreadKind.TYPED, "", now, now, "typed")
         typedId = id
-        pinnedId = if (newChat) id else null
+        if (newChat) {
+            pinnedId = id
+            lastClosedVoiceId = null
+        } else {
+            pinnedId = null
+        }
         return id
     }
 
@@ -327,6 +342,7 @@ class Chats internal constructor(private val platform: Platform) {
         byId.remove(id); fresh.remove(id); cache.remove(id); dirty.remove(id)
         views.remove(id)?.value = emptyList()
         if (voiceId == id) voiceId = null
+        if (lastClosedVoiceId == id) lastClosedVoiceId = null
         if (typedId == id) typedId = null
         if (pinnedId == id) pinnedId = null
         writeIndex()

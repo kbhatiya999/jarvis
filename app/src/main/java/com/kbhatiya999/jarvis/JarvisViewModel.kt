@@ -269,6 +269,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             keepAlive(false)
             status = if (session?.rantMode == true) "Rant Mode paused" else "Listening paused"
         } else {
+            if (jarvis.apiKey.value.isNullOrBlank()) {
+                status = "Add a Gemini key to talk."
+                editingKey = true
+                return
+            }
             ensureSession().startMic()
             listening = true
             keepAlive(true)
@@ -334,32 +339,37 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun sendText(text: String) {
         val t = text.trim()
         if (t.isEmpty()) return
+        // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
+        val tid = typedTarget()
+        jarvis.chats.add(tid, Message.USER, t)
         val memory = jarvis.memory
         if (!memory.enabled) {
-            // The voice answers: the line goes into the talk's thread (22/3.2).
+            if (jarvis.apiKey.value.isNullOrBlank()) {
+                jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a key in Settings to talk.")
+                status = "Add a Gemini key to talk."
+                return
+            }
             val s = ensureSession()
-            jarvis.chats.add(jarvis.chats.voiceThread() ?: typedTarget(), Message.USER, t)
             s.sendText(t)
             return
         }
-        val tid = typedTarget()
-        val lineId = jarvis.chats.add(tid, Message.USER, t)
         // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
         asking = true
         memory.askAsync(t, tid) { answer -> // 22/3.3: the request knows its thread; what it notes (route, decisions) and its reply land there
             asking = false
             when (answer) {
                 is Answer.UseVoice -> {
-                    val hadTalk = jarvis.chats.voiceThread() != null
+                    if (jarvis.apiKey.value.isNullOrBlank()) {
+                        jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a key in Settings to talk.")
+                        return@askAsync
+                    }
                     val s = ensureSession()
-                    // A request the voice answers belongs with the talk it starts: the line moves from the typed thread into the talk's thread.
                     val to = jarvis.chats.voiceThread() ?: tid
-                    if (!hadTalk && to != tid) { jarvis.chats.remove(tid, lineId); jarvis.chats.add(to, Message.USER, t) }
                     // Small talk needs no explanation; anything else that skipped memory says why, so it is never silent.
                     if (answer.reason != Router.NO_MEMORY) jarvis.chats.add(to, Message.ROUTE, "voice only · ${answer.reason}. Nothing was saved.")
                     s.sendText(t)
                 }
-                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, "Memory: ${answer.message} Nothing was saved.")
+                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, LiveSession.plainError(answer.message))
                 else -> {} // the reply, or why it waits, is already in the chat
             }
         }
@@ -561,6 +571,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
             val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason
             if (shownReason != null) {
+                // W4: record the single plain line in the visible thread so the person sees why the model stopped without losing their words.
+                val target = jarvis.chats.peekTyped() ?: writer?.threadId
+                if (target != null && jarvis.chats.linesOf(target).lastOrNull()?.text != shownReason) {
+                    jarvis.chats.add(target, Message.DECISION, shownReason)
+                }
                 com.kbhatiya999.jarvis.core.ConversationFeed.cannot(shownReason)
             } else {
                 com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()

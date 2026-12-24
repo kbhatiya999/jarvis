@@ -600,3 +600,27 @@ Fixed all 7 review blockers: (1–2) `SkillParts.kt` (`SHAPE_PAUSE_RESUME`, `SHA
 ### 145/40.60 Second-pass review fixes for inherited containment (`64d9432`, `7a91760`)
 
 Fixed 6 review findings: (1) `TimedReminders.save()` now partitions `QUIET` alongside `PENDING` so quiet reminders are not pruned by the 20-item `done` cap; (2) `Memory.planNextWake()` calls `timedReminders.wakeQuiet()` on every local change including offline resume, and `TimedReminders` records `heldUntil` when re-arming to a parent's wake time so an early resume restores those too; (3) `ContainmentGate.isLegacyPausedException` now requires a `State.Held` ancestor with the exact same `wakeAtMs` (self-paused items stay quiet); (4) `Containment.exceptionReason` lets a person's own soft day (`dateFixed == false`) go quiet while fixed, hard, bill, form, renewal, medicine, family/pet, cost/legal, and unconfirmed (`dateFixed == null`) dates still ring; (5) `Neo4jItemMutationCommands.RESUME_STATEMENT` also wakes legacy cascade-paused `(c:Want)-[:IN]->(w)` children sharing `w.wake_at`; (6) `docs/SCHEMA.md` updated to `EXPECTED_SKILL_VERSION = 28` and `BEHAVIOR_SPEC.md`/`DECISIONS.md` synced. Not compiled or tested.
+
+### 145/40.61 Save typed words before anything else and keep closed voice threads visible (W1)
+
+`JarvisViewModel.sendText` now appends the person's exact words (`Message.USER`) to `typedTarget()` before checking `memory.enabled`, calling `ensureSession()`, or calling `memory.askAsync(...)`, and no longer removes the line from the typed thread on `UseVoice`. `Chats.kt` records `lastClosedVoiceId` in `voiceClosed` (when the thread has lines and no `pinnedId` is set) and returns it from `peekTyped` within `Talks.GAP_MS` so closed voice threads stay visible. Not compiled or tested.
+
+### 145/40.62 Offline "remind me" reminders in My day and Coming up (W2)
+
+Added `FreeWords.Want.Remind(raw, body)` in pure KMP `:domain` (`FreeWords.kt`). Added `DateWords.stripReminderWords` (`DateWords.kt`) and `TimedReminders.addAt` / `moveById` / `cancelById` (`TimedReminders.kt`). `Redraw.told` (`RedrawDay.kt`) saves the exact words locally first, reads day/time via `DateWords.read` with no key, network, or model, and schedules an exact alarm via `TimedReminders` (persisted in `KeyValueStore` and re-armed on reboot by `Agent.rearm()`). `LivingShell.kt` observes `timedReminders.items` in `dataStamp`. `LivingPhoneData.calendarDay` includes pending `TimedReminders` as `local-rem:<id>` rows (deduped by `aboutId` and `ReminderIdentity.words`) so they appear in **My day** (`RedrawDay.kt`) and **Coming up** (`CalendarPane.kt`). `TimedReminders.exactTimers()` already guards against duplicates if memory/sync later handles the same words. Nothing leaves the phone without the person's action. Not compiled or tested.
+
+### 145/40.63 Reminder receipt with Change, Undo, unsynced and notifications-off state (W3)
+
+Added `Redraw.Shape.Reminded` and `RemindedShape` (`RedrawDay.kt`): shows the reminder title, day, time, `"On this phone only."` when unsynced, an amber warning with **Turn on notifications** when `areNotificationsEnabled(context)` is false, **Change** (reusing `DateWordsField` -> `moveById`), **Undo** (`cancelById`), and **Done**. If no day/time was parsed, `Want.Remind` falls back to `Shape.Kept` with date buttons. `TalkShape` now shows `"You: <words>"`, the plain decision/route line if present, or `"Saved in your chat."` when `userText` is saved; it never says `"Kept what you said."` when nothing is saved. Not compiled or tested.
+
+### 145/40.64 Plain model failure line with no codes or URLs (W4)
+
+Added `LiveSession.plainError(raw, code)` (`LiveSession.kt`) and expanded `quotaHit` to match `credit`, `depleted`, `prepayment`, and `quota`. `Drop.reason()`, `connect()` catch, `closeReason()`, and `JarvisViewModel.sendText` (`Answer.Failed`) now emit one plain sentence with no close codes, stack traces, JSON, or URLs. `JarvisViewModel.Callbacks.onClosed` records that plain line in the visible thread so `TalkShape` shows it without hiding the user's words. Not compiled or tested.
+
+### 145/40.65 Hide "not saved to Gemini" banner when skill was never added and nothing is queued (W5)
+
+Added `skillAdded: Boolean = true` to `ListsAttention` (`LivingPorts.kt`), populated from `memory.settings.skillAdded` in `LivingPhoneData.listsAttention()`. `syncBlocked` now ignores `skillWarning` when `!attention.skillAdded && syncStatus.queued == 0`, so fresh installs without a skill or queued work do not show `"Some things are not saved to Gemini yet."` in `CalendarPane`. `SkillUpdate.queueWarning` and `QueueView.skillWarning` are unchanged for existing tests. Not compiled or tested.
+
+### 145/40.66 Skippable key/email screen (W6)
+
+`MainActivity.kt` persists `key_screen_skipped` in `jarvis_screens` prefs and shows **Skip for now** (with `"You can type notes and set reminders without a key or email."`) on `KeyScreen` whenever `!vm.editingKey || current == null`. `editingKey = true` is set only when something needs AI (`JarvisViewModel.toggleVoice` with a blank key); typing without a key saves words locally and posts a plain line instead of blocking. Not compiled or tested.

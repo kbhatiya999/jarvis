@@ -252,10 +252,37 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             )
         }
 
+        val existingWords = (expanded.appointments.map { it.title } + expanded.hardDeadlines.map { it.title } + expanded.dueTasks.map { it.title })
+            .mapTo(HashSet()) { com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(it) }
+        val existingIds = (expanded.appointments.map { it.id } + expanded.hardDeadlines.map { it.id } + expanded.dueTasks.map { it.id }).toHashSet()
+        val localReminderRows = jarvis.agent.timedReminders.pending()
+            .filter { r ->
+                clock.localDate(r.at) == expanded.day.toString() &&
+                    (r.aboutId == null || r.aboutId !in existingIds) &&
+                    com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(r.text) !in existingWords
+            }
+            .map { r ->
+                val min = localMinuteOfDay(r.at)
+                CalendarAppointmentRow(
+                    id = "local-rem:${r.id}",
+                    title = r.text,
+                    occurrenceStartMs = r.at,
+                    occurrenceEndMs = null,
+                    startMin = min,
+                    endMin = null,
+                    leaveMin = null,
+                    repeat = null,
+                    prepLeadMin = null,
+                    seriesStartsMs = r.at,
+                    seriesEndsMs = null,
+                    occurrenceDay = expanded.day.toString(),
+                )
+            }
+
         return CalendarDaySnapshot(
             dateIso = expanded.day.toString(),
             isToday = expanded.day == todayDay,
-            appointments = expanded.appointments.map { a ->
+            appointments = (expanded.appointments.map { a ->
                 CalendarAppointmentRow(
                     id = a.id,
                     title = a.title,
@@ -277,7 +304,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     amountOverrides = a.amountOverrides,
                     occurrenceDay = a.occurrenceDay,
                 )
-            },
+            } + localReminderRows).sortedBy { it.startMin },
             hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
             dueTasks = expanded.dueTasks.map { it.toRow() },
             missedHardDeadlines = expanded.missedHardDeadlines.map { it.toRow().copy(inFocus = it.id in focus) },
@@ -448,6 +475,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             needsAsking = qv.needsAskingCount,
             skillWarning = qv.skillWarning,
             authIssues = qv.authIssues.map { it.line },
+            skillAdded = memory.settings.skillAdded,
         )
     }
 
