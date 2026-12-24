@@ -269,6 +269,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             keepAlive(false)
             status = if (session?.rantMode == true) "Rant Mode paused" else "Listening paused"
         } else {
+            if (jarvis.apiKey.value.isNullOrBlank()) {
+                status = "Add a Gemini key to talk."
+                editingKey = true
+                return
+            }
             ensureSession().startMic()
             listening = true
             keepAlive(true)
@@ -331,38 +336,122 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun sendText(text: String) {
+    sealed interface RemindParse {
+        data class At(val ms: Long) : RemindParse
+        data class Past(val message: String) : RemindParse
+        data object NoTime : RemindParse
+    }
+
+    sealed interface TextOutcome {
+        data object SentToModel : TextOutcome
+        data class Reminded(val id: String, val words: String, val atMs: Long) : TextOutcome
+        data class NeedsWhen(val words: String, val reason: String) : TextOutcome
+        data class Failed(val message: String) : TextOutcome
+    }
+
+    private fun parseReminderAt(body: String, nowMs: Long): RemindParse {
+        com.kbhatiya999.jarvis.core.memory.DateWords.readRelativeOffsetMs(body)?.let { offsetMs ->
+            return RemindParse.At(nowMs + offsetMs)
+        }
+        val now = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+        val today = com.kbhatiya999.jarvis.core.memory.RoutineSchedule.Day(
+            now.get(java.util.Calendar.YEAR),
+            now.get(java.util.Calendar.MONTH) + 1,
+            now.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+        val said = com.kbhatiya999.jarvis.core.memory.DateWords.read(body, today) ?: return RemindParse.NoTime
+        val day = said.day ?: today
+        val minute = said.minute ?: (9 * 60)
+        val explicitToday = Regex("""\b(today|aaj)\b""", RegexOption.IGNORE_CASE).containsMatchIn(body)
+        var atMs = java.util.Calendar.getInstance().apply {
+            clear()
+            set(day.year, day.month - 1, day.day, minute / 60, minute % 60)
+        }.timeInMillis
+        if (atMs <= nowMs) {
+            when {
+                said.day == null -> atMs += 86_400_000L
+                explicitToday && said.minute != null -> return RemindParse.Past("That time today has already passed — no reminder is set yet. When should I remind you?")
+                day == today && said.minute == null -> {
+                    val next = nowMs + 3_600_000L
+                    val endOfDay = java.util.Calendar.getInstance().apply {
+                        clear(); set(today.year, today.month - 1, today.day, 23, 59)
+                    }.timeInMillis
+                    atMs = if (next < endOfDay) next else nowMs + 120_000L
+                }
+                else -> return RemindParse.Past("That time has already passed — no reminder is set yet. When should I remind you?")
+            }
+        }
+        return RemindParse.At(atMs)
+    }
+
+    fun sendText(text: String): TextOutcome {
         val t = text.trim()
-        if (t.isEmpty()) return
+        if (t.isEmpty()) return TextOutcome.Failed("")
+        // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
+        val tid = writer?.threadId ?: typedTarget()
+        jarvis.chats.add(tid, Message.USER, t)
+        // W2/W6: handle "remind me" here so EVERY input (RedrawDay, CoachPane, CoachBox) works with no key, network, or model.
+        val want = com.kbhatiya999.jarvis.domain.FreeWords.of(t)
+        if (want is com.kbhatiya999.jarvis.domain.FreeWords.Want.Remind) {
+            val title = com.kbhatiya999.jarvis.core.memory.DateWords.stripReminderWords(want.body)
+            return when (val parsed = parseReminderAt(want.body, System.currentTimeMillis())) {
+                is RemindParse.At -> {
+                    when (val res = jarvis.agent.timedReminders.addAt(title, parsed.ms)) {
+                        is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
+                            val whenText = java.text.SimpleDateFormat("EEEE d MMMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(res.reminder.at))
+                            jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).")
+                            TextOutcome.Reminded(res.reminder.id, res.reminder.text, res.reminder.at)
+                        }
+                        is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> {
+                            jarvis.chats.add(tid, Message.DECISION, res.message)
+                            TextOutcome.Failed(res.message)
+                        }
+                    }
+                }
+                is RemindParse.Past -> {
+                    jarvis.chats.add(tid, Message.DECISION, parsed.message)
+                    TextOutcome.NeedsWhen(title, parsed.message)
+                }
+                RemindParse.NoTime -> {
+                    val msg = "No reminder is set yet. When should I remind you?"
+                    jarvis.chats.add(tid, Message.DECISION, msg)
+                    TextOutcome.NeedsWhen(title, msg)
+                }
+            }
+        }
         val memory = jarvis.memory
         if (!memory.enabled) {
-            // The voice answers: the line goes into the talk's thread (22/3.2).
-            val s = ensureSession()
-            jarvis.chats.add(jarvis.chats.voiceThread() ?: typedTarget(), Message.USER, t)
+            if (jarvis.apiKey.value.isNullOrBlank()) {
+                val msg = "AI is off right now. Add a key in Settings to talk."
+                jarvis.chats.add(tid, Message.DECISION, msg)
+                status = "Add a Gemini key to talk."
+                return TextOutcome.Failed(msg)
+            }
+            val s = ensureSession(replyThreadId = tid)
             s.sendText(t)
-            return
+            return TextOutcome.SentToModel
         }
-        val tid = typedTarget()
-        val lineId = jarvis.chats.add(tid, Message.USER, t)
         // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
         asking = true
         memory.askAsync(t, tid) { answer -> // 22/3.3: the request knows its thread; what it notes (route, decisions) and its reply land there
             asking = false
             when (answer) {
                 is Answer.UseVoice -> {
-                    val hadTalk = jarvis.chats.voiceThread() != null
-                    val s = ensureSession()
-                    // A request the voice answers belongs with the talk it starts: the line moves from the typed thread into the talk's thread.
-                    val to = jarvis.chats.voiceThread() ?: tid
-                    if (!hadTalk && to != tid) { jarvis.chats.remove(tid, lineId); jarvis.chats.add(to, Message.USER, t) }
+                    if (jarvis.apiKey.value.isNullOrBlank()) {
+                        jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a key in Settings to talk.")
+                        return@askAsync
+                    }
+                    val s = ensureSession(replyThreadId = tid)
+                    val to = writer?.threadId ?: tid
                     // Small talk needs no explanation; anything else that skipped memory says why, so it is never silent.
                     if (answer.reason != Router.NO_MEMORY) jarvis.chats.add(to, Message.ROUTE, "voice only · ${answer.reason}. Nothing was saved.")
                     s.sendText(t)
                 }
-                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, "Memory: ${answer.message} Nothing was saved.")
+                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, LiveSession.plainError(answer.message))
                 else -> {} // the reply, or why it waits, is already in the chat
             }
         }
+        return TextOutcome.SentToModel
     }
 
     /**
@@ -442,7 +531,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         if (!listening) toggleVoice()
     }
 
-    private fun ensureSession(): LiveSession {
+    private fun ensureSession(replyThreadId: String? = null): LiveSession {
         session?.let { return it }
         // One Jarvis at a time: the chat takes over from active mode's conversation, if one is going.
         ActiveModeService.endForChat()
@@ -480,7 +569,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 dayPlan -> "day plan"
                 else -> "chat screen"
             } // 16/3.1; 22/3.1 the thread's origin
-            writer = jarvis.chats.writerFor(it.talk) // 22/3.1
+            writer = jarvis.chats.writerFor(it.talk, replyThreadId) // 22/3.1; W1 keeps reply with typed line
             com.kbhatiya999.jarvis.core.ConversationFeed.startTalk(com.kbhatiya999.jarvis.core.ConversationState.Listening)
             it.connect()
         }
@@ -561,6 +650,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
             val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason
             if (shownReason != null) {
+                // W4: record the single plain line in the visible thread so the person sees why the model stopped without losing their words.
+                val target = jarvis.chats.peekTyped() ?: writer?.threadId
+                if (target != null && jarvis.chats.linesOf(target).lastOrNull()?.text != shownReason) {
+                    jarvis.chats.add(target, Message.DECISION, shownReason)
+                }
                 com.kbhatiya999.jarvis.core.ConversationFeed.cannot(shownReason)
             } else {
                 com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()

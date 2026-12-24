@@ -138,7 +138,7 @@ class LiveSession(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                reason = "Connection failed: ${e.message ?: e.toString()}"
+                reason = plainError(e.message ?: e.toString())
             } finally {
                 finish(reason)
             }
@@ -201,7 +201,7 @@ class LiveSession(
 
         /** What the listener is told when the session ends here: null for a normal close. */
         fun reason(): String? = when {
-            failed != null -> "Connection failed: $failed"
+            failed != null -> plainError(failed)
             code != null && code != 1000 -> closeReason(code, message)
             else -> null
         }
@@ -835,13 +835,26 @@ class LiveSession(
         /** "<no speech>", "{pause}", "[silence]", "(no response)"...: a stage direction, not something to say. */
         private val PLACEHOLDER = Regex("""^\s*([<{\[][^>}\]]*[>}\]]|\((silence|pause|no speech|no response|nothing)[^)]*\))""", RegexOption.IGNORE_CASE)
 
-        private fun closeReason(code: Int, message: String) = when {
-            // Free tier: too many sessions or tokens in a short time. It passes after a minute or so.
-            quotaHit(code, message) -> "Gemini's free-tier limit was reached. Try again in a minute."
-            else -> "Closed ($code) $message".trim()
+        /** Turns a raw socket/model failure into one plain line without codes, JSON, or URLs. */
+        fun plainError(raw: String, code: Int? = null): String {
+            val m = raw.lowercase()
+            return when {
+                quotaHit(code, raw) || "credit" in m || "depleted" in m || "prepayment" in m || "billing" in m || "quota" in m || "429" in m || "resource_exhausted" in m ->
+                    "Gemini's usage limit or credits ran out. Check your key in Settings."
+                code == 1008 || "api key" in m || "unauthorized" in m || "permission" in m || "invalid key" in m || "401" in m || "403" in m ->
+                    "Gemini could not accept your key. Check it in Settings."
+                "unknownhost" in m || "unable to resolve" in m || "timeout" in m || "timed out" in m || "connect" in m || "network" in m || "socket" in m || "eof" in m ->
+                    "Could not reach Gemini right now. Check your connection."
+                else -> "Could not reach Gemini right now."
+            }
         }
 
-        private fun quotaHit(code: Int?, message: String) = code == 1011 && "exhausted" in message
+        private fun closeReason(code: Int, message: String) = plainError(message, code)
+
+        private fun quotaHit(code: Int?, message: String): Boolean {
+            val m = message.lowercase()
+            return code == 1011 && ("exhausted" in m || "credit" in m || "depleted" in m || "prepayment" in m || "quota" in m)
+        }
 
         /**
          * 16/2.1: whether a dropped connection is resumed. Only with a resumable handle, and not after [MAX_RESUME_ATTEMPTS] tries in a row without a ready

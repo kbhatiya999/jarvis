@@ -53,12 +53,23 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
      * 12/4.1 A reminder the person asked for in chat or by voice, whose step is also in memory (Today and Gemini see it). This exact timer is the one that speaks; the planner skips the step
      * ([exactMoveIds]). A reminder for the same item replaces the earlier one (a moved reminder). Null when it cannot be armed (in the past, or too many waiting): the memory step then stands alone.
      */
+    private fun sameReminder(a: Reminder, text: String, atMs: Long): Boolean =
+        a.status == Status.PENDING &&
+            ReminderIdentity.minute(a.at) == ReminderIdentity.minute(atMs) &&
+            ReminderIdentity.words(a.text) == ReminderIdentity.words(text)
+
     fun armForStep(text: String, atMs: Long, moveId: String?, aboutId: String): Reminder? {
         if (atMs <= agent.now || text.isBlank()) return null
-        pending().filter { it.aboutId == aboutId }.forEach { agent.cancel(timerId(it.id)) }
-        val kept = items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it }
+        val t = text.trim()
+        pending().filter { it.aboutId == aboutId || (it.aboutId == null && sameReminder(it, t, atMs)) }
+            .forEach { agent.cancel(timerId(it.id)) }
+        val kept = items.value.map {
+            if (it.status == Status.PENDING && (it.aboutId == aboutId || (it.aboutId == null && sameReminder(it, t, atMs)))) {
+                it.copy(status = Status.CANCELLED)
+            } else it
+        }
         if (kept.count { it.status == Status.PENDING } >= MAX_PENDING) { save(kept); return null }
-        val r = Reminder(newId(), text.trim().take(MAX_TEXT), atMs, Status.PENDING, moveId, aboutId)
+        val r = Reminder(newId(), t.take(MAX_TEXT), atMs, Status.PENDING, moveId, aboutId)
         save(kept + r)
         agent.schedule(timerId(r.id), atMs)
         com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "armed for ${agent.clock.describe(atMs)}: ${r.text.take(60)}")
@@ -92,6 +103,37 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
      * same reminder by item and minute, not only when it shares the Move id (the id changes when Gemini applies the entry). Every reminder with words counts, not only those armed for a step.
      */
     fun exactTimers(): List<ReminderIdentity.Timer> = items.value.filter { it.status != Status.CANCELLED }.map { ReminderIdentity.Timer(it.aboutId, it.text, it.at) }
+
+    /** Sets a reminder at an explicit epoch time [atMs] without needing a model or network. Dedupes same words+minute without cancelling unrelated reminders. */
+    fun addAt(text: String, atMs: Long, aboutId: String? = null): Result {
+        val t = text.trim()
+        if (t.isEmpty()) return Result.Error("What should I remind you about?")
+        if (atMs <= agent.now) return Result.Error("${agent.clock.describe(atMs)} has already passed.")
+        items.value.firstOrNull { sameReminder(it, t, atMs) }?.let { return Result.Ok(it) }
+        if (pending().size >= MAX_PENDING) return Result.Error("You already have $MAX_PENDING timed reminders; cancel one first.")
+        val r = Reminder(newId(), t.take(MAX_TEXT), atMs, Status.PENDING, aboutId = aboutId)
+        save(items.value + r)
+        agent.schedule(timerId(r.id), atMs)
+        return Result.Ok(r)
+    }
+
+    /** Moves the reminder with exact [id] to [atMs]. */
+    fun moveById(id: String, atMs: Long): Result {
+        val r = items.value.firstOrNull { it.id == id && it.status == Status.PENDING } ?: return Result.Error("That reminder is no longer waiting.")
+        if (atMs <= agent.now) return Result.Error("${agent.clock.describe(atMs)} has already passed.")
+        val moved = r.copy(at = atMs)
+        save(items.value.map { if (it.id == r.id) moved else it })
+        agent.schedule(timerId(r.id), atMs)
+        return Result.Ok(moved)
+    }
+
+    /** Cancels the reminder with exact [id]. Returns true if a pending reminder was cancelled. */
+    fun cancelById(id: String): Boolean {
+        val r = items.value.firstOrNull { it.id == id && it.status == Status.PENDING } ?: return false
+        save(items.value.map { if (it.id == id) it.copy(status = Status.CANCELLED) else it })
+        agent.cancel(timerId(r.id))
+        return true
+    }
 
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {

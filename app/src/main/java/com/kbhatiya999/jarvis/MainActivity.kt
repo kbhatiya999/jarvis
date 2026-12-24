@@ -106,7 +106,9 @@ class MainActivity : ComponentActivity() {
                     // 104/1.1 A required permission that is off puts "Finish setup" in front of everything (after the keys); "Skip for now" lasts until the app is closed.
                     val (gateStatus, gateRefresh) = rememberPermissionStatus()
                     val gateMissing = setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
-                    val keyScreen = vm.jarvis.apiKey.observe().isNullOrBlank() || vm.editingKey || keySettings.missingKeys().isNotEmpty()
+                    val screenPrefs = remember { getSharedPreferences("jarvis_screens", MODE_PRIVATE) }
+                    var skippedKey by remember { mutableStateOf(screenPrefs.getBoolean("key_screen_skipped", false)) }
+                    val keyScreen = vm.editingKey || (!skippedKey && (vm.jarvis.apiKey.observe().isNullOrBlank() || keySettings.missingKeys().isNotEmpty()))
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.plain(),
                         LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
@@ -118,7 +120,11 @@ class MainActivity : ComponentActivity() {
                     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
                     when {
-                        keyScreen -> KeyScreen(vm)
+                        keyScreen -> KeyScreen(vm) {
+                            skippedKey = true
+                            screenPrefs.edit().putBoolean("key_screen_skipped", true).apply()
+                            vm.editingKey = false
+                        }
                         vm.screen in com.kbhatiya999.jarvis.living.LIVING_SCREENS -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
                         vm.screen == "settings" -> SettingsScreen(vm)
                         vm.screen == "set-repair" -> SetupRepairScreen(vm)
@@ -295,7 +301,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun KeyScreen(vm: JarvisViewModel) {
+private fun KeyScreen(vm: JarvisViewModel, onSkip: () -> Unit) {
     val look = com.kbhatiya999.jarvis.living.LocalLook.current
     var key by remember { mutableStateOf("") }
     var show by remember { mutableStateOf(false) }
@@ -321,7 +327,7 @@ private fun KeyScreen(vm: JarvisViewModel) {
             dev.freellm.Provider.GEMINI, key = "first-gemini", saveLabel = "Save", canSave = key.isNotBlank() && emailValid,
             title = if (current == null) "Gemini API key (free)" else "Replace the Gemini API key",
             note = if (!vm.editingKey) "Enter your Google email and paste one free Gemini key to start. Optional providers (Groq, OpenRouter, NVIDIA) can be added later in Settings." else null,
-            onCancel = if (current != null) ({ vm.editingKey = false }) else null,
+            onCancel = if (current != null || vm.editingKey) ({ vm.editingKey = false }) else null,
             onSave = {
                 keySettings.googleEmail = email.trim()
                 vm.saveKey(key)
@@ -362,6 +368,10 @@ private fun KeyScreen(vm: JarvisViewModel) {
         )
         } else if (nextOther != null) {
             OtherKeyBlock(vm, nextOther)
+        }
+        if (!vm.editingKey || current == null) {
+            AppButton("Skip for now", ButtonKind.Text) { onSkip() }
+            Text("You can type notes and set reminders without a key or email.", fontSize = 13.sp, color = look.muted)
         }
     }
     }

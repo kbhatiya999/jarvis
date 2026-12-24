@@ -252,10 +252,37 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             )
         }
 
+        val existingWords = (expanded.appointments.map { it.title } + expanded.hardDeadlines.map { it.title } + expanded.dueTasks.map { it.title })
+            .mapTo(HashSet()) { com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(it) }
+        val existingIds = (expanded.appointments.map { it.id } + expanded.hardDeadlines.map { it.id } + expanded.dueTasks.map { it.id }).toHashSet()
+        val localReminderRows = jarvis.agent.timedReminders.pending()
+            .filter { r ->
+                clock.localDate(r.at) == expanded.day.toString() &&
+                    (r.aboutId == null || r.aboutId !in existingIds) &&
+                    com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(r.text) !in existingWords
+            }
+            .map { r ->
+                val min = localMinuteOfDay(r.at)
+                CalendarAppointmentRow(
+                    id = "local-rem:${r.id}",
+                    title = r.text,
+                    occurrenceStartMs = r.at,
+                    occurrenceEndMs = null,
+                    startMin = min,
+                    endMin = null,
+                    leaveMin = null,
+                    repeat = null,
+                    prepLeadMin = null,
+                    seriesStartsMs = r.at,
+                    seriesEndsMs = null,
+                    occurrenceDay = expanded.day.toString(),
+                )
+            }
+
         return CalendarDaySnapshot(
             dateIso = expanded.day.toString(),
             isToday = expanded.day == todayDay,
-            appointments = expanded.appointments.map { a ->
+            appointments = (expanded.appointments.map { a ->
                 CalendarAppointmentRow(
                     id = a.id,
                     title = a.title,
@@ -277,7 +304,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     amountOverrides = a.amountOverrides,
                     occurrenceDay = a.occurrenceDay,
                 )
-            },
+            } + localReminderRows).sortedBy { it.startMin },
             hardDeadlines = expanded.hardDeadlines.map { it.toRow() },
             dueTasks = expanded.dueTasks.map { it.toRow() },
             missedHardDeadlines = expanded.missedHardDeadlines.map { it.toRow().copy(inFocus = it.id in focus) },
@@ -448,6 +475,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             needsAsking = qv.needsAskingCount,
             skillWarning = qv.skillWarning,
             authIssues = qv.authIssues.map { it.line },
+            skillAdded = memory.settings.skillAdded,
         )
     }
 
@@ -1313,6 +1341,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         amount: Double?,
         amountOverrides: String?,
     ): Outcome {
+        if (id.startsWith("local-rem:")) {
+            // A reminder on the phone only has a time: refuse rather than report a repeat or bill change that would not happen.
+            if (!repeat.isNullOrBlank() || prepLeadMin != null || leadDays != null || countFromDone || isBill) return Outcome.NOT_SAVED
+            val res = jarvis.agent.timedReminders.moveById(id.removePrefix("local-rem:"), startsMs)
+            return if (res is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok) Outcome.APPLIED else Outcome.NOT_SAVED
+        }
         val canOnline = memory.livingCanWriteDirect()
         val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
@@ -1332,6 +1366,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     }
 
     override fun cancelAppointment(id: String): Outcome {
+        if (id.startsWith("local-rem:")) {
+            return if (jarvis.agent.timedReminders.cancelById(id.removePrefix("local-rem:"))) Outcome.APPLIED else Outcome.NOT_SAVED
+        }
         val canOnline = memory.livingCanWriteDirect()
         val ok = memory.livingCancelAppointment(id)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
