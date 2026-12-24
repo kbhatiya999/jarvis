@@ -1996,7 +1996,8 @@ class Memory internal constructor(
         timeoutMs: Long = 120_000L,
         pollEveryMs: Long = 2_000L,
         baselineOverride: Long? = null,
-    ): Boolean = livingDayUseCase.awaitSyncBumpAndRefresh(timeoutMs, pollEveryMs, baselineOverride)
+        shouldStop: (() -> Boolean)? = null,
+    ): Boolean = livingDayUseCase.awaitSyncBumpAndRefresh(timeoutMs, pollEveryMs, baselineOverride, shouldStop)
 
     /** 30/4.3 Marks that the person started a hand-off to Gemini now (their own tap or words): the notices it brings are posted, and what had joined the Gemini card is cleared by it. */
     fun handOffStarted() = livingDayUseCase.handOffStarted()

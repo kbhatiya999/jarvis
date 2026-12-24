@@ -116,9 +116,21 @@ object PhoneFaint {
 
     fun confirm(context: Context, id: String): Boolean = updateOne(context, id) { Faint.confirm(it) }
 
-    fun notDoing(context: Context, id: String): Boolean = updateOne(context, id) { Faint.notDoing(it) }
+    fun notDoing(context: Context, id: String): Boolean {
+        val ok = updateOne(context, id) { Faint.notDoing(it) }
+        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+            GeminiTalkController.onKeptNotDoing(context, id)
+        }
+        return ok
+    }
 
-    fun bringBack(context: Context, id: String): Boolean = updateOne(context, id) { Faint.bringBack(it) }
+    fun bringBack(context: Context, id: String): Boolean {
+        val ok = updateOne(context, id) { Faint.bringBack(it) }
+        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+            GeminiTalkController.onKeptBroughtBack(context, id)
+        }
+        return ok
+    }
 
     fun fixWords(context: Context, id: String, newWords: String): Boolean {
         val clean = newWords.trim()
@@ -131,7 +143,11 @@ object PhoneFaint {
         val parsed = parseDateWords(dateWords)
         val ms = parsed.first ?: return false
         if (ms <= System.currentTimeMillis()) return false
-        return updateOne(context, id) { Faint.fixDate(it, ms, parsed.second) }
+        val ok = updateOne(context, id) { Faint.fixDate(it, ms, parsed.second) }
+        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+            GeminiTalkController.setItemDate(context, id, ms)
+        }
+        return ok
     }
 
     fun setArmErrors(context: Context, errors: Map<String, String?>) {

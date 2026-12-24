@@ -18,9 +18,11 @@ import com.kbhatiya999.jarvis.domain.GeminiTalk
  *
  * Rules live in [GeminiTalk] (`:domain`):
  * - At most ONE pre-nudge before the date (with one next step) and ONE "Did it happen?" question after.
- * - Respects Payment mode, quiet/silence (`QuietMode`), quiet hours (`VoiceSnapshot.isQuietHourAt`),
- *   put-off/closed containment (`ContainmentGate`), and lock-screen privacy (`LockScreenNotifications`).
- * - Every alarm set is announced explicitly in the UI with a one-tap Undo button.
+ * - Moves scheduled times out of quiet hours (`VoiceSnapshot.nextQuietEndMs`).
+ * - Returns an honest error string when notifications are off, the channel is muted, or AlarmManager fails.
+ * - Reschedules once when skipped due to quiet hours, silence, or Payment mode so nothing is silently lost.
+ * - Marks `preNudgeSent` / `postAskSent` independently of home-card dismissal/answer so tapping or swiping
+ *   the notification never loses the question.
  * - Zero model calls.
  */
 object GeminiCoachAlarms {
@@ -31,21 +33,47 @@ object GeminiCoachAlarms {
     const val ACTION_NOT_YET = "com.kbhatiya999.jarvis.action.GCOACH_NOT_YET"
     const val EXTRA_ITEM_ID = "gcoach_id"
 
-    fun arm(context: Context, item: GeminiTalk.CoachItem) {
+    private const val PAYMENT_RETRY_MS = 15 * 60_000L
+
+    /** Arms pending coaching alarms for [item]. Returns an honest warning/error string, or null if OK. */
+    fun arm(context: Context, item: GeminiTalk.CoachItem): String? {
         val app = context.applicationContext
-        val alarms = app.getSystemService(AlarmManager::class.java) ?: return
+        val alarms = app.getSystemService(AlarmManager::class.java)
+            ?: return "Alarm service is unavailable on this phone."
+        val nm = app.getSystemService(NotificationManager::class.java)
         val now = System.currentTimeMillis()
         cancel(app, item.id)
-        if (item.remindersUndone || item.answer != null || item.dueMs == null) return
+        if (item.remindersUndone || item.answer != null || item.needsConfirm || item.dueMs == null) return null
 
+        val notifWarning = when {
+            nm == null || !nm.areNotificationsEnabled() ->
+                "Notifications are off — reminders are scheduled but cannot alert you until allowed."
+            nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE ->
+                "Project follow-up notifications are muted — reminders cannot alert you."
+            else -> null
+        }
+
+        var scheduleError: String? = null
         val preAt = item.preNudgeAtMs
-        if (!item.preNudgeSent && preAt != null && preAt > now) {
-            scheduleOne(app, alarms, PREFIX_PRE + item.id, preAt)
+        if (!item.preNudgeSent && !item.preNudgeDismissed && preAt != null && preAt > now) {
+            val safePre = VoiceSnapshot.nextQuietEndMs(app, preAt)
+            if (safePre < item.dueMs) {
+                val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safePre)
+                if (res != null) scheduleError = res
+            }
         }
         val postAt = item.postAskAtMs
         if (!item.postAskSent && postAt != null && postAt > now) {
-            scheduleOne(app, alarms, PREFIX_POST + item.id, postAt)
+            val safePost = VoiceSnapshot.nextQuietEndMs(app, postAt)
+            val res = scheduleOne(app, alarms, PREFIX_POST + item.id, safePost)
+            if (res != null) scheduleError = scheduleError ?: res
         }
+
+        val finalError = scheduleError ?: notifWarning
+        if (item.armError != finalError) {
+            GeminiTalkStore.updateCoachItem(app, item.id) { it.copy(armError = finalError) }
+        }
+        return finalError
     }
 
     fun cancel(context: Context, itemId: String) {
@@ -75,6 +103,9 @@ object GeminiCoachAlarms {
         }
         val item = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId } ?: return
         val now = System.currentTimeMillis()
+        val paymentOn = AndroidPlatform.paymentOn(app)
+        val silenced = QuietMode.on(app)
+        val quietHours = VoiceSnapshot.isQuietHourAt(app, now)
         val contained = if (!item.aboutId.isNullOrBlank()) {
             val catById = runCatching {
                 AndroidPlatform.jarvis(app).memory.livingCatalogue().associateBy { it.id }
@@ -85,21 +116,52 @@ object GeminiCoachAlarms {
         }
         val ctx = GeminiTalk.CoachContext(
             nowMs = now,
-            paymentMode = AndroidPlatform.paymentOn(app),
-            silenced = QuietMode.on(app),
-            quietHours = VoiceSnapshot.isQuietHourAt(app, now),
+            paymentMode = paymentOn,
+            silenced = silenced,
+            quietHours = quietHours,
         )
         val checked = item.copy(contained = contained)
         if (!GeminiTalk.canFireAlarm(checked, ctx, isAfter = isAfter)) {
-            JarvisLog.i("GeminiCoachAlarms", "skipped $alarmId due to quiet/payment/containment/already sent")
+            // Fix #6: when skipped for quiet hours, silence, or Payment mode, reschedule so the alert is not silently lost.
+            if (item.answer == null && !item.remindersUndone && !item.needsConfirm && !contained) {
+                val retryAt = when {
+                    paymentOn -> now + PAYMENT_RETRY_MS
+                    silenced -> (AndroidPlatform.jarvis(app).memory.settings.quietUntil + 60_000L).coerceAtLeast(now + 60_000L)
+                    quietHours -> VoiceSnapshot.nextQuietEndMs(app, now + 60_000L)
+                    else -> null
+                }
+                val due = item.dueMs
+                if (retryAt != null && due != null && (isAfter || retryAt < due)) {
+                    val alarms = app.getSystemService(AlarmManager::class.java)
+                    if (alarms != null) {
+                        val safeRetry = VoiceSnapshot.nextQuietEndMs(app, retryAt)
+                        if (isAfter || safeRetry < due) {
+                            scheduleOne(app, alarms, alarmId, safeRetry)
+                        }
+                    }
+                }
+            }
+            JarvisLog.i("GeminiCoachAlarms", "deferred $alarmId due to quiet/payment/containment/already sent")
             return
         }
 
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        if (!nm.areNotificationsEnabled()) return
+        if (!nm.areNotificationsEnabled()) {
+            GeminiTalkStore.updateCoachItem(app, item.id) {
+                it.copy(armError = "Notifications were off when this reminder was due.")
+            }
+            return
+        }
         ensureChannel(nm)
+        if (nm.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE) {
+            GeminiTalkStore.updateCoachItem(app, item.id) {
+                it.copy(armError = "Project follow-up notifications are muted.")
+            }
+            return
+        }
 
-        // Mark sent before notifying so the same item can never pester twice.
+        // Fix #8: mark notification sent (so the OS alarm never fires twice), leaving preNudgeDismissed/answer untouched
+        // so tapping or swiping the notification never loses the home card question.
         if (isAfter) {
             GeminiTalkStore.markPostAskSent(app, item.id)
         } else {
@@ -189,16 +251,19 @@ object GeminiCoachAlarms {
             .build()
     }
 
-    private fun scheduleOne(context: Context, alarms: AlarmManager, alarmId: String, atMs: Long) {
+    /** Returns null on success or a plain error message on failure. */
+    private fun scheduleOne(context: Context, alarms: AlarmManager, alarmId: String, atMs: Long): String? {
         val pi = alarmIntent(context, alarmId)
-        runCatching {
+        return try {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
             } else {
                 alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMs, pi)
             }
-        }.onFailure {
-            JarvisLog.w("GeminiCoachAlarms", "schedule failed for $alarmId", it)
+            null
+        } catch (e: Exception) {
+            JarvisLog.w("GeminiCoachAlarms", "schedule failed for $alarmId", e)
+            "Could not schedule the reminder on this phone."
         }
     }
 
