@@ -70,7 +70,11 @@ sealed interface Answer {
     /** Queued; it will run when the app next opens. */
     data class Deferred(val reason: String) : Answer
 
-    data class Failed(val message: String) : Answer
+    data class Failed(
+        val message: String,
+        val kind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null,
+        val provider: String? = null,
+    ) : Answer
 
     /** 16/6.3: it needs Gemini and goes there with its talk when the talk ends ([TalkHandOff]); nothing was copied yet. */
     data class WithTalk(val why: String) : Answer

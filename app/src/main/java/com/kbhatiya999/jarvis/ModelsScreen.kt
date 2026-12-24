@@ -183,10 +183,14 @@ private fun ModelSheet(vm: JarvisViewModel, ref: ModelRef, onClose: () -> Unit) 
             }
             }
             val tests = stats.outcomes.filter { it.test }.takeLast(3).reversed()
-            if (tests.isEmpty()) Block("Tests") { Hint("Not tested yet.") } else Group("Tests") {
+            val lastPing = settings.activeKey(ref.provider)?.let { k -> settings.pingResults(ref.provider, k.id).firstOrNull { it.model == ref.id } }
+            if (tests.isEmpty() && lastPing == null) Block("Tests") { Hint("Not tested yet.") } else Group("Tests") {
+                if (lastPing != null && !lastPing.ok) {
+                    GroupNote("Last test failed: ${com.kbhatiya999.jarvis.core.memory.KeyPing.plainReason(lastPing)}", look.amber)
+                }
                 tests.forEachIndexed { i, t ->
                     PrefRow("Tool call and answer", clock.describe(t.at) + (if (t.ms > 0) " · ${seconds(t.ms)}" else ""), last = i == tests.lastIndex) {
-                        Chip(if (t.ok) "Passed" else when (t.kind) { dev.freellm.PingKind.QUOTA -> "Quota"; dev.freellm.PingKind.BUSY -> "Busy"; dev.freellm.PingKind.KEY -> "Key" else -> "Failed" }, if (t.ok) ChipKind.Ok else ChipKind.Warn)
+                        Chip(if (t.ok) "Passed" else when (t.kind) { dev.freellm.PingKind.QUOTA -> "Limit"; dev.freellm.PingKind.BUSY -> "Busy"; dev.freellm.PingKind.KEY -> "Key"; else -> "Failed" }, if (t.ok) ChipKind.Ok else ChipKind.Warn)
                     }
                 }
             }
@@ -267,8 +271,22 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
         }
         if (hasKey && active != null) {
             Text("“${active.label}” · …${settings.key(p)!!.takeLast(4)}", color = look.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-            Text(healthLine(health), color = if (health == null) look.muted else if (health.ok) look.go else look.red, fontSize = 14.sp)
+            Text(healthLine(p, health), color = if (health == null) look.muted else if (health.ok) look.go else look.red, fontSize = 14.sp)
             testing?.let { Text(it, color = look.muted, fontSize = 13.sp) }
+            // W19: show what the last key test found for each model, with plain failure reasons.
+            val pings = settings.pingResults(p, active.id)
+            if (pings.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    pings.forEach { r ->
+                        val line = if (r.ok) "✓ ${r.model}: answered" else "✗ ${r.model}: ${com.kbhatiya999.jarvis.core.memory.KeyPing.plainReason(r)}"
+                        Text(line, color = if (r.ok) look.go else look.amber, fontSize = 13.sp)
+                    }
+                }
+            }
+            // W21: say plainly when voice cannot run on this Gemini key (already formatted from typed error).
+            if (p == Provider.GEMINI) {
+                vm.voiceUnavailableReason?.let { Text("Voice: $it", color = look.amber, fontSize = 13.sp) }
+            }
             // Gemini keys belong to a Google account: its user, from the emails given, is who the website button below opens as.
             if (p == Provider.GEMINI) GoogleUserPicker(vm, choices, settings, active.id)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -313,7 +331,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
                 val same = entries.firstOrNull { it.id != k.id && settings.keyGroup(p, it.id) == settings.keyGroup(p, k.id) }?.let { " · same account as “${it.label}”: one allowance" } ?: ""
                 PrefRow(
                     k.label, (if (rest > 0) "$last4 · out of limit until ${vm.jarvis.agent.clock.describe(rest)}" else last4) + same,
-                    onClick = if (inUse) null else ({ settings.wakeKey(p, k.id); settings.useKey(p, k.id) }), last = i == entries.lastIndex,
+                    onClick = if (inUse) null else ({ settings.wakeKey(p, k.id); settings.useKey(p, k.id); vm.onKeyChanged(p) }), last = i == entries.lastIndex,
                 ) {
                     if (inUse) Chip("In use", ChipKind.Ok) else if (rest > 0) Chip("Resting", ChipKind.Warn) else Text("Use", color = look.go, fontWeight = FontWeight.SemiBold)
                 }
@@ -333,7 +351,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
         textContentColor = look.text,
         title = { Text("Remove ${active.label}?") },
         text = { Text("The key is deleted from this phone. The provider keeps it until you delete it there.") },
-        confirmButton = { AppButton("Remove", ButtonKind.Danger) { settings.removeKey(p, active.id); confirmRemove = false } },
+        confirmButton = { AppButton("Remove", ButtonKind.Danger) { settings.removeKey(p, active.id); vm.onKeyChanged(p); confirmRemove = false } },
         dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmRemove = false } },
     )
 }
@@ -353,7 +371,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
             onSave = {
                 val active = settings.activeKey(p)
                 if (adding) settings.addKey(p, name.ifBlank { "${p.label} key ${count + 1}" }, typed.trim()) else if (active != null) settings.setKeySecret(p, active.id, typed.trim()) else settings.addKey(p, "${p.label} key", typed.trim())
-                settings.keySaved(p); onDone()
+                settings.keySaved(p); vm.onKeyChanged(p); onDone()
             },
             first = { KeyPageButton(p, settings, label = "Create an API key") },
             paste = {
@@ -463,7 +481,7 @@ fun AllowedModelsScreen(vm: JarvisViewModel) {
                 options.forEachIndexed { i, o ->
                     val test = settings.activeKey(o.provider)?.let { k -> settings.pingResults(o.provider, k.id).firstOrNull { it.model == o.id } }
                     PrefRow(
-                        o.label, listOfNotNull(if (o.curated) "recommended" else null, if (o.preview) "preview" else null, when (o.tier) { Tier.FREE -> "free"; Tier.PAID -> "paid, never ticked unless you tick it"; Tier.UNKNOWN -> "price not checked" }, test?.let { if (it.ok) "✓ tested" else "✗ ${it.note}" }).joinToString(" · "),
+                        o.label, listOfNotNull(if (o.curated) "recommended" else null, if (o.preview) "preview" else null, when (o.tier) { Tier.FREE -> "free"; Tier.PAID -> "paid, never ticked unless you tick it"; Tier.UNKNOWN -> "price not checked" }, test?.let { if (it.ok) "✓ tested" else "✗ ${com.kbhatiya999.jarvis.core.memory.KeyPing.plainReason(it)}" }).joinToString(" · "),
                         last = i == options.lastIndex,
                     ) {
                         Checkbox(settings.isChecked(TaskClass.LIGHT, o.ref), { settings.setChecked(TaskClass.LIGHT, o.ref, it) }, Modifier.width(56.dp), colors = monolithCheckboxColors())

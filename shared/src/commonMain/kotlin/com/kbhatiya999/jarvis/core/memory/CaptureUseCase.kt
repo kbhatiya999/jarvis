@@ -121,7 +121,8 @@ internal class CaptureUseCase(
                 throw e
             } catch (e: Exception) {
                 JarvisLog.w("Memory", "ask failed", e)
-                Answer.Failed(e.message ?: e::class.simpleName ?: "error")
+                val kind = if (e is dev.freellm.LlmException) dev.freellm.PingKind.of(e).toKeyErrorKind() else null
+                Answer.Failed(e.message ?: e::class.simpleName ?: "error", kind)
             } finally {
                 working.value = null
             })

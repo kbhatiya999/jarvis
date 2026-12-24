@@ -67,9 +67,9 @@ object NeedsYou {
                 Item(
                     kind = Kind.MODEL_LIMIT,
                     key = "model_limit",
-                    title = "Model limit reached",
-                    detail = "A free limit is active; check keys or wait for reset.",
-                    actionLabel = "Models",
+                    title = "Free limit reached",
+                    detail = "Wait a bit, or check your key in API keys.",
+                    actionLabel = "API keys",
                 ),
             )
         }

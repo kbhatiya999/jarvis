@@ -564,15 +564,20 @@ class MemorySettings(
 
     // What the app last learned about each key: from a real request or from the key test. Shown by the key's name wherever the key appears.
     fun keyHealth(p: Provider, id: String): KeyHealth? = parseList("[" + (store.get(healthStore(p, id)) ?: "") + "]").firstOrNull()?.let { o ->
-        KeyHealth((o["ok"] as? JsonPrimitive)?.contentOrNull == "true", o.text("note").orEmpty(), (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L, (o["partial"] as? JsonPrimitive)?.contentOrNull == "true")
+        val kindName = o.text("kind")
+        val kind = kindName?.let { k -> PingKind.entries.firstOrNull { it.name == k } }
+        KeyHealth((o["ok"] as? JsonPrimitive)?.contentOrNull == "true", o.text("note").orEmpty(), (o["at"] as? JsonPrimitive)?.contentOrNull?.toLongOrNull() ?: 0L, (o["partial"] as? JsonPrimitive)?.contentOrNull == "true", kind)
     }
 
     /** Remembers that key [id] worked or failed just now. Writes only when something changed, so a run of good requests does not redraw every screen. */
-    fun noteKeyHealth(p: Provider, id: String, ok: Boolean, note: String, partial: Boolean = false) {
+    fun noteKeyHealth(p: Provider, id: String, ok: Boolean, note: String, partial: Boolean = false, kind: PingKind? = null) {
         val before = keyHealth(p, id)
         val at = platform.nowMillis()
-        if (before != null && before.ok == ok && before.note == note && before.partial == partial && at - before.at < 60_000) return
-        store.set(healthStore(p, id), buildJsonObject { put("ok", ok); put("note", note.take(300)); put("at", at); put("partial", partial) }.toString())
+        if (before != null && before.ok == ok && before.note == note && before.partial == partial && before.kind == kind && at - before.at < 60_000) return
+        store.set(healthStore(p, id), buildJsonObject {
+            put("ok", ok); put("note", note.take(300)); put("at", at); put("partial", partial)
+            if (kind != null) put("kind", kind.name)
+        }.toString())
         bump()
     }
 

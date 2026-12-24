@@ -74,6 +74,9 @@ internal class RequestRoutingUseCase(
         var tries = 0
         val state = RunState() // 25/6.2 what the failover has set aside and seen, kept across this method's own re-decisions
         val quiet = source == Source.WAKE
+        var lastErrorKind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null
+        var lastErrorProvider: String? = null
+        var attemptedProviders: Set<Provider> = emptySet()
         while (true) {
             when (val r = route) {
                 is Route.VoiceOnly -> return Attempt.Done(Answer.UseVoice(r.reason))
@@ -88,13 +91,20 @@ internal class RequestRoutingUseCase(
                     } else {
                         usableProviders()
                     }
+                    attemptedProviders = allowedProviders
                     if (allowedProviders.isEmpty()) {
                         return Attempt.Done(handOff(text, source, why ?: "no allowed provider for private talk", saved, eventId))
                     }
                     val startModel = r.model.takeIf { it.provider in allowedProviders }
                     // 25/6.2 + 119/1.1: behind the fixed inbox wall the library ranks (a quick side for background looks, the mind otherwise).
                     val request = LlmRequest(duty = if (quiet) Duty.LIGHT else Duty.HEAVY, needsTools = true, background = quiet, providers = allowedProviders, start = startModel)
-                    val result = llm().run(request, state, RunPolicy(reroute = true), { runEvent(it, quiet) }) { c ->
+                    val result = llm().run(request, state, RunPolicy(reroute = true), { e ->
+                        if (e is LlmEvent.Failed) {
+                            lastErrorKind = dev.freellm.PingKind.of(e.error).toKeyErrorKind()
+                            lastErrorProvider = e.model.provider.label
+                        }
+                        runEvent(e, quiet)
+                    }) { c ->
                         used = c.model
                         runLocal(text, source, taskClass, c.model, kind, saved, eventId)
                     }
@@ -115,7 +125,12 @@ internal class RequestRoutingUseCase(
                         continue
                     }
                     if (state.failures.isEmpty()) for (line in e.why) JarvisLog.i("Memory", "no model can serve: $line")
-                    return Attempt.Done(Answer.Failed(giveUp(state.failures)))
+                    if (lastErrorKind == null) {
+                        val (inferredKind, inferredProvider) = inferExhaustedKind(attemptedProviders, e)
+                        lastErrorKind = inferredKind
+                        lastErrorProvider = inferredProvider
+                    }
+                    return Attempt.Done(Answer.Failed(giveUp(state.failures), lastErrorKind, lastErrorProvider))
                 } catch (e: GraphException) {
                     noteGraphError(e)
                     JarvisLog.w("Memory", "graph failed: ${e.message}")
@@ -224,6 +239,46 @@ internal class RequestRoutingUseCase(
     /** 25/6.2 A call this class made itself to [model] failed with [e] (the mind's notes, the sweep, the digest): the library puts the key aside and moves to the provider's next one. */
     fun noteFailed(model: ModelRef, e: Exception) {
         if (e is LlmException) llm().noteFailure(model, e) { if (it is LlmEvent.KeySwitched) chats.note(Message.DECISION, it.note) }
+    }
+
+    /**
+     * When every model was already resting or held so no [LlmEvent.Failed] fired, derive the real typed
+     * cause and provider from persisted settings / [LlmExhausted.held] / recent [ModelOutcome]s (never text).
+     */
+    private fun inferExhaustedKind(
+        providers: Set<Provider>,
+        e: LlmExhausted,
+    ): Pair<com.kbhatiya999.jarvis.domain.KeyErrorKind?, String?> {
+        val t = now()
+        val pool = providers.ifEmpty { usableProviders() }
+        e.held?.let { return com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT to it.label }
+        pool.firstOrNull { settings.heldUntil(it, t) > t }?.let {
+            return com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT to it.label
+        }
+        pool.firstOrNull { p ->
+            val id = settings.activeKey(p)?.id ?: return@firstOrNull false
+            settings.keyRefused(p, id) || settings.keyHealth(p, id)?.kind == dev.freellm.PingKind.KEY
+        }?.let { return com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY to it.label }
+        val restingModels = ModelCatalog.listed(settings.customModels)
+            .filter { it.provider in pool }
+            .mapNotNull { opt ->
+                val last = settings.modelStats(opt.ref).outcomes.lastOrNull { !it.ok && it.kind != dev.freellm.PingKind.OK }
+                if (last != null) opt.ref.provider to last.kind else null
+            }
+        restingModels.firstOrNull { it.second == dev.freellm.PingKind.QUOTA }?.let {
+            return com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT to it.first.label
+        }
+        restingModels.firstOrNull { it.second == dev.freellm.PingKind.KEY }?.let {
+            return com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY to it.first.label
+        }
+        restingModels.firstOrNull { it.second == dev.freellm.PingKind.MODEL }?.let {
+            return com.kbhatiya999.jarvis.domain.KeyErrorKind.MODEL to it.first.label
+        }
+        if (e.retryAfterMs != null) {
+            return com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT to pool.firstOrNull()?.label
+        }
+        val fallback = restingModels.firstOrNull()
+        return if (fallback != null) fallback.second.toKeyErrorKind() to fallback.first.label else null to null
     }
 
     fun giveUp(failures: List<String>) =

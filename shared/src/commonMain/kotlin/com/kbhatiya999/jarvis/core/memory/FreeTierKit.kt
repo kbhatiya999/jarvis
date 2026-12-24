@@ -50,6 +50,7 @@ class FreeTierKit(
         restKey = { p, id, until -> settings.restKey(p, id, until) },
         rotateKey = { p -> settings.rotateKey(p, now())?.let { KeyOption(it.id, it.label, settings.keyGroup(p, it.id), settings.keyRestUntil(p, it.id, now())) } },
         keyHealth = { p, id, ok, note -> settings.noteKeyHealth(p, id, ok, note) },
+        keyHealthTyped = { p, id, ok, note, kind -> settings.noteKeyHealth(p, id, ok, note, kind = kind) },
         holdProvider = { p, until -> settings.holdProvider(p, until) },
         sleep = { sleep(it) },
         keyAuth = keyAuth,

@@ -14,7 +14,7 @@ sealed interface ConversationState {
     data object Listening : ConversationState
     data object Thinking : ConversationState
     data object Speaking : ConversationState
-    data class Cannot(val why: String) : ConversationState
+    data class Cannot(val why: String, val kind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null) : ConversationState
 }
 
 /** 114/1.1 One line in the conversation feed: speaker, text so far, whether it is final, and whether it was cut off. */
@@ -120,12 +120,19 @@ object ConversationFeed {
         }
     }
 
-    fun cannot(why: String) {
+    fun cannot(why: String, kind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null) {
         _snapshot.update { cur ->
             cur.copy(
-                state = ConversationState.Cannot(why),
+                state = ConversationState.Cannot(why, kind),
                 lines = closeLast(cur.lines, cutOff = true),
             )
+        }
+    }
+
+    /** Clears a stale error state (for example right after a new API key is saved or switched). */
+    fun clearError() {
+        _snapshot.update { cur ->
+            if (cur.state is ConversationState.Cannot) cur.copy(state = ConversationState.Idle) else cur
         }
     }
 

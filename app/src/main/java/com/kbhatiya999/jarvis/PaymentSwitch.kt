@@ -42,6 +42,12 @@ internal object PaymentSwitch {
         jarvis.active.hyper = false
         jarvis.active.enabled = false
         ActiveModeService.stop(app)
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+            VoiceChatService.onStopRequested?.invoke()
+        } else {
+            android.os.Handler(android.os.Looper.getMainLooper()).post { VoiceChatService.onStopRequested?.invoke() }
+        }
+        VoiceChatService.stop(app)
         PersonaAudioVault.stopPlayback()
         val nm = app.getSystemService(NotificationManager::class.java)
         val keep = android.app.Notification.FLAG_ONGOING_EVENT or android.app.Notification.FLAG_FOREGROUND_SERVICE

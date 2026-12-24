@@ -78,7 +78,11 @@ class VoiceChatService : Service() {
 
         /** Call while the app is in front (Android refuses a mic service started from the background). */
         fun start(context: Context) {
-            context.startForegroundService(Intent(context, VoiceChatService::class.java))
+            try {
+                context.startForegroundService(Intent(context, VoiceChatService::class.java))
+            } catch (e: Exception) {
+                JarvisLog.w("Voice", "Cannot start background voice service", e)
+            }
         }
 
         fun stop(context: Context) {

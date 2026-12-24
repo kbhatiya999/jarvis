@@ -934,13 +934,14 @@ class ActiveModeService : Service() {
                 s.talk.passiveLockScreenMedia = true
             }
         }
+        val lastErrKind = session?.lastErrorKind
         session?.close()
         session = null
         micOn = false
         micOpenedInTalkAt = 0L
         writer?.closeTurn()
         if (hadSession) {
-            if (cannotWhy != null) com.kbhatiya999.jarvis.core.ConversationFeed.cannot(cannotWhy)
+            if (cannotWhy != null) com.kbhatiya999.jarvis.core.ConversationFeed.cannot(cannotWhy, lastErrKind)
             else com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
         }
         endAfterTurn = false

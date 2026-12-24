@@ -15,8 +15,11 @@ import dev.freellm.Provider
 object ModelPool {
     enum class Role { VOICE, MIND, LIGHT }
 
-    /** The voice: the live model the session uses (`LiveSession.MODEL`), listed so the roles are in one place. */
-    val VOICE = listOf(ModelRef(Provider.GEMINI, "gemini-3.8-live"))
+    /** The voice: the live model the session uses (`LiveSession.VOICE_MODELS`), primary first, listed so the roles are in one place. */
+    val VOICE = listOf(
+        ModelRef(Provider.GEMINI, "gemini-3.8-live"),
+        ModelRef(Provider.GEMINI, "gemini-live-1"),
+    )
 
     val MIND = listOf(
         ModelRef(Provider.GEMINI, "gemini-3.8-flash"),

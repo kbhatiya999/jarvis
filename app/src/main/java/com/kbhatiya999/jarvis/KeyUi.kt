@@ -30,6 +30,7 @@ import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.app.ModelsFacade
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
 import com.kbhatiya999.jarvis.core.memory.KeyHealth
+import com.kbhatiya999.jarvis.core.memory.toKeyErrorKind
 import com.kbhatiya999.jarvis.core.memory.PageTweak
 import com.kbhatiya999.jarvis.core.memory.PingResult
 import dev.freellm.Provider
@@ -48,8 +49,21 @@ internal fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** What a key's last request or test found, as one line under its name: "✗ the key was rejected (HTTP 401) · 3 min ago". */
-internal fun healthLine(h: KeyHealth?) = h?.let { (if (!it.ok) "✗ " else if (it.partial) "◐ " else "✓ ") + it.note + " · " + ago(it.at) } ?: "Not used or tested yet"
+/** What a key's last request or test found, formatted from its typed [KeyHealth.kind] with [p]'s real name (never classifies display text). */
+internal fun healthLine(p: Provider, h: KeyHealth?): String {
+    if (h == null) return "Not used or tested yet"
+    val kind = h.kind
+    val body = when {
+        h.partial -> com.kbhatiya999.jarvis.domain.KeyError.stripTech(h.note)
+        !h.ok && kind != null -> com.kbhatiya999.jarvis.domain.KeyError.format(
+            kind.toKeyErrorKind(),
+            provider = p.label,
+            detail = h.note,
+        )
+        else -> com.kbhatiya999.jarvis.domain.KeyError.stripTech(h.note)
+    }
+    return (if (!h.ok) "✗ " else if (h.partial) "◐ " else "✓ ") + body + " · " + ago(h.at)
+}
 
 @Composable
 internal fun KeyStatusChip(h: KeyHealth?) {
