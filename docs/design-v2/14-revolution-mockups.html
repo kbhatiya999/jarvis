@@ -58,6 +58,9 @@ s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
 .track{height:64px;border-radius:99px;background:var(--tone);position:relative;display:grid;place-items:center;color:var(--dim);font-weight:600}
 .knob{position:absolute;left:5px;top:5px;width:54px;height:54px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;animation:kn 4s infinite}
 @keyframes kn{15%{left:5px}60%,85%{left:calc(100% - 59px)}100%{left:5px}}
+.thing{border:2.5px solid var(--ink);border-radius:26px;padding:14px 18px}.thing p{padding:7px 0;border-top:1px solid var(--line)}
+.thing.shut{background:var(--bg);box-shadow:0 7px 0 -2px var(--bg),0 7px 0 0 var(--ink),0 14px 0 -2px var(--bg),0 14px 0 0 var(--ink);margin-bottom:16px}
+.poke{background:var(--caresoft);border:2px solid var(--care);border-radius:18px;padding:9px 14px;margin:0 16px}.poke+.thing{margin-top:-10px}.poke.soft{background:var(--tone);border-color:var(--line)}
 @media(prefers-reduced-motion:reduce){*,*:after{animation:none!important}.strike:after{width:100%}}
 </style></head><body>
 <h1>A note and a press</h1>
@@ -160,6 +163,34 @@ s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
 <div class="n"><div class="hero">I have it. You can put it down.</div><small>"I keep going over the school fees"</small><div class="a r"><i>Sunday</i><i>After payday</i><i>Only if I ask</i></div></div></figure>
 <figure data-c="<b>Silently.</b>">
 <div class="n"><small>ravi</small><div class="k"><small>Ravi, plumber · you said today</small><div class="big">Friday, 10:00</div></div><div class="field">ravi|</div><div class="a"><i>Keep this here</i></div></div><div class="bar"><span>Write</span><span>Calm me</span><span>Get help</span><span>Quiet</span></div><div class="keys">keyboard</div></figure>
+</div>
+
+<h2 id="inside">Inside, and put off</h2>
+<p class="intro">A thing you can finish is one outline with its jobs inside. Put it off and it folds shut; only what would still cost you sticks out, in orange. Not judged.</p>
+<div class="row">
+<figure data-bar data-c="<b>Open.</b> Inside the line belongs; outside does not. 'Home' is only a small word above.">
+<div class="n"><small>Home</small><div class="thing"><div class="big">Hall repaint</div><p>Measure two walls</p><p>Choose off-white</p><p>Painter's visit <b>Tue 5 Jan, 10:00</b></p><p>Pay scaffold hire <b>4,200 by 20 Jan</b></p><p>Ravi's quote <span class="d">waiting</span></p><p class="d">and 2 more</p><div class="a r"><i>Not until…</i></div></div><div class="k">Ring the dentist</div></div></figure>
+
+<figure data-bar data-c="<b>Choosing the date.</b> It folds while you choose, and what still costs sticks out before you lift.">
+<div class="n"><div class="poke"><b>Painter's visit, 5 Jan 10:00</b><small>Still rings. <u>Quiet this too</u></small></div><div class="poke"><b>4,200 hire bill, 20 Jan</b><small>Still rings. <u>Quiet this too</u></small></div><div class="poke soft"><b>Ravi's quote</b><small>Goes quiet. <u>Keep chasing</u></small></div><div class="thing shut"><div class="big">Hall repaint</div><small>5 jobs go quiet</small></div><div class="a r"><i>April</i><i>No date</i><i>type or say</i><i class="y">Till 2 March</i></div></div></figure>
+
+<figure data-bar data-c="<b>One line and Undo.</b>">
+<div class="n"><div class="big">Repaint sleeps till 2 March.</div><div class="k care">The visit on 5 Jan and the 4,200 bill still ring.</div><div class="a r"><i>Tell Ravi</i><i>Undo</i></div></div></figure>
+
+<figure data-c="<b>Said aloud.</b> The same fold, faint until Yes.">
+<div class="app"></div><div class="sheet"><div class="big">"Not the repaint till March."</div><div class="k faint"><em>Hall repaint sleeps till 2 March</em><small class="c">Still rings: visit 5 Jan, 4,200 bill 20 Jan</small><div class="a r"><i>Not that</i><i class="y">Yes</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>Why is this quiet?</b> Touch any sleeping job.">
+<div class="n"><div class="big d">Measure two walls</div><div class="k">Quiet because <b>Hall repaint</b> sleeps till 2 March.<div class="a r"><i>Wake all</i><i>Just this one</i></div></div><div class="thing shut"><div class="big">Hall repaint</div><small>asleep till 2 March · 7 jobs, 2 still ring</small></div></div></figure>
+
+<figure data-c="<b>A bill inside still rings,</b> and says where it lives.">
+<div class="clock"><span>9:00</span></div><div class="n top shade"><div class="nt care"><div class="h"><span>Jarvis · rings</span></div><div class="big">Pay scaffold hire, 4,200</div><small>Due 20 Jan. Repaint is asleep; this is still owed.</small><div class="a"><i class="y">Paid</i><i>Tomorrow</i><i>Open</i></div></div></div></figure>
+
+<figure data-c="<b>Put off from a notice.</b> One job moves, and the receipt offers the whole thing.">
+<div class="clock"><span>18:00</span></div><div class="n top shade"><div class="nt"><div class="big">Choose off-white: not until March</div><small>Only this one. Part of Hall repaint.</small><div class="a"><i class="y">All of Repaint too</i><i>Undo</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>Waking.</b> One line, not seven notices. Nothing is called late.">
+<div class="n"><div class="hero">Repaint is back.</div><div class="k">Start with: measure two walls<small>was 12 January</small></div><div class="a r"><i>Not until…</i><i class="y">Open it</i></div></div></figure>
 </div>
 
 <h2>Talk, photo, and what leaves</h2>

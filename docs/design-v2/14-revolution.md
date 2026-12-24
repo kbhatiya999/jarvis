@@ -140,6 +140,40 @@ It is never confidently wrong: the line is quoted from what is stored, never com
 
 They never swipe away, and they do not sit unchanged. Say or touch **Not until...** ("not until January") and it sleeps till then, still counted in See all. At most one a day comes forward, worded afresh with a different way out: a smaller first step, ask someone, a date, or not doing it. No "behind", no count of days failed.
 
+## Inside, and put off (2026-12-24, after both verdicts, not judged)
+
+Owner: "I shift something parent then still child objects chase me." [Pictures](14-revolution-mockups.html#inside).
+
+**Seeing it.** A thing you can finish is one outlined card with its **jobs** inside the line. Nothing outside the line belongs to it. There are only two levels: a side of life that never ends (Home, Car) is a small word above, and a job holds nothing. A job seen elsewhere carries its thing's name under it. Closed, the card shows edges stacked beneath and "7 jobs". The words parent, child, project and next action never appear.
+
+**Putting it off: fold it, once.** Say "not the repaint till March", or touch **Not until...** on the card. The card folds shut and its jobs go with it. **Anything that would still cost you sticks out of the fold**, in orange, before you lift or say Yes. Then one line and Undo: "Repaint sleeps till 2 March. The visit on 5 January and the 4,200 hire bill still ring." No question per job.
+
+**Does a fixed appointment or a bill inside still ring? Yes**, with its usual early warnings. Putting a thing off never cancels what someone else expects of you.
+
+| Inside the folded thing | What happens |
+|---|---|
+| Appointment or visit at a set time; bill, renewal or form with a due date; medicine; anything you marked "must ring" | **Sticks out and rings.** |
+| A date read but not confirmed | Sticks out; rings marked "not confirmed". |
+| Something another thing needs | Sticks out with the reason ("Mum's stay needs the paint dry"); quiet until you touch **Keep**. |
+| Waiting on someone | Listed, quiet; **Keep chasing** keeps it. Jarvis can draft "we have put this off" for you to send. |
+| Your own jobs, days and habits | Quiet. |
+
+If the rules cannot tell which it is, it rings. Each orange line has **Quiet this too**, one at a time, saying what it may cost. Silencing does not cancel the appointment; Jarvis can draft the message.
+
+**Quiet is worked out, never written.** No job's date or state is changed. A job is quiet because what holds it is folded, checked again at the moment anything would ring or show. So a job added later is quiet too ("Added inside Repaint, asleep till March. Wake it?"), and Undo is exact. Already-showing notices and widget lines for those jobs go at once. A copy of a date in another app, such as a calendar, will still remind.
+
+**Every quiet thing says why:** "Quiet because Repaint sleeps till 2 March. **Wake all · Just this one**." A job with its own later date keeps it after the thing wakes.
+
+**From a notice.** "Not until..." on one job puts off that job only, and the receipt offers **All of Repaint too** and Undo. This is where the chasing usually starts.
+
+**Waking.** One line on the note, not seven notices: "Repaint is back. Start with: measure two walls." A day of your own that passed while it slept is shown as "was 12 January", never late. This is how the dates "move with it" without being rewritten.
+
+**Never lost.** See all counts it as one line with its number inside, and the weekly letter names what is asleep, including things folded with no date. **Finished** and **Not doing it** fold the same way, with the same orange lines, after a skippable "keep anything?".
+
+**Disagreement settled here:** the method expert wants what still costs shown before confirming; the proxy wants one line and Undo. The fold shows them while you choose the date, so there is no extra step.
+
+**Today's code does not do this** (code finding, not rechecked here): a change is copied once onto direct children and each alarm checks only its own state.
+
 ## Weekly
 
 A short letter: a sentence each for what Jarvis already checked (past fortnight, next four weeks, to do, waiting, projects, checklists, maybe, new ideas), and **about three questions**, answered by touch. Any sentence opens to walk through it. This carries the whole review more lightly than G20 asks: judge it in use.
