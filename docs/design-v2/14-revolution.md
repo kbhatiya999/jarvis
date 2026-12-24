@@ -1,101 +1,114 @@
 # A note and a press (round 8, 2026-12-24)
 
-[Pictures](14-revolution-mockups.html), invented data. Rethought from [11-requirements.md](11-requirements.md) alone. It does not build on [12-whole-app.md](12-whole-app.md), which stays for comparison. Not judged, not built, nothing removed.
+[Pictures](14-revolution-mockups.html), invented data. Rethought from [11-requirements.md](11-requirements.md) alone; [12-whole-app.md](12-whole-app.md) stays for comparison. Takes in the experts' gaps and wishes, [what the phone can do](16-revolution-ai.md) and [the code rethought](15-revolution-code.md). Not judged, not built, nothing removed.
 
 ## The claim
 
-A 2027 helper is not an app you visit and manage. It is someone who **leaves you a note, comes when you press, and has already started the job.**
+A 2027 helper is not an app you visit and manage. It **leaves you a note, comes when you press, and has already chewed everything. You only rule on it.**
 
-No home screen of parts, no tabs, no lists to maintain, no bar, no settings pages.
+## Six ideas
 
-## Five ideas
+**1. The note.** One page written to you, on the cover, the lock screen and when you open Jarvis. Touch underlined words to act.
 
-**1. The note.** One page written to you, in a few sentences. It is what you see on the cover screen, the lock screen and when you open Jarvis. It changes while you are not looking. Touch an underlined word to act on it. Swipe a sentence away when it is done.
+**2. Pencil and ink.** Hearing something is not deciding it. Whatever Jarvis hears or sees arrives **already chewed, in pencil**: where it goes, when, the first step, the message to send. It becomes ink only when you say so, and never by waiting. You never file; you rule: **Yes, Not that, Let it go.** A changed fact is written over the struck old one, which you can touch to bring back.
 
-**2. The press.** Hold the side button, over anything, and talk. That is capture, asking, correcting and settings. There is nothing to navigate to first.
+**3. The press.** Hold the side button over anything. Talk, show the camera a bill, or say "deal with this" over a school message. To be silent, touch **Write**: typing finds as you type.
 
-**3. Half done.** Nothing arrives as a bare to-do. A debt arrives with the message written. A fee arrives with the school app one touch away. A buying list arrives sorted by shop. A school circular you photograph arrives as dates and reminders. You say yes; sending and paying stay yours.
+**4. The size of your day.** Drag the note down with your thumb and it gets shorter, down to one sentence; drag up to see more (or say "small day"). Shrinking hides reading, never moves anything. What cannot be missed always stays, and one line says truly how much else is safe.
 
-**4. Ink, not dialogs.** A change is written into the note: old words struck through, new ones in **pencil** until you have seen them. Touch struck words to bring them back. This is Undo, "where did it go", "what changed" and the owner's "temporary until reviewed", in one look.
+**5. Load can leave you.** On any sentence: **Ask Meera** writes the message and, once you send it, waits for her. **Let it go** strikes it with no reason asked. **Put it down** takes a worry away until the time you choose.
 
-**5. The fold is the depth.** Closed is the note. Opened like a book, the left page is "behind this": the whole story of whatever you touch. Half open on a table, it is a big quiet page to talk to while your hands are busy.
+**6. The fold is the depth.** Closed is the note. Open like a book, the left side is the story behind what you touched. Half open on a table, big words for busy hands.
+
+## What the note will not do
+
+- **Swipe away something stuck or overdue.** A swipe means "done" only. Those sentences spring back until you rule: done, a new day, ask someone, or let go.
+- **Hide how much there is.** The last line counts what waits (pencil, waiting for a first step, overdue). Touch a count to walk through every one, one sentence at a time, "2 of 3".
+- **Say "behind", or move while you read.** While you talk, the words you named are struck and rewritten on their own line and new writing goes underneath. Anything else waits until you look away.
+- **Remove an empty part of your life.** Ongoing areas stay. Only an emptied folder of saved info goes, with a line.
+- **Show money, health or family on a locked phone.** It says "Important reminder".
+
+At the foot of every screen, in the same place: **Write** on the left; **Breathe · Help · Hush** under the thumb. All four work offline.
+
+## Hard days
+
+- **Breathe** also works without looking: the phone swells and fades in your hand, screen off.
+- **Help**, or words of danger, turns the whole day plain: trusted person, emergency line, breathe. Nothing else, unless one thing truly cannot wait. No person or number set: calm words only.
 
 ## Where everything went
 
 | You used to | Now |
 |---|---|
-| Browse projects, areas, reference, archive | Ask "what am I carrying?". The page is written then: four short paragraphs, every name touchable. |
-| Open a project | Ask, or touch its name: a story. What done looks like, what is next, who we await, what was said. |
-| Process an inbox | Jarvis files as it hears and shows its guess in pencil. Only doubts are asked, one at a time, in the note. "Show me what you couldn't place" walks all of them. |
-| Weekly review | A Sunday letter you answer aloud, paragraph by paragraph. It remembers where you stopped. |
-| To-do lists and filters | "What fits ten minutes?" "What do I need from the chemist?" The answer is a short page, then gone. |
-| Checklists | A page you touch to tick; "reset the packing list". |
-| Settings, set-up, repair | Say it ("don't talk before eight"). A fault is one sentence in the note with its fix. "Models and keys" writes that page. |
-| Calendar | "Show me next week." |
-
-The foot of every page has three words, each one tap: **Breathe · Help · Hush.**
+| Browse the four kinds of thing | "What am I carrying?": four short paragraphs, every name touchable. |
+| Process an inbox | Rule on pencil, one at a time. |
+| Weekly review | A Sunday letter of judgments only, answered aloud; keeps your place. |
+| Filters | Describe the moment: "ten minutes, tired, at home" gives two or three. |
+| Waiting-for list | Touch a name: **Chase** (written), **Got it**, **Change**, **Take back**. |
+| Checklists, settings, repair, calendar | Ask; the page is written then. A fault is one sentence with its fix. |
 
 ## Requirements
 
 | Needs | Met by |
 |---|---|
-| H1, H2, H5, H10 | Morning and night notes; warnings written days ahead; family named. |
-| H3, H4, H15 | The press; answers as dated quotes; the struck old fact. |
-| H6, H7, H8 | Work-hours note (home folded unless urgent); five-minute and by-shop pages. |
-| H9 | "Anil owes you 500 since 2 March. Message written. Read it?" and "You owe the painter a reply." |
-| H11, H13, H14 | "Too much today. Shall I move these three?"; a story page with one step; the Sunday letter. |
-| H12 | A gentle line in the Sunday letter, after a yes; things and chores only. |
-| G1, G2, G22 | The press; "empty my head" asks prompts aloud; no questions unless wanted. |
-| G3-G6 | Pencil filing with correction; doubts asked one at a time; a project's story will not call itself started without a next action and what done looks like. |
-| G7-G11, G14, G15, G23 | Composed pages on asking: every project and true count, by place, waiting, maybe later, reference, checklists, quiet areas. |
-| G9, G12, G18, G19, G20 | Only timed things appear on days; deferred ones return to the note and can be sent off again; the Sunday letter on your day covers collect, sort, dates, actions, waiting, projects, checklists, maybe later, new ideas. |
-| G13, G16, G17, G21, G28 | Story page holds notes and files; change anything by saying or touching; "nothing next on the loft" appears at once; "what now?" offers two or three with time and effort (guesses in pencil); "not synced" and "not read yet" written beside the line. |
-| P1, P2, P4, P6 | Press, share or photograph; Jarvis says where in pencil; "move it to Family"; a folder appears only when something goes in it. |
-| P3, P5, P7, P8, P16 | Story page: outcome and date, edit, "finish", "drop", "bring back", after "keep anything?". |
-| P9, P10, P14, P18, P24 | Ask anything; no area needed; four paragraphs; old results grey, lower, with former home; no status needed to keep. |
-| P15, P17, P22, P23 | Ink line with where it went; "seven I couldn't place" weekly; one level, empty folders removed; no tags. |
-| W1, W2 | "Saved on this phone, not read yet", later "read now"; one small thing with smaller, other, not now, stop. |
-| W3, W4 | "Can't miss" and "missed" lines; worries kept, sorted only if you accept. |
-| W5-W7 | Breathe, Help, Hush. Danger words open Help by themselves; only people and numbers you set. |
-| W8-W11 | Check-ins after a yes, as a line in the note; "what do you know about me?" is a page with forget; lock screen shows nothing private; no diagnosing or "you should"; Help lists real people. |
-| Also asked | Persona full screen and clips come as before, outside the note; songs by asking; keys by asking. |
+| H1, H2, H5, H10 | Morning and night notes; warnings days ahead; family named. |
+| H3, H4, H15, G1, G22 | The press and Write; dated quotes; struck old facts; nothing asked at capture. |
+| H6-H8 | Home folds at work unless urgent; describe the moment; ask by shop. |
+| H9, G10 | Money and replies both ways, chase dates, the four waiting actions. |
+| H11, H13, H14 | Size of the day; one step of a big job; the Sunday letter. |
+| H12 | In the letter, after a yes, things and chores only. |
+| G2, P1 | "Empty my head" prompts aloud, or typed; files and photos by share. |
+| G3-G6 | Pencil waits for a verdict; counts and one-at-a-time walk; do now, hand off, date, next step; a project is not ink without a first step and what done looks like. |
+| G7, G8, G11, G14, G15, G23 | Pages written on asking; true counts; places you name; maybe later; saved info; checklists; quiet areas. |
+| G9, G12, G17-G21 | Only timed things on days; deferred ones return in pencil and can be sent off again; "nothing next" at once; your weekly day; the letter covers collect, pencil, dates, to do, waiting, projects, checklists, maybe, new ideas; time and effort as pencil guesses. |
+| G13, G16, G28 | Story page holds notes and files; change by saying or touching; "not synced", "not read yet" beside the line. |
+| P2-P9 | Pencil names the folder; "move it to Family"; story page sets outcome and date, finishes, drops, brings back, after "keep anything?". |
+| P10, P14-P18, P22-P24 | No area needed; four paragraphs; where it went, with take back; "7 in pencil"; old results grey with former home; one level; no tags or status. |
+| W1-W3 | "Saved on this phone, not read yet"; one small thing with smaller, other, not now, stop; "can't miss" and "missed" never shrink away. |
+| W4, W5-W7 | A worry is put down, never made a task; sorted (mine, someone's, nothing now) only if you accept. Breathe, Help, Hush. |
+| W8-W11 | Check-ins after a yes; "what do you know about me?" with forget; lock rule; no diagnosis, advice on medicine or diet, or "you should"; real people first. |
+| Also asked | Persona full screens and clips outside the note; songs by asking; keys by asking. |
 
-## What breaks something you asked for, or a method
+## What never leaves the phone
+
+Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used to improve its products. So:
+
+- The note, pencil kept from earlier, search, reminders, Breathe, Help and Hush stay on the phone.
+- "Keep this here" (said, or a lock beside Write) sends nothing: saved, not read, set the time yourself.
+- Before sending words, the phone swaps known names and amounts for stand-ins. This reduces what is sent; it does not catch everything.
+- Live talk and photos are sent whole. The app says so the first time.
+- Better later: [on-phone speech](https://developers.google.com/ml-kit/genai/speech-recognition/android) (beta, Hindi beta) and an on-phone model (newer phones).
+
+## What breaks something asked for
 
 | Bold idea | What it breaks | Fallback |
 |---|---|---|
-| Jarvis files for you | GTD says the person clarifies; G4-G6 become "Jarvis proposes, you correct". Wrong guesses can hide in plain sight. | Ask before filing anything with a date, money or a person. |
-| Jarvis takes the side button | Gemini loses that press. Gemini hand-off still works by opening it; Google Home wake stays. | A tile and the lock screen widget. |
-| No tabs, no browsing places | The proxy wanted a box and a way home that never move, and ordinary screens for browsing. Here the press and Back are all there is. | Keep one "Contents" page. |
-| Prose instead of lists | Slower to scan when swamped. The biggest gamble. | Under six sentences; lists for shops and checklists. |
-| No settings pages | Some things are hard to discover by voice. | "What can I change?" writes them out. |
-| On-device voices, subtitles | Nothing broken: both voices stay; spoken words appear as they are said, at the foot of the note. | |
+| Side button | Gemini loses that press; hand-off and Google Home wake stay. | Tile, lock widget, share. |
+| No browsing places | The proxy wanted ordinary screens for browsing. | One "Contents" page. |
+| Prose | Slower to scan. The biggest gamble. | Small day; shops and checklists stay as plain lines. |
+| Drag to shrink | A gesture can be missed. | "Smaller" written under the date. |
+| Phone as the truth ([15](15-revolution-code.md)) | Reverses ADR-001; needs the owner's yes. | Design runs on today's store, weaker offline. |
+| Name stand-ins and on-phone speech | Weaker reading, especially mixed Hindi and English. | Ask when unsure. |
 
 ## Today or later
 
 | Idea | State |
 |---|---|
-| Note inside the app; ink; story pages | Today. Our own drawing; sentences from fixed patterns. |
-| Lock screen widget | Android 16 QPR2 has [phone lock widgets](https://www.androidauthority.com/android-16-qpr2-lock-screen-widgets-pixel-phones-how-use-3621781/). Needs that version and the person adding it. |
-| All-day note as a Live Update | **Not allowed in spirit**: [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) are for an activity in progress. Use only for "on the way, leave by 8:10". |
-| Side button | Android lets an app be the default assistant, set by the person. Jarvis declares none today. Confirm on the phone. |
-| Messages and forms half done | Today: open the other app filled in; you press send. Acting inside other apps: later. |
-| Photograph a circular | Today, one model call with a picture. |
-| Offline speech | Android has an on-device recogniser; quality in your languages untested. |
-| Fold as depth, table mode | Today (window posture). |
-| Free on-phone model | Later: [Google's on-device prompt API](https://developers.google.com/ml-kit/genai) lists newer phones; your Pixel not confirmed. |
-| Sticker by the door (tap for the leaving note) | Today, needs an NFC sticker and an unlocked phone. |
-| Note read into earbuds; face down means hush | Later: needs background listening to the phone's sensors or headset. |
-| "You're near the chemist" | Later, opt-in, needs location. |
+| Note, pencil, size of day, story pages, fold | Today, our own drawing. A2UI in Compose is [alpha](https://developer.android.com/develop/ui/compose/agentic); later. |
+| Note changing while you talk | Live voice works, free, with small daily limits. Without it, rules redraw after each sentence. |
+| Side button | Android allows a default assistant, chosen by you. Jarvis declares none today; not tried on your phone. |
+| Deal with this | Screen context as assistant; share to Jarvis as fallback. |
+| Camera glance | A still photo, one call. Live video drains battery. |
+| Breathing you can feel | Today (vibration). |
+| Lock screen widget | [Android 16 QPR2](https://www.androidauthority.com/android-16-qpr2-lock-screen-widgets-pixel-phones-how-use-3621781/). [Live Updates](https://developer.android.com/develop/ui/views/notifications/live-update) only for a journey, not all day. |
+| Ask Gemini, Jarvis answers | Experimental; money, health, family off. |
 
-## Cost and offline
+## Cost
 
-The note is written by rules from stored facts: **no model call**. A press costs one call to read the words (about 1,500 tokens in, 100 out, as estimated in [9-redraw.md](9-redraw.md)); ask for filing, effort guess and any draft message in that same reply. A photo or the Sunday letter costs a call each. Offline or out of quota: the note, ink, touching, checklists, word search, Breathe, Help and Hush all work; new words are kept and marked unread; drafts fall back to plain patterns.
+The note is written by rules: no call. A press is one call (about 1,500 tokens in, 100 out, as estimated in [9-redraw.md](9-redraw.md)) that returns pencil place, step, effort and draft together. Photo and Sunday letter: one each. Free daily limits are not verified. Out of quota or offline: new words are kept unread; everything written stays usable.
 
-## How to try it cheaply
+## Try it in this order
 
-1. The note alone, read only, beside today's app for a week.
-2. Ink: capture changes the note, touch to take back.
-3. One half-done kind: the written message for money owed.
-4. The press.
-5. Story pages and "what am I carrying?". Only then judge what old screens are still missed.
+1. The note with size of day, read only, beside today's app for a week.
+2. Pencil and ink: speak, watch it change, rule on it.
+3. The press, then "deal with this", then the still photo.
+4. Story pages and "what am I carrying?". Only then judge which old screens are missed.

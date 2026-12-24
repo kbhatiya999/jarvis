@@ -37,5 +37,6 @@ Defined in `.agents/agents/` (listed by `agy agents` or `list_agents` with `cwd`
 | `reviewer` | checking a built diff before merging |
 | `human` | the owner's proxy and acceptance judge; plain descriptions only |
 
-- Order of work: `methods`, `wellbeing`, `human` say what is needed; `designer` draws; they check; `lead` writes to-dos; agy builds; `reviewer` checks; `human` judges.
-- The advisors and reviewer only report; you apply the edits.
+- Order of work: `methods`, `wellbeing`, `human` say needs and wishes and `ai-voice` says what is newly possible; `designer` invents; those four test it;
+  `lead` plans; agy builds; `reviewer` checks; `human` judges. Ties on how go to the owner; requirement Musts, safety and privacy win.
+- Advisors and `reviewer` only report; `designer` and `lead` write design and planning docs; you apply code changes.
