@@ -444,7 +444,12 @@ private fun OAuthFields(vm: JarvisViewModel) {
     }
 }
 
+private const val CREDENTIALS_FILE_NAME = "jarvis-neo4j-credentials.txt"
+private const val DRIVE_PACKAGE = "com.google.android.apps.docs"
+private const val DRIVE_SEARCH_URL = "https://drive.google.com/drive/search?q=$CREDENTIALS_FILE_NAME"
+
 /** The database's own user and password, over the Query API. The password is kept encrypted on this phone. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PasswordBlock(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.choices.live()
@@ -471,13 +476,62 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             if (text == null) filled = "The file could not be read." else fill(text)
         }
     }
+    var askDrive by remember { mutableStateOf(false) }
+    val driveInstalled = remember(askDrive) { context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE) != null }
     Note("Easiest: open Aura's credentials .txt file (Neo4j-…-Created-….txt) or copy its text, then use a button below. The form fills itself.")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         AppButton("Choose the .txt file", ButtonKind.Primary, compact = true) { pickFile.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
         AppButton("Paste copied text", ButtonKind.Secondary, compact = true) {
             val clip = runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
             fill(clip)
         }
+        AppButton("Search Drive for file", ButtonKind.Secondary, compact = true) {
+            if (AndroidPlatform.paymentOn(context)) {
+                filled = "Payment mode is on. Exit it to open Google Drive."
+            } else {
+                askDrive = true
+            }
+        }
+    }
+    Note("Your saved $CREDENTIALS_FILE_NAME file is your database password. Keep it private.")
+    if (askDrive) {
+        val look = LocalLook.current
+        AlertDialog(
+            onDismissRequest = { askDrive = false },
+            containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
+            title = { Text("Open Google Drive?") },
+            text = { Text("Searches for $CREDENTIALS_FILE_NAME. This file is your database password, so keep it private.") },
+            confirmButton = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (driveInstalled) {
+                        AppButton("Drive app", ButtonKind.Primary, compact = true) {
+                            askDrive = false
+                            if (AndroidPlatform.paymentOn(context)) {
+                                filled = "Payment mode is on. Exit it to open Google Drive."
+                                return@AppButton
+                            }
+                            val opened = runCatching {
+                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(DRIVE_SEARCH_URL))
+                                    .setPackage(DRIVE_PACKAGE)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            }.isSuccess
+                            if (!opened) filled = "The Drive app could not open that search. Try Drive web."
+                        }
+                    }
+                    AppButton("Drive web", if (driveInstalled) ButtonKind.Secondary else ButtonKind.Primary, compact = true) {
+                        askDrive = false
+                        if (AndroidPlatform.paymentOn(context)) {
+                            filled = "Payment mode is on. Exit it to open Google Drive."
+                            return@AppButton
+                        }
+                        runCatching { GeminiHandOff.openInBrowser(context, DRIVE_SEARCH_URL) }
+                            .onFailure { filled = "Could not open the browser." }
+                    }
+                }
+            },
+            dismissButton = { AppButton("Not now", ButtonKind.Text, compact = true) { askDrive = false } },
+        )
     }
     filled?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Filled")) LocalLook.current.go else LocalLook.current.muted) }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
@@ -519,7 +573,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
             title = { Text("Save a copy of these details?") },
             text = { Text("It is a plain text file with the database password in it. In the next screen choose Google Drive (or any folder). Anyone who can open that file can use your database, so keep it in a private place.") },
-            confirmButton = { AppButton("Choose where", ButtonKind.Done) { askSave = false; saveCopy.launch("jarvis-neo4j-credentials.txt") } },
+            confirmButton = { AppButton("Choose where", ButtonKind.Done) { askSave = false; saveCopy.launch(CREDENTIALS_FILE_NAME) } },
             dismissButton = { AppButton("Not now", ButtonKind.Text) { askSave = false } },
         )
     }

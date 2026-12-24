@@ -26,6 +26,7 @@ import java.util.Date
 import java.util.Locale
 
 private sealed interface HomeGeminiCard {
+    data object SignedOutChoice : HomeGeminiCard
     data object Picker : HomeGeminiCard
     data object Verdict : HomeGeminiCard
     data class Reminders(val item: GeminiTalk.CoachItem, val summary: String) : HomeGeminiCard
@@ -48,23 +49,58 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     val preferred = remember(rev) { GeminiTalkStore.preferredChannel(context) }
     val pending = remember(rev) { GeminiTalkStore.pending(context) }
     val verdict = remember(rev, pending) { GeminiTalkController.verdict(context) }
-    val appInstalled = remember(rev) { GeminiHandOff.installed(context) }
-
     var showPicker by remember { mutableStateOf(false) }
+    val appInstalled = remember(rev, showPicker) { GeminiHandOff.installed(context) }
+
+    var showSignedOutChoice by remember { mutableStateOf(false) }
     var launchNotice by remember { mutableStateOf<String?>(null) }
     var showAllCards by remember { mutableStateOf(false) }
     var pickingForId by remember { mutableStateOf<String?>(null) }
 
     val expectedEmail = settings.webEmail()
+    val hasSavedMemoryConfig = settings.hasSavedMemoryConfig
     val memoryConfigured = settings.neo4jConfigured
-    val memorySignedIn = !vm.jarvis.memory.isMemorySignedOut()
+    val linkState = GeminiTalk.memoryLinkState(
+        hasSavedConfig = hasSavedMemoryConfig,
+        configured = memoryConfigured,
+    )
+    val memorySignedOut = linkState != GeminiTalk.MemoryLinkState.SIGNED_IN
     val skillAdded = settings.skillAdded
-    val setupNotice = remember(memorySignedIn, memoryConfigured, skillAdded, expectedEmail) {
+    val checkAbility = remember(memoryConfigured, rev, showPicker) {
+        GeminiTalkController.checkAbility(context)
+    }
+    val effectiveChannel = preferred?.let { ch ->
+        if (ch == GeminiTalk.Channel.APP && !appInstalled) GeminiTalk.Channel.WEB else ch
+    }
+    val beforeLeavingNote = remember(effectiveChannel, checkAbility, linkState, skillAdded, Redraw.draftWords) {
+        GeminiTalk.beforeLeavingNote(
+            channel = effectiveChannel,
+            checkAbility = checkAbility,
+            linkState = linkState,
+            skillAdded = skillAdded,
+            hasTypedWords = Redraw.draftWords.isNotBlank(),
+        )
+    }
+    val pickerSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail) {
         GeminiTalk.setupNotice(
-            memorySignedIn = memorySignedIn,
+            memorySignedIn = memoryConfigured,
             memoryConfigured = memoryConfigured,
             skillAdded = skillAdded,
             expectedEmail = expectedEmail,
+            wordsKept = false,
+            datesKept = false,
+            hasSavedMemoryConfig = hasSavedMemoryConfig,
+        )
+    }
+    val verdictSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail, pending.wordsKept, pending.datesKept) {
+        GeminiTalk.setupNotice(
+            memorySignedIn = memoryConfigured,
+            memoryConfigured = memoryConfigured,
+            skillAdded = skillAdded,
+            expectedEmail = expectedEmail,
+            wordsKept = pending.wordsKept,
+            datesKept = pending.datesKept,
+            hasSavedMemoryConfig = hasSavedMemoryConfig,
         )
     }
 
@@ -80,29 +116,42 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         )
     }
 
+    fun proceedToGemini() {
+        if (preferred == null) {
+            showPicker = true
+        } else {
+            launchWith(preferred, rememberChoice = false)
+        }
+    }
+
     // W30: One clear content-sized button, plus a quiet switch/change option when a default is already saved.
     LivingButtons {
         LivingButton("Talk it over with Gemini") {
-            if (preferred == null) {
-                showPicker = true
+            if (memorySignedOut) {
+                showPicker = false
+                showSignedOutChoice = true
             } else {
-                launchWith(preferred, rememberChoice = false)
+                showSignedOutChoice = false
+                proceedToGemini()
             }
         }
         if (preferred != null) {
             val other = GeminiTalk.otherChannel(preferred)
-            LivingButton("Use ${if (other == GeminiTalk.Channel.APP) "app" else "web"}") {
-                launchWith(other, rememberChoice = false)
+            if (other != GeminiTalk.Channel.APP || appInstalled) {
+                LivingButton("Use ${if (other == GeminiTalk.Channel.APP) "app" else "web"}") {
+                    launchWith(other, rememberChoice = false)
+                }
             }
-            LivingButton("Change") { showPicker = !showPicker }
+            LivingButton(if (appInstalled) "Change app or web" else "Where it opens") { showPicker = !showPicker }
         }
     }
 
     // W30 / Fix #9: Show plain launch message / error when no verdict card is currently active.
     val shownNotice = (launchNotice ?: pending.notice)?.takeIf { it.isNotBlank() }
     val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
-    if (shownNotice != null && !showVerdictCard && !showPicker) {
-        Text(shownNotice, style = LivingType.small, color = look.muted)
+    val anyChoiceOpen = showPicker || (showSignedOutChoice && memorySignedOut)
+    if (!showVerdictCard && !anyChoiceOpen) {
+        Text(shownNotice ?: beforeLeavingNote, style = LivingType.small, color = look.muted)
     }
 
     // Build ordered list of eligible cards so at most ONE card shows above NextStepCard by default.
@@ -117,6 +166,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     }
     val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
     val cards = buildList<HomeGeminiCard> {
+        if (showSignedOutChoice && memorySignedOut) add(HomeGeminiCard.SignedOutChoice)
         if (showPicker) add(HomeGeminiCard.Picker)
         if (showVerdictCard) add(HomeGeminiCard.Verdict)
         coachItems.forEach { item ->
@@ -137,10 +187,29 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         val visible = if (showAllCards) cards else cards.take(1)
         visible.forEach { card ->
             when (card) {
+                HomeGeminiCard.SignedOutChoice -> LivingCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Gemini cannot save this yet.", style = LivingType.body, color = look.text)
+                        LivingButtons {
+                            LivingButton(
+                                if (linkState == GeminiTalk.MemoryLinkState.NOT_SET_UP) "Set up memory" else "Sign in first",
+                                primary = true,
+                            ) {
+                                showSignedOutChoice = false
+                                vm.open("memory", vm.screen)
+                            }
+                            LivingButton("Go anyway") {
+                                showSignedOutChoice = false
+                                proceedToGemini()
+                            }
+                        }
+                    }
+                }
                 HomeGeminiCard.Picker -> PickerCard(
                     appInstalled = appInstalled,
                     preferred = preferred,
-                    setupNotice = setupNotice,
+                    beforeLeavingNote = beforeLeavingNote,
+                    setupNotice = pickerSetupNotice,
                     look = look,
                     onPick = { ch -> launchWith(ch, rememberChoice = true) },
                     onSetup = { route -> vm.open(route, vm.screen) },
@@ -148,8 +217,9 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 )
                 HomeGeminiCard.Verdict -> VerdictCard(
                     verdict = verdict,
+                    appInstalled = appInstalled,
                     shownNotice = shownNotice,
-                    setupNotice = setupNotice,
+                    setupNotice = verdictSetupNotice,
                     look = look,
                     onRetry = {
                         GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
@@ -202,6 +272,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
 private fun PickerCard(
     appInstalled: Boolean,
     preferred: GeminiTalk.Channel?,
+    beforeLeavingNote: String,
     setupNotice: GeminiTalk.SetupNotice?,
     look: LivingLook,
     onPick: (GeminiTalk.Channel) -> Unit,
@@ -217,12 +288,24 @@ private fun PickerCard(
                 style = LivingType.small,
                 color = look.muted,
             )
+            val pickerNote = if (setupNotice != null && setupNotice.route == "memory") {
+                if (setupNotice.buttonLabel == "Set up memory") {
+                    "Once set up, start with @jarvis on the web to save."
+                } else {
+                    "Once signed in, start with @jarvis on the web to save."
+                }
+            } else {
+                beforeLeavingNote
+            }
+            Text(pickerNote, style = LivingType.body, color = look.text)
             if (setupNotice != null) {
                 Text(setupNotice.line, style = LivingType.small, color = look.muted)
             }
             LivingButtons {
-                LivingButton("Gemini app", primary = appInstalled && preferred == GeminiTalk.Channel.APP) {
-                    onPick(GeminiTalk.Channel.APP)
+                if (appInstalled) {
+                    LivingButton("Gemini app", primary = preferred == GeminiTalk.Channel.APP) {
+                        onPick(GeminiTalk.Channel.APP)
+                    }
                 }
                 LivingButton("Gemini web", primary = !appInstalled || preferred == GeminiTalk.Channel.WEB) {
                     onPick(GeminiTalk.Channel.WEB)
@@ -239,6 +322,7 @@ private fun PickerCard(
 @Composable
 private fun VerdictCard(
     verdict: GeminiTalk.SaveVerdict,
+    appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
     look: LivingLook,
@@ -252,22 +336,26 @@ private fun VerdictCard(
         else -> look.text
     }
     LivingCard {
+        val showSetupNotice = setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED
+        val hideDuplicateDetail = showSetupNotice && verdict.signedOutNotice && setupNotice?.route == "memory"
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(verdict.headline, style = LivingType.title, color = headlineColor)
-            verdict.detail?.let { Text(it, style = LivingType.body, color = look.text) }
+            if (!hideDuplicateDetail) {
+                verdict.detail?.let { Text(it, style = LivingType.body, color = look.text) }
+            }
             verdict.where?.let { Text(it, style = LivingType.small, color = look.muted) }
             if (shownNotice != null) {
                 Text(shownNotice, style = LivingType.small, color = look.muted)
             }
-            if (setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED) {
+            if (showSetupNotice && setupNotice != null) {
                 Text(setupNotice.line, style = LivingType.small, color = look.muted)
             }
             LivingButtons {
                 val other = verdict.offerOtherChannel
-                if (other != null) {
+                if (other != null && (other != GeminiTalk.Channel.APP || appInstalled)) {
                     LivingButton("Try ${GeminiTalk.channelLabel(other)}", primary = true) { onRetry() }
                 }
-                if (setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED) {
+                if (showSetupNotice && setupNotice != null) {
                     LivingButton(setupNotice.buttonLabel) { onSetup(setupNotice.route) }
                 }
                 LivingButton("Dismiss") { onDismiss() }

@@ -48,6 +48,11 @@ object GeminiTalkStore {
     private const val KEY_PENDING_NOTICE = "pending_notice"
     private const val KEY_PENDING_ARRIVED = "pending_arrived"
     private const val KEY_PENDING_COACH_DONE = "pending_coach_done"
+    private const val KEY_PENDING_WORDS_KEPT = "pending_words_kept"
+    private const val KEY_PENDING_DATES_KEPT = "pending_dates_kept"
+    private const val KEY_SIGNED_OUT_IGNORED_DAY = "signed_out_home_ignored_day"
+    private const val KEY_SIGNED_OUT_RETURNED_DAY = "signed_out_home_returned_day"
+    private const val KEY_SIGNED_OUT_IGNORE_COUNT = "signed_out_home_ignore_count"
     private const val KEY_COACH_ITEMS = "coach_items"
 
     private val lock = Any()
@@ -71,6 +76,8 @@ object GeminiTalkStore {
         val notice: String? = null,
         val arrived: List<GeminiTalk.ArrivedItem> = emptyList(),
         val coachProcessed: Boolean = false,
+        val wordsKept: Boolean = false,
+        val datesKept: Boolean = false,
     )
 
     private fun prefs(context: Context) =
@@ -89,6 +96,79 @@ object GeminiTalkStore {
     fun setPreferredChannel(context: Context, channel: GeminiTalk.Channel) {
         prefs(context).edit().putString(KEY_CHANNEL, channel.name).apply()
         bump()
+    }
+
+    /** W38 (D-135): Whether the signed-out / not-set-up home line should show today. */
+    fun shouldShowSignedOutLine(
+        context: Context,
+        signedOut: Boolean,
+        paymentMode: Boolean,
+        todayIso: String,
+    ): Boolean = synchronized(lock) {
+        val p = prefs(context)
+        GeminiTalk.showSignedOutHomeLine(
+            signedOut = signedOut,
+            paymentMode = paymentMode,
+            todayIso = todayIso,
+            ignoredDayIso = p.getString(KEY_SIGNED_OUT_IGNORED_DAY, null),
+            ignoreCount = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0),
+            returnedDayIso = p.getString(KEY_SIGNED_OUT_RETURNED_DAY, null),
+        )
+    }
+
+    /**
+     * W38 (D-135): Records the single calendar day the line returned after Ignore #1, so the next
+     * calendar day hides it automatically even if Ignore is not tapped a second time.
+     */
+    fun markSignedOutLineShown(context: Context, todayIso: String) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val count = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0)
+            val ignoredDay = p.getString(KEY_SIGNED_OUT_IGNORED_DAY, null)
+            val returnedDay = p.getString(KEY_SIGNED_OUT_RETURNED_DAY, null)
+            if (count == 1 && ignoredDay != null && todayIso > ignoredDay && returnedDay == null) {
+                p.edit().putString(KEY_SIGNED_OUT_RETURNED_DAY, todayIso).apply()
+            }
+        }
+    }
+
+    /**
+     * W38 (D-135): First Ignore hides the line for the rest of [todayIso] and lets it return on
+     * ONE calendar day after that if still signed out. Second Ignore keeps it hidden until sign-in then sign-out.
+     */
+    fun ignoreSignedOutLine(context: Context, todayIso: String) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val nextCount = (p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) + 1).coerceAtMost(2)
+            p.edit()
+                .putString(KEY_SIGNED_OUT_IGNORED_DAY, todayIso)
+                .remove(KEY_SIGNED_OUT_RETURNED_DAY)
+                .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, nextCount)
+                .apply()
+        }
+        bump()
+    }
+
+    /** W38: Clears ignore state once memory is signed in so a future sign-out starts fresh. */
+    fun onMemorySignedOutObserved(context: Context, signedOut: Boolean) {
+        if (signedOut) return
+        val cleared = synchronized(lock) {
+            val p = prefs(context)
+            val hasState = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) != 0 ||
+                p.contains(KEY_SIGNED_OUT_IGNORED_DAY) ||
+                p.contains(KEY_SIGNED_OUT_RETURNED_DAY)
+            if (!hasState) {
+                false
+            } else {
+                p.edit()
+                    .remove(KEY_SIGNED_OUT_IGNORED_DAY)
+                    .remove(KEY_SIGNED_OUT_RETURNED_DAY)
+                    .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0)
+                    .apply()
+                true
+            }
+        }
+        if (cleared) bump()
     }
 
     fun pending(context: Context): PendingTalk = synchronized(lock) {
@@ -127,6 +207,8 @@ object GeminiTalkStore {
             notice = p.getString(KEY_PENDING_NOTICE, null)?.takeIf { it.isNotBlank() },
             arrived = decodeArrived(p.getString(KEY_PENDING_ARRIVED, "").orEmpty()),
             coachProcessed = p.getBoolean(KEY_PENDING_COACH_DONE, false),
+            wordsKept = p.getBoolean(KEY_PENDING_WORDS_KEPT, false),
+            datesKept = p.getBoolean(KEY_PENDING_DATES_KEPT, false),
         )
     }
 
@@ -146,6 +228,8 @@ object GeminiTalkStore {
                 .putString(KEY_PENDING_NOTICE, state.notice.orEmpty())
                 .putString(KEY_PENDING_ARRIVED, encodeArrived(state.arrived))
                 .putBoolean(KEY_PENDING_COACH_DONE, state.coachProcessed)
+                .putBoolean(KEY_PENDING_WORDS_KEPT, state.wordsKept)
+                .putBoolean(KEY_PENDING_DATES_KEPT, state.datesKept)
             if (state.baselineVersion != null) edit.putLong(KEY_PENDING_BASE_VER, state.baselineVersion)
             else edit.remove(KEY_PENDING_BASE_VER)
             if (state.latestVersion != null) edit.putLong(KEY_PENDING_LATEST_VER, state.latestVersion)
@@ -174,6 +258,8 @@ object GeminiTalkStore {
                 .putString(KEY_PENDING_ATTEMPT_ID, "")
                 .putBoolean(KEY_PENDING_TIMED_OUT, false)
                 .putBoolean(KEY_PENDING_COACH_DONE, false)
+                .putBoolean(KEY_PENDING_WORDS_KEPT, false)
+                .putBoolean(KEY_PENDING_DATES_KEPT, false)
                 .remove(KEY_PENDING_LATEST_VER)
                 .remove(KEY_PENDING_NOTICE)
                 .remove(KEY_PENDING_ARRIVED)
@@ -288,7 +374,7 @@ object GeminiTalkController {
     fun checkAbility(context: Context): GeminiTalk.CheckAbility {
         val memory = AndroidPlatform.jarvis(context).memory
         return when {
-            !memory.settings.neo4jConfigured || memory.isMemorySignedOut() -> GeminiTalk.CheckAbility.SIGNED_OUT
+            !memory.settings.neo4jConfigured -> GeminiTalk.CheckAbility.SIGNED_OUT
             !hasNetwork(context) -> GeminiTalk.CheckAbility.OFFLINE
             else -> GeminiTalk.CheckAbility.CAN_CHECK
         }
@@ -343,7 +429,10 @@ object GeminiTalkController {
                 val existingPending = GeminiTalkStore.pending(app)
 
                 // Fix #2: read live PhoneSync.version BEFORE leaving Jarvis so baseline is never stale.
-                val liveVersion = if (checkAbility(app) == GeminiTalk.CheckAbility.CAN_CHECK && !AndroidPlatform.paymentOn(app)) {
+                val ability = checkAbility(app)
+                val canCheckNow = ability == GeminiTalk.CheckAbility.CAN_CHECK
+                val canSaveNow = canCheckNow && memory.settings.skillAdded
+                val liveVersion = if (canCheckNow && !AndroidPlatform.paymentOn(app)) {
                     withTimeoutOrNull(2_000L) {
                         try {
                             memory.readPhoneSyncVersion()
@@ -381,6 +470,7 @@ object GeminiTalkController {
                 }
 
                 // Fix #4: wrap typed words with existing HandOff.prompt so Gemini knows to use @jarvis and save.
+                // Blank words keep openGemini without touching the clipboard or typing anything unseen.
                 val promptToSend = if (words.isNotBlank()) {
                     HandOff.prompt(
                         request = words,
@@ -394,7 +484,7 @@ object GeminiTalkController {
 
                 // Launch Gemini on the Main thread right after baseline capture.
                 val host = memory.handOffHost
-                val launchMsg = withContext(Dispatchers.Main) {
+                val rawLaunchMsg = withContext(Dispatchers.Main) {
                     if (AndroidPlatform.paymentOn(app)) {
                         "Payment mode is on. Exit it to talk with Gemini."
                     } else if (host == null) {
@@ -412,12 +502,20 @@ object GeminiTalkController {
                         }
                     }
                 }
+                val canTrack = canCheckNow && decision.chosen == GeminiTalk.Channel.WEB
+                val launchMsg = if (!canTrack) {
+                    rawLaunchMsg.replace(" I will keep track of it here and tell you what changed.", "")
+                } else {
+                    rawLaunchMsg
+                }
 
                 val ok = isLaunchSuccess(launchMsg)
                 val fullMessage = buildList {
                     decision.notice?.let { add(it) }
                     if (launchMsg.isNotBlank()) add(launchMsg)
-                    if (ok && words.isBlank()) add("Say @jarvis if you want Gemini to save to memory.")
+                    if (ok && words.isBlank() && canSaveNow && decision.chosen == GeminiTalk.Channel.WEB) {
+                        add("Start with @jarvis if you want Gemini to save to memory.")
+                    }
                 }.joinToString(" ").takeIf { it.isNotBlank() }
 
                 if (!ok) {
@@ -426,7 +524,9 @@ object GeminiTalkController {
                     return@launch
                 }
 
-                // W32 + W33 + Fix #5: keep typed words locally (reusing recent matching coach item on repeat taps).
+                // W32 + W33 + W34 + Fix #5: keep typed words locally (reusing recent matching coach item on repeat taps).
+                var wordsKept = reuseKeptItem && existingPending.active && existingPending.wordsKept
+                var datesKept = reuseKeptItem && existingPending.active && existingPending.datesKept
                 if (words.isNotBlank() && !reuseKeptItem) {
                     val normKey = GeminiTalk.normalizeKey(words)
                     // The stored title is only the first line, so compare the full kept words.
@@ -438,10 +538,15 @@ object GeminiTalkController {
                             now - item.createdMs < GeminiTalk.UNDATED_OFFER_MS &&
                             GeminiTalk.normalizeKey(keptWords[item.id] ?: item.title) == normKey
                     }
-                    if (duplicate == null) {
+                    if (duplicate != null) {
+                        wordsKept = duplicate.id in keptWords
+                        datesKept = wordsKept && duplicate.dueMs != null
+                    } else {
                         val kept = PhoneFaint.addTyped(app, words, source = "gemini", syncAlarms = false)
                         val parsed = PhoneFaint.parseDateWords(words)
                         val dueMs = parsed.first
+                        wordsKept = kept != null
+                        datesKept = kept != null && dueMs != null
                         val title = words.lineSequence().firstOrNull()?.trim().orEmpty().take(120).ifEmpty { words.take(120) }
                         val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
                         val preAt = if (dueMs != null) GeminiTalk.planPreNudgeMs(dueMs, now, adjustQuiet) else null
@@ -491,6 +596,8 @@ object GeminiTalkController {
                     notice = fullMessage,
                     arrived = emptyList(),
                     coachProcessed = false,
+                    wordsKept = wordsKept,
+                    datesKept = datesKept,
                 )
                 GeminiTalkStore.savePending(app, pending)
                 JarvisLog.i("GeminiTalk", "launched attempt=$attemptId channel=${decision.chosen} hasWords=${words.isNotBlank()} baseVer=$baseVersion")
@@ -512,6 +619,7 @@ object GeminiTalkController {
         val p = GeminiTalkStore.pending(app)
         if (!p.active) return
         val other = GeminiTalk.otherChannel(p.channel)
+        if (other == GeminiTalk.Channel.APP && !GeminiHandOff.installed(app)) return
         startTalk(
             context = app,
             rawWords = p.words,
@@ -526,6 +634,13 @@ object GeminiTalkController {
     fun onReturnedToJarvis(context: Context) {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return
+        // W38: Reset ignore state when returning with memory signed in (based on sign-in state only, not reachability).
+        val currentSettings = AndroidPlatform.jarvis(app).memory.settings
+        val memoryNotReady = GeminiTalk.memoryLinkState(
+            hasSavedConfig = currentSettings.hasSavedMemoryConfig,
+            configured = currentSettings.neo4jConfigured,
+        ) != GeminiTalk.MemoryLinkState.SIGNED_IN
+        GeminiTalkStore.onMemorySignedOutObserved(app, memoryNotReady)
         // Fix #7: keep memory-backed coach alarms in sync even when no hand-off is currently pending.
         runCatching {
             val cat = AndroidPlatform.jarvis(app).memory.livingCatalogue()
@@ -807,6 +922,9 @@ object GeminiTalkController {
                 checkAbility = checkAbility(context),
                 timedOut = p.timedOut,
                 words = p.words,
+                wordsKept = p.wordsKept,
+                appInstalled = GeminiHandOff.installed(context),
+                hasSavedMemoryConfig = AndroidPlatform.jarvis(context).memory.settings.hasSavedMemoryConfig,
                 arrivedItems = p.arrived,
                 baselineCatalogueEmpty = p.baselineCatalogueEmpty,
                 startedAtMs = p.startedAtMs,

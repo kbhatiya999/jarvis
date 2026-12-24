@@ -734,3 +734,56 @@ After the second review: repeat taps compare the full kept words (not the first 
 - **Smaller:** Added `shouldStop` to `LivingDayUseCase.awaitSyncBumpAndRefresh` / `Memory.awaitSyncBumpAndRefresh` (stops immediately on Payment mode or attempt change); offline copy no longer promises auto-checking; undated date-pick offers expire after 24 h (`UNDATED_OFFER_MS`); Home shows at most one Gemini card above `NextStepCard` with extras behind **N more from Gemini**.
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; `ios/` untouched.
 - Not compiled, not tested.
+
+### 145/40.81 Never claim words or dates are kept when nothing was stored (W34)
+
+- Added `wordsKept: Boolean = words.isNotBlank()` to `GeminiTalk.CheckInput` and `wordsKept: Boolean = false, datesKept: Boolean = false` to `GeminiTalk.setupNotice` (`domain/GeminiTalk.kt`). All `"Your words (are still) kept on this phone."` and `"Your words and dates are kept on this phone meanwhile."` lines now appear only when actually stored (and `"and dates"` only when a date was parsed too).
+- Persisted `wordsKept` and `datesKept` on `GeminiTalkStore.PendingTalk` (`pending_words_kept`, `pending_dates_kept`) from real `PhoneFaint.addTyped(...) != null` results (or reused duplicate in `PhoneFaint`, or preserved across `retryOtherWay`), passing `wordsKept = p.wordsKept` into `GeminiTalk.CheckInput`.
+- Split `GeminiTalkUi.kt`'s `setupNotice` into `pickerSetupNotice` (`wordsKept = false, datesKept = false`, before hand-off) and `verdictSetupNotice` (uses `pending.wordsKept` and `pending.datesKept`).
+- Not compiled, not tested.
+
+### 145/40.82 Short signed-out memory line on My day with ignore until state changes (W38)
+
+- Added sign-out line ignore persistence in `GeminiTalkStore.kt` (superseded by `signed_out_home_ignored_day`, `signed_out_home_returned_day`, `signed_out_home_ignore_count` in `145/40.86`–`40.87`; `shouldShowSignedOutLine`, `ignoreSignedOutLine`, `markSignedOutLineShown`, `onMemorySignedOutObserved`), resetting when memory signs in so a future sign-out starts fresh. Called `onMemorySignedOutObserved` from `RedrawDay`'s `LaunchedEffect(memoryNotReady)` and `GeminiTalkController.onReturnedToJarvis`.
+- Rendered one plain slim row on `Redraw.Shape.Day` (`living/RedrawDay.kt`) when `showSignedOutLine` is true: `"Memory is signed out."` (**Sign in**) or `"Memory is not set up."` (**Set up**) plus **Ignore**. Not a popup, not repeated, not shown in Payment mode.
+- Not compiled, not tested.
+
+### 145/40.83 Pre-handoff guidance, ready `@jarvis` opening without auto-send, and deduplicated signed-out line (W35)
+
+- Added `send: Boolean = true` to `GeminiDrive.plan` and `GeminiDrive.planWeb` (`core-coach/.../GeminiDrive.kt`) and default `draftHandOff` on `HandOffHost` (`core-coach/.../HandOff.kt`), implemented in `GeminiHandOff.kt` (`DRAFT_INSTRUCTION`, threading `send` through `handOffImpl`/`armGemini`/`armWeb`) so a draft opening fills the box without adding `Step.SEND`.
+- Added `GeminiTalk.beforeLeavingNote` and `SaveVerdict.signedOutNotice` (`domain/GeminiTalk.kt`). `PickerCard` (`living/GeminiTalkUi.kt`) now explains in 1–2 plain lines what to tell Gemini (`@jarvis`) and whether it can be saved right now, without repeating `"Memory is not signed in."`. `VerdictCard` skips `verdict.detail` when `verdict.signedOutNotice && setupNotice.route == "memory"` so `"Memory is not signed in."` never appears twice in one card.
+- In `GeminiTalkController.startTalk` (`GeminiTalkStore.kt`), blank words when signed in, online, and skill set up put a ready `HandOff.prompt` opening into Gemini via `draftHandOff` (no auto-send); when memory cannot be checked or skill is missing, plain `openGemini` runs with no claim that it will save, and the tracking promise sentence is stripped from `launchMsg` when `!canCheckNow`.
+- Not compiled, not tested.
+
+### 145/40.84 Hide unavailable Gemini app options and clarify Change (W36)
+
+- Added `appInstalled: Boolean = true` to `GeminiTalk.CheckInput` and `fallbackChannel` (`domain/GeminiTalk.kt`) so `offerOtherChannel` never returns `Channel.APP` when the Gemini app is not installed; guarded `GeminiTalkController.retryOtherWay` and passed `GeminiHandOff.installed(context)` in `verdict(context)`.
+- In `living/GeminiTalkUi.kt`: hid **Use app**, **Gemini app** (in `PickerCard`), and **Try Gemini app** (in `VerdictCard`) when `!appInstalled`, refreshed `appInstalled` when `showPicker` toggles, and replaced `"Change"` with `"Change app or web"` (or `"Where it opens"` when the app is not installed).
+- Not compiled, not tested.
+
+### 145/40.85 Find saved credentials file in Google Drive (W37)
+
+- In `MemoryScreen.kt` (`PasswordBlock`), extracted `CREDENTIALS_FILE_NAME = "jarvis-neo4j-credentials.txt"`, `DRIVE_PACKAGE = "com.google.android.apps.docs"`, and `DRIVE_SEARCH_URL = "https://drive.google.com/drive/search?q=jarvis-neo4j-credentials.txt"`.
+- Changed the button row next to **Choose the .txt file** to a `FlowRow` with a content-sized **Search Drive for file** button (renamed from `"Find in Drive"` in `145/40.86`) and added one plain line: `"Your saved jarvis-neo4j-credentials.txt file is your database password. Keep it private."`
+- **Search Drive for file** checks `AndroidPlatform.paymentOn(context)` (and again inside each dialog button handler, plus `GeminiHandOff.openInBrowser`) and opens a dialog offering **Drive app** (only when installed) or **Drive web** at the search URL with nothing secret in it. No automatic writing, uploading, downloading, reading, or form filling.
+- Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; `ios/` untouched.
+- Not compiled, not tested.
+
+### 145/40.86 Proxy follow-up: W38 next-day return, W35 signed-out choice card, and Drive search button label (D-135)
+
+- **W38 (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`, `living/RedrawDay.kt`):** Added pure `GeminiTalk.showSignedOutHomeLine` and replaced `signed_out_home_ignored` with `signed_out_home_ignored_day` + `signed_out_home_ignore_count` (`shouldShowSignedOutLine`, `ignoreSignedOutLine(context, todayIso)`). After the first **Ignore**, the line stays hidden for that calendar day and returns at most once on the next calendar day if still signed out; after a second **Ignore**, it stays gone until memory signs in (`onMemorySignedOutObserved(false)`) and later signs out again. No popups or notifications.
+- **W35 (`living/GeminiTalkUi.kt`):** Added `HomeGeminiCard.SignedOutChoice`. Only while memory is signed out, tapping **Talk it over with Gemini** first shows one small card reading `"Gemini cannot save this yet."` with **Sign in first** beside **Go anyway** (one extra tap; neither clears `Redraw.draftWords`; **Go anyway** follows the existing flow; never says words are kept; no second warning on the card).
+- **W37 (`MemoryScreen.kt`):** Renamed **Find in Drive** to **Search Drive for file**, keeping **Choose the .txt file** right beside it in the same `FlowRow`.
+- Recorded D-135 in `docs/product/DECISIONS-LOG.md` and updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- Not compiled, not tested.
+
+### 145/40.87 Review fixes: one-day W38 return, per-channel home line, remove blank draft path, sign-in-only state (W35, W38)
+
+1. **W38 one-day return (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`, `living/RedrawDay.kt`):** Added `returnedDayIso` (`signed_out_home_returned_day`) and `markSignedOutLineShown` (called from `LaunchedEffect(showSignedOutLine, todayIso)`). After the first **Ignore**, the line comes back on ONE calendar day only, then stays hidden even without a second Ignore until memory signs in and later signs out again.
+2. **W35 per-channel line under button (`domain/GeminiTalk.kt`, `living/GeminiTalkUi.kt`):** Updated `GeminiTalk.beforeLeavingNote` to take `channel: Channel?` and `linkState: MemoryLinkState`, always rendered under **Talk it over with Gemini** when no Gemini card is open (so remembered channels still tell the person what to say and whether it can save now). Never tells Gemini app users to use `@jarvis` in the app to save.
+3. **Removed blank-words draft path (`core-coach/.../GeminiDrive.kt`, `core-coach/.../HandOff.kt`, `GeminiHandOff.kt`, `GeminiTalkStore.kt`):** Removed `send: Boolean = true`, `draftHandOff`, `DRAFT_INSTRUCTION`, and `useDraftOpening`. Blank words call `openGemini` directly without touching the clipboard or typing `@jarvis (context...)` unseen; appends `"Start with @jarvis if you want Gemini to save to memory."` only when ready on web.
+4. **Sign-in state only & `"not set up"` vs `"signed out"` (`domain/GeminiTalk.kt`, `GeminiTalkStore.kt`, `living/RedrawDay.kt`, `living/GeminiTalkUi.kt`):** Added `GeminiTalk.MemoryLinkState` / `memoryLinkState(hasSavedConfig, configured)` (ignores database reachability / `isMemorySignedOut()`), wired `hasSavedMemoryConfig` through `CheckInput` and `setupNotice`, updated `checkAbility` to check `!memory.settings.neo4jConfigured` instead of `isMemorySignedOut()`, and showed `"Memory is not set up."` (**Set up**) when never configured vs `"Memory is signed out."` (**Sign in**) when saved config lacks sign-in.
+5. **No contradictory or duplicate warnings (`living/GeminiTalkUi.kt`, `GeminiTalkStore.kt`):** When `PickerCard` shows a memory `setupNotice`, its guidance line says `"Once signed in/set up, start with @jarvis on the web to save."` instead of repeating `"cannot save"` / `"not signed in"`. Launch notice strips the tracking promise when `!canCheckNow || decision.chosen == Channel.APP`.
+6. **Stale handover names fixed:** Updated `145/40.82` and `145/40.85` to match current names (`signed_out_home_ignored_day` / `signed_out_home_returned_day` / `signed_out_home_ignore_count`, `shouldShowSignedOutLine`, `memoryNotReady`, **Search Drive for file**).
+- Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; `ios/` untouched.
+- Not compiled, not tested.
