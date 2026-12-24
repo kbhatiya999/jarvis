@@ -155,3 +155,5 @@ W56 built (D-139, 145/40.98-40.100) and tried on the emulator. The three choices
 Silent reminders (proxy, 2026-12-24): silent is fine; reading a plan aloud in public would make them switch it off. If ever built: opt-in for "Must not miss" only, said once, never in calls, Do Not Disturb, silent or at night, and only after reminders are proven on a real phone.
 
 Gemini round trip on the emulator (2026-12-24): from the app, "Talk it over with Gemini" (then "Go anyway" while memory is not set up) opened Gemini web signed in; the jarvis skill was there; a test reminder was sent; it stopped at the person's own consent screen for Jarvis Memory. The app's memory is still not set up. By design a reminder arriving from memory is offered on the phone and set only after a tap.
+
+Round trip, continued (2026-12-25): after the person connected Jarvis Memory in Gemini, Gemini saved the test reminder. It was answered after midnight, so "tomorrow" became the 26th, and Gemini said so. Back in Jarvis, whose own memory is still not signed in, the card said "Gemini did not save it". That is false: the app cannot know. Open: say it cannot check, not that Gemini failed.
