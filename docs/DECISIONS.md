@@ -323,8 +323,9 @@ For `docs/design-v2/10-rest-of-app.md` (T127-T136) the `human` agent, as the own
 
 ## ADR-039 · Inherited put-off and closed state (`Containment`, D-127, 2026-12-24)
 
-Replaces copy-down pause/resume of direct children in `Overlay.kt` and `ReorgRequest.kt` with a pure `:domain` ancestor rule (`Containment`) evaluated through one gate (`ContainmentGate`) on phone lists and at ring time.
+Replaces copy-down pause on direct children in `Overlay.kt`, `ReorgRequest.kt`, and `SkillParts.kt` (`SKILL_VERSION = 28`) with a pure `:domain` ancestor rule (`Containment`) evaluated through one gate (`ContainmentGate`) on phone lists, proactive wakes/briefs, and at ring time.
 
-1. Putting a parent off never rewrites a child's own dates or status; waking the parent never wakes a child that was put off on its own.
-2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; unknown date certainty on a dated item still rings.
-3. Exceptions (fixed appointments, hard deadlines, bills, expiries, someone coming to the house, paid deposits, money owed, medicine) still show and ring for both `HELD` and `CLOSED` ancestors, naming the parent (`(inside X, put off)` / `finished` / `dropped`). Other waiting-fors go quiet.
+1. Pausing a parent patches only the parent (no `v.ids` required). Resuming wakes the parent and legacy cascade-paused children sharing its `wake_at`/`wakeAtMs`; children paused on their own stay paused.
+2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; forms, renewals, soft/unconfirmed dates, and potentially costly items still show/ring.
+3. Exceptions still show and ring for `HELD`, `CLOSED`, and legacy cascade-paused items. Private/vault parent titles never leak (`(inside something put off)` / `finished` / `dropped`). Urgency matching runs on the unsuffixed body; full-screen alerts and cards receive the same suffixed text.
+4. Quieted timed reminders re-arm at parent wake time when known, or move to `QUIET` (outside the 30 `PENDING` cap) until `wakeQuiet()` re-arms them.

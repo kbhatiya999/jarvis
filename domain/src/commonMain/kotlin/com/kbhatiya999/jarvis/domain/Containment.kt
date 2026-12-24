@@ -7,10 +7,10 @@ package com.kbhatiya999.jarvis.domain
  * Readers and ring-time alarms ask [stateOf] / [decide] with the item and a lookup of its ancestors:
  * - Task / Appointment / Routine `IN` Project or Area (`homeId`)
  * - Project `SERVES` Area (`servesId`)
- * - Area `PART_OF` Area (`parentId` / `homeId` / `servesId`)
+ * - Area `PART_OF` Area (`partOfId` / `homeId` / `servesId`)
  *
  * Cycle-safe and fail-open: if an ancestor cannot be found in [lookup], the walk stops and returns [State.Live]
- * (or the nearest already-found held state).
+ * (or the nearest already-found held state). Private/vault ancestor titles are masked as "something".
  */
 object Containment {
 
@@ -29,6 +29,7 @@ object Containment {
         val servesId: String? = null,
         /** Optional `PART_OF` parent id for Area (if known separately from [homeId]). */
         val partOfId: String? = null,
+        val visibility: String = "normal",
         val isBill: Boolean = false,
         val dueKind: String? = null,
         val hasDate: Boolean = false,
@@ -44,12 +45,14 @@ object Containment {
             val byId: String,
             val byTitle: String,
             val untilMs: Long?,
+            val isPrivate: Boolean = false,
         ) : State
 
         data class Closed(
             val byId: String,
             val byTitle: String,
             val status: String,
+            val isPrivate: Boolean = false,
         ) : State
     }
 
@@ -70,6 +73,7 @@ object Containment {
      * - An expired pause (`waiting` / `paused` with `wakeAtMs <= nowMs`) is treated as no longer holding.
      * - A [State.Closed] ancestor further up overrides a [State.Held] ancestor closer in.
      * - If an ancestor id is missing from [lookup], stop safely (fail open).
+     * - If an ancestor is `private` or `vault`, its title is withheld (`isPrivate = true`).
      */
     fun stateOf(node: Node, lookup: (String) -> Node?, nowMs: Long): State {
         val visited = HashSet<String>()
@@ -83,6 +87,8 @@ object Containment {
             val parentId = queue.removeFirst()
             if (parentId.isBlank() || !visited.add(parentId)) continue
             val parent = lookup(parentId) ?: continue
+            val parentPrivate = parent.visibility.trim().lowercase() != "normal"
+            val shownTitle = if (parentPrivate) "" else parent.title.ifBlank { "parent" }
 
             val st = parent.status?.trim()?.lowercase()
             if (parent.archived || (st != null && st in CLOSED_STATUSES)) {
@@ -91,14 +97,14 @@ object Containment {
                     st == "dropped" || st == "declined" || st == "lapsed" -> "dropped"
                     else -> "archived"
                 }
-                return State.Closed(parent.id, parent.title.ifBlank { "parent" }, closedStatus)
+                return State.Closed(parent.id, shownTitle, closedStatus, isPrivate = parentPrivate)
             }
 
             if (st == "waiting" && parent.waitingOn?.trim()?.lowercase() == "paused") {
                 val wake = parent.wakeAtMs
                 val stillHeld = wake == null || wake > nowMs
                 if (stillHeld && held == null) {
-                    held = State.Held(parent.id, parent.title.ifBlank { "parent" }, wake)
+                    held = State.Held(parent.id, shownTitle, wake, isPrivate = parentPrivate)
                 }
             }
 
@@ -117,6 +123,9 @@ object Containment {
     /**
      * Decide whether [node] still reaches the person (in a list, pick, nudge, plan, letter or ringing alarm).
      * When the ancestor is [State.Held] OR [State.Closed], the same exceptions still show and ring.
+     *
+     * Legacy cascade-paused children (`waiting`/`paused` themselves while their parent is also `Held` with the same
+     * `wakeAtMs`) still let exceptions through.
      */
     fun decide(
         node: Node,
@@ -138,11 +147,22 @@ object Containment {
         )
     }
 
-    /** Convenience suffix when a caller already has a [State]. */
+    /** Convenience suffix when a caller already has a [State]. Never leaks private/vault parent titles. */
     fun suffixFor(state: State): String = when (state) {
         is State.Live -> ""
-        is State.Held -> "(inside ${state.byTitle}, put off)"
-        is State.Closed -> "(inside ${state.byTitle}, ${if (state.status == "done") "finished" else "dropped"})"
+        is State.Held -> if (state.isPrivate || state.byTitle.isBlank()) {
+            "(inside something put off)"
+        } else {
+            "(inside ${state.byTitle}, put off)"
+        }
+        is State.Closed -> {
+            val word = if (state.status == "done") "finished" else "dropped"
+            if (state.isPrivate || state.byTitle.isBlank()) {
+                "(inside something $word)"
+            } else {
+                "(inside ${state.byTitle}, $word)"
+            }
+        }
     }
 
     /** Append [suffixFor] to [text] once, leaving [text] unchanged when [State.Live]. */
@@ -156,6 +176,8 @@ object Containment {
     /**
      * Plain-English reason why [node] must still reach the person even inside a held or closed parent,
      * or `null` if it should go quiet.
+     *
+     * Fail-open: forms, renewals, soft or unconfirmed dates, and undated items that might cost something still ring.
      */
     fun exceptionReason(node: Node, textHint: String = ""): String? {
         if ("Appointment" in node.kinds) return "appointment"
@@ -176,16 +198,22 @@ object Containment {
         if (HOUSE_VISIT_RE.containsMatchIn(hay)) return "someone coming"
         if (EXPIRES_RE.containsMatchIn(hay)) return "expires"
         if (BILL_RE.containsMatchIn(hay)) return "bill"
+        if (FORM_RE.containsMatchIn(hay)) return "form"
+        if (FAMILY_PET_RE.containsMatchIn(hay)) return "family or pet"
+        if (COST_OR_UNKNOWN_RE.containsMatchIn(hay)) return "may cost something"
 
-        // If it has a date and we cannot tell whether the date is fixed, fail open so it still rings.
-        if (node.hasDate && node.dateFixed == null) return "date not confirmed fixed"
-        if (node.hasDate && node.dateFixed == true) return "fixed date"
+        // Soft, unconfirmed, or unknown dates still ring/show when we cannot tell they are harmless.
+        if (node.hasDate) return when (node.dateFixed) {
+            true -> "fixed date"
+            null -> "date not confirmed fixed"
+            false -> "dated (kept visible)"
+        }
 
         return null
     }
 
     private val MEDICINE_RE = Regex(
-        """\b(medicine|medication|meds|pill|pills|prescription|tablet|tablets|insulin|inhaler|antibiotic|antibiotics|pharmacy|chemist|dose|refill)\b""",
+        """\b(medicine|medication|meds|pill|pills|prescription|tablet|tablets|insulin|inhaler|antibiotic|antibiotics|pharmacy|chemist|dose|refill|doctor|dentist|clinic|hospital)\b""",
     )
     private val DEPOSIT_RE = Regex(
         """\b(deposit|prepaid|non-?refundable|booking fee|retainer)\b""",
@@ -200,6 +228,15 @@ object Containment {
         """\b(expire|expires|expiry|expiration|expiring|renewal|renew|renewing|passport|visa|licen[cs]e|warranty|mot|insurance)\b""",
     )
     private val BILL_RE = Regex(
-        """\b(bill|bills|invoice|rent|mortgage|council tax|tax due|tax return|utility|electricity bill|gas bill|water bill|broadband bill|payment due)\b""",
+        """\b(bill|bills|invoice|rent|mortgage|council tax|tax due|tax return|utility|electricity bill|gas bill|water bill|broadband bill|payment due|payment)\b""",
+    )
+    private val FORM_RE = Regex(
+        """\b(form|forms|application|filing|submission|submit|registration|register|permit|certificate|declaration|paperwork|deadline|notice period)\b""",
+    )
+    private val FAMILY_PET_RE = Regex(
+        """\b(mum|mom|dad|parent|parents|family|child|children|kid|kids|school|baby|vet|dog|cat|pet)\b""",
+    )
+    private val COST_OR_UNKNOWN_RE = Regex(
+        """\b(fine|penalty|fee|charge|late fee|interest|cancel|cancellation|court|legal|summons|contract|lease)\b""",
     )
 }

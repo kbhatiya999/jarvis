@@ -32,6 +32,7 @@ object ContainmentGate {
             archived = entry.archived,
             homeId = entry.homeId,
             servesId = entry.servesId,
+            visibility = entry.visibility,
             isBill = entry.isBill,
             dueKind = entry.dueKind,
             hasDate = hasDate,
@@ -90,13 +91,31 @@ object ContainmentGate {
         Containment.withContext(text, decision.state)
 
     /**
-     * True when [entry] was put off on its own (distinct from inheriting a parent's hold).
+     * True when [entry] was put off on its own (distinct from inheriting a parent's hold or matching a legacy
+     * parent cascade with the same `wakeAtMs`).
      */
     fun isSelfPaused(entry: CatalogueEntry, nowMs: Long): Boolean {
         if (entry.status?.trim()?.lowercase() != "waiting") return false
         if (entry.waitingOn?.trim()?.lowercase() != "paused") return false
         val wake = entry.wakeAtMs
         return wake == null || wake > nowMs
+    }
+
+    /**
+     * True when a child currently marked `waiting`/`paused` should still be evaluated for exceptions (e.g. legacy
+     * cascade-paused children whose own pause came from a parent).
+     */
+    fun isLegacyPausedException(
+        entry: CatalogueEntry,
+        byId: Map<String, CatalogueEntry>,
+        nowMs: Long,
+        textHint: String = "",
+    ): Boolean {
+        if (entry.status?.trim()?.lowercase() != "waiting") return false
+        if (entry.waitingOn?.trim()?.lowercase() != "paused") return false
+        val node = toNode(entry)
+        return Containment.exceptionReason(node, textHint) != null &&
+            (check(entry, byId, nowMs, textHint).state !is Containment.State.Live || entry.homeId != null || entry.servesId != null)
     }
 
     private val LIVE = Containment.Decision(

@@ -149,16 +149,19 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val closedWantIds = allCat
             .filter {
                 ("Task" in it.kinds || "Project" in it.kinds) &&
-                    (it.archived || it.visibility == "vault" || it.status in setOf("done", "dropped", "declined", "lapsed") || it.waitingOn == "paused")
+                    (it.archived || it.visibility == "vault" || it.status in setOf("done", "dropped", "declined", "lapsed") ||
+                        (it.waitingOn == "paused" && !com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.isLegacyPausedException(it, allCatById, nowMs)))
             }
             .mapTo(HashSet()) { it.id }
 
         val deadlinesById = LinkedHashMap<String, CalendarSchedule.SourceDeadline>()
         ws?.deadlines.orEmpty().forEach { d ->
             val due = d.dueMs ?: return@forEach
-            if (d.id in doneLocal || d.id in closedWantIds || d.waitingOn == "paused" || d.visibility == "vault") return@forEach
-            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(d.id, allCatById, nowMs, d.title).show) return@forEach
             val cEntry = catById[d.id]
+            val legacyException = d.waitingOn == "paused" && cEntry != null &&
+                com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.isLegacyPausedException(cEntry, allCatById, nowMs, d.title)
+            if (d.id in doneLocal || d.id in closedWantIds || (d.waitingOn == "paused" && !legacyException) || d.visibility == "vault") return@forEach
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(d.id, allCatById, nowMs, d.title).show) return@forEach
             val isTask = cEntry?.let { "Project" !in it.kinds } ?: true
             val doneDay = (d.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             deadlinesById[d.id] = CalendarSchedule.SourceDeadline(

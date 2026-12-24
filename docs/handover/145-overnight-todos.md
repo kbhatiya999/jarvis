@@ -592,3 +592,7 @@ Added `core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/local
 ### 145/40.58 Behavior spec and ADR for inherited put-off state
 
 Added the inherited put-off/closed state section to `docs/BEHAVIOR_SPEC.md` and appended ADR-039 to `docs/DECISIONS.md`.
+
+### 145/40.59 Review fixes for inherited containment (`64d9432`)
+
+Fixed all 7 review blockers: (1–2) `SkillParts.kt` (`SHAPE_PAUSE_RESUME`, `SHAPE_APPLY_REORG_PAUSE`) now patches only the target on pause with no `v.ids` requirement, matching `ReorgRequest.kt`, and `SkillText.SKILL_VERSION` bumped to `28`; (3) `TimedReminders.kt` re-arms held reminders at the parent's `untilMs`, or marks them `Status.QUIET` (outside the 30 `PENDING` limit) and re-arms via `wakeQuiet()` on working-set refresh; (4) `Overlay.kt`, `SkillParts.kt`, and `LivingPhoneData.kt` handle legacy cascade-paused children (`wakeAtMs` match on resume, exceptions still show via `isLegacyPausedException`); (5) `Containment.kt` fails open on forms, renewals, family/pet, cost/penalty/legal words, and all dated items (fixed, soft, or unconfirmed); (6) private/vault ancestors mask titles as `"something"` and `CalendarAlarms.kt` matches urgency on unsuffixed `parts[1]` while passing suffixed `body` to full-screen and card alerts; (7) `ContainmentGate` applied to `WakeCandidates.kt` (and callers `AttentionUseCase.kt`, `WakeLifecycleUseCase.kt`), `AttentionDetector.kt`, and `NowBriefUseCase.kt`. Not compiled or tested.

@@ -169,9 +169,9 @@ object CalendarAlarms {
         atMs?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
         val urgent = com.kbhatiya999.jarvis.domain.FullScreenRule.isUrgent(
             title = parts[2],
-            body = body,
-            isBillDueToday = body.contains("bill", ignoreCase = true),
-            isAppointmentToLeaveFor = body.contains("leave", ignoreCase = true),
+            body = parts[1],
+            isBillDueToday = parts[1].contains("bill", ignoreCase = true),
+            isAppointmentToLeaveFor = parts[1].contains("leave", ignoreCase = true),
         )
         val nearlyUp = atMs != null && (atMs - System.currentTimeMillis()) <= 5 * 60_000L
         val busy = FanExtras.busyForAlert(context)
@@ -200,12 +200,12 @@ object CalendarAlarms {
         val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
             context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true
         if (full && locked && (android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())) {
-            val screen = FullScreenPersonaAlertActivity.due(context, parts[2], parts[1], sensitive, itemIdOf(id), notifId)
+            val screen = FullScreenPersonaAlertActivity.due(context, parts[2], body, sensitive, itemIdOf(id), notifId)
             builder.setFullScreenIntent(PendingIntent.getActivity(context, notifId, screen, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT), true)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
         }
         nm.notify(notifId, builder.build())
-        if (!busy) ReminderCard.show(context, parts[2], parts[1], itemIdOf(id), notifId, sensitive, full && !locked, urgent = urgent) // 112/1.1
+        if (!busy) ReminderCard.show(context, parts[2], body, itemIdOf(id), notifId, sensitive, full && !locked, urgent = urgent) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
 

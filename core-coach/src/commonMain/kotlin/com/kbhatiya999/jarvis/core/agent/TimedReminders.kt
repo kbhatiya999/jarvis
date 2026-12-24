@@ -18,7 +18,7 @@ import kotlinx.serialization.json.long
  * nudges on app open, no time). Goals with plans come next, on the same framework. Main thread only.
  */
 class TimedReminders constructor(private val agent: Agent, private val store: KeyValueStore) : Feature {
-    enum class Status { PENDING, SAID, CANCELLED, MISSED }
+    enum class Status { PENDING, SAID, CANCELLED, MISSED, QUIET }
 
     /** [moveId] and [aboutId] (12/4.1) tie a reminder to the memory step the edit lane planned for it, so the wake planner leaves that step to this exact timer. */
     data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null)
@@ -131,7 +131,14 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
         val decision = gate?.invoke(r.aboutId, r.text, agent.now)
         if (decision != null && !decision.show) {
-            return Outcome.Silent("reminder $id quiet: inside put-off or closed parent")
+            val wakeAt = (decision.state as? com.kbhatiya999.jarvis.domain.Containment.State.Held)?.untilMs
+            return if (wakeAt != null && wakeAt > agent.now) {
+                agent.schedule(timerId(r.id), wakeAt)
+                Outcome.Silent("reminder $id re-armed for parent wake")
+            } else {
+                save(items.value.map { if (it.id == id) it.copy(status = Status.QUIET) else it })
+                Outcome.Silent("reminder $id quiet: inside put-off or closed parent")
+            }
         }
         val spokenText = if (decision != null && decision.ringSuffix.isNotEmpty()) {
             com.kbhatiya999.jarvis.domain.Containment.withContext(r.text, decision.state)
@@ -151,6 +158,22 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
             aboutId = r.aboutId,
             tag = TAG_PREFIX + r.id,
         )
+    }
+
+    /** 145/40.57 Re-arm any [Status.QUIET] reminders that are now allowed by [gate] (e.g. after a parent resumes). */
+    fun wakeQuiet() {
+        val g = gate ?: return
+        val now = agent.now
+        var changed = false
+        val updated = items.value.map { r ->
+            if (r.status != Status.QUIET) return@map r
+            if (!g(r.aboutId, r.text, now).show) return@map r
+            val at = if (r.at > now) r.at else now + 2_000L
+            agent.schedule(timerId(r.id), at)
+            changed = true
+            r.copy(status = Status.PENDING)
+        }
+        if (changed) save(updated)
     }
 
     /** 57/1.2 Reverts [Status.SAID] to [Status.PENDING] when opening speech was interrupted by audio focus before playing out. */

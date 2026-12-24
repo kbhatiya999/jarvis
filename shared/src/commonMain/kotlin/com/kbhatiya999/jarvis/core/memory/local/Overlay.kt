@@ -267,8 +267,17 @@ object Overlay {
                 if (currentCat.status == "active") return ReorgDecision.NoOp
                 if (currentCat.status != "waiting" || currentCat.waitingOn != "paused") return ReorgDecision.Conflict
 
-                // 145/40.56 Waking a parent must not wake a child that was put off on its own.
-                val affected = listOf(targetId)
+                // 145/40.56 Waking a parent must not wake a child put off on its own, but does wake legacy cascade-paused children sharing its wakeAtMs.
+                val parentWake = currentCat.wakeAtMs
+                val legacyKids = if (parentWake != null) {
+                    currentValues.filter {
+                        !it.archived && it.homeId == targetId && isWant(it) &&
+                            it.status == "waiting" && it.waitingOn == "paused" && it.wakeAtMs == parentWake
+                    }
+                } else {
+                    emptyList()
+                }
+                val affected = listOf(targetId) + legacyKids.map { it.id }
                 val mutations = affected.map { id ->
                     CatMutation.Patch(id) {
                         it.copy(status = "active", waitingOn = null, waitingSinceMs = null, wakeAtMs = null, nudgeMs = null)

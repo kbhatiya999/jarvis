@@ -160,7 +160,7 @@ class Memory internal constructor(
             val catById = livingCatalogue().associateBy { it.id }
             com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(aboutId, catById, nowMs, text)
         }
-        onWorkingSet = { planNextWake() }
+        onWorkingSet = { planNextWake(); jarvis.agent.timedReminders.wakeQuiet() }
     }
 
     /** 12/2.2: once per install every speaking limit goes to none (also on a fresh install, where it only marks it done). Called by [Jarvis] once active mode exists. */
