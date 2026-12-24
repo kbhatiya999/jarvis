@@ -23,6 +23,20 @@
 | Worry | Something silently missing from the letter. | **Everything** on every note, with a count that adds up. |
 | Worry | Finding small facts: a paper, a price, a promise. | Ask or type; the answer is the fact. |
 
+## Second verdict (simulated again, not a real user)
+
+**Would try a week. Keeps it only if no dated thing slips and small facts are found.**
+
+| Said | Now |
+|---|---|
+| Talking, not only photos: did it stay or go? What cannot be hidden? | Every capture says so at once, in plain words (below). |
+| "Family words stay here" is unclear, and forgets health and money. | Three plain choices naming all three. |
+| "Everything" means two things. | Sizes are **Short · Usual · Long**; the button is **See all 53**. |
+| A one-line answer must say whose and where from, and never be confidently wrong. | Owner, source and date on every answer; two matches are both shown. |
+| Fix an unconfirmed date where it rings. | **Yes** and **Wrong date** on the reminder itself. |
+| A stuck thing can be told "not until January". | **Not until...** is always there. |
+| "For calm" and why pick a trusted person are not understood. | The foot says **Calm me · Get help · Quiet**; each screen says what it is for. |
+
 ## The idea
 
 **Jarvis leaves you a note, comes when you call, and has already chewed everything. You only say yes, fix it, or drop it.**
@@ -30,24 +44,26 @@
 1. **The note.** One page written to you. Touch underlined words to act.
 2. **Faint and dark.** Whatever it hears or sees arrives **already worked out, in faint dotted writing**. It turns dark only when you say Yes, never by waiting. Touch any one faint word to fix just that. A changed fact is written over the struck old one.
 3. **Talk, type or photograph** from the note, its notification's reply box, one tile or the widget. Typing finds as you type.
-4. **Size of the day.** Small (one sentence), Usual, Everything. Choosing hides reading and moves nothing.
+4. **Size of the day.** Short (one sentence), Usual, Long. Choosing hides reading and moves nothing.
 5. **Load can leave you.** **Ask Meera** writes the message; you send it. **Not doing it** strikes it and keeps it. **Put it down** takes a worry away until the time you choose.
 6. **The fold is the depth.** Closed is the note; open like a book, the story behind what you touched.
 
 ## Nothing goes missing
 
 - The note is written by rules from what is stored, not by a model, so a model cannot leave something out.
-- Its last line always reads like "53 things kept. 5 here. **Everything**."
-- **Everything** unrolls the note into one long page: every thing, one line each, in sentences' order (today, coming, waiting, not yet decided, stuck, saved, finished), with typing to jump. No tabs or filters. It is honestly a list; the worry is worth it.
-- **A faint date still rings**, marked "not confirmed". Waiting for your Yes must never cost a date. A date in words not yet read cannot ring, and the note says so.
+- Its last line always reads like "5 here. **See all 53**."
+- **See all** unrolls the note into one long page: every thing, one line each, in sentences' order (today, coming, waiting, not yet decided, stuck, saved, finished), with typing to jump. No tabs or filters. It is honestly a list; the worry is worth it.
+- **A faint date still rings**, marked "not confirmed", with **Yes** and **Wrong date** on the reminder itself; the new date can be typed right there. Locked, it says only "Important reminder, not confirmed". Waiting for your Yes must never cost a date. A date in words not yet read cannot ring, and the note says so.
 
 ## Small facts
 
-"Where is the passport?", "What did Ravi charge?", "Did I promise Meera anything?" get **one line in large writing**, with who said it and when. Four paragraphs appear only for "what am I carrying?".
+"Where is the passport?", "What did Ravi charge?" get **one line in large writing** that says **whose** it is and **where it came from** ("you said, 2 March", "school letter, photo"). Four paragraphs appear only for "what am I carrying?".
+
+It is never confidently wrong: the line is quoted from what is stored, never composed by a model. Two possible answers are both shown and you pick. A fact not yet confirmed is faint and says so. An old one says how old. Nothing found says "I have nothing on that."
 
 ## Stuck things
 
-They never swipe away, and they do not sit unchanged. At most one a day comes forward, worded afresh with a different way out: a smaller first step, ask someone, a date, or not doing it. No "behind", no count of days failed.
+They never swipe away, and they do not sit unchanged. Say or touch **Not until...** ("not until January") and it sleeps till then, still counted in See all. At most one a day comes forward, worded afresh with a different way out: a smaller first step, ask someone, a date, or not doing it. No "behind", no count of days failed.
 
 ## Weekly
 
@@ -57,15 +73,21 @@ A short letter: a sentence each for what Jarvis already checked (past fortnight,
 
 Google [says](https://aistudio.google.com/docs/pricing) free-tier data is used to improve its products.
 
-- **First run, one question:** may words about your family be sent to be read? No means they are kept and handled only by the phone's own rules (dates and times; weaker).
+- **First run, one question, about family, health and money:**
+  - **Send nothing I say.** Only the phone's own rules read it (dates and times; much weaker).
+  - **Keep family, health and money on this phone.** The phone spots these by word lists and names, and **will miss some**.
+  - **Send it, names and amounts swapped.**
+- **At the moment of speaking or typing**, one line under the words says which happened: "**Stayed on this phone**" or "**Sent to Google**". When sent, it says what could not be hidden: that there is a child, a parent's medicine, a bank matter. Swapping a name does not hide the subject, and what is sent cannot be called back.
+- **To keep one thing here**, touch **Keep this here** before you speak.
+- **Voice:** to keep sound on the phone it must be turned into words here. Where on-phone speech cannot (Hindi is beta, mixed speech untested), it says "I cannot hear this here. Type it, or send it?" and waits.
 - **Before any photo leaves**, a stop: the picture, **cover parts** with your thumb, and **Send the words only** (read on the phone by [on-device text recognition](https://developers.google.com/ml-kit/vision/text-recognition/v2), names hidden), **Send the picture**, or **Keep on phone**. Handwriting reads badly on the phone.
 - Words sent have known names and amounts swapped for stand-ins. It does not catch everything.
 - "Keep this here" sends nothing. Live talk sends your voice whole, so it is off until you turn it on.
-- The note, search, reminders, Breathe, Help and Hush never need to leave the phone.
+- The note, search, reminders, Calm me, Get help and Quiet never need to leave the phone.
 
 ## Calm, help, quiet
 
-**Write** on the left; **Breathe · Help · Hush** under the thumb, same place, offline. Breathing is on screen; vibration only if you choose it. A crisis day turns plain: trusted person, emergency line, breathe, and only what truly cannot wait. You choose the person, and the screen says: **nothing is ever sent or called unless you tap.**
+**Write** on the left; **Calm me · Get help · Quiet** under the thumb, same place, offline. Calm me is a minute of slow breathing on screen; vibration only if you choose it. You pick a trusted person so that on a bad day one tap on Get help can ring them; without one it shows calm words only. A crisis day turns plain: trusted person, emergency line, breathe, and only what truly cannot wait. You choose the person, and the screen says: **nothing is ever sent or called unless you tap.**
 
 ## The first week
 
@@ -78,10 +100,10 @@ Each part was asked "do we need this at all?". Counted from the code. **Every re
 | Today | Proposed | What you lose |
 |---|---|---|
 | 2 app icons | 1 | Keep "Jarvis Talk" until the Google Home wake works without it. |
-| Modes: Active, Always listening, Payment, Accessibility | None. **Hush**, and "answer to my name", off until you say | Always listening. |
+| Modes: Active, Always listening, Payment, Accessibility | None. **Quiet**, and "answer to my name", off until you say | Always listening. |
 | Payment mode | Gone with its cause: no accessibility service, no drawing over apps | Gemini being driven for you ([15](15-revolution-code.md)). Until then it stays. |
-| 2 shortcuts | Write, Breathe, Help | |
-| 5 quick tiles | Talk, Hush | |
+| 2 shortcuts | Write, Calm me, Get help | |
+| 5 quick tiles | Talk, Quiet | |
 | About 15 notification kinds | The note (no sound) and time (sound) | Fine silencing. |
 | No widgets | The note | |
 | Drawing over apps | A notice, full screen when locked, your own bubble | Persona over an app in use (ADR-034); keep the permission for that alone if wanted. |
@@ -108,7 +130,7 @@ Each part was asked "do we need this at all?". Counted from the code. **Every re
 | G1-G6, G22, P1-P4 | Capture decides nothing; faint until Yes; prompts to empty your head; walk the undecided one at a time. |
 | G7-G9, G11-G20, G23 | Everything and pages written on asking, true counts; only timed things on days; deferred return faint; weekly letter. |
 | G13, G16, G28, P5-P8, P10, P14-P17, P22-P24 | Story page; change by saying or touching; finish, drop, bring back after "keep anything?"; no area or status needed; empty areas stay. |
-| W1-W11 | Offline truth; one small thing; missed and cannot-miss always shown; worries put down; Breathe, Help, Hush; check-ins after a yes and never in week one; "what do you know about me?" with forget; lock screen says only "Important reminder" for money, health, family; no diagnosis or "you should". |
+| W1-W11 | Offline truth; one small thing; missed and cannot-miss always shown; worries put down; Calm me, Get help, Quiet; check-ins after a yes and never in week one; "what do you know about me?" with forget; lock screen says only "Important reminder" for money, health, family; no diagnosis or "you should". |
 | Also asked | Persona and clips outside the note; songs and keys by asking. |
 
 ## Today or later, and cost
@@ -121,4 +143,4 @@ Phone as the record reverses ADR-001; no modes or overlay reverses ADR-023 and A
 
 ## Try for one week
 
-The note (with Everything) and the school photo, beside today's app. **It fails on one missed date or one early nag.**
+The note (with See all), small facts and the school photo, beside today's app. **It fails on one missed date, one wrong or unfound fact, or one early nag.**
