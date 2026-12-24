@@ -228,12 +228,12 @@ fun CoachHomePane(
                     }
                 }
             } else {
-                val cannotWhy = (snapshot.state as? ConversationState.Cannot)?.why
+                val cannotState = snapshot.state as? ConversationState.Cannot
                 val statusText = when (val s = snapshot.state) {
                     ConversationState.Listening -> "Listening…"
                     ConversationState.Thinking -> "Thinking…"
                     ConversationState.Speaking -> "Speaking…"
-                    is ConversationState.Cannot -> com.kbhatiya999.jarvis.domain.KeyError.plain(s.why).ifBlank { "Can't listen right now" }
+                    is ConversationState.Cannot -> s.why.ifBlank { "Can't listen right now" }
                     ConversationState.Idle -> ""
                 }
                 Text(
@@ -243,7 +243,7 @@ fun CoachHomePane(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (cannotWhy != null && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotWhy)) {
+                if (cannotState != null && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)) {
                     LivingButtons {
                         LivingButton("API keys") { vm.open("accounts", vm.screen) }
                     }

@@ -93,10 +93,25 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         inspectedItemId = null
         screen = tab
     }
+    /** Typed error attached to a specific chat thread so UI never classifies display text or user words. */
+    data class TypedError(val threadId: String, val text: String, val kind: com.kbhatiya999.jarvis.domain.KeyErrorKind)
+
     var status by mutableStateOf("")
+        private set
+    /** Typed cause of [status] when [status] is an error (null otherwise). */
+    var statusKind by mutableStateOf<com.kbhatiya999.jarvis.domain.KeyErrorKind?>(null)
         private set
     /** W21: plain reason voice cannot run on the current key right now (null when usable or not yet tried). */
     var voiceUnavailableReason by mutableStateOf<String?>(null)
+        private set
+    /** Typed cause of [voiceUnavailableReason] (null when usable or cleared). */
+    var voiceUnavailableKind by mutableStateOf<com.kbhatiya999.jarvis.domain.KeyErrorKind?>(null)
+        private set
+    /** W22: latest typed failure for a thread; cleared immediately when the key changes so TalkShape never shows stale errors. */
+    var lastTypedError by mutableStateOf<TypedError?>(null)
+        private set
+    /** W22: exact failure lines cleared by [onKeyChanged], so TalkShape does not re-read them from chat history. */
+    var clearedFailureTexts by mutableStateOf<Set<String>>(emptySet())
         private set
     /** W20: exact thread id written by the most recent [sendText], so the home card never falls back to "Nothing sent yet." */
     var lastTypedThreadId by mutableStateOf<String?>(null)
@@ -155,6 +170,42 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private val main = Handler(Looper.getMainLooper())
     // "That's enough": end the chat once Jarvis's goodbye has played.
     private var endAfterTurn = false
+    // W9/review: idle timeout for direct Talk sessions, matching Active mode's listen window so the mic never stays open forever.
+    private var talkWindowStartedAt = 0L
+    private var talkWindowVoiceBase = 0
+    private var talkSessionStartedAt = 0L
+    private var talkToolsPendingSince = 0L
+    private val talkIdleTimeout: Runnable = Runnable {
+        val s = session ?: return@Runnable
+        if (!listening || s.openedForTyping) return@Runnable
+        val now = System.currentTimeMillis()
+        val text = if (s.lastUserTextAt >= talkWindowStartedAt) s.lastUserTextAt else 0L
+        val left = s.playbackRemainingMs()
+        when {
+            left > 0 -> main.postDelayed(talkIdleTimeout, left + 300)
+            com.kbhatiya999.jarvis.core.SpeechHold.waitingForAnswer(now, s.toolsPending, talkToolsPendingSince) &&
+                !com.kbhatiya999.jarvis.core.SpeechHold.ceilingReached(now, talkSessionStartedAt) ->
+                main.postDelayed(talkIdleTimeout, com.kbhatiya999.jarvis.core.SpeechHold.RECHECK_MS)
+            !com.kbhatiya999.jarvis.core.SpeechHold.mayEnd(now, s.lastVoiceAt, text, talkSessionStartedAt, s.voiceChunks - talkWindowVoiceBase, rantMode = s.rantMode) ->
+                main.postDelayed(talkIdleTimeout, com.kbhatiya999.jarvis.core.SpeechHold.RECHECK_MS)
+            else -> {
+                endSession()
+                status = "Stopped after quiet."
+                statusKind = null
+            }
+        }
+    }
+
+    private fun armTalkIdleTimeout() {
+        val s = session ?: return
+        if (!listening || s.openedForTyping) return
+        val now = System.currentTimeMillis()
+        talkWindowStartedAt = now
+        talkWindowVoiceBase = s.voiceChunks
+        val waitMs = if (s.rantMode) com.kbhatiya999.jarvis.core.SpeechHold.RANT_QUIET_MS else jarvis.active.listenSeconds.coerceAtLeast(10) * 1_000L
+        main.removeCallbacks(talkIdleTimeout)
+        main.postDelayed(talkIdleTimeout, waitMs)
+    }
 
     /** A request is with the router or the skill: shown in the header. */
     var asking by mutableStateOf(false)
@@ -231,9 +282,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** W22: clears stale voice/quota/error UI state as soon as a provider key is saved, replaced, switched, or removed. */
     fun onKeyChanged(p: Provider) {
         if (p == Provider.GEMINI) {
+            val stale = listOfNotNull(voiceUnavailableReason, lastTypedError?.text).filter { it.isNotBlank() }
+            if (stale.isNotEmpty()) clearedFailureTexts = clearedFailureTexts + stale
             endSession() // reconnect with the new key next time
             status = ""
+            statusKind = null
             voiceUnavailableReason = null
+            voiceUnavailableKind = null
+            lastTypedError = null
             com.kbhatiya999.jarvis.core.ConversationFeed.clearError()
         }
     }
@@ -278,21 +334,36 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private fun typedTarget(): String = viewing?.takeIf { jarvis.chats.thread(it) != null } ?: jarvis.chats.typedThread()
 
 
+    /** Single gate for every entry that opens the microphone (Talk button, tile, CoachPane, Rant Mode). */
+    private fun voiceBlockedReason(): String? = when {
+        AndroidPlatform.paymentOn(getApplication()) -> "Payment mode is on. Voice is paused."
+        else -> null
+    }
+
     fun toggleVoice() {
         if (listening) {
-            session?.stopMic()
-            listening = false
-            keepAlive(false)
-            status = if (session?.rantMode == true) "Rant Mode paused" else "Listening paused"
+            // Stop ends the session cleanly so OneJarvis.chat is released and "Jarvis" wake is not ignored afterward.
+            endSession()
+            status = ""
+            statusKind = null
         } else {
+            voiceBlockedReason()?.let { blocked ->
+                status = blocked
+                statusKind = null
+                return
+            }
             if (jarvis.apiKey.value.isNullOrBlank()) {
                 status = "Add a Gemini key to talk."
+                statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
                 editingKey = true
                 return
             }
             ensureSession().startMic()
             listening = true
+            talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
+            armTalkIdleTimeout()
+            statusKind = null
             status = when {
                 session?.rantMode == true -> "Rant Mode · uninterrupted"
                 connected -> "Listening"
@@ -307,22 +378,33 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             ActiveModeService.toggleRant(getApplication())
             return
         }
+        voiceBlockedReason()?.let { blocked ->
+            status = blocked
+            statusKind = null
+            return
+        }
         val cur = session
         if (cur == null) {
             val s = ensureSession()
             s.startMic()
             listening = true
+            talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
             s.setRantMode(true, "ui_chip")
+            armTalkIdleTimeout()
+            statusKind = null
             status = "Rant Mode · uninterrupted"
         } else {
             if (!listening) {
                 cur.startMic()
                 listening = true
+                talkSessionStartedAt = System.currentTimeMillis()
                 keepAlive(true)
             }
             val next = !cur.rantMode
             cur.setRantMode(next, "ui_chip")
+            armTalkIdleTimeout()
+            statusKind = null
             status = if (next) "Rant Mode · uninterrupted" else if (connected) "Listening" else "Connecting"
         }
     }
@@ -441,11 +523,13 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (jarvis.apiKey.value.isNullOrBlank()) {
                 val msg = "AI is off right now. Add a Gemini key in API keys to talk."
                 jarvis.chats.add(tid, Message.DECISION, msg)
+                lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
                 status = "Add a Gemini key to talk."
+                statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
                 return TextOutcome.Failed(msg)
             }
-            val s = ensureSession(replyThreadId = tid)
-            s.sendText(t)
+            val s = ensureSession(replyThreadId = tid, forTyping = true)
+            s.sendText(t, typed = true)
             return TextOutcome.SentToModel
         }
         // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
@@ -455,16 +539,29 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             when (answer) {
                 is Answer.UseVoice -> {
                     if (jarvis.apiKey.value.isNullOrBlank()) {
-                        jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a Gemini key in API keys to talk.")
+                        val msg = "AI is off right now. Add a Gemini key in API keys to talk."
+                        jarvis.chats.add(tid, Message.DECISION, msg)
+                        lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
                         return@askAsync
                     }
-                    val s = ensureSession(replyThreadId = tid)
+                    val s = ensureSession(replyThreadId = tid, forTyping = true)
                     val to = writer?.threadId ?: tid
                     // Small talk needs no explanation; anything else that skipped memory says why, so it is never silent.
                     if (answer.reason != Router.NO_MEMORY) jarvis.chats.add(to, Message.ROUTE, "voice only · ${answer.reason}. Nothing was saved.")
-                    s.sendText(t)
+                    s.sendText(t, typed = true)
                 }
-                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, com.kbhatiya999.jarvis.domain.KeyError.plain(answer.message))
+                is Answer.Failed -> {
+                    val text = answer.kind?.let {
+                        com.kbhatiya999.jarvis.domain.KeyError.format(it, answer.provider ?: "Gemini", answer.message)
+                    } ?: com.kbhatiya999.jarvis.domain.KeyError.stripTech(answer.message)
+                    jarvis.chats.add(tid, Message.DECISION, text)
+                    if (answer.kind != null) {
+                        clearedFailureTexts = clearedFailureTexts - text
+                        lastTypedError = TypedError(tid, text, answer.kind)
+                        status = text
+                        statusKind = answer.kind
+                    }
+                }
                 else -> {} // the reply, or why it waits, is already in the chat
             }
         }
@@ -529,6 +626,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun endSession() {
         val hadSession = session != null
         currentToken = Any()
+        main.removeCallbacks(talkIdleTimeout)
+        talkToolsPendingSince = 0L
         jarvis.memory.updateRantUi(false)
         // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
         if (hadSession) jarvis.memory.conversationEnded()
@@ -543,16 +642,17 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         if (hadSession) com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
     }
 
-    /** Opened from the Quick Settings tile: start listening if not already. */
+    /** Opened from the Quick Settings tile or Talk button: start listening if not already. */
     fun talkNow() {
         if (!listening) toggleVoice()
     }
 
-    private fun ensureSession(replyThreadId: String? = null): LiveSession {
+    private fun ensureSession(replyThreadId: String? = null, forTyping: Boolean = false): LiveSession {
         session?.let { return it }
         // One Jarvis at a time: the chat takes over from active mode's conversation, if one is going.
         ActiveModeService.endForChat()
         status = "Connecting"
+        statusKind = null
         endAfterTurn = false
         val token = Any().also { currentToken = it }
         val journal = journalPrompt
@@ -560,6 +660,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val extra = when {
             journal -> Prompts.JOURNAL_MODE
             dayPlan -> Prompts.DAY_PLAN_COACHING
+            forTyping -> "The user is typing, not waking you by voice. Never reply with a wake word like \"Listening.\" or \"Yes?\"."
             else -> null
         }
         journalPrompt = false
@@ -568,6 +669,14 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         return jarvis.createSession(jarvis.systemPrompt(extra), Callbacks(token)).also {
             session = it
             OneJarvis.chat = it
+            it.onToolsChanged = { n ->
+                main.post {
+                    if (currentToken === token) {
+                        talkToolsPendingSince = if (n > 0) (if (talkToolsPendingSince == 0L) System.currentTimeMillis() else talkToolsPendingSince) else 0L
+                        if (n == 0) armTalkIdleTimeout()
+                    }
+                }
+            }
             it.onRantStateChanged = { active, talkObj ->
                 main.post {
                     if (currentToken === token) {
@@ -598,6 +707,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (!live()) return
             connected = true
             voiceUnavailableReason = null
+            voiceUnavailableKind = null
+            statusKind = null
             status = when {
                 session?.rantMode == true -> "Rant Mode · uninterrupted"
                 listening -> "Listening"
@@ -606,6 +717,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (listening || session?.rantMode == true) {
                 SongPlaybackService.pause(getApplication())
                 com.kbhatiya999.jarvis.core.ConversationFeed.setState(com.kbhatiya999.jarvis.core.ConversationState.Listening)
+                armTalkIdleTimeout()
             }
         }
         private val userTurnBuf = StringBuilder()
@@ -618,11 +730,13 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 delta,
                 state = com.kbhatiya999.jarvis.core.ConversationState.Listening,
             )
+            armTalkIdleTimeout()
         }
         override fun onJarvisText(delta: String) {
             if (!live()) return
             SongPlaybackService.pause(getApplication())
             writer?.jarvisDelta(delta)
+            main.removeCallbacks(talkIdleTimeout)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,
                 delta,
@@ -645,7 +759,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             )
             if (endAfterTurn) {
                 val wait = session?.playbackRemainingMs() ?: 0
-                main.postDelayed({ if (live()) { endSession(); status = "" } }, wait + 300)
+                main.postDelayed({ if (live()) { endSession(); status = ""; statusKind = null } }, wait + 300)
+            } else if (listening || session?.rantMode == true) {
+                armTalkIdleTimeout()
             }
         }
         override fun onEndRequested() { if (live()) endAfterTurn = true }
@@ -656,25 +772,35 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 cutOff = true,
                 nextState = com.kbhatiya999.jarvis.core.ConversationState.Listening,
             )
+            armTalkIdleTimeout()
         }
         override fun onClosed(reason: String?) {
             if (!live()) return
+            main.removeCallbacks(talkIdleTimeout)
+            talkToolsPendingSince = 0L
             writer?.closeTurn()
             val closedTalk = session?.talk
+            val errKind = session?.lastErrorKind
             val keptUnread = reason != null && closedTalk != null &&
                 !closedTalk.rantUsed && !closedTalk.rantActive &&
                 closedTalk.rantSegments.isEmpty() &&
                 closedTalk.turns.none { it.user.isNotBlank() } &&
                 closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
             val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason
+            val finalKind = if (keptUnread) null else errKind
             if (shownReason != null) {
-                voiceUnavailableReason = shownReason
+                voiceUnavailableReason = if (finalKind != null) shownReason else null
+                voiceUnavailableKind = finalKind
                 // W4: record the single plain line in the visible thread so the person sees why the model stopped without losing their words.
                 val target = lastTypedThreadId?.takeIf { jarvis.chats.thread(it) != null } ?: jarvis.chats.peekTyped() ?: writer?.threadId
                 if (target != null && jarvis.chats.linesOf(target).lastOrNull()?.text != shownReason) {
                     jarvis.chats.add(target, Message.DECISION, shownReason)
                 }
-                com.kbhatiya999.jarvis.core.ConversationFeed.cannot(shownReason)
+                if (target != null && finalKind != null) {
+                    clearedFailureTexts = clearedFailureTexts - shownReason
+                    lastTypedError = TypedError(target, shownReason, finalKind)
+                }
+                com.kbhatiya999.jarvis.core.ConversationFeed.cannot(shownReason, finalKind)
             } else {
                 com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
             }
@@ -685,6 +811,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             listening = false
             jarvis.memory.updateRantUi(false)
             status = shownReason ?: ""
+            statusKind = finalKind
         }
     }
 

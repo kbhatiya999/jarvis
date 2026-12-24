@@ -214,17 +214,51 @@ fun LivingShell(vm: JarvisViewModel) {
     // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
     val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
     // W9: tapping Talk asks only for the microphone in plain words — never Active mode's notifications/battery/accessibility wall.
+    // Notifications on Android 13+ are offered once optionally when Talk starts so the Stop notification can show; Talk works even if refused.
+    val shellActivity = remember(context) {
+        var c: android.content.Context? = context
+        while (c is android.content.ContextWrapper) {
+            if (c is android.app.Activity) break
+            c = c.baseContext
+        }
+        c as? android.app.Activity
+    }
     var askMicDialog by remember { mutableStateOf(false) }
+    var askNotifDialog by remember { mutableStateOf(false) }
+    var notifOffered by rememberSaveable { mutableStateOf(false) }
+    val talkNotifLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        vm.talkNow() // Talk starts whether notification permission is granted or refused.
+    }
+    fun startTalkWithOptionalNotif() {
+        val needNotif = android.os.Build.VERSION.SDK_INT >= 33 &&
+            !notifOffered &&
+            !com.kbhatiya999.jarvis.granted(context, android.Manifest.permission.POST_NOTIFICATIONS)
+        if (needNotif) {
+            notifOffered = true
+            askNotifDialog = true
+        } else {
+            vm.talkNow()
+        }
+    }
     val talkMicLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
     ) { ok ->
-        if (ok) vm.talkNow()
+        if (ok) {
+            startTalkWithOptionalNotif()
+        } else if (shellActivity == null ||
+            !androidx.core.app.ActivityCompat.shouldShowRequestPermissionRationale(shellActivity, android.Manifest.permission.RECORD_AUDIO)
+        ) {
+            com.kbhatiya999.jarvis.openAppDetails(context)
+        }
     }
     val onTalkTap: () -> Unit = {
         when {
             vm.listening -> vm.toggleVoice()
             ActiveModeService.awake -> ActiveModeService.sleep(context)
-            com.kbhatiya999.jarvis.granted(context, android.Manifest.permission.RECORD_AUDIO) -> vm.talkNow()
+            payment -> vm.talkNow() // Hits the single Payment mode gate in toggleVoice() and sets the paused status.
+            com.kbhatiya999.jarvis.granted(context, android.Manifest.permission.RECORD_AUDIO) -> startTalkWithOptionalNotif()
             else -> askMicDialog = true
         }
     }
@@ -575,6 +609,31 @@ fun LivingShell(vm: JarvisViewModel) {
                     },
                     dismissButton = {
                         LivingButton("Not now") { askMicDialog = false }
+                    },
+                )
+            }
+            if (askNotifDialog) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = {
+                        askNotifDialog = false
+                        vm.talkNow()
+                    },
+                    containerColor = look.sheet,
+                    titleContentColor = look.text,
+                    textContentColor = look.text,
+                    title = { Text("Show a Stop button?") },
+                    text = { Text("Allow notifications so you can see and stop listening from your notification bar. You can still talk without it.") },
+                    confirmButton = {
+                        LivingButton("Allow", primary = true, tone = LivingTone.GO) {
+                            askNotifDialog = false
+                            talkNotifLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                        }
+                    },
+                    dismissButton = {
+                        LivingButton("Not now") {
+                            askNotifDialog = false
+                            vm.talkNow()
+                        }
                     },
                 )
             }

@@ -84,6 +84,12 @@ class LiveSession(
     // W21: index into VOICE_MODELS so a free key that lacks the primary live model falls back to the next documented Live model.
     private var modelIdx = 0
     private val activeModel: String get() = VOICE_MODELS[modelIdx]
+    /** Typed cause of the last close error, set where the socket/model error arises (null on normal close). */
+    var lastErrorKind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null
+        private set
+    /** True when the session was opened specifically to answer a typed line (never opens the mic or speaks a wake word). */
+    var openedForTyping: Boolean = false
+        private set
     // 16/4.5: other context for the voice (the mind's questions), held the same way.
     private val heldContext = mutableListOf<String>()
     // 16/2.3: when this reply began (0: none yet) and how long after the user's last words, to tell a cut-in.
@@ -143,13 +149,16 @@ class LiveSession(
                         continue
                     }
                     JarvisLog.w(TAG, "voice session ended on $activeModel (${JarvisLog.redact(drop.describe())})")
+                    lastErrorKind = drop.errorKind()
                     reason = drop.reason()
                     break
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                reason = plainError(e.message ?: e.toString())
+                val raw = e.message ?: e.toString()
+                lastErrorKind = classifyError(raw, null)
+                reason = com.kbhatiya999.jarvis.domain.KeyError.formatVoice(lastErrorKind!!)
             } finally {
                 finish(reason)
             }
@@ -175,8 +184,7 @@ class LiveSession(
         val open = CompletableDeferred<Unit>().also { gate = it }
         return try {
             var drop = Drop(null, "", failed = null)
-            // Google's BidiGenerateContent WebSocket documents passing the key as ?key= (some clients fail when sent only as a header).
-            client.webSocket(urlString = "$URL?key=$apiKey") {
+            client.webSocket(urlString = URL, request = { header("x-goog-api-key", apiKey) }) {
                 val sender = launch {
                     open.await()
                     for (m in queue) {
@@ -211,19 +219,26 @@ class LiveSession(
     class Drop(val code: Int?, val message: String, val failed: String?) {
         fun describe() = failed?.let { "failed: $it" } ?: "code ${code ?: "none"} $message".trim()
 
-        /** What the listener is told when the session ends here: null for a normal close. */
-        fun reason(): String? = when {
-            failed != null -> plainError(failed)
-            code != null && code != 1000 -> closeReason(code, message)
+        /** Typed failure kind when the session ended with an error, or null on a normal close. */
+        fun errorKind(): com.kbhatiya999.jarvis.domain.KeyErrorKind? = when {
+            failed != null -> classifyError(failed, null)
+            code != null && code != 1000 -> classifyError(message, code)
             else -> null
         }
+
+        /** What the listener is told when the session ends here: null for a normal close. */
+        fun reason(): String? = errorKind()?.let { com.kbhatiya999.jarvis.domain.KeyError.formatVoice(it) }
     }
 
-    fun sendText(text: String) {
+    fun sendText(text: String, typed: Boolean = false) {
+        if (typed) openedForTyping = true
+        val payload = if (typed) {
+            "[Typed message, NOT a voice wake word. Answer the user's message directly and concisely; never reply with \"Listening.\", \"Yes?\", or \"Here.\".]\n$text"
+        } else text
         send(JsonObject(mapOf("clientContent" to JsonObject(mapOf(
             "turns" to JsonArray(listOf(JsonObject(mapOf(
                 "role" to JsonPrimitive("user"),
-                "parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(text))))),
+                "parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(payload))))),
             )))),
             "turnComplete" to JsonPrimitive(true),
         )))).toString())
@@ -847,23 +862,27 @@ class LiveSession(
         /** "<no speech>", "{pause}", "[silence]", "(no response)"...: a stage direction, not something to say. */
         private val PLACEHOLDER = Regex("""^\s*([<{\[][^>}\]]*[>}\]]|\((silence|pause|no speech|no response|nothing)[^)]*\))""", RegexOption.IGNORE_CASE)
 
-        /** Turns a raw socket/model failure into one plain line without codes, JSON, URLs, or "prepayment credits". */
-        fun plainError(raw: String, code: Int? = null): String {
+        /** Classifies a raw socket/API error where it arises — never run on display text or user words. */
+        fun classifyError(raw: String, code: Int? = null): com.kbhatiya999.jarvis.domain.KeyErrorKind {
             val m = raw.lowercase()
             val explicitKeyError = "api key" in m || "invalid key" in m || "api_key_invalid" in m || "key not valid" in m || "unauthorized" in m || "401" in m
             val modelUnavailable = "not found" in m || "not supported" in m || "does not exist" in m || "unknown model" in m || "deprecated" in m
             return when {
                 quotaHit(code, raw) || "credit" in m || "depleted" in m || "prepayment" in m || "billing" in m || "quota" in m || "429" in m || "resource_exhausted" in m ->
-                    "Voice is paused because Gemini's free limit was reached. You can still type and set reminders."
+                    com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT
                 explicitKeyError ->
-                    "Your Gemini key was not accepted. Check it in API keys."
+                    com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
                 modelUnavailable || code == 1008 || code == 1007 || "permission" in m || "403" in m ->
-                    "Voice is not available on this Gemini key right now. You can still type and set reminders."
+                    com.kbhatiya999.jarvis.domain.KeyErrorKind.MODEL
                 "unknownhost" in m || "unable to resolve" in m || "timeout" in m || "timed out" in m || "connect" in m || "network" in m || "socket" in m || "eof" in m ->
-                    "Could not reach Gemini right now. Check your connection."
-                else -> "Could not reach Gemini right now. You can still type and set reminders."
+                    com.kbhatiya999.jarvis.domain.KeyErrorKind.NETWORK
+                else -> com.kbhatiya999.jarvis.domain.KeyErrorKind.OTHER
             }
         }
+
+        /** Turns a raw socket/model failure into one plain line without codes, JSON, URLs, or "prepayment credits". */
+        fun plainError(raw: String, code: Int? = null): String =
+            com.kbhatiya999.jarvis.domain.KeyError.formatVoice(classifyError(raw, code))
 
         /** Whether a failed pre-ready connection should try the next model in [VOICE_MODELS]. */
         fun shouldTryFallbackModel(drop: Drop, everReady: Boolean, currentIdx: Int): Boolean {

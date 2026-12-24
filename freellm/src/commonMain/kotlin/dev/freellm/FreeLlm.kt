@@ -225,7 +225,8 @@ class FreeLlm(
             return true
         }
         val failed = config.activeKey(p)?.let { id -> config.keys(p).firstOrNull { it.id == id } } ?: return false
-        config.keyHealth(p, failed.id, false, e.brief)
+        val kind = PingKind.of(e)
+        config.keyHealthTyped?.invoke(p, failed.id, false, e.brief, kind) ?: config.keyHealth(p, failed.id, false, e.brief)
         val dayResets = e.daily?.resetAt?.takeIf { it > t }
         val until = when {
             dayResets != null -> dayResets

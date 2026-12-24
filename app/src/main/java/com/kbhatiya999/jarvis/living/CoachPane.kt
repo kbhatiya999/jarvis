@@ -118,11 +118,11 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
     val subtitle = when {
         vm.showChats -> "Previous talks and typed chats"
         vm.asking -> (step ?: "Working on it…") + if (waited >= 3) " · $waited s" else ""
-        vm.status.isNotBlank() -> com.kbhatiya999.jarvis.domain.KeyError.plain(vm.status)
+        vm.status.isNotBlank() -> vm.status
         else -> "Typed or spoken"
     }
-    val statusNeedsKeys = !vm.showChats && !vm.asking && vm.status.isNotBlank() &&
-        com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.status)
+    val statusNeedsKeys = !vm.showChats && !vm.asking &&
+        com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.statusKind)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LivingHeader("Coach", subtitle) {

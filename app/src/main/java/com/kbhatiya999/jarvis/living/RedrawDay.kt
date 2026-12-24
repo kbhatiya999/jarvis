@@ -113,8 +113,13 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
         .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
     val soonFmt = SimpleDateFormat("EEE, h:mm a", Locale.getDefault())
     val laterFmt = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
+    val catById = vm.jarvis.app.shell.catalogue.value.associateBy { it.id }
     val upcoming = vm.jarvis.agent.timedReminders.pending()
-        .filter { clock.localDate(it.at) > today }
+        .filter { r ->
+            clock.localDate(r.at) > today &&
+                (r.heldUntil == null || r.heldUntil!! <= now) &&
+                com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(r.aboutId, catById, now, r.text).show
+        }
         .map { r ->
             val label = if (r.at - now < 7 * 86_400_000L) soonFmt.format(java.util.Date(r.at)) else laterFmt.format(java.util.Date(r.at))
             MorningScreen.Line(label, r.text, MorningScreen.Tone.PLAIN, "local-rem:${r.id}")
@@ -170,12 +175,11 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
         val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
-        val cannotWhy = (feedSnap.state as? com.kbhatiya999.jarvis.core.ConversationState.Cannot)?.why
-        if (Redraw.shape == Redraw.Shape.Day && !cannotWhy.isNullOrBlank()) {
-            val plainCannot = com.kbhatiya999.jarvis.domain.KeyError.plain(cannotWhy)
+        val cannotState = feedSnap.state as? com.kbhatiya999.jarvis.core.ConversationState.Cannot
+        if (Redraw.shape == Redraw.Shape.Day && cannotState != null && cannotState.why.isNotBlank()) {
             LivingCard {
-                Text(plainCannot, style = LivingType.body, color = look.amber)
-                if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotWhy)) {
+                Text(cannotState.why, style = LivingType.body, color = look.amber)
+                if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)) {
                     LivingButtons {
                         LivingButton("API keys") { vm.open("accounts", vm.screen) }
                     }
@@ -387,6 +391,11 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     val note = after.lastOrNull { it.role == Message.DECISION || it.role == Message.ROUTE }?.text
     val saved = after.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
     val context = androidx.compose.ui.platform.LocalContext.current
+    val errorForThread = vm.lastTypedError?.takeIf { it.threadId == thread }
+    val visibleNote = note?.takeUnless { n ->
+        // W22: once a key change cleared a failure, do not re-show that old failure line from chat history.
+        errorForThread == null && n in vm.clearedFailureTexts
+    }
     val offerSteps = remember(userText, reply) { !reply.isNullOrBlank() && StepPlan.isHowDoI(userText) }
     LivingCard {
         if (userText.isNotBlank()) Text("You: $userText", style = LivingType.small, color = look.muted)
@@ -394,14 +403,13 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
         val shownLine = when {
             !reply.isNullOrBlank() -> reply
             vm.asking -> "Thinking…"
-            !note.isNullOrBlank() -> com.kbhatiya999.jarvis.domain.KeyError.plain(note)
+            errorForThread != null -> errorForThread.text
+            !visibleNote.isNullOrBlank() -> visibleNote
             userText.isNotBlank() -> "Saved in your chat."
             else -> "Nothing sent yet."
         }
-        val openKeys = reply.isNullOrBlank() && !vm.asking && (
-            (!note.isNullOrBlank() && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(note)) ||
-                (vm.status.isNotBlank() && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.status))
-            )
+        val openKeys = reply.isNullOrBlank() && !vm.asking &&
+            com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(errorForThread?.kind)
         Text(shownLine, style = LivingType.body, color = look.text)
         LivingButtons {
             if (openKeys) {

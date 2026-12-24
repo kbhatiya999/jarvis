@@ -19,8 +19,18 @@ data class PingResult(
     val limits: List<LearnedLimit> = emptyList(), val org: String? = null,
 )
 
-/** What the app last learned about a key, from a real request or from a test: whether it worked, in a few words, and when. [partial]: it works for some models and not others. */
-data class KeyHealth(val ok: Boolean, val note: String, val at: Long, val partial: Boolean = false)
+/** What the app last learned about a key, from a real request or from a test: whether it worked, in a few words, and when. [partial]: it works for some models and not others. [kind]: typed failure decided where the error arose (null when ok, partial, or legacy). */
+data class KeyHealth(val ok: Boolean, val note: String, val at: Long, val partial: Boolean = false, val kind: PingKind? = null)
+
+/** Maps a typed [PingKind] to the domain [com.kbhatiya999.jarvis.domain.KeyErrorKind] (never classifies display text). */
+fun PingKind.toKeyErrorKind(): com.kbhatiya999.jarvis.domain.KeyErrorKind = when (this) {
+    PingKind.KEY -> com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
+    PingKind.QUOTA -> com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT
+    PingKind.MODEL -> com.kbhatiya999.jarvis.domain.KeyErrorKind.MODEL
+    PingKind.BUSY -> com.kbhatiya999.jarvis.domain.KeyErrorKind.BUSY
+    PingKind.TOO_LARGE -> com.kbhatiya999.jarvis.domain.KeyErrorKind.MODEL
+    PingKind.OK, PingKind.OTHER -> com.kbhatiya999.jarvis.domain.KeyErrorKind.OTHER
+}
 
 /**
  * The key test: for each model Jarvis uses, a tiny real request with a tool call and its result sent back, the shape of every run of the skill. Not just "does the
@@ -94,18 +104,15 @@ object KeyPing {
         return results
     }
 
-    /** One model's failure reason in plain everyday words (no HTTP codes, URLs, or "prepayment credits"). */
-    fun plainReason(r: PingResult): String {
-        val cleaned = com.kbhatiya999.jarvis.domain.KeyError.plain(r.note)
-        return when (r.kind) {
-            PingKind.OK -> "answered"
-            PingKind.KEY -> "key was not accepted"
-            PingKind.QUOTA -> "free limit or rate limit reached"
-            PingKind.MODEL -> if (NOT_LISTED in r.note) "not listed for this key" else "not available on this key"
-            PingKind.BUSY -> if ("did not answer within" in r.note.lowercase()) "timed out" else "busy or unreachable right now"
-            PingKind.TOO_LARGE -> "request too big for this model's limit"
-            PingKind.OTHER -> cleaned.ifBlank { "no clear error returned" }
-        }
+    /** One model's failure reason in plain everyday words (typed by [PingResult.kind] — never reclassifies display text). */
+    fun plainReason(r: PingResult): String = when (r.kind) {
+        PingKind.OK -> "answered"
+        PingKind.KEY -> "key was not accepted"
+        PingKind.QUOTA -> "free limit or rate limit reached"
+        PingKind.MODEL -> if (NOT_LISTED in r.note) "not listed for this key" else "not available on this key"
+        PingKind.BUSY -> if ("did not answer within" in r.note.lowercase()) "timed out" else "busy or unreachable right now"
+        PingKind.TOO_LARGE -> "request too big for this model's limit"
+        PingKind.OTHER -> com.kbhatiya999.jarvis.domain.KeyError.stripTech(r.note).ifBlank { "no clear error returned" }
     }
 
     /** What a set of results says about the key as a whole, in a few plain words: it feeds the key card's status and the chat. */
@@ -115,14 +122,15 @@ object KeyPing {
         val good = results.filter { it.ok }
         val bad = results - good.toSet()
         return when {
-            bad.isEmpty() -> KeyHealth(true, "all ${results.size} model${if (results.size == 1) "" else "s"} answered", at)
-            good.isEmpty() && bad.all { it.kind == PingKind.KEY } -> KeyHealth(false, "the key was rejected", at)
-            good.isEmpty() -> KeyHealth(false, "no model answered (${plainReason(bad.first())})", at)
+            bad.isEmpty() -> KeyHealth(true, "all ${results.size} model${if (results.size == 1) "" else "s"} answered", at, kind = PingKind.OK)
+            good.isEmpty() && bad.all { it.kind == PingKind.KEY } -> KeyHealth(false, "the key was rejected", at, kind = PingKind.KEY)
+            good.isEmpty() -> KeyHealth(false, "no model answered (${plainReason(bad.first())})", at, kind = bad.first().kind)
             else -> KeyHealth(
                 true,
                 "${good.size} of ${results.size} models answer; failing: ${bad.joinToString("; ") { "${it.model} (${plainReason(it)})" }}",
                 at,
                 partial = true,
+                kind = null,
             )
         }
     }

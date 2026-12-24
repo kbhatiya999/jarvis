@@ -48,8 +48,20 @@ internal fun ago(at: Long, now: Long = System.currentTimeMillis()): String {
     }
 }
 
-/** What a key's last request or test found, as one plain line under its name (no HTTP codes, URLs, or credit jargon). */
-internal fun healthLine(h: KeyHealth?) = h?.let { (if (!it.ok) "✗ " else if (it.partial) "◐ " else "✓ ") + com.kbhatiya999.jarvis.domain.KeyError.plain(it.note) + " · " + ago(it.at) } ?: "Not used or tested yet"
+/** What a key's last request or test found, formatted from its typed [KeyHealth.kind] with [p]'s real name (never classifies display text). */
+internal fun healthLine(p: Provider, h: KeyHealth?): String {
+    if (h == null) return "Not used or tested yet"
+    val body = when {
+        h.partial -> com.kbhatiya999.jarvis.domain.KeyError.stripTech(h.note)
+        !h.ok && h.kind != null -> com.kbhatiya999.jarvis.domain.KeyError.format(
+            with(com.kbhatiya999.jarvis.core.memory.KeyPing) { h.kind.toKeyErrorKind() },
+            provider = p.label,
+            detail = h.note,
+        )
+        else -> com.kbhatiya999.jarvis.domain.KeyError.stripTech(h.note)
+    }
+    return (if (!h.ok) "✗ " else if (h.partial) "◐ " else "✓ ") + body + " · " + ago(h.at)
+}
 
 @Composable
 internal fun KeyStatusChip(h: KeyHealth?) {

@@ -74,6 +74,8 @@ internal class RequestRoutingUseCase(
         var tries = 0
         val state = RunState() // 25/6.2 what the failover has set aside and seen, kept across this method's own re-decisions
         val quiet = source == Source.WAKE
+        var lastErrorKind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null
+        var lastErrorProvider: String? = null
         while (true) {
             when (val r = route) {
                 is Route.VoiceOnly -> return Attempt.Done(Answer.UseVoice(r.reason))
@@ -94,7 +96,13 @@ internal class RequestRoutingUseCase(
                     val startModel = r.model.takeIf { it.provider in allowedProviders }
                     // 25/6.2 + 119/1.1: behind the fixed inbox wall the library ranks (a quick side for background looks, the mind otherwise).
                     val request = LlmRequest(duty = if (quiet) Duty.LIGHT else Duty.HEAVY, needsTools = true, background = quiet, providers = allowedProviders, start = startModel)
-                    val result = llm().run(request, state, RunPolicy(reroute = true), { runEvent(it, quiet) }) { c ->
+                    val result = llm().run(request, state, RunPolicy(reroute = true), { e ->
+                        if (e is LlmEvent.Failed) {
+                            lastErrorKind = dev.freellm.PingKind.of(e.error).toKeyErrorKind()
+                            lastErrorProvider = e.model.provider.label
+                        }
+                        runEvent(e, quiet)
+                    }) { c ->
                         used = c.model
                         runLocal(text, source, taskClass, c.model, kind, saved, eventId)
                     }
@@ -115,7 +123,7 @@ internal class RequestRoutingUseCase(
                         continue
                     }
                     if (state.failures.isEmpty()) for (line in e.why) JarvisLog.i("Memory", "no model can serve: $line")
-                    return Attempt.Done(Answer.Failed(giveUp(state.failures)))
+                    return Attempt.Done(Answer.Failed(giveUp(state.failures), lastErrorKind, lastErrorProvider))
                 } catch (e: GraphException) {
                     noteGraphError(e)
                     JarvisLog.w("Memory", "graph failed: ${e.message}")

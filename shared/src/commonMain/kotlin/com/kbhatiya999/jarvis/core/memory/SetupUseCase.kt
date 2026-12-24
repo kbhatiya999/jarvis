@@ -565,7 +565,7 @@ internal class SetupUseCase(
             results.firstNotNullOfOrNull { r -> r.daily?.takeIf { ModelCatalog.isFreeLimited(ModelRef(p, r.model)) } }?.let { settings.noteFreeLimit(now(), it) }
             // What each model did in the test joins what was seen of it in real requests.
             results.forEach { settings.noteModelOutcome(ModelRef(p, it.model), ModelOutcome(it.at, it.ok, it.kind, it.ms, test = true)) }
-            KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial) }
+            KeyPing.summary(results)?.let { settings.noteKeyHealth(p, keyId, it.ok, it.note, it.partial, it.kind) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

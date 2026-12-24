@@ -271,7 +271,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
         }
         if (hasKey && active != null) {
             Text("“${active.label}” · …${settings.key(p)!!.takeLast(4)}", color = look.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
-            Text(healthLine(health), color = if (health == null) look.muted else if (health.ok) look.go else look.red, fontSize = 14.sp)
+            Text(healthLine(p, health), color = if (health == null) look.muted else if (health.ok) look.go else look.red, fontSize = 14.sp)
             testing?.let { Text(it, color = look.muted, fontSize = 13.sp) }
             // W19: show what the last key test found for each model, with plain failure reasons.
             val pings = settings.pingResults(p, active.id)
@@ -283,9 +283,9 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
                     }
                 }
             }
-            // W21: say plainly when voice cannot run on this Gemini key.
+            // W21: say plainly when voice cannot run on this Gemini key (already formatted from typed error).
             if (p == Provider.GEMINI && vm.voiceUnavailableReason != null) {
-                Text("Voice: ${com.kbhatiya999.jarvis.domain.KeyError.plain(vm.voiceUnavailableReason!!)}", color = look.amber, fontSize = 13.sp)
+                Text("Voice: ${vm.voiceUnavailableReason!!}", color = look.amber, fontSize = 13.sp)
             }
             // Gemini keys belong to a Google account: its user, from the emails given, is who the website button below opens as.
             if (p == Provider.GEMINI) GoogleUserPicker(vm, choices, settings, active.id)

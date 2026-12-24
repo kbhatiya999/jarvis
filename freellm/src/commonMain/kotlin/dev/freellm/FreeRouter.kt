@@ -36,6 +36,8 @@ class FreeLlmConfig(
     val rotateKey: (Provider) -> KeyOption? = { null },
     /** What a call said about a key: it answered (true) or failed (false) and the words for it. */
     val keyHealth: (Provider, String, Boolean, String) -> Unit = { _, _, _, _ -> },
+    /** Optional typed variant of [keyHealth] that passes the [PingKind] decided where the error arose. */
+    val keyHealthTyped: ((Provider, String, Boolean, String, PingKind?) -> Unit)? = null,
     /** The provider's free limit is used up until the time (see [Provider.holdsOnDailyQuota]); the app keeps it and reports it through [providerHeldUntil]. */
     val holdProvider: (Provider, Long) -> Unit = { _, _ -> },
     /** How the fallback waits for a model that is back within seconds; tests move the fake clock instead. */
