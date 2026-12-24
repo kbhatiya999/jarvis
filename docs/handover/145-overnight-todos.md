@@ -839,3 +839,13 @@ After the second review: repeat taps compare the full kept words (not the first 
 - `GeminiTalkStore.keepPlan`: when `existingId != null`, verifies the target item is not `NOT_DOING`; otherwise falls through to `PhoneFaint.keepPlan` (which already skips `NOT_DOING`) to create a fresh visible item.
 - `living/GeminiTalkUi.kt`: excluded `NOT_DOING` from `keptStillExists` and `existingPendingFaint` so `VerdictCard` never saves into a hidden item.
 - Not compiled, not tested.
+
+### 145/40.93 Wording fixes from emulator try: kept verdict card heading and "Stop reminder" (W49, W50)
+
+- **W49 kept card heading & order (`domain/GeminiTalk.kt`, `domain/KeptPlan.kt`, `living/GeminiTalkUi.kt`, `living/KeptPlansUi.kt`):**
+  - Added `KeptPlan.KEPT_ON_PHONE`, `SaveVerdict.keptMemoryNote` (populated for every `NOT_SAVED` and `CANNOT_CHECK` branch), `SetupNotice.accountLine` (`null` when `MemoryLinkState.NOT_SET_UP`), `GeminiTalk.verdictHeadline`, and `GeminiTalk.keptCardMemoryLines`.
+  - In `VerdictCard`, once a plan from the card is really kept in `PhoneFaint` (excluding `NOT_DOING`), the heading switches to `"Kept on this phone"` (`look.go`), `KeptPlanRow` (`showKeptPrefix = false`) renders first, and the short honest memory truth renders small and muted below it (dropping the Google-account line while memory is not set up). Before anything is kept or after deleting the kept plan, the card stays as before.
+- **W50 button label (`domain/KeptPlan.kt`, `living/KeptPlansUi.kt`, `living/GeminiTalkUi.kt`, `GeminiCoachAlarms.kt`):**
+  - Renamed `KeptPlan.STOP_THIS` (`"Stop this"`) to `KeptPlan.STOP_REMINDER` (`"Stop reminder"`) across all reminder cards and the notification action (leaving **Stop this plan** in `StepPlanView.kt` untouched). Updated comments in `GeminiTalkStore.kt` and `ReminderActionReceiver.kt`.
+- Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero new tests; `ios/` untouched; no build/test/adb run.
+- Not compiled, not tested.

@@ -272,6 +272,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     appInstalled = appInstalled,
                     shownNotice = shownNotice,
                     setupNotice = verdictSetupNotice,
+                    linkState = linkState,
                     faintRev = faintRev,
                     talkRev = rev,
                     look = look,
@@ -294,7 +295,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                         Text(KeptPlan.NOT_ON_CALENDAR, style = LivingType.small, color = look.muted)
                         LivingButtons {
                             LivingButton("Got it") { GeminiTalkController.dismissReminderNotice(context, card.item.id) }
-                            LivingButton(KeptPlan.STOP_THIS) { GeminiTalkController.stopReminder(context, card.item.id) }
+                            LivingButton(KeptPlan.STOP_REMINDER) { GeminiTalkController.stopReminder(context, card.item.id) }
                         }
                     }
                 }
@@ -383,6 +384,7 @@ private fun VerdictCard(
     appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
+    linkState: GeminiTalk.MemoryLinkState,
     faintRev: Int,
     talkRev: Int,
     look: LivingLook,
@@ -392,17 +394,21 @@ private fun VerdictCard(
 ) {
     val context = LocalContext.current
     var keptItemId by remember(attemptId) { mutableStateOf<String?>(null) }
-    val headlineColor = when {
-        verdict.status == GeminiTalk.SaveStatus.SAVED && !verdict.unrelatedBumpWarning -> look.go
-        verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.unrelatedBumpWarning -> look.amber
-        else -> look.text
-    }
     val canKeepHere = verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK
     val keptItem = remember(keptItemId, faintRev) {
-        keptItemId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id } }
+        keptItemId?.let { id ->
+            PhoneFaint.list(context).firstOrNull { it.id == id && it.state != Faint.State.NOT_DOING }
+        }
     }
     val keptCoach = remember(keptItemId, talkRev) {
         keptItemId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
+    }
+    val keptOnPhone = canKeepHere && keptItem != null
+    val headlineColor = when {
+        keptOnPhone -> look.go
+        verdict.status == GeminiTalk.SaveStatus.SAVED && !verdict.unrelatedBumpWarning -> look.go
+        verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.unrelatedBumpWarning -> look.amber
+        else -> look.text
     }
     // Cheap fix: update the item already kept from this Gemini hand-off instead of creating a second one.
     val existingPendingFaint = remember(pendingKeptId, faintRev) {
@@ -434,32 +440,49 @@ private fun VerdictCard(
     LivingCard {
         val showSetupNotice = setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED
         val hideDuplicateDetail = showSetupNotice && verdict.signedOutNotice && setupNotice?.route == "memory"
+        val headline = GeminiTalk.verdictHeadline(verdict, keptOnPhone)
+        val keptMemoryLines = GeminiTalk.keptCardMemoryLines(
+            verdict = verdict,
+            keptOnPhone = keptOnPhone,
+            setupNotice = if (showSetupNotice) setupNotice else null,
+            linkState = linkState,
+        )
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(verdict.headline, style = LivingType.title, color = headlineColor)
-            if (!hideDuplicateDetail && detailText != null) {
-                Text(detailText, style = LivingType.body, color = look.text)
-            }
-            if (whereText != null) {
-                Text(whereText, style = LivingType.small, color = look.muted)
-            }
-            if (cleanNotice != null) {
-                Text(cleanNotice, style = LivingType.small, color = look.muted)
-            }
-            if (showSetupNotice && setupNotice != null) {
-                Text(setupNotice.line, style = LivingType.small, color = look.muted)
-            }
-            if (canKeepHere) {
-                if (keptItem != null) {
-                    KeptPlanRow(
-                        item = keptItem,
-                        coach = keptCoach,
-                        onChanged = {
-                            if (PhoneFaint.list(context).none { it.id == keptItem.id }) {
-                                keptItemId = null
-                            }
-                        },
-                    )
-                } else {
+            Text(headline, style = LivingType.title, color = headlineColor)
+            if (canKeepHere && keptItem != null) {
+                KeptPlanRow(
+                    item = keptItem,
+                    coach = keptCoach,
+                    showKeptPrefix = false,
+                    onChanged = {
+                        if (PhoneFaint.list(context).none { it.id == keptItem.id && it.state != Faint.State.NOT_DOING }) {
+                            keptItemId = null
+                        }
+                    },
+                )
+                keptMemoryLines.forEach { line ->
+                    Text(line, style = LivingType.small, color = look.muted)
+                }
+                if (whereText != null) {
+                    Text(whereText, style = LivingType.small, color = look.muted)
+                }
+                if (cleanNotice != null) {
+                    Text(cleanNotice, style = LivingType.small, color = look.muted)
+                }
+            } else {
+                if (!hideDuplicateDetail && detailText != null) {
+                    Text(detailText, style = LivingType.body, color = look.text)
+                }
+                if (whereText != null) {
+                    Text(whereText, style = LivingType.small, color = look.muted)
+                }
+                if (cleanNotice != null) {
+                    Text(cleanNotice, style = LivingType.small, color = look.muted)
+                }
+                if (showSetupNotice && setupNotice != null) {
+                    Text(setupNotice.line, style = LivingType.small, color = look.muted)
+                }
+                if (canKeepHere) {
                     KeepPlanBox(
                         initialWords = existingPendingFaint?.words ?: initialWords,
                         existingId = existingPendingFaint?.id,
@@ -542,7 +565,7 @@ private fun CoachCard(
                 LivingButtons {
                     LivingButton("Got it", primary = true) { GeminiTalkController.dismissPreNudge(context, decision.itemId) }
                     if (!item.remindersUndone) {
-                        LivingButton(KeptPlan.STOP_THIS) { GeminiTalkController.stopReminder(context, decision.itemId) }
+                        LivingButton(KeptPlan.STOP_REMINDER) { GeminiTalkController.stopReminder(context, decision.itemId) }
                     }
                 }
             }
