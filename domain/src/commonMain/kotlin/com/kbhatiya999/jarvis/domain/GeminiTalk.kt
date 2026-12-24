@@ -91,6 +91,8 @@ object GeminiTalk {
         val checkAbility: CheckAbility,
         val timedOut: Boolean,
         val words: String,
+        val wordsKept: Boolean = words.isNotBlank(),
+        val appInstalled: Boolean = true,
         val arrivedItems: List<ArrivedItem> = emptyList(),
         val baselineCatalogueEmpty: Boolean = false,
         val startedAtMs: Long,
@@ -106,6 +108,7 @@ object GeminiTalk {
         val where: String? = null,
         val offerOtherChannel: Channel? = null,
         val unrelatedBumpWarning: Boolean = false,
+        val signedOutNotice: Boolean = false,
     )
 
     fun isPendingExpired(startedAtMs: Long, nowMs: Long): Boolean =
@@ -130,15 +133,16 @@ object GeminiTalk {
                 headline = "Cannot check if it saved",
                 detail = buildString {
                     append("Memory is not signed in.")
-                    if (input.words.isNotBlank()) append(" Your words are kept on this phone.")
+                    if (input.wordsKept) append(" Your words are kept on this phone.")
                 },
+                signedOutNotice = true,
             )
             CheckAbility.OFFLINE -> return SaveVerdict(
                 status = SaveStatus.CANNOT_CHECK,
                 headline = "Cannot check if it saved",
                 detail = buildString {
                     append("You are offline. Come back to Jarvis once online to check.")
-                    if (input.words.isNotBlank()) append(" Your words are kept on this phone.")
+                    if (input.wordsKept) append(" Your words are kept on this phone.")
                 },
             )
             CheckAbility.CAN_CHECK -> Unit
@@ -192,9 +196,9 @@ object GeminiTalk {
                         status = SaveStatus.NOT_SAVED,
                         headline = "Not confirmed saved",
                         detail = "Memory changed ($other), but I cannot tell if it matches this talk." +
-                            " Your words are still kept on this phone.",
+                            if (input.wordsKept) " Your words are still kept on this phone." else "",
                         where = "Check Coming up or Working on.",
-                        offerOtherChannel = otherChannel(input.channel),
+                        offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
                     )
                 }
@@ -216,8 +220,8 @@ object GeminiTalk {
             return SaveVerdict(
                 status = SaveStatus.NOT_SAVED,
                 headline = "Not seen yet",
-                detail = reason + if (input.words.isNotBlank()) " Your words are still kept on this phone." else "",
-                offerOtherChannel = otherChannel(input.channel),
+                detail = reason + if (input.wordsKept) " Your words are still kept on this phone." else "",
+                offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
             )
         }
 
@@ -227,6 +231,9 @@ object GeminiTalk {
             detail = "Opened in ${channelLabel(input.channel)}. Come back when you are done.",
         )
     }
+
+    private fun fallbackChannel(channel: Channel, appInstalled: Boolean): Channel? =
+        otherChannel(channel).takeIf { it != Channel.APP || appInstalled }
 
     /**
      * Strong evidence matcher so one generic 3-letter token never produces a false "Saved":
@@ -257,6 +264,31 @@ object GeminiTalk {
             .filter { it.length >= 4 && it !in STOP_WORDS }
             .toSet()
 
+    // ---- W35: Plain guidance before leaving for Gemini
+
+    /**
+     * W35: One or two plain lines before leaving for Gemini saying what to tell Gemini and
+     * whether it can be saved right now. Never claims it will save when memory cannot be checked,
+     * and avoids repeating the signed-out sentence shown by [setupNotice].
+     */
+    fun beforeLeavingNote(
+        checkAbility: CheckAbility,
+        skillAdded: Boolean,
+        hasTypedWords: Boolean,
+    ): String {
+        val readyToSave = checkAbility == CheckAbility.CAN_CHECK && skillAdded
+        return when {
+            readyToSave && hasTypedWords ->
+                "Your words will start with @jarvis. I will check for a memory change when you come back."
+            readyToSave ->
+                "Start with @jarvis and ask Gemini to save dates or tasks. I will check for a memory change when you come back."
+            checkAbility == CheckAbility.OFFLINE ->
+                "You are offline, so I cannot check if it saves right now. You can still talk it through in Gemini."
+            else ->
+                "It cannot be saved to memory right now. Once set up, start with @jarvis to save."
+        }
+    }
+
     // ---- W32: Single plain non-blocking setup notice
 
     data class SetupNotice(
@@ -266,14 +298,16 @@ object GeminiTalk {
     )
 
     /**
-     * W32: One plain sentence naming what needs sign-in/setup and which Google account is expected
-     * (or explicitly saying none is chosen yet). Never blocks the flow.
+     * W32 + W34: One plain sentence naming what needs sign-in/setup and which Google account is expected
+     * (or explicitly saying none is chosen yet). Only says words/dates are kept when something was stored.
      */
     fun setupNotice(
         memorySignedIn: Boolean,
         memoryConfigured: Boolean,
         skillAdded: Boolean,
         expectedEmail: String?,
+        wordsKept: Boolean = false,
+        datesKept: Boolean = false,
     ): SetupNotice? {
         val cleanEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
         val accountPart = if (cleanEmail != null) {
@@ -281,19 +315,24 @@ object GeminiTalk {
         } else {
             "No Google account is chosen yet."
         }
+        val keptPart = when {
+            wordsKept && datesKept -> " Your words and dates are kept on this phone meanwhile."
+            wordsKept -> " Your words are kept on this phone meanwhile."
+            else -> ""
+        }
         return when {
             !memoryConfigured || !memorySignedIn -> SetupNotice(
-                line = "Memory is not signed in. $accountPart Your words and dates are kept on this phone meanwhile.",
+                line = "Memory is not signed in. $accountPart$keptPart",
                 buttonLabel = "Sign in to memory",
                 route = "memory",
             )
             !skillAdded -> SetupNotice(
-                line = "The Gemini skill is not set up yet. $accountPart Your words and dates are kept on this phone meanwhile.",
+                line = "The Gemini skill is not set up yet. $accountPart$keptPart",
                 buttonLabel = "Set up Gemini",
                 route = "set-gemini",
             )
             cleanEmail == null -> SetupNotice(
-                line = "No Google account is chosen yet. Your words and dates are kept on this phone meanwhile.",
+                line = "No Google account is chosen yet.$keptPart",
                 buttonLabel = "Choose account",
                 route = "set-gemini",
             )

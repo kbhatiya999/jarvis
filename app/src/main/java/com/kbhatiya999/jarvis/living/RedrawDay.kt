@@ -21,10 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.FreeWords
 import com.kbhatiya999.jarvis.domain.MorningScreen
@@ -138,6 +140,13 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val settings = vm.jarvis.app.choices.live()
+    val geminiRev = GeminiTalkStore.revision.observe()
+    val memorySignedOut = !settings.neo4jConfigured || vm.jarvis.memory.isMemorySignedOut()
+    val signedOutIgnored = remember(geminiRev) { GeminiTalkStore.isSignedOutLineIgnored(context) }
+    androidx.compose.runtime.LaunchedEffect(memorySignedOut) {
+        GeminiTalkStore.onMemorySignedOutObserved(context, memorySignedOut)
+    }
     var acted by remember { mutableIntStateOf(0) }
     // T104 drawn on opening and after your own action; anything that arrives meanwhile waits behind "Show"
     val drawn = remember(acted, fix, Redraw.shape) { screenOf(vm, host, fix, questions, toSend) }
@@ -193,6 +202,22 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
         if (!empty && latest != drawn) LivingButtons { LivingButton("Something new · Show") { acted++ } }
         when (val s = Redraw.shape) {
             Redraw.Shape.Day -> {
+                if (!settings.paymentMode && memorySignedOut && !signedOutIgnored) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            "Memory is signed out.",
+                            style = LivingType.small,
+                            color = look.muted,
+                            modifier = Modifier.weight(1f),
+                        )
+                        LivingButton("Sign in") { vm.open("memory", vm.screen) }
+                        LivingButton("Ignore") { GeminiTalkStore.ignoreSignedOutLine(context) }
+                    }
+                }
                 LivingCard {
                     Text(shown.say, style = LivingType.title, color = look.text)
                     (if (all) shown.lines + shown.hidden else shown.lines).forEach { line ->

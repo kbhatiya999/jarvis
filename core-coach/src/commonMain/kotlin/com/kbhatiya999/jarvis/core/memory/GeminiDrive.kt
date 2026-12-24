@@ -12,7 +12,7 @@ object GeminiDrive {
      * 13/6.1 The account is checked **first**, before anything is typed or sent; it needs the new-chat screen (the avatar is only there), so a hand-off starts with [Step.NEW_CHAT] and goes into a new
      * chat. 118/1.1 Hand-offs always type and send; there is no fill mode choice, no `speakForMe` and no `readReply`.
      */
-    fun plan(hasPrompt: Boolean, live: Boolean, checkAccount: Boolean, mic: Boolean = false): List<Step> = buildList {
+    fun plan(hasPrompt: Boolean, live: Boolean, checkAccount: Boolean, mic: Boolean = false, send: Boolean = true): List<Step> = buildList {
         if (live) { add(Step.LIVE); return@buildList } // "talk in Gemini": Live only, nothing typed or checked
         if (mic) { add(Step.MIC); return@buildList } // 14/9.1 the mic button: the composer's microphone only, nothing typed, checked or sent
         when {
@@ -21,7 +21,7 @@ object GeminiDrive {
                 if (checkAccount) add(Step.CHECK_ACCOUNT)
                 add(Step.SWITCH_TASK)
                 add(Step.FILL)
-                add(Step.SEND)
+                if (send) add(Step.SEND)
             }
             checkAccount -> add(Step.CHECK_ACCOUNT)
         }
@@ -40,13 +40,13 @@ object GeminiDrive {
      * 13/3.1 + 118/1.1 The steps for a hand-off on **Gemini web** in Chrome, in order: wait for the Gemini page, read which account it is on, switch to Task mode, put the prompt in the composer,
      * and press send. Nothing to do (no prompt) is an empty list: the page just opens.
      */
-    fun planWeb(hasPrompt: Boolean, checkAccount: Boolean): List<Step> = buildList {
+    fun planWeb(hasPrompt: Boolean, checkAccount: Boolean, send: Boolean = true): List<Step> = buildList {
         if (!hasPrompt) return@buildList
         add(Step.WAIT_PAGE)
         if (checkAccount) add(Step.CHECK_ACCOUNT)
         add(Step.SWITCH_TASK)
         add(Step.FILL)
-        add(Step.SEND)
+        if (send) add(Step.SEND)
     }
 
     /**
