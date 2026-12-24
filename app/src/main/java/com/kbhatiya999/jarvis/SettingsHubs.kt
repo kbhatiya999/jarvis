@@ -23,8 +23,8 @@ import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
- * 110/2.1 The Settings screens. The landing (SettingsScreen) is the one-tap stop and six entries; each entry opens one of these: Memory & data, Gemini & accounts, Phone & privacy and More (Look & persona,
- * Models & keys, Diagnostics). Quiet & voice is the Proactive screen (route `jarvis`) and Help is its own screen. The rows only open the screens that already do the work, or draw a setting by its id.
+ * 110/2.1 / 145/40.47 The Settings hub screens that remain: Memory & data, Gemini, Advanced, and Diagnostics.
+ * The former Phone & privacy, Look, More, and Models & keys hubs were removed on 2026-12-24 (ADR-038).
  */
 
 /** 110/2.1 "Stop everything now": Payment mode as the first thing on Settings: one tap, its state said plainly, a content-sized button, no persona colour. */
@@ -137,71 +137,33 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
 }
 
 @Composable
-fun PhonePrivacyScreen(vm: JarvisViewModel) {
-    vm.jarvis.app.choices.live()
-    Page("Phone & privacy", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("Permissions", permissionsSummary(), onClick = { vm.open("permissions", "set-phone") }) { PermissionsChip() }
-            PrefRow("Privacy", "Talk recordings and the chats kept on this phone", onClick = { vm.open("privacy", "set-phone") }, last = true)
-        }
-    }
-}
-
-@Composable
-fun MoreSettingsScreen(vm: JarvisViewModel) {
+fun AdvancedSettingsScreen(vm: JarvisViewModel) {
     val models = vm.jarvis.app.models.live()
     val settings = vm.jarvis.app.choices.live()
     Page("Advanced", onBack = { vm.closeScreen() }) {
         Group("Search & repair") {
-            PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", "set-more") }) { PermissionsChip() }
-            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "set-more") })
-            PrefRow("Setup and repair", "Search all settings or run a check", onClick = { vm.open("set-repair", "set-more") })
-            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "set-more") }, last = true)
+            PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", "set-advanced") }) { PermissionsChip() }
+            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "set-advanced") })
+            PrefRow("Setup and repair", "Search all settings or run a check", onClick = { vm.open("set-repair", "set-advanced") })
+            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "set-advanced") }, last = true)
         }
         Group("Models & keys") {
-            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", "set-more") }) { KeysChip(models) }
-            PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", "set-more") })
-            PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "set-more") })
-            PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "set-more") }, last = true)
+            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", "set-advanced") }) { KeysChip(models) }
+            PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", "set-advanced") })
+            PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "set-advanced") })
+            PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "set-advanced") }, last = true)
         }
         Group("Memory & Gemini tools") {
-            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "set-more") }) { MemoryChip(settings) }
-            PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "set-more") })
-            PrefRow("Gemini automation", "Experimental helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-more") })
-            PrefRow("Google Home wake", "Hey Google routine wake setup", onClick = { vm.open("routine", "set-more") })
-            PrefRow("Diagnostics", "Shadow typed changes and phone copy snapshot", onClick = { vm.open("set-diag", "set-more") }, last = true)
+            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "set-advanced") }) { MemoryChip(settings) }
+            PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "set-advanced") })
+            PrefRow("Gemini automation", "Experimental helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-advanced") })
+            PrefRow("Google Home wake", "Hey Google routine wake setup", onClick = { vm.open("routine", "set-advanced") })
+            PrefRow("Diagnostics", "Shadow typed changes and phone copy snapshot", onClick = { vm.open("set-diag", "set-advanced") }, last = true)
         }
         Group("Look & language") {
-            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-more") })
-            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-more") })
-            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "set-more") }, last = true)
-        }
-    }
-}
-
-@Composable
-fun LookPersonaScreen(vm: JarvisViewModel) {
-    vm.jarvis.app.choices.live()
-    Page("Look", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-look") })
-            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-look") })
-            // T113 one switch for every persona moment, off until you turn it on
-            val context = androidx.compose.ui.platform.LocalContext.current
-            var fan by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(FanExtras.on(context)) }
-            PrefSwitch("Fan extras", if (fan) "A persona shows up in moments" else "Off", fan, last = !fan) { FanExtras.set(context, it); fan = it }
-            if (fan) PrefRow("Fan corner", "Pictures, clips, sounds and sources", onClick = { vm.open("fan", "set-look") }, last = true)
-        }
-    }
-}
-
-@Composable
-fun ModelsKeysScreen(vm: JarvisViewModel) {
-    val models = vm.jarvis.app.models.live()
-    Page("Models & keys", onBack = { vm.closeScreen() }) {
-        Group {
-            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", "set-models") }) { KeysChip(models) }
-            PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", "set-models") }, last = true)
+            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-advanced") })
+            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-advanced") })
+            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "set-advanced") }, last = true)
         }
     }
 }

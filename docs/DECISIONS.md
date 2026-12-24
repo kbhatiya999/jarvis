@@ -318,3 +318,5 @@ For `docs/design-v2/10-rest-of-app.md` (T127-T136) the `human` agent, as the own
 2. "Today" and "My day" must be one name. "To do" lets a thing be ticked from the list and keeps a long list short.
 3. It would not miss the eight proposed removals, with conditions: what the app may hear and use stays findable; memory conversion goes only once done; quick adding survives if the round-button fan goes. It asked that nothing be deleted until the owner says yes.
 
+**Approved by owner (2026-12-24):** Owner approved deleting the eight "Remove?" items (`set-phone`, `ConvertScreen`/`memory-convert`, `set-look`, `set-more` More hub keeping Advanced as `set-advanced`, `set-models` hub only, `CodeDialog`, `ThumbOrbLayer`, and `LivingSettingsSheet`). Built in `145/40.47`–`40.49`: Fan extras/Fan corner moved to `AppearanceScreen`, `RedrawBar` owns the plain **Talk** button (tap = talk, hold = quick add/capture, pulsing ring while listening), and `shared/` conversion logic (`SetupStepId.CONVERT`, `MemoryConvert`) stays for existing tests and registry references.
+

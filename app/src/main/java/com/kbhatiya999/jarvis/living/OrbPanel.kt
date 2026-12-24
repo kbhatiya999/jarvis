@@ -36,10 +36,10 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
 
 /**
- * T127 Everything: one plain page reached from the bar's Everything button.
+ * T127 / 145/40.47 Everything: one plain page reached from the bar's Everything button.
  * Six everyday rows first (ADR-038: "My day" everywhere, never mixed with "Today"),
  * then an "Also" section keeping Add note, Ask, Hand over, Payment mode, Fan corner
- * and Sources reachable in two taps without deleting ThumbOrb or LivingSettingsSheet.
+ * and Sources reachable in two taps.
  */
 @Composable
 internal fun OrbPanel(
@@ -157,19 +157,5 @@ private fun EverythingRow(title: String, hint: String, onClick: () -> Unit) {
             }
             Text("\u203a", fontSize = 22.sp, color = look.muted, modifier = Modifier.padding(start = 12.dp))
         }
-    }
-}
-
-/** 92/3.35 The preview switch: under the orb to open the panel, in the panel to close it. */
-@Composable
-internal fun OrbPanelSwitch(label: String, modifier: Modifier = Modifier, tap: () -> Unit) {
-    val look = LocalLook.current
-    val shape = RoundedCornerShape(99.dp)
-    Box(
-        modifier.heightIn(min = 44.dp).widthIn(min = 92.dp).clip(shape).background(look.card).livingOutline(look.line, shape).clickable { tap() }
-            .semantics { contentDescription = "$label: everything the orb can do, and its settings" }.padding(horizontal = 14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, style = LivingType.small, color = look.text, maxLines = 1)
     }
 }

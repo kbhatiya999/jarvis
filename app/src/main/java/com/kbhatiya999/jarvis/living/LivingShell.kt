@@ -112,8 +112,7 @@ fun LivingShell(vm: JarvisViewModel) {
     var note by remember { mutableStateOf<String?>(null) }
     // 84/6.1 the real phone copy behind every living screen
     remember(vm) { install(vm.jarvis) }
-    var settingsOpen by remember { mutableStateOf(false) }
-    var panelOpen by remember { mutableStateOf(false) } // 92/3.35 "Show all"
+    var panelOpen by remember { mutableStateOf(false) } // 92/3.35 "Everything"
     val orbScreen = remember { OrbScreen() }
     var peeking by remember { mutableStateOf(false) }
     var planMode by rememberSaveable { mutableStateOf(false) }
@@ -166,7 +165,7 @@ fun LivingShell(vm: JarvisViewModel) {
             override fun capture() { captureOpen = true }
             override fun peek() { peeking = true; react = Cue.IDLE }
             override fun openQueue() { queueOpen = true }
-            override fun openSettings() { settingsOpen = true }
+            override fun openSettings() { vm.open("settings", null) }
             override fun react(cue: Cue) { react = cue }
             override fun beat(line: String) { scope.launch { reveal.play(RevealKind.SWITCH, speed, line, Cue.DELAYED, still) } }
         }
@@ -231,7 +230,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 place("Maybe later", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
             ArcSector("My things", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p), p.plain) }),
-            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Talk", LivingRoute.Coach), place("Ask", LivingRoute.Search), ArcItem("Settings") { settingsOpen = true }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
+            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Talk", LivingRoute.Coach), place("Ask", LivingRoute.Search), ArcItem("Settings") { vm.open("settings", null) }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
     CoachingTriggers()
@@ -295,10 +294,10 @@ fun LivingShell(vm: JarvisViewModel) {
         val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
         reveal.play(RevealKind.OPEN, speed, LivingLines.greeting(look, hour), Cue.GREETING, still)
     }
-    // T79b the phone's Back and the circle's do the same: a sheet or panel closes first, then the screen you came from; only the first screen leaves the app
-    BackHandler(enabled = peeking || captureOpen || queueOpen || sourcesOpen || settingsOpen || route != LivingRoute.Home) {
+    // T79b the phone's Back closes any sheet or panel first, then the screen you came from; only the first screen leaves the app
+    BackHandler(enabled = peeking || captureOpen || queueOpen || sourcesOpen || route != LivingRoute.Home) {
         when {
-            peeking -> peeking = false; settingsOpen -> settingsOpen = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false
+            peeking -> peeking = false; sourcesOpen -> sourcesOpen = false; captureOpen -> captureOpen = false; queueOpen -> queueOpen = false
             else -> host.back()
         }
     }
@@ -349,7 +348,6 @@ fun LivingShell(vm: JarvisViewModel) {
             // they are behind it, so no room is kept then.
             val typingUp = WindowInsets.ime.getBottom(LocalDensity.current) > 0
             val orbRoom = if (BARE && !REDRAW && !peeking && !typingUp) orbRoom(context).coerceAtMost(maxHeight * 0.45f) else 12.dp
-            var dock by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
             // the work layer (117/1.1 keep the top mostly clear on Coach home so the persona reads large)
             val homeVeil = remember(look) {
                 Brush.verticalGradient(
@@ -422,11 +420,13 @@ fun LivingShell(vm: JarvisViewModel) {
                             } else Pane(route, vm, host, payment, Modifier.fillMaxSize())
                         }
                     }
-                    // T102 the bar never moves: My day, the box, the talk circle, Everything
+                    // T102 / 145/40.47 the bar never moves: My day, the box, the plain Talk button, Everything
                     if (REDRAW && !peeking) RedrawBar(
+                        listening = wake.awake,
                         onMyDay = { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) },
                         onTold = { Redraw.told(vm, host, it) },
-                        onDock = { dock = it },
+                        onTalk = { wake.onTap() },
+                        onCapture = { host.capture() },
                         onEverything = { panelOpen = true },
                     )
                     if (!BARE) {
@@ -455,39 +455,15 @@ fun LivingShell(vm: JarvisViewModel) {
             if (route != LivingRoute.Home) {
                 ConversationSubtitle(payment = payment, modifier = Modifier.align(Alignment.BottomCenter))
             }
-            // 92/1.1 the orb replaces the dock, the strip's mic and capture, and the 91 navigator
+            // 145/40.47 ThumbOrbLayer and LivingSettingsSheet removed; RedrawBar owns Talk (tap) and quick add (hold / typing box).
             if (BARE && !peeking) CompositionLocalProvider(LocalOrbScreen provides orbScreen) {
-                // 92/3.39 the orbs are controls: holding one must never select text
                 androidx.compose.foundation.text.selection.DisableSelection {
-                    ThumbOrbLayer(
-                        orbit = orbit,
-                        sectors = orbSectors,
-                        listening = wake.awake,
-                        wide = wide,
-                        onTalk = { wake.onTap() },
-                        onSearch = { host.open(LivingRoute.Search) },
-                        onCapture = { host.capture() },
-                        onShowAll = { panelOpen = true },
-                        dock = if (REDRAW) dock else null,
-                        onBack = {
-                            // 92/1.3 the screen steps back first (Week → Day, another day → today), then the shell: a page → its screen → Today
-                            when {
-                                settingsOpen -> settingsOpen = false
-                                sourcesOpen -> sourcesOpen = false
-                                captureOpen -> captureOpen = false
-                                queueOpen -> queueOpen = false
-                                orbScreen.back?.invoke() == true -> {}
-                                LivingRoute.of(routeKey) != LivingRoute.Home -> host.back()
-                            }
-                        },
-                    )
-                    // 92/3.34 the second orb: quiet and listening, apart from the orb you navigate with
+                    // 92/3.34 the second orb: quiet and listening (kept while !REDRAW; under REDRAW ListeningWord and Settings own these controls)
                     if (!REDRAW) ModeOrb(vm, orbit, wide, onPayment = { paymentOpen = true })
                     // T127 Everything opens as one full page with six plain rows
                     if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false }, onSources = { sourcesOpen = true }, paymentOn = payment)
                 }
             }
-            if (settingsOpen) Box(Modifier.align(Alignment.BottomCenter)) { LivingSettingsSheet(vm, { settingsOpen = false }) }
             // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question
             if (payment) Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).clip(RoundedCornerShape(50)).background(look.sheet).clickable { paymentOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp)) {
                 Text("Payment mode on", color = look.muted, fontSize = 13.sp)

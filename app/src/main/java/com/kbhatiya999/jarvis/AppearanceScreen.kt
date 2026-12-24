@@ -32,13 +32,19 @@ internal fun themeSummary(): String = when (ThemeStore.selectedId) {
     else -> "Matches the phone"
 }
 
-/** T117 Appearance has three choices: match the phone, light, dark. */
+/** T117 / 145/40.47 Appearance has three choices: match the phone, light, dark, plus Fan extras and Fan corner (moved from the deleted Look hub). */
 @Composable
 fun AppearanceScreen(vm: JarvisViewModel) {
     val selected = ThemeStore.selectedId
+    val context = LocalContext.current
+    var fan by remember { mutableStateOf(FanExtras.on(context)) }
     Page("Appearance", onBack = { vm.closeScreen() }) {
         Block("Look") {
             PrefChoice(listOf(Themes.SYSTEM to "Match phone", Themes.LIGHT.id to "Light", Themes.DARK.id to "Dark"), selected) { ThemeStore.select(it) }
+        }
+        Group("Fan extras") {
+            PrefSwitch("Fan extras", if (fan) "A persona shows up in moments" else "Off", fan, last = !fan) { FanExtras.set(context, it); fan = it }
+            if (fan) PrefRow("Fan corner", "Pictures, clips, sounds and sources", onClick = { vm.open("fan", "appearance") }, last = true)
         }
     }
 }

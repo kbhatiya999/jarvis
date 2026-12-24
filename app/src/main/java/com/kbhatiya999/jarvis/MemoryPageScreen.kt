@@ -38,7 +38,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
     var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     val state = settings.memoryState
-    val converting = settings.convertStage in listOf("INTERRUPTED", "FORMING", "CHECKING")
     val hasConfig = settings.hasSavedMemoryConfig
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
 
@@ -121,7 +120,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
                     }
                     "OLD" -> {
                         Hint("This database holds your earlier Jarvis memory, in the old layout. Nothing was changed or deleted.")
-                        AppButton("Convert this memory (backup first)", ButtonKind.Open) { vm.open("memory-convert", "memory") }
                         AppButton("Use another database", ButtonKind.Secondary) { login() }
                     }
                     "OTHER" -> {
@@ -130,10 +128,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
                     }
                     else -> if (state == MemoryState.UNTESTED) AppButton(if (busy) "Checking…" else "Check connection", enabled = !busy) { check() }
                 }
-            }
-            if (converting) {
-                Hint("A conversion of your earlier memory is not finished.", look.amber)
-                AppButton("Open the conversion", ButtonKind.Open) { vm.open("memory-convert", "memory") }
             }
             (SignInStatus.message ?: result)?.let { msg ->
                 Hint(
@@ -166,17 +160,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 onClick = { login() },
             )
             PrefRow("Export memory", "Write your whole graph to a JSON file in Downloads", onClick = { vm.open("memory-export", "memory") })
-            PrefRow(
-                "Convert earlier memory",
-                when (settings.convertStage) {
-                    "INTERRUPTED" -> "Unfinished conversion: finish it"
-                    "FORMING" -> "It still has to be formed"
-                    "CHECKING" -> "Check nothing was lost"
-                    "DONE" -> "Done"
-                    else -> "Optional: migrate an older Jarvis graph layout"
-                },
-                onClick = { vm.open("memory-convert", "memory") },
-            )
             PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
             PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
         }

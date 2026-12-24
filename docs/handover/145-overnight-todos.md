@@ -548,3 +548,15 @@ Updated `GeminiAccountsHubScreen` in `SettingsHubs.kt` to **Gemini** with a sing
 ### 40.46 Set up one step at a time, and PermissionStatus field fix (T133, ADR-038)
 
 Restyled `SetupGateScreen.kt` to **Set up**, leading with the single current step (`Step 1 of N`) with **Open** and **Later** while listing remaining steps under **After this**. Fixed `permStatus.microphone` / `permStatus.batteryUnrestricted` property names in `SetupRepairScreen` (`SettingsScreen.kt`). Not compiled or tried on a phone.
+
+### 40.47 Delete Phone & privacy, Look, More, and Models & keys hub pages (ADR-038)
+
+Owner approved deleting the eight "Remove?" items in `docs/design-v2/10-rest-of-app.md` on 2026-12-24. Removed `PhonePrivacyScreen` (`set-phone`), `LookPersonaScreen` (`set-look`), and `ModelsKeysScreen` (`set-models`) from `SettingsHubs.kt` and `MainActivity.kt`. Moved **Fan extras** and **Fan corner** into `AppearanceScreen.kt` and pointed Settings' **Look and fan extras** row and search entry at `appearance`. Renamed `MoreSettingsScreen` (`set-more`) to `AdvancedSettingsScreen` (`set-advanced`) so the Advanced page and all its contents stay while the More hub name and route are gone. Removed deleted hub entries from `SettingsSearchResults` (`SettingsScreen.kt`); permissions, privacy (`Your data`), models, and keys remain reachable and out-of-keys flows (`keyScreen`, `MODEL_LIMIT`) still open `models`/`accounts`. Not compiled or tried on a phone.
+
+### 40.48 Delete ConvertScreen and CodeDialog (ADR-038)
+
+Deleted `ConvertScreen.kt`, removed the `memory-convert` route from `MainActivity.kt`, removed the conversion rows/buttons from `MemoryPageScreen.kt` and `SetupScreen.kt` (plus unused `converting` local and route comment in `JarvisViewModel.kt`), and deleted unused `CodeDialog` from `UiKit.kt`. Kept `shared/` conversion logic (`SetupStepId.CONVERT`, `MemoryConvert`, `ConversionChecks`, etc.) because `ConvertLiveTest`, `ConvertTest`, `ReplaceLiveTest`, and `SetupRegistry` still use it. Not compiled or tried on a phone.
+
+### 40.49 Delete LivingSettingsSheet and ThumbOrbLayer; move Talk & hold-to-add into RedrawBar (ADR-038)
+
+Deleted `living/LivingSettingsSheet.kt` and removed `settingsOpen` state from `LivingShell.kt` (Settings now opens `vm.open("settings", null)` directly). Removed `ThumbOrbLayer` and its arc/fan UI (`PlaceButton`, `ArcChip`, `OrbMode`, `verbAngles`, `thumbAngle`, `nearest`, `polar`, `centredAt`, unused constants/imports) from `living/ThumbOrb.kt`, and deleted the now-dead `OrbPanelSwitch` from `living/OrbPanel.kt`. Kept shared primitives in `ThumbOrb.kt` (`ArcItem`, `ArcSector`, `OrbScreen`, `LocalOrbScreen`, `OrbAnswers`, `Orbit`, `OrbitState`, `orbitCatch`, `OrbSpot`, `MOVE_HOLD_MS`, `ORB`, `ORB_LIFT`) used by `ModeOrb.kt`, `ConversationSubtitle.kt`, `RedrawBar.kt`, `OrbPanel.kt`, `LivingShell.kt`, and pane `OrbAnswers`. Added a plain circular **Talk** button directly inside `RedrawBar.kt` (tap = talk, long-press = quick add/capture, pulsing ring while listening). Not compiled or tried on a phone.

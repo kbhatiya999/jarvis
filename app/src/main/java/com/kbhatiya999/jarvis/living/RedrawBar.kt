@@ -1,13 +1,21 @@
 package com.kbhatiya999.jarvis.living
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -15,19 +23,27 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.rememberActiveSwitch
 
@@ -47,14 +63,34 @@ internal fun ListeningWord(vm: JarvisViewModel) {
     }
 }
 
-/** T102 The bar no screen changes: My day, the box, a place for the talk circle, Everything. */
+/**
+ * T102 / 145/40.47 The bar no screen changes: My day, the box, a plain Talk button (tap = talk, hold = quick add/capture,
+ * pulses while listening), and Everything. Replaces the docked ThumbOrbLayer circle.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RedrawBar(onMyDay: () -> Unit, onTold: (String) -> Unit, onDock: (Offset) -> Unit, onEverything: () -> Unit) {
+internal fun RedrawBar(
+    listening: Boolean,
+    onMyDay: () -> Unit,
+    onTold: (String) -> Unit,
+    onTalk: () -> Unit,
+    onCapture: () -> Unit,
+    onEverything: () -> Unit,
+) {
     val look = LocalLook.current
+    val context = LocalContext.current
+    val view = LocalView.current
     var words by rememberSaveable { mutableStateOf("") }
     fun send() {
         val said = words.trim()
         if (said.isNotEmpty()) { words = ""; onTold(said) }
+    }
+    val ringPulse = remember { Animatable(0f) }
+    val ringStill = remember(context) { StageEnvironment.systemAnimationsOff(context) }
+    LaunchedEffect(listening, ringStill) {
+        if (listening && !ringStill) {
+            while (true) { ringPulse.snapTo(0f); ringPulse.animateTo(1f, tween(900, easing = LinearEasing)) }
+        } else ringPulse.snapTo(0f)
     }
     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         LivingCompactButton("My day") { onMyDay() }
@@ -75,8 +111,35 @@ internal fun RedrawBar(onMyDay: () -> Unit, onTold: (String) -> Unit, onDock: (O
             ),
         )
         if (words.isNotBlank()) LivingCompactButton("Add") { send() }
-        // the talk circle is drawn over this place by the orb layer, which keeps its hold and slide
-        Spacer(Modifier.size(ORB).onGloballyPositioned { onDock(it.positionInRoot()) })
+        Box(
+            Modifier
+                .size(ORB)
+                .drawBehind {
+                    if (listening) {
+                        val t = if (ringStill) 0.5f else ringPulse.value
+                        drawCircle(look.go.copy(alpha = 0.55f * (1f - t)), radius = size.minDimension / 2f + 4.dp.toPx() + 14.dp.toPx() * t, style = Stroke(width = 3.dp.toPx()))
+                    }
+                }
+                .clip(CircleShape)
+                .background(if (listening) look.go else look.accent.copy(alpha = 0.18f))
+                .livingOutline(if (listening) look.go else look.accent, CircleShape)
+                .combinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Talk",
+                    onLongClickLabel = "Add note",
+                    onClick = onTalk,
+                    onLongClick = { view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onCapture() },
+                )
+                .semantics { contentDescription = if (listening) "Listening. Tap to talk, hold to add note." else "Talk. Hold to add note." },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                if (listening) "Stop" else "Talk",
+                style = LivingType.small.copy(fontSize = 13.sp),
+                color = if (listening) look.onGo else look.text,
+                maxLines = 1,
+            )
+        }
         if (words.isBlank()) LivingCompactButton("Everything") { onEverything() }
     }
 }

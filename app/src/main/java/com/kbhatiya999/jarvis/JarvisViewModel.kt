@@ -27,7 +27,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     val settings = Settings(app)
 
     var editingKey by mutableStateOf(false)
-    /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "gemini-connector", "gemini-skill", "accounts", "memory-export", "memory-convert", "setup", "active", "talking", "privacy", "advanced", "contacts", "logs", "check", "languages" (24/x: Settings' pages). */
+    /** Which screen is showing over the chat: null, "settings", "memory-login", "models", "gemini-app", "gemini-connector", "gemini-skill", "accounts", "memory-export", "setup", "active", "talking", "privacy", "advanced", "contacts", "logs", "check", "languages" (24/x: Settings' pages). */
     var screen by mutableStateOf<String?>(null)
 
     /** The screens Back returns through, last first: a page opened from a page opened from Settings goes back page by page. */

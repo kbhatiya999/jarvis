@@ -90,7 +90,7 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
                 PlaybookStep(
                     s.title + if (s.optional) " (optional)" else "", SetupRegistry.part(s.id.name).note + (if (expired.any { it.step.id in SetupRegistry.part(s.id.name).stepIds }) " Needs doing again." else "") + when (s.state) { StepState.DONE -> " Done."; StepState.SKIPPED -> " Skipped."; else -> "" },
                     content = {
-                        val go = { if (s.id == SetupStepId.CONVERT) vm.open("memory-convert", "setup") else open(s.id) }
+                        val go = { open(s.id) }
                         // 37/2.8 the one way out of the overview sits in the step's own row, so the playbook is the page's one block
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppButton(when (s.state) { StepState.DONE -> "Open again"; StepState.CURRENT -> "Continue"; else -> "Open" }, if (s.state == StepState.CURRENT) ButtonKind.Primary else ButtonKind.Open, s.state != StepState.WAITING, compact = true, onClick = go)
@@ -305,7 +305,6 @@ private fun DatabaseContent(vm: JarvisViewModel) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         when (settings.graphLayout) {
             "EMPTY" -> AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy, compact = true) { busy = true; result = "Setting up…"; setup.setUpGraph { result = it; busy = false } }
-            "OLD" -> AppButton("Convert (backup first)", ButtonKind.Open, compact = true) { vm.open("memory-convert", "setup") }
             else -> {}
         }
         if (settings.graphLayout == "OLD" || settings.graphLayout == "OTHER") AppButton("Another database", ButtonKind.Open, compact = true) { vm.open("memory-login", "setup") }

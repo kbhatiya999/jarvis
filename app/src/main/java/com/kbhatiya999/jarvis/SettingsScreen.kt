@@ -78,7 +78,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
             PrefRow(
                 "Look and fan extras",
                 "${themeSummary()}; ${if (fanOn) "extras on" else "extras off"}",
-                onClick = { vm.open("set-look", "settings") },
+                onClick = { vm.open("appearance", "settings") },
             )
             PrefRow(
                 "Your data",
@@ -90,7 +90,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
 
         Group("If something is wrong") {
             PrefRow("Something is not working", "Fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", "settings") })
-            PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-more", "settings") }, last = true)
+            PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-advanced", "settings") }, last = true)
         }
 
         PauseRow(vm) // "Stop everything" stands apart
@@ -227,7 +227,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
         Block { Text(com.kbhatiya999.jarvis.living.HEARING_TRUTH, fontSize = 14.sp, color = look.muted) }
         Group("Everything else") {
             PrefRow("Your data", "Export, recordings, chats, memory", onClick = { vm.open("privacy", "settings") }) { MemoryChip(settings) }
-            PrefRow("Advanced", "Permissions, keys, models, logs", onClick = { vm.open("set-more", "settings") })
+            PrefRow("Advanced", "Permissions, keys, models, logs", onClick = { vm.open("set-advanced", "settings") })
             PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
         }
     }
@@ -247,8 +247,7 @@ private fun SettingsSearchResults(
     val allRows = listOf(
         Triple("Memory & data", "Memory, sync, export and the phone copy", "set-memory"),
         Triple("Gemini & accounts", geminiHubSummary(settings), "set-gemini"),
-        Triple("Phone & privacy", "Permissions, talk recordings and chats kept on this phone", "set-phone"),
-        Triple("More", "Look and persona, models and keys, diagnostics", "set-more"),
+        Triple("Advanced", "Keys, models, logs, permissions, tools", "set-advanced"),
         Triple("Stop everything now", "Payment mode: pauses listening, speaking, notices and reading the screen", "settings"),
         Triple("Memory", memorySummary(settings), "memory"),
         Triple("Sync", "Waiting for Gemini, Reconnect, and Test", "gemini"),
@@ -265,7 +264,7 @@ private fun SettingsSearchResults(
         Triple("Privacy", "Talk recordings and the chats kept on this phone", "privacy"),
         Triple("Languages", languageSummary(vm), "languages"),
         Triple("Appearance", themeSummary(), "appearance"),
-        Triple("Fan extras", "A persona in a few moments; off until you turn it on", "set-look"),
+        Triple("Fan extras", "A persona in a few moments; off until you turn it on", "appearance"),
         Triple("API keys", keysSummary(models), "accounts"),
         Triple("Models", modelsSummary(models), "models"),
         Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),

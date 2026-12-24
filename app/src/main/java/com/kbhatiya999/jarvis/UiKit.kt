@@ -829,36 +829,6 @@ private val WakeIcon = navIcon("wake", "M12 3.5v8M7.4 6.8a7.5 7.5 0 1 0 9.2 0")
 /** A check mark: done. */
 private val CheckIcon = navIcon("done", "M5.5 12.5l4.2 4.2L18.5 7.5")
 
-/** Asks for a short code (digits). [onDone] gets what was typed, or null when it was cancelled. A speed bump in front of something that spends the free allowances, not security. */
-@Composable
-fun CodeDialog(title: String, message: String, wrong: Boolean, onDone: (String?) -> Unit) {
-    val look = LocalLook.current
-    var code by remember { mutableStateOf("") }
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = { onDone(null) },
-        containerColor = look.sheet,
-        titleContentColor = look.text,
-        textContentColor = look.text,
-        title = { Text(title) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(message, fontSize = 13.sp, color = look.muted)
-                androidx.compose.material3.OutlinedTextField(
-                    value = code, onValueChange = { code = it.filter(Char::isDigit).take(8) }, singleLine = true,
-                    visualTransformation = androidx.compose.ui.text.input.PasswordVisualTransformation(),
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword),
-                    isError = wrong,
-                    colors = monolithFieldColors(),
-                    shape = RoundedCornerShape(12.dp),
-                )
-                if (wrong) Text("That is not the code.", fontSize = 13.sp, color = look.red)
-            }
-        },
-        confirmButton = { AppButton("Unlock", ButtonKind.Done, enabled = code.isNotEmpty()) { onDone(code) } },
-        dismissButton = { AppButton("Cancel", ButtonKind.Text) { onDone(null) } },
-    )
-}
-
 // ---- round icon buttons for a top bar (next to the three dots)
 
 private val SearchIcon = navIcon("search", "M11 4a7 7 0 1 0 0.001 0zM16.5 16.5L21 21")
