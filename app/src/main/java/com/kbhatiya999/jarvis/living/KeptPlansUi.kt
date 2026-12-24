@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -12,6 +13,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kbhatiya999.jarvis.GeminiCoachAlarms
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.PhoneFaint
@@ -38,6 +43,7 @@ internal fun KeepPlanBox(
     initialDateLabel: String? = null,
     initialRemindAtMs: Long? = null,
     initialReminderScheduled: Boolean = false,
+    initialLevel: KeptPlan.ReminderLevel = KeptPlan.ReminderLevel.ONCE,
     heading: String = "Keep a plan on this phone",
     subtitle: String? = null,
     saveLabel: String = "Keep plan",
@@ -55,9 +61,12 @@ internal fun KeepPlanBox(
     var dateEdited by remember(existingId) { mutableStateOf(false) }
     var reminderEdited by remember(existingId) { mutableStateOf(false) }
     var selectedChoice by remember(existingId) { mutableStateOf(KeptPlan.ReminderChoice.NONE) }
+    var selectedLevel by remember(existingId, initialLevel) { mutableStateOf(initialLevel) }
+    var levelEdited by remember(existingId) { mutableStateOf(false) }
     var confirmCancel by remember(existingId) { mutableStateOf(false) }
     var refreshTick by remember(existingId) { mutableStateOf(0) }
     var error by remember(existingId) { mutableStateOf<String?>(null) }
+    val canFullScreen = rememberCanUseFullScreenIntent()
 
     val now = System.currentTimeMillis()
     val hasWords = words.trim().isNotEmpty()
@@ -190,6 +199,15 @@ internal fun KeepPlanBox(
             if (atTimeAfterDue && atTimeLabel != null) {
                 Text("$atTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
             }
+            ReminderLevelPicker(
+                selected = selectedLevel,
+                canUseFullScreen = canFullScreen,
+                onSelect = { lvl ->
+                    selectedLevel = lvl
+                    levelEdited = true
+                },
+                onOpenSettings = { GeminiCoachAlarms.openFullScreenIntentSettings(context) },
+            )
         } else if (remindOptions.hasAny) {
             LivingButtons {
                 if (dayBeforeMs != null && dayBeforeLabel != null) {
@@ -234,6 +252,17 @@ internal fun KeepPlanBox(
                 style = LivingType.small,
                 color = look.muted,
             )
+            if (selectedChoice != KeptPlan.ReminderChoice.NONE) {
+                ReminderLevelPicker(
+                    selected = selectedLevel,
+                    canUseFullScreen = canFullScreen,
+                    onSelect = { lvl ->
+                        selectedLevel = lvl
+                        levelEdited = true
+                    },
+                    onOpenSettings = { GeminiCoachAlarms.openFullScreenIntentSettings(context) },
+                )
+            }
         } else if (remindOptions.datePassed) {
             Text("That time has passed. You can still keep the plan, with no reminder.", style = LivingType.small, color = look.muted)
         }
@@ -287,6 +316,8 @@ internal fun KeepPlanBox(
                         reminderMode = mode,
                         source = KeptPlan.SOURCE_PLAN,
                         existingId = existingId,
+                        reminderLevel = selectedLevel,
+                        levelEdited = levelEdited,
                     )
                     if (saved != null) {
                         error = null
@@ -330,7 +361,9 @@ internal fun KeptPlanRow(
     var editing by remember(item.id) { mutableStateOf(false) }
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var confirmRemind by remember(item.id) { mutableStateOf(false) }
+    var pickLevel by remember(item.id) { mutableStateOf(coach?.level ?: KeptPlan.ReminderLevel.ONCE) }
     var refreshTick by remember(item.id) { mutableStateOf(0) }
+    val canFullScreen = rememberCanUseFullScreenIntent()
 
     val now = System.currentTimeMillis()
     val itemDateMs = item.dateMs
@@ -341,6 +374,15 @@ internal fun KeptPlanRow(
     val coachNeedsConfirm = coach?.needsConfirm == true
     val coachAnswer = coach?.answer
     val coachArmError = coach?.armError
+    val coachLevel = coach?.level ?: KeptPlan.ReminderLevel.ONCE
+    val coachRepeatPending = coach != null && KeptPlan.hasScheduledRepeat(
+        level = coach.level,
+        pendingRepeatAtMs = coach.pendingRepeatAtMs,
+        repeatCount = coach.repeatCount,
+        remindersUndone = coach.remindersUndone,
+        preNudgeDismissed = coach.preNudgeDismissed,
+        answer = coach.answer,
+    )
     val reminderScheduled = KeptPlan.hasScheduledReminder(
         preNudgeAtMs = coachPreAt,
         preNudgeSent = coachSent,
@@ -365,7 +407,7 @@ internal fun KeptPlanRow(
         !coachNeedsConfirm &&
         coachAnswer == null
     val reminderLabel = remember(coachPreAt) { coachPreAt?.let { PhoneFaint.formatDateLabel(it) } }
-    val statusLine = KeptPlan.reminderStateLabel(
+    val baseStatusLine = KeptPlan.reminderStateLabel(
         hasDate = itemDateMs != null,
         reminderAtLabel = reminderLabel,
         active = reminderActive,
@@ -374,6 +416,11 @@ internal fun KeptPlanRow(
         armError = coachArmError,
         isPast = reminderIsPast,
     )
+    val statusLine = if ((reminderActive || reminderScheduled || coachRepeatPending) && coachArmError == null) {
+        "$baseStatusLine \u00b7 ${coachLevel.label}"
+    } else {
+        baseStatusLine
+    }
     val futureDateMs = itemDateMs?.takeIf { it > now }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
     val rowRemindOptions = remember(futureDateMs, now / 60_000L, refreshTick) {
@@ -394,6 +441,7 @@ internal fun KeptPlanRow(
                 initialDateLabel = itemDateLabel,
                 initialRemindAtMs = coachPreAt,
                 initialReminderScheduled = reminderScheduled,
+                initialLevel = coachLevel,
                 heading = "Change plan",
                 saveLabel = "Save changes",
                 onSaved = {
@@ -431,6 +479,12 @@ internal fun KeptPlanRow(
             }
         } else if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
             Text("Pick one reminder (neither is on until tapped):", style = LivingType.small, color = look.text)
+            ReminderLevelPicker(
+                selected = pickLevel,
+                canUseFullScreen = canFullScreen,
+                onSelect = { pickLevel = it },
+                onOpenSettings = { GeminiCoachAlarms.openFullScreenIntentSettings(context) },
+            )
             if (rowAtTimeAfterDue && rowAtTimeLabel != null) {
                 Text("$rowAtTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
             }
@@ -438,7 +492,7 @@ internal fun KeptPlanRow(
                 if (rowDayBeforeMs != null && rowDayBeforeLabel != null) {
                     LivingButton("Remind me $rowDayBeforeLabel") {
                         if (rowDayBeforeMs > System.currentTimeMillis()) {
-                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowDayBeforeMs)
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowDayBeforeMs, pickLevel)
                         }
                         confirmRemind = false
                         refreshTick++
@@ -448,7 +502,7 @@ internal fun KeptPlanRow(
                 if (rowAtTimeMs != null && rowAtTimeLabel != null) {
                     LivingButton(if (rowAtTimeAfterDue) "Remind $rowAtTimeLabel (after)" else "Remind me at $rowAtTimeLabel") {
                         if (rowAtTimeMs > System.currentTimeMillis()) {
-                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowAtTimeMs)
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowAtTimeMs, pickLevel)
                         }
                         confirmRemind = false
                         refreshTick++
@@ -459,13 +513,22 @@ internal fun KeptPlanRow(
             }
         } else {
             LivingButtons {
-                if (reminderActive || reminderScheduled) {
+                if (coachRepeatPending) {
+                    LivingButton(KeptPlan.ACTION_DONE, tone = LivingTone.GO) {
+                        GeminiTalkController.doneReminder(context, item.id)
+                        onChanged()
+                    }
+                }
+                if (reminderActive || reminderScheduled || coachRepeatPending) {
                     LivingButton(KeptPlan.STOP_REMINDER) {
                         GeminiTalkController.stopReminder(context, item.id)
                         onChanged()
                     }
                 } else if (futureDateMs != null && rowRemindOptions.hasAny) {
-                    LivingButton("Set reminder") { confirmRemind = true }
+                    LivingButton("Set reminder") {
+                        pickLevel = coachLevel
+                        confirmRemind = true
+                    }
                 }
                 LivingButton("Change") { editing = true }
                 LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) { confirmDelete = true }
@@ -507,6 +570,57 @@ internal fun KeptPlansCard(
             }
             LivingButtons {
                 LivingButton("Done") { onClose() }
+            }
+        }
+    }
+}
+
+/** D-139: Checks full-screen alarm permission and refreshes when returning from phone settings. */
+@Composable
+private fun rememberCanUseFullScreenIntent(): Boolean {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var allowed by remember(context) { mutableStateOf(GeminiCoachAlarms.canUseFullScreenIntent(context)) }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                allowed = GeminiCoachAlarms.canUseFullScreenIntent(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    return allowed
+}
+
+/** D-139 (W56): Content-sized level chips ("Once", "Keep until done", "Must not miss") with plain one-line meaning. */
+@Composable
+private fun ReminderLevelPicker(
+    selected: KeptPlan.ReminderLevel,
+    canUseFullScreen: Boolean,
+    onSelect: (KeptPlan.ReminderLevel) -> Unit,
+    onOpenSettings: () -> Unit,
+) {
+    val look = LocalLook.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LivingButtons {
+            KeptPlan.ReminderLevel.entries.forEach { level ->
+                val picked = selected == level
+                LivingButton(
+                    label = level.label,
+                    primary = false,
+                    tone = if (picked) LivingTone.GO else LivingTone.NEUTRAL,
+                    icon = if (picked) "\u2713" else null,
+                ) {
+                    onSelect(level)
+                }
+            }
+        }
+        Text(selected.meaning, style = LivingType.small, color = look.muted)
+        if (selected == KeptPlan.ReminderLevel.MUST_NOT_MISS && !canUseFullScreen) {
+            Text(KeptPlan.FULL_SCREEN_NOT_ALLOWED, style = LivingType.small, color = look.amber)
+            LivingButtons {
+                LivingButton(KeptPlan.OPEN_FULL_SCREEN_SETTINGS) { onOpenSettings() }
             }
         }
     }

@@ -962,7 +962,12 @@ object GeminiTalkController {
             if (closed) {
                 GeminiCoachAlarms.cancel(app, item.id)
                 GeminiTalkStore.updateCoachItem(app, item.id) {
-                    it.copy(answer = "closed", remindersAnnounced = false)
+                    it.copy(
+                        answer = "closed",
+                        remindersAnnounced = false,
+                        pendingRepeatAtMs = null,
+                        repeatCount = KeptPlan.MAX_KEEP_REPEATS,
+                    )
                 }
                 continue
             }
@@ -995,6 +1000,9 @@ object GeminiTalkController {
                             preNudgeDismissed = false,
                             needsConfirm = proposed != null,
                             remindersAnnounced = false,
+                            repeatCount = 0,
+                            repeatBaseMs = null,
+                            pendingRepeatAtMs = null,
                             armError = null,
                         )
                     }
@@ -1090,6 +1098,8 @@ object GeminiTalkController {
         reminderMode: ReminderMode = if (remindAtMs != null) ReminderMode.SET else ReminderMode.KEEP,
         source: String = KeptPlan.SOURCE_PLAN,
         existingId: String? = null,
+        reminderLevel: KeptPlan.ReminderLevel = KeptPlan.ReminderLevel.ONCE,
+        levelEdited: Boolean = false,
     ): Faint.Item? {
         val app = context.applicationContext
         val clean = rawWords.trim()
@@ -1118,15 +1128,37 @@ object GeminiTalkController {
         val title = KeptPlan.shortTitle(clean)
         val existingCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == saved.id }
         val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
+        val effectiveLevel = if (reminderMode == ReminderMode.KEEP && !levelEdited && existingCoach != null) {
+            existingCoach.level
+        } else {
+            reminderLevel
+        }
+        val planChanged = existingCoach != null && (
+            title != existingCoach.title ||
+                savedDateMs != existingCoach.dueMs ||
+                effectiveLevel != existingCoach.level
+            )
+        val levelChangedWhilePending = existingCoach != null &&
+            reminderMode == ReminderMode.KEEP &&
+            levelEdited &&
+            effectiveLevel != existingCoach.level &&
+            !existingCoach.preNudgeSent &&
+            !existingCoach.remindersUndone &&
+            existingCoach.preNudgeAtMs != null
 
         val coachItem = when (reminderMode) {
             ReminderMode.KEEP -> {
                 if (existingCoach != null) {
+                    val cancelRepeats = planChanged && existingCoach.pendingRepeatAtMs != null
                     existingCoach.copy(
                         title = title,
                         dueMs = savedDateMs ?: existingCoach.dueMs,
                         nextStep = GeminiTalk.extractNextStep(clean, title),
                         visibility = if (PrivacyPolicy.isSensitive(null, clean)) "private" else "normal",
+                        level = effectiveLevel,
+                        repeatCount = if (cancelRepeats) KeptPlan.MAX_KEEP_REPEATS else if (planChanged) 0 else existingCoach.repeatCount,
+                        repeatBaseMs = if (planChanged) null else existingCoach.repeatBaseMs,
+                        pendingRepeatAtMs = if (planChanged) null else existingCoach.pendingRepeatAtMs,
                     )
                 } else {
                     GeminiTalk.CoachItem(
@@ -1144,6 +1176,7 @@ object GeminiTalkController {
                         createdMs = now,
                         preNudgeDismissed = false,
                         needsConfirm = false,
+                        level = KeptPlan.ReminderLevel.ONCE,
                     )
                 }
             }
@@ -1167,6 +1200,10 @@ object GeminiTalkController {
                     preNudgeDismissed = false,
                     needsConfirm = false,
                     armError = null,
+                    level = KeptPlan.ReminderLevel.ONCE,
+                    repeatCount = 0,
+                    repeatBaseMs = null,
+                    pendingRepeatAtMs = null,
                 )
             }
             ReminderMode.SET -> {
@@ -1199,6 +1236,10 @@ object GeminiTalkController {
                     preNudgeDismissed = false,
                     needsConfirm = false,
                     armError = null,
+                    level = reminderLevel,
+                    repeatCount = 0,
+                    repeatBaseMs = null,
+                    pendingRepeatAtMs = null,
                 )
             }
         }
@@ -1207,18 +1248,26 @@ object GeminiTalkController {
             ReminderMode.SET -> {
                 val targetPre = coachItem.preNudgeAtMs
                 if (targetPre != null) GeminiCoachAlarms.arm(app, coachItem)
-                else GeminiCoachAlarms.cancel(app, coachItem.id)
+                else GeminiCoachAlarms.cancel(app, coachItem.id, cancelNotification = true)
             }
-            ReminderMode.NONE -> GeminiCoachAlarms.cancel(app, coachItem.id)
+            ReminderMode.NONE -> GeminiCoachAlarms.cancel(app, coachItem.id, cancelNotification = true)
             ReminderMode.KEEP -> {
-                // Keep any existing armed alarm untouched when editing words or re-saving without changing the reminder.
+                // D-139: Changing the plan cancels pending repeats; changing only the level re-arms the pending reminder.
+                if (planChanged) GeminiCoachAlarms.cancelRepeats(app, coachItem.id)
+                if (levelChangedWhilePending) GeminiCoachAlarms.arm(app, coachItem)
             }
         }
         return saved
     }
 
-    /** W44: Explicitly sets/changes the single reminder on a kept plan (after the person saw the time stated). */
-    fun setPlanReminder(context: Context, itemId: String, dueMs: Long, remindAtMs: Long) {
+    /** W44 + D-139: Explicitly sets/changes the single reminder (and level) on a kept plan. */
+    fun setPlanReminder(
+        context: Context,
+        itemId: String,
+        dueMs: Long,
+        remindAtMs: Long,
+        level: KeptPlan.ReminderLevel = KeptPlan.ReminderLevel.ONCE,
+    ) {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
@@ -1240,6 +1289,10 @@ object GeminiTalkController {
                     remindersAnnounced = true,
                     remindersUndone = false,
                     armError = null,
+                    level = level,
+                    repeatCount = 0,
+                    repeatBaseMs = null,
+                    pendingRepeatAtMs = null,
                 )
             }
         } else if (faint != null) {
@@ -1259,19 +1312,75 @@ object GeminiTalkController {
                 createdMs = faint.createdMs,
                 preNudgeDismissed = false,
                 needsConfirm = false,
+                level = level,
+                repeatCount = 0,
+                repeatBaseMs = null,
+                pendingRepeatAtMs = null,
             ).also { GeminiTalkStore.upsertCoachItem(app, it) }
         } else {
             null
         }) ?: return
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiCoachAlarms.arm(app, updated)
     }
 
-    /** W44/W50: One-tap "Stop reminder" — cancels the alarm and marks the reminder stopped while keeping the plan itself. */
+    /** D-139: Notification/card "Done" — cancels all pending alarms & repeats and clears the notification. */
+    fun doneReminder(context: Context, itemId: String) {
+        val app = context.applicationContext
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.updateCoachItem(app, itemId) { item ->
+            item.copy(
+                preNudgeSent = true,
+                preNudgeDismissed = true,
+                postAskSent = true,
+                answer = "yes",
+                remindersAnnounced = false,
+                pendingRepeatAtMs = null,
+                armError = null,
+            )
+        }
+    }
+
+    /**
+     * D-139: Notification/card "Later" (30 minutes, moved out of quiet hours).
+     * Cancels pending repeats, resets repeat count to 0 for the new chosen time, and re-arms.
+     */
+    fun laterReminder(context: Context, itemId: String) {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val laterAt = VoiceSnapshot.nextQuietEndMs(app, now + KeptPlan.LATER_MS)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        val updated = GeminiTalkStore.updateCoachItem(app, itemId) { item ->
+            item.copy(
+                preNudgeAtMs = laterAt,
+                postAskAtMs = null,
+                preNudgeSent = false,
+                postAskSent = false,
+                preNudgeDismissed = false,
+                needsConfirm = false,
+                answer = null,
+                remindersAnnounced = true,
+                remindersUndone = false,
+                armError = null,
+                repeatCount = 0,
+                repeatBaseMs = null,
+                pendingRepeatAtMs = null,
+            )
+        } ?: return
+        GeminiCoachAlarms.arm(app, updated)
+    }
+
+    /** W44/W50/D-139: One-tap "Stop reminder" — cancels the alarm, repeats, and notification while keeping the plan. */
     fun stopReminder(context: Context, itemId: String) {
         val app = context.applicationContext
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
-            item.copy(remindersUndone = true, remindersAnnounced = false, armError = null)
+            item.copy(
+                remindersUndone = true,
+                remindersAnnounced = false,
+                pendingRepeatAtMs = null,
+                armError = null,
+            )
         }
     }
 
@@ -1293,7 +1402,7 @@ object GeminiTalkController {
     fun deleteKeptPlan(context: Context, itemId: String) {
         val app = context.applicationContext
         val deletedWords = PhoneFaint.list(app).firstOrNull { it.id == itemId }?.words
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.removeCoachItem(app, itemId)
         PhoneFaint.delete(app, itemId)
         val p = GeminiTalkStore.pending(app)
@@ -1381,6 +1490,9 @@ object GeminiTalkController {
                     answer = null,
                     remindersAnnounced = false,
                     remindersUndone = false,
+                    repeatCount = 0,
+                    repeatBaseMs = null,
+                    pendingRepeatAtMs = null,
                     armError = null,
                 )
             }
@@ -1398,16 +1510,21 @@ object GeminiTalkController {
     /** Fix #7: called from PhoneFaint when a "gemini"/"plan"-sourced item is marked "Not doing it". */
     fun onKeptNotDoing(context: Context, itemId: String) {
         val app = context.applicationContext
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) {
-            it.copy(remindersUndone = true, remindersAnnounced = false, answer = "not_doing")
+            it.copy(
+                remindersUndone = true,
+                remindersAnnounced = false,
+                pendingRepeatAtMs = null,
+                answer = "not_doing",
+            )
         }
     }
 
     /** Cheap fix: "Bring back" clears any stale reminder time so it never claims a reminder it did not re-arm. */
     fun onKeptBroughtBack(context: Context, itemId: String) {
         val app = context.applicationContext
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(
                 remindersUndone = false,
@@ -1415,6 +1532,9 @@ object GeminiTalkController {
                 preNudgeAtMs = null,
                 remindersAnnounced = false,
                 needsConfirm = false,
+                repeatCount = 0,
+                repeatBaseMs = null,
+                pendingRepeatAtMs = null,
                 armError = null,
             )
         }
@@ -1422,9 +1542,14 @@ object GeminiTalkController {
 
     fun undoReminders(context: Context, itemId: String) {
         val app = context.applicationContext
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
-            item.copy(remindersUndone = true, remindersAnnounced = false, armError = null)
+            item.copy(
+                remindersUndone = true,
+                remindersAnnounced = false,
+                pendingRepeatAtMs = null,
+                armError = null,
+            )
         }
     }
 
@@ -1435,12 +1560,15 @@ object GeminiTalkController {
     /** Fix #8: dismissing the pre-nudge card sets `preNudgeDismissed` (distinct from notification-sent). */
     fun dismissPreNudge(context: Context, itemId: String) {
         val app = context.applicationContext
-        GeminiTalkStore.updateCoachItem(app, itemId) { it.copy(preNudgeDismissed = true) }
+        GeminiCoachAlarms.cancelRepeats(app, itemId)
+        GeminiTalkStore.updateCoachItem(app, itemId) {
+            it.copy(preNudgeDismissed = true, pendingRepeatAtMs = null)
+        }
     }
 
     fun answerItem(context: Context, itemId: String, happened: Boolean) {
         val app = context.applicationContext
-        GeminiCoachAlarms.cancel(app, itemId)
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 preNudgeSent = true,
@@ -1448,6 +1576,7 @@ object GeminiTalkController {
                 postAskSent = true,
                 answer = if (happened) "yes" else "not_yet",
                 remindersAnnounced = false,
+                pendingRepeatAtMs = null,
             )
         }
     }
@@ -1480,7 +1609,7 @@ object GeminiTalkController {
         return when {
             err != null && whenLabel == null -> "${item.title}: $err"
             err != null -> "${item.title}: $err ($whenLabel)"
-            preFuture != null && whenLabel != null -> "Reminder set for ${item.title}: $whenLabel."
+            preFuture != null && whenLabel != null -> "Reminder set for ${item.title}: $whenLabel (${item.level.label})."
             whenLabel != null -> "${item.title}: Did not ring ($whenLabel)."
             else -> null
         }

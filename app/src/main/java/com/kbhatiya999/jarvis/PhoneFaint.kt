@@ -357,6 +357,10 @@ object PhoneFaint {
         return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ms))
     }
 
+    /** Clock-only time label (e.g. "9:30 PM") for "Later (9:30 PM)" actions. */
+    fun formatTimeLabel(ms: Long): String =
+        SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(ms))
+
     private fun looksDated(text: String): Boolean =
         Regex("""\b\d{1,2}[/-]\d{1,2}\b|\b\d{1,2}\b""").containsMatchIn(text)
 }

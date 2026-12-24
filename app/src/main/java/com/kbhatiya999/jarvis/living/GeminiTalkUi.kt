@@ -530,6 +530,7 @@ private fun VerdictCard(
                     initialDateLabel = existingPendingDateLabel,
                     initialRemindAtMs = existingPendingPreAt,
                     initialReminderScheduled = existingPendingScheduled,
+                    initialLevel = existingPendingCoach?.level ?: KeptPlan.ReminderLevel.ONCE,
                     heading = headline,
                     subtitle = failureText ?: detailText,
                     saveLabel = if (existingPendingFaint != null) "Save plan" else "Keep on phone",
@@ -640,13 +641,36 @@ private fun CoachCard(
             }
         }
         is GeminiTalk.CoachDecision.ShowPreNudge -> LivingCard {
+            val isPlanItem = !item.fromMemory
+            val offerLater = isPlanItem && (
+                item.level == KeptPlan.ReminderLevel.KEEP_UNTIL_DONE ||
+                    item.level == KeptPlan.ReminderLevel.MUST_NOT_MISS
+                )
+            val laterAt = remember(now / 60_000L) {
+                VoiceSnapshot.nextQuietEndMs(context, now + KeptPlan.LATER_MS)
+            }
+            val laterLabel = remember(laterAt) { KeptPlan.laterLabel(PhoneFaint.formatTimeLabel(laterAt)) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Reminder: ${decision.title}", style = LivingType.title, color = look.text)
+                if (isPlanItem) {
+                    Text(item.level.label, style = LivingType.small, color = look.muted)
+                }
                 if (decision.nextStep.isNotBlank() && decision.nextStep != decision.title) {
                     Text("Next step: ${decision.nextStep}", style = LivingType.body, color = look.muted)
                 }
                 LivingButtons {
-                    LivingButton("Got it", primary = true) { GeminiTalkController.dismissPreNudge(context, decision.itemId) }
+                    if (isPlanItem) {
+                        LivingButton(KeptPlan.ACTION_DONE, primary = true, tone = LivingTone.GO) {
+                            GeminiTalkController.doneReminder(context, decision.itemId)
+                        }
+                        if (offerLater) {
+                            LivingButton(laterLabel) {
+                                GeminiTalkController.laterReminder(context, decision.itemId)
+                            }
+                        }
+                    } else {
+                        LivingButton("Got it", primary = true) { GeminiTalkController.dismissPreNudge(context, decision.itemId) }
+                    }
                     if (!item.remindersUndone) {
                         LivingButton(KeptPlan.STOP_REMINDER) { GeminiTalkController.stopReminder(context, decision.itemId) }
                     }

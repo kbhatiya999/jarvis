@@ -1,8 +1,11 @@
 package com.kbhatiya999.jarvis
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import com.kbhatiya999.jarvis.domain.FullScreenRule
+import com.kbhatiya999.jarvis.domain.KeptPlan
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
@@ -51,16 +54,31 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val due = intent.getBooleanExtra(EXTRA_DUE, false)
         val finishedMode = intent.getBooleanExtra(EXTRA_FINISHED, false)
+        val planAlarm = intent.getBooleanExtra(EXTRA_PLAN_ALARM, false)
         val kind = when {
             finishedMode -> FullScreenRule.Kind.FINISHED
-            due -> FullScreenRule.Kind.DUE
+            due || planAlarm -> FullScreenRule.Kind.DUE
             else -> FullScreenRule.Kind.ASKED
         }
         val sensitive = intent.getBooleanExtra(EXTRA_SENSITIVE, false)
-        FanExtras.whyPlain(this, kind, sensitive)?.let { why ->
-            if (!due && !finishedMode) Toast.makeText(this, why, Toast.LENGTH_LONG).show()
-            finish()
-            return
+        val itemId = intent.getStringExtra(EXTRA_ITEM)
+        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
+        if (planAlarm) {
+            // D-139: Explicitly chosen "Must not miss" alarm — never blocked by Fan extras,
+            // but strictly silent during calls, driving/car mode, Do Not Disturb, Payment mode, silence, or quiet hours.
+            val env = GeminiCoachAlarms.readEnvironment(this)
+            if (KeptPlan.shouldDefer(env) || KeptPlan.shouldStayQuiet(env)) {
+                GeminiCoachAlarms.silenceToQuiet(this, itemId, notificationId)
+                finish()
+                return
+            }
+            GeminiCoachAlarms.attachAlarmActivity(this, itemId)
+        } else {
+            FanExtras.whyPlain(this, kind, sensitive)?.let { why ->
+                if (!due && !finishedMode) Toast.makeText(this, why, Toast.LENGTH_LONG).show()
+                finish()
+                return
+            }
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
@@ -71,32 +89,71 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         ThemeStore.init(this)
-        FanExtras.took(this, kind)
+        if (!planAlarm) FanExtras.took(this, kind)
         val jarvis = AndroidPlatform.jarvis(this)
         val plugin = jarvis.memory.settings.activePersonaPlugin()
-        // 145/5.2 asked when the screen is shown, not when the notice was posted
-        val hidden = sensitive && getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        // 145/5.2 asked when the screen is shown, not when the notice was posted.
+        // D-139: Lock screen shows NO plan words even for non-sensitive plan reminders.
+        val isLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        val hidden = sensitive && isLocked
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
+        val planPreview = if (planAlarm && isLocked) {
+            PrivacyPolicy.lockScreenPreview(
+                sensitive = sensitive,
+                ordinaryTitle = "Reminder",
+                ordinaryText = "Unlock to see details",
+            )
+        } else {
+            null
+        }
         val headline = when {
+            planPreview != null -> planPreview.title
             hidden -> "Important reminder"
             finishedMode -> "✓ Finished: $title"
             else -> title
         }
-        val body = if (hidden) "" else intent.getStringExtra(EXTRA_BODY).orEmpty()
-        val itemId = intent.getStringExtra(EXTRA_ITEM)
-        val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
-        val art = PersonaPacks.art(this, plugin.id, PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE)).key)
+        val body = when {
+            planPreview != null -> planPreview.text
+            hidden -> ""
+            else -> intent.getStringExtra(EXTRA_BODY).orEmpty()
+        }
+        val laterLabel = intent.getStringExtra(EXTRA_LATER_LABEL)?.takeIf { it.isNotBlank() }
+            ?: KeptPlan.laterLabel(
+                PhoneFaint.formatTimeLabel(
+                    VoiceSnapshot.nextQuietEndMs(this, System.currentTimeMillis() + KeptPlan.LATER_MS),
+                ),
+            )
+        val showArt = !planAlarm || FanExtras.on(this)
+        val art = if (showArt) PersonaPacks.art(this, plugin.id, PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE)).key) else null
         fun clear() { if (notificationId != 0) getSystemService(NotificationManager::class.java).cancel(notificationId) }
 
         setContent {
             MaterialTheme(colorScheme = Ui.palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     var ready by remember { mutableStateOf(false) }
+                    if (planAlarm) {
+                        BackHandler {
+                            GeminiCoachAlarms.silenceToQuiet(this@FullScreenPersonaAlertActivity, itemId, notificationId)
+                            finish()
+                        }
+                        DisposableEffect(Unit) {
+                            onDispose {
+                                GeminiCoachAlarms.detachAlarmActivity(this@FullScreenPersonaAlertActivity)
+                            }
+                        }
+                    }
                     LaunchedEffect(Unit) {
                         delay(500) // a tap already on its way does nothing
                         ready = true
-                        if (finishedMode) { delay(4_000); finish() }
-                        else if (due) { delay(60_000); finish() }
+                        when {
+                            planAlarm -> {
+                                delay(KeptPlan.ALARM_RING_DURATION_MS)
+                                GeminiCoachAlarms.silenceToQuiet(this@FullScreenPersonaAlertActivity, itemId, notificationId)
+                                finish()
+                            }
+                            finishedMode -> { delay(4_000); finish() }
+                            due -> { delay(60_000); finish() }
+                        }
                     }
                     Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -105,19 +162,54 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                         Text(headline, fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ui.Text)
                         if (body.isNotBlank() && body != headline) Text(body, fontSize = 16.sp, color = Ui.Text)
                         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AppButton("Close", ButtonKind.Text) { if (ready) finish() }
-                            if (due) comeBack(System.currentTimeMillis()).first().let { (label, at) ->
-                                AppButton("Not now: $label", ButtonKind.Secondary) {
+                            if (planAlarm && itemId != null) {
+                                AppButton(KeptPlan.STOP_REMINDER, ButtonKind.Text) {
                                     if (!ready) return@AppButton
-                                    jarvis.agent.timedReminders.armForStep(title, at, null, "stage-snooze")
-                                    clear()
+                                    sendBroadcast(
+                                        Intent(this@FullScreenPersonaAlertActivity, ReminderActionReceiver::class.java)
+                                            .setAction(GeminiCoachAlarms.ACTION_STOP)
+                                            .putExtra(GeminiCoachAlarms.EXTRA_ITEM_ID, itemId)
+                                            .putExtra(ReminderActions.EXTRA_NOTIFICATION_ID, notificationId),
+                                    )
                                     finish()
                                 }
-                            }
-                            if (due && itemId != null) AppButton("Done", ButtonKind.Done) {
-                                if (!ready) return@AppButton
-                                sendBroadcast(ReminderActions.doneIntent(this@FullScreenPersonaAlertActivity, itemId, notificationId))
-                                finish()
+                                AppButton(laterLabel, ButtonKind.Secondary) {
+                                    if (!ready) return@AppButton
+                                    sendBroadcast(
+                                        Intent(this@FullScreenPersonaAlertActivity, ReminderActionReceiver::class.java)
+                                            .setAction(GeminiCoachAlarms.ACTION_LATER)
+                                            .putExtra(GeminiCoachAlarms.EXTRA_ITEM_ID, itemId)
+                                            .putExtra(ReminderActions.EXTRA_NOTIFICATION_ID, notificationId),
+                                    )
+                                    finish()
+                                }
+                                if (!hidden) {
+                                    AppButton(KeptPlan.ACTION_DONE, ButtonKind.Done) {
+                                        if (!ready) return@AppButton
+                                        sendBroadcast(
+                                            Intent(this@FullScreenPersonaAlertActivity, ReminderActionReceiver::class.java)
+                                                .setAction(GeminiCoachAlarms.ACTION_DONE)
+                                                .putExtra(GeminiCoachAlarms.EXTRA_ITEM_ID, itemId)
+                                                .putExtra(ReminderActions.EXTRA_NOTIFICATION_ID, notificationId),
+                                        )
+                                        finish()
+                                    }
+                                }
+                            } else {
+                                AppButton("Close", ButtonKind.Text) { if (ready) finish() }
+                                if (due) comeBack(System.currentTimeMillis()).first().let { (label, at) ->
+                                    AppButton("Not now: $label", ButtonKind.Secondary) {
+                                        if (!ready) return@AppButton
+                                        jarvis.agent.timedReminders.armForStep(title, at, null, "stage-snooze")
+                                        clear()
+                                        finish()
+                                    }
+                                }
+                                if (due && itemId != null) AppButton("Done", ButtonKind.Done) {
+                                    if (!ready) return@AppButton
+                                    sendBroadcast(ReminderActions.doneIntent(this@FullScreenPersonaAlertActivity, itemId, notificationId))
+                                    finish()
+                                }
                             }
                         }
                     }
@@ -135,6 +227,8 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         const val EXTRA_FINISHED = "finished"
         const val EXTRA_ITEM = "item"
         const val EXTRA_NOTIFICATION = "notification"
+        const val EXTRA_PLAN_ALARM = "plan_alarm"
+        const val EXTRA_LATER_LABEL = "later_label"
 
         /** T120 Finished full screen after completing a project; unlocked only, leaves by itself after 4 s. */
         fun finished(context: Context, title: String): Intent =
@@ -157,5 +251,22 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         fun due(context: Context, title: String, body: String, sensitive: Boolean, itemId: String?, notificationId: Int): Intent =
             intent(context, PersonaGifPurpose.URGENCY_NUDGE, title, body)
                 .putExtra(EXTRA_DUE, true).putExtra(EXTRA_SENSITIVE, sensitive).putExtra(EXTRA_ITEM, itemId).putExtra(EXTRA_NOTIFICATION, notificationId)
+
+        /** D-139: An explicitly chosen "Must not miss" plan reminder alarm (reuses this screen). */
+        fun planAlarm(
+            context: Context,
+            title: String,
+            body: String,
+            sensitive: Boolean,
+            itemId: String,
+            notificationId: Int,
+            laterLabel: String,
+        ): Intent =
+            intent(context, PersonaGifPurpose.URGENCY_NUDGE, title, body)
+                .putExtra(EXTRA_PLAN_ALARM, true)
+                .putExtra(EXTRA_SENSITIVE, sensitive)
+                .putExtra(EXTRA_ITEM, itemId)
+                .putExtra(EXTRA_NOTIFICATION, notificationId)
+                .putExtra(EXTRA_LATER_LABEL, laterLabel)
     }
 }

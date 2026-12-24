@@ -570,6 +570,14 @@ object GeminiTalk {
         val needsConfirm: Boolean = false,
         /** Non-null when notifications are off, channel is muted, or scheduling failed. */
         val armError: String? = null,
+        /** D-139 (W56): Person-chosen reminder level. Older stored items decode as [KeptPlan.ReminderLevel.ONCE]. */
+        val level: KeptPlan.ReminderLevel = KeptPlan.ReminderLevel.ONCE,
+        /** D-139: Number of "Keep until done" repeats already sent for the current chosen time (0..2). */
+        val repeatCount: Int = 0,
+        /** D-139: Epoch ms of the first fire for the current chosen time (anchors +10m and +30m repeats). */
+        val repeatBaseMs: Long? = null,
+        /** D-139: Persisted epoch ms of the next pending repeat alarm so repeats survive reboot. */
+        val pendingRepeatAtMs: Long? = null,
     )
 
     data class CoachContext(
@@ -695,10 +703,19 @@ object GeminiTalk {
      */
     fun trimCoachItems(items: List<CoachItem>, maxInactive: Int = 30): List<CoachItem> {
         val (pending, inactive) = items.partition { item ->
-            item.preNudgeAtMs != null &&
+            val pendingInitial = item.preNudgeAtMs != null &&
                 !item.preNudgeSent &&
                 !item.remindersUndone &&
                 item.answer == null
+            val pendingRepeat = KeptPlan.hasScheduledRepeat(
+                level = item.level,
+                pendingRepeatAtMs = item.pendingRepeatAtMs,
+                repeatCount = item.repeatCount,
+                remindersUndone = item.remindersUndone,
+                preNudgeDismissed = item.preNudgeDismissed,
+                answer = item.answer,
+            )
+            pendingInitial || pendingRepeat
         }
         return (pending + inactive.sortedByDescending { it.createdMs }.take(maxInactive))
             .sortedByDescending { it.createdMs }
@@ -716,6 +733,24 @@ object GeminiTalk {
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return false
         if (item.preNudgeSent || item.preNudgeDismissed) return false
         return preAt >= due || ctx.nowMs < due
+    }
+
+    /**
+     * D-139: Ring-time check for a "Keep until done" repeat buzz (at most [KeptPlan.MAX_KEEP_REPEATS] per chosen time).
+     */
+    fun canFireRepeat(item: CoachItem, ctx: CoachContext): Boolean {
+        if (!KeptPlan.hasScheduledRepeat(
+                level = item.level,
+                pendingRepeatAtMs = item.pendingRepeatAtMs,
+                repeatCount = item.repeatCount,
+                remindersUndone = item.remindersUndone,
+                preNudgeDismissed = item.preNudgeDismissed,
+                answer = item.answer,
+            )
+        ) return false
+        if (item.needsConfirm) return false
+        if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return false
+        return true
     }
 
     /** Lock-screen-safe preview reusing [PrivacyPolicy]. */
@@ -748,6 +783,10 @@ object GeminiTalk {
             if (item.preNudgeDismissed) "1" else "0",
             if (item.needsConfirm) "1" else "0",
             esc(item.armError.orEmpty()),
+            item.level.key,
+            item.repeatCount.coerceIn(0, KeptPlan.MAX_KEEP_REPEATS).toString(),
+            item.repeatBaseMs?.toString().orEmpty(),
+            item.pendingRepeatAtMs?.toString().orEmpty(),
         ).joinToString("\t")
     }
 
@@ -779,6 +818,10 @@ object GeminiTalk {
                 preNudgeDismissed = p.getOrNull(16) == "1",
                 needsConfirm = p.getOrNull(17) == "1",
                 armError = p.getOrNull(18)?.let(::unesc)?.takeIf { it.isNotEmpty() },
+                level = KeptPlan.ReminderLevel.fromKey(p.getOrNull(19)),
+                repeatCount = p.getOrNull(20)?.toIntOrNull()?.coerceIn(0, KeptPlan.MAX_KEEP_REPEATS) ?: 0,
+                repeatBaseMs = p.getOrNull(21)?.toLongOrNull(),
+                pendingRepeatAtMs = p.getOrNull(22)?.toLongOrNull(),
             )
         }.toList()
     }

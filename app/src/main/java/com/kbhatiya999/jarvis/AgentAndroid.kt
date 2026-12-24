@@ -167,8 +167,11 @@ class AgentAlarmReceiver : BroadcastReceiver() {
         if (id.startsWith(LeaveAlarms.RETRY_PREFIX)) { LeaveAlarms.fire(context, id, isRetry = true); return }
         // 145/40.51 Faint dates ring as a fixed, no-model notice even in Payment mode so a date is never silently held.
         if (id.startsWith(FaintAlarms.PREFIX)) { FaintAlarms.fire(context, id); return }
-        // W33: Coaching pre-nudge / post-ask alarms for Gemini hand-off items (quiet/payment/containment checked inside fire).
-        if (id.startsWith(GeminiCoachAlarms.PREFIX_PRE) || id.startsWith(GeminiCoachAlarms.PREFIX_POST)) {
+        // W33 + D-139: Coaching pre-nudge / post-ask / keep-until-done repeat alarms (quiet/payment/call/car/DND checked inside fire).
+        if (id.startsWith(GeminiCoachAlarms.PREFIX_PRE) ||
+            id.startsWith(GeminiCoachAlarms.PREFIX_POST) ||
+            id.startsWith(GeminiCoachAlarms.PREFIX_REPEAT)
+        ) {
             GeminiCoachAlarms.fire(context, id)
             return
         }
