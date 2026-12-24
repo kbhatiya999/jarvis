@@ -142,6 +142,10 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         fun clear() { if (notificationId != 0) getSystemService(NotificationManager::class.java).cancel(notificationId) }
 
         setContent {
+            // Without this the buttons take the dark look on a light screen and "Stop reminder" is white on white.
+            androidx.compose.runtime.CompositionLocalProvider(
+                com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.plain(),
+            ) {
             MaterialTheme(colorScheme = Ui.palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     var ready by remember { mutableStateOf(false) }
@@ -251,6 +255,7 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

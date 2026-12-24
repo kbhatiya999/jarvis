@@ -922,3 +922,8 @@ After the second review: repeat taps compare the full kept words (not the first 
   - **(8) Phone silent switch:** `PlanAlarmService` plays on `USAGE_ALARM`, which intentionally follows the phone's alarm volume rather than the ringer mute switch (still strictly silenced in Do Not Disturb, calls, car mode, Payment mode, Jarvis silence, and quiet hours).
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero new tests; `ios/` untouched; no build/test/adb run.
 - Not compiled, not tested.
+
+### 145/40.100 Full-screen alarm buttons readable on the light theme
+
+- `FullScreenPersonaAlertActivity` now provides `LocalLook` (`LivingLook.plain()`). Without it the buttons took the dark look, so **Stop reminder** was white on the white screen (seen on the emulator).
+
