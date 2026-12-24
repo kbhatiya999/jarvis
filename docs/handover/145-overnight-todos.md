@@ -849,3 +849,10 @@ After the second review: repeat taps compare the full kept words (not the first 
   - Renamed `KeptPlan.STOP_THIS` (`"Stop this"`) to `KeptPlan.STOP_REMINDER` (`"Stop reminder"`) across all reminder cards and the notification action (leaving **Stop this plan** in `StepPlanView.kt` untouched). Updated comments in `GeminiTalkStore.kt` and `ReminderActionReceiver.kt`.
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero new tests; `ios/` untouched; no build/test/adb run.
 - Not compiled, not tested.
+
+### 145/40.94 Persist verdict-card kept plan across app restarts (W49)
+
+- **Persisted card-kept state (`GeminiTalkStore.kt`):** Added `PendingTalk.keptInCard` (`KEY_PENDING_KEPT_IN_CARD`, default `false`) and `GeminiTalkController.markPendingKept(context, attemptId, item)` to persist `keptItemId`, `wordsKept = true`, `datesKept`, and `keptInCard = true` when the card's `KeepPlanBox` saves (guarded by `attemptId`). Cleared on `deleteKeptPlan` and `clearPending`; reset to `keptInCard = false` on every new `startTalk` so new hand-offs (including retries) never inherit it.
+- **UI (`living/GeminiTalkUi.kt`):** Replaced `remember(attemptId)` `keptItemId` in `VerdictCard` with `pending.keptItemId` gated by `pending.keptInCard` (and verified against `PhoneFaint` excluding `NOT_DOING`).
+- Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero new tests; `ios/` untouched; no build/test/adb run.
+- Not compiled, not tested.

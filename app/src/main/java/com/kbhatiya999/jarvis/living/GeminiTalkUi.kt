@@ -269,6 +269,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     attemptId = pending.attemptId,
                     initialWords = if (wordsStillKept) pending.words else "",
                     pendingKeptId = pending.keptItemId,
+                    keptInCard = pending.keptInCard,
                     appInstalled = appInstalled,
                     shownNotice = shownNotice,
                     setupNotice = verdictSetupNotice,
@@ -381,6 +382,7 @@ private fun VerdictCard(
     attemptId: String,
     initialWords: String,
     pendingKeptId: String?,
+    keptInCard: Boolean,
     appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
@@ -393,15 +395,16 @@ private fun VerdictCard(
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
-    var keptItemId by remember(attemptId) { mutableStateOf<String?>(null) }
     val canKeepHere = verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK
-    val keptItem = remember(keptItemId, faintRev) {
-        keptItemId?.let { id ->
-            PhoneFaint.list(context).firstOrNull { it.id == id && it.state != Faint.State.NOT_DOING }
+    val keptItem = remember(pendingKeptId, keptInCard, faintRev) {
+        if (keptInCard && pendingKeptId != null) {
+            PhoneFaint.list(context).firstOrNull { it.id == pendingKeptId && it.state != Faint.State.NOT_DOING }
+        } else {
+            null
         }
     }
-    val keptCoach = remember(keptItemId, talkRev) {
-        keptItemId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
+    val keptCoach = remember(keptItem?.id, talkRev) {
+        keptItem?.id?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
     }
     val keptOnPhone = canKeepHere && keptItem != null
     val headlineColor = when {
@@ -454,11 +457,6 @@ private fun VerdictCard(
                     item = keptItem,
                     coach = keptCoach,
                     showKeptPrefix = false,
-                    onChanged = {
-                        if (PhoneFaint.list(context).none { it.id == keptItem.id && it.state != Faint.State.NOT_DOING }) {
-                            keptItemId = null
-                        }
-                    },
                 )
                 keptMemoryLines.forEach { line ->
                     Text(line, style = LivingType.small, color = look.muted)
@@ -492,7 +490,7 @@ private fun VerdictCard(
                         initialReminderScheduled = existingPendingScheduled,
                         heading = "Keep your plan and dates here",
                         saveLabel = if (existingPendingFaint != null) "Save plan" else "Keep on phone",
-                        onSaved = { saved -> keptItemId = saved.id },
+                        onSaved = { saved -> GeminiTalkController.markPendingKept(context, attemptId, saved) },
                     )
                 }
             }

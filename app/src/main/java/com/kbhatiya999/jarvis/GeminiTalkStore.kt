@@ -53,6 +53,7 @@ object GeminiTalkStore {
     private const val KEY_PENDING_WORDS_KEPT = "pending_words_kept"
     private const val KEY_PENDING_DATES_KEPT = "pending_dates_kept"
     private const val KEY_PENDING_KEPT_ID = "pending_kept_id"
+    private const val KEY_PENDING_KEPT_IN_CARD = "pending_kept_in_card"
     private const val KEY_SIGNED_OUT_IGNORED_DAY = "signed_out_home_ignored_day"
     private const val KEY_SIGNED_OUT_RETURNED_DAY = "signed_out_home_returned_day"
     private const val KEY_SIGNED_OUT_IGNORE_COUNT = "signed_out_home_ignore_count"
@@ -82,6 +83,7 @@ object GeminiTalkStore {
         val wordsKept: Boolean = false,
         val datesKept: Boolean = false,
         val keptItemId: String? = null,
+        val keptInCard: Boolean = false,
     )
 
     private fun prefs(context: Context) =
@@ -214,6 +216,7 @@ object GeminiTalkStore {
             wordsKept = p.getBoolean(KEY_PENDING_WORDS_KEPT, false),
             datesKept = p.getBoolean(KEY_PENDING_DATES_KEPT, false),
             keptItemId = p.getString(KEY_PENDING_KEPT_ID, null)?.takeIf { it.isNotBlank() },
+            keptInCard = p.getBoolean(KEY_PENDING_KEPT_IN_CARD, false),
         )
     }
 
@@ -237,6 +240,7 @@ object GeminiTalkStore {
                 .putBoolean(KEY_PENDING_DATES_KEPT, state.datesKept)
             if (!state.keptItemId.isNullOrBlank()) edit.putString(KEY_PENDING_KEPT_ID, state.keptItemId)
             else edit.remove(KEY_PENDING_KEPT_ID)
+            edit.putBoolean(KEY_PENDING_KEPT_IN_CARD, state.keptInCard)
             if (state.baselineVersion != null) edit.putLong(KEY_PENDING_BASE_VER, state.baselineVersion)
             else edit.remove(KEY_PENDING_BASE_VER)
             if (state.latestVersion != null) edit.putLong(KEY_PENDING_LATEST_VER, state.latestVersion)
@@ -268,6 +272,7 @@ object GeminiTalkStore {
                 .putBoolean(KEY_PENDING_WORDS_KEPT, false)
                 .putBoolean(KEY_PENDING_DATES_KEPT, false)
                 .remove(KEY_PENDING_KEPT_ID)
+                .remove(KEY_PENDING_KEPT_IN_CARD)
                 .remove(KEY_PENDING_LATEST_VER)
                 .remove(KEY_PENDING_NOTICE)
                 .remove(KEY_PENDING_ARRIVED)
@@ -669,6 +674,7 @@ object GeminiTalkController {
                     wordsKept = wordsKept,
                     datesKept = datesKept,
                     keptItemId = keptItemId,
+                    keptInCard = false,
                 )
                 GeminiTalkStore.savePending(app, pending)
                 JarvisLog.i("GeminiTalk", "launched attempt=$attemptId channel=${decision.chosen} hasWords=${words.isNotBlank()} baseVer=$baseVersion")
@@ -1269,6 +1275,20 @@ object GeminiTalkController {
         }
     }
 
+    /** W49 (145/40.94): Persists the plan kept from the result card's box on its pending hand-off so it survives restarts. */
+    fun markPendingKept(context: Context, attemptId: String, item: Faint.Item) {
+        val app = context.applicationContext
+        if (attemptId.isBlank()) return
+        GeminiTalkStore.updatePendingIfMatch(app, attemptId) { p ->
+            p.copy(
+                keptItemId = item.id,
+                wordsKept = true,
+                datesKept = item.dateMs != null,
+                keptInCard = true,
+            )
+        }
+    }
+
     /** W46: Explicitly deletes a kept plan from `PhoneFaint`, `GeminiTalkStore`, cancels its alarm, and clears `wordsKept` if pending referred to it. */
     fun deleteKeptPlan(context: Context, itemId: String) {
         val app = context.applicationContext
@@ -1286,7 +1306,7 @@ object GeminiTalkController {
                 )
             if (sameKept) {
                 GeminiTalkStore.updatePendingIfMatch(app, p.attemptId) {
-                    it.copy(wordsKept = false, datesKept = false, keptItemId = null)
+                    it.copy(wordsKept = false, datesKept = false, keptItemId = null, keptInCard = false)
                 }
             }
         }
