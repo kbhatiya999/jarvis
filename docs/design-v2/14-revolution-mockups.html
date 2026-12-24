@@ -64,7 +64,7 @@ s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
 @media(prefers-reduced-motion:reduce){*,*:after{animation:none!important}.strike:after{width:100%}}
 </style></head><body>
 <h1>A note and a press</h1>
-<p class="intro">Invented data. White by default. Green underline: a word you can touch. Dashed blue: faint, waiting for your Yes. Grey circle: where the thumb is. Reworked after the proxy's verdict on gestures and notices.</p>
+<p class="intro">Invented data. White by default. Touch anything to <a href="#whats">ask what it is</a>. Dashed blue: faint, waiting for your Yes. Grey circle: where the thumb is. Reworked after the proxy's verdict on gestures and notices.</p>
 
 <h2>Handling the thing itself</h2>
 <p class="intro">Every move also works by one tap on the same thing and by screen reader actions. Nothing happens until you lift.</p>
@@ -78,7 +78,7 @@ s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
 <figure data-bar data-c="<b>Amounts: say it or type it.</b> No slider.">
 <div class="n"><div class="big">How much did Anil pay back?</div><div class="field">300|</div><div class="a r"><i>All 500</i><i>Nothing</i><i>Say it</i><i class="y">Keep</i></div></div></figure>
 
-<figure data-bar data-c="<b>Tap a line for when and who.</b> No dragging onto anything.">
+<figure data-bar data-c="<b>When and who are on a line's back.</b> No dragging onto anything.">
 <div class="n"><div class="big">Ring the painter</div><div class="a r"><i>Done</i><i>Not until…</i><i>Ask Meera</i></div><div class="a r"><i>Tonight</i><i>Saturday</i><i>type or say</i></div></div></figure>
 
 <figure data-bar data-c="<b>A time can be turned like a wheel</b>, tapped, or typed. Not yet judged.">
@@ -197,6 +197,37 @@ s,.d{color:var(--dim)}.g{color:var(--go)}.c{color:var(--care)}
 
 <figure data-bar data-c="<b>Waking.</b> One line, not seven notices. Nothing is called late.">
 <div class="n"><div class="hero">Repaint is back.</div><div class="k">Start with: measure two walls<small>was 12 January</small></div><div class="a r"><i>Not until…</i><i class="y">Open it</i></div></div></figure>
+</div>
+
+<h2 id="whats">What is this? Every thing has a back</h2>
+<p class="intro">Touch anything and it turns over. Three lines: must you, what it is and what it is part of, where it came from and why now. Touching never changes anything. Not judged.</p>
+<div class="row">
+<figure data-bar data-c="<b>Touched a line.</b> The answer opens where the line was. Nothing is loaded or thought up.">
+<div class="n"><div class="k">Ring the dentist</div><div class="thing"><div class="big c">Yes. Pay by 20 January.</div><p>A bill, 4,200 for scaffold hire<small>in Hall repaint, in Home</small></p><p>You said, 2 March: "scaffold, four two, by the twentieth"<small>Showing because it is due in 3 days.</small></p><div class="a"><i class="y">Paid</i><i>Wrong</i><i>Get rid</i><i>Not now</i><i>Ask</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>An idea never looks like something you owe.</b> No outline, no date, no ring.">
+<div class="n"><div class="k faint"><small>Idea: photograph the damp before Ravi comes</small><div class="big">No. My idea, not yours.</div><p>For Loft damp, in Home</p><p><small>Why now: Ravi is coming on Friday.</small></p><div class="a"><i>Make it mine</i><i>Wrong</i><i>Get rid</i><i>Not now</i><i>Ask</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>It does not know,</b> and says so.">
+<div class="n"><div class="thing"><div class="big">You haven't decided.</div><p>"Cap"<small>Not part of anything.</small></p><p><b>I don't know where this came from.</b><small>It was here before I kept that. Showing because it is still undecided.</small></p><div class="a"><i>Wrong</i><i>Get rid</i><i>Not now</i><i>Ask</i></div></div></div></figure>
+
+<figure data-c="<b>A ring you don't recognise.</b> The lines are already in the opened card.">
+<div class="clock"><span>9:00</span></div><div class="n top shade"><div class="nt care"><div class="h"><span>Jarvis · warning</span></div><div class="big">Passport runs out 3 June</div><p><b>You haven't decided.</b> A document of yours, in Family.</p><small>From your passport photo, 9 January. Warning now: under 6 months left.</small><div class="a"><i class="y">Plan it</i><i>Not now</i><i>What's this?</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>Get rid of a warning</b> quiets the warning. The cause stays.">
+<div class="n"><div class="k"><div class="big">Warning off.</div><p><b>Your passport still runs out on 3 June.</b></p><div class="a r"><i>Undo</i></div></div></div></figure>
+
+<figure data-bar data-c="<b>Wrong:</b> touch the wrong line, or say it. Your own words are never rewritten.">
+<div class="n"><div class="big">Which bit is wrong?</div><div class="k"><s>Yes. Pay by 20 January.</s><div class="big">By 27 January</div></div><div class="k">In Hall repaint</div><div class="k">It's not mine at all</div><div class="k"><small>You said, 2 March: "scaffold, four two, by the twentieth"</small></div><div class="a r"><i>Cancel</i><i class="y">Yes, the 27th</i></div></div></figure>
+
+<figure data-c="<b>Hold it and ask.</b> Extra words from a model are boxed apart and labelled.">
+<div class="app"></div><div class="sheet"><div class="thing" style="outline:3px solid var(--go)"><b class="c">Yes. Pay by 20 January.</b><small>Scaffold hire, 4,200, in Hall repaint</small></div><div class="big">"What happens if I'm late?"</div><div class="k faint"><small><b>Extra, worded by AI. May be wrong.</b> Sent to Google; the amount was swapped.</small>I don't have the hire firm's terms. Ring them to ask.</div></div></figure>
+
+<figure data-bar data-c="<b>Touch a word or mark.</b> One fixed line, from the built-in list.">
+<div class="n"><div class="thing shut"><div class="big">Hall repaint</div><p><b>Back in March. <span class="w">2 still ringing</span></b></p></div><div class="k"><b>"Still ringing"</b><small>Things inside that would cost you if missed. They ring although the rest sleeps.</small></div></div></figure>
+
+<figure data-c="<b>Locked.</b> Nothing private on the back.">
+<div class="n top lockbg"><div class="time">9:00</div><div class="nt"><b>Important reminder</b><small>Unlock to see what this is.</small></div></div></figure>
 </div>
 
 <h2>Talk, photo, and what leaves</h2>

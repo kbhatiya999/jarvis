@@ -41,7 +41,7 @@
 
 **Jarvis leaves you a note, comes when you call, and has already chewed everything. You only say yes, fix it, or drop it.**
 
-1. **The note.** One page written to you. Touch underlined words to act.
+1. **The note.** One page written to you. Touch anything to ask what it is, and act from there ([What is this?](#what-is-this-every-thing-has-a-back-2026-12-24-not-judged)).
 2. **Faint and dark.** Whatever it hears or sees arrives **already worked out, in faint dotted writing**. It turns dark only when you say Yes, never by waiting. Touch any one faint word to fix just that. A changed fact is written over the struck old one.
 3. **Talk, type or photograph** from the note, its notification's reply box, one tile or the widget. Typing finds as you type.
 4. **Size of the day.** Short (one sentence), Usual, Long. Choosing hides reading and moves nothing.
@@ -70,13 +70,13 @@ You handle the thing itself. Buttons stay as the second way, not the only one.
 
 | Move | What it does | Tap and screen reader way |
 |---|---|---|
-| Strike through a line | Done, with Undo beside it | Tap the line: Done. A custom action. |
+| Strike through a line | Done, with Undo beside it | Tap the line, then Done. A custom action. |
 | Hold a finger and speak | Shows "I heard: make it Friday" and waits for Yes | Say its name |
 | Turn a time like a wheel (not judged) | New time, notches you feel | Named steps or typing; announced as a slider |
 | A card changes to its receipt | Three answers, then receipt with Undo | The new state is announced |
 | Slide a knob to the end (not judged) | Delete for good only | Two-step confirm |
 
-Accepting a proposal is **Yes**. Amounts are **said or typed**. A line's times and people appear when you tap it. Tracing, the amount slider and dragging onto things were rejected and are gone.
+Accepting a proposal is **Yes**. Amounts are **said or typed**. A line's times and people are on its back. Tracing, the amount slider and dragging onto things were rejected and are gone.
 
 **Rules that stop accidents** (from [WCAG pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) and [dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements)): nothing happens on touch-down; lift to act, slide back to cancel; every drag has a single-tap way; every change has Undo. Jarvis never sends or pays: a gesture only opens the draft or your app. Get help is tap only.
 
@@ -180,6 +180,52 @@ If the rules cannot tell which it is, it rings. You can quiet one, one at a time
 **Disagreement settled here:** the method expert wants what still costs shown before confirming; the proxy wants one line and Undo. The fold shows them while you choose the date, so there is no extra step.
 
 **Today's code does not do this** (code finding, not rechecked here): a change is copied once onto direct children and each alarm checks only its own state.
+
+## What is this? Every thing has a back (2026-12-24, not judged)
+
+Owner's feedback, edited by the owner's proxy: "Sometimes the app shows me something and I don't know what it is." [Pictures](14-revolution-mockups.html#whats).
+
+**Touch it and it turns over.** A line, a ring, a warning, an idea, a heading, a mark: touching it shows its back, and **touching never changes anything**. No icon to find, because touching what puzzles you is what you do anyway. This replaces "tap a line: Done": Done is now on the back (striking through still works).
+
+**The back is three lines, biggest first:**
+
+1. **Must you?** One of **Yes, by 20 January** (or **Yes, no date**), **No**, **You haven't decided**.
+2. **What it is, and what it is part of,** the whole chain: "A bill, in Hall repaint, in Home."
+3. **Where it came from, and why now:** "You said, 2 March: 'scaffold, four two, by the twentieth'. Showing: due in 3 days."
+
+| Shown thing | Its back says |
+|---|---|
+| Something you said or typed | Your exact words and the day |
+| From a photo or a shared message | "From a school letter you showed, 4 March", and **not confirmed** until your Yes |
+| A warning | Which rule raised it, in plain words, and what it is about |
+| Jarvis's idea | "**No.** My idea, not yours." Written "Idea:", never in a thing's outline, no date, never rings until you take it |
+| A sleeping job | "Quiet because Hall repaint sleeps till 2 March" is its why-now |
+| A headline Jarvis worded | "Worded by AI from these two things. Nothing to do." |
+| A word or mark ("faint", "still ringing") | One fixed line from a built-in word list |
+| Something it cannot explain | "**I don't know** where this came from. It was here before I kept that." Never a guess |
+
+**A rule for all of this design:** a word or mark that cannot be explained in one line is not shown.
+
+**Ready, not thought up.** The exact words and how it arrived are kept the moment the thing is made, since they cannot be got back later. "Why now" is rewritten whenever its rule or date changes, by the same rule that shows the thing. Templates fill the lines; no model is needed, so it opens at once and offline.
+
+**Right there on the back**
+
+| Action | What happens |
+|---|---|
+| **Wrong** | Touch the wrong line, or say it. A fix is written over the struck old one. Your quoted words are never rewritten. |
+| **Get rid** | A thing: gone from your days, kept, **Bring back**. A warning: "**Warning off. The bill is still due on the 20th.**" Anyone still expecting you shows in orange. |
+| **Not now** | The same **Not until...** as everywhere. |
+| **Ask** | Speak or type about this one thing. |
+
+**Done** or **Yes** sits there too when there is one. **Hold** is the other half: hold any thing and talk, and your words are about it ("why the 20th?", "move it to Friday"; a change waits for Yes).
+
+**Ask** can use a model. Its reply sits below in its own block, "**Extra, worded by AI. May be wrong**", with where the words went. It never writes or changes the three lines. With no signal: "I can't answer more without signal. What's above is what I know."
+
+**On a notice** the three lines are already in the opened card, and one of its three answers is **What's this?** where there was Open. **Widget:** touching a row opens a small window with its back. **By voice,** "what's this?" means what just rang; if two did, it names both. **Screen reader:** activating a thing reads the three lines.
+
+**Private.** Kept words are as private as the thing: locked, the back says only "Unlock to see what this is"; hidden things follow your sign; **forget** and delete for good erase the words too; money and health are not read aloud.
+
+**What it costs:** Done by touch takes two taps, and your exact words are stored.
 
 ## Weekly
 
