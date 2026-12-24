@@ -218,19 +218,42 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             return rawVal to i
         }
 
+        private const val TIER_COMMENT = 1
+        private const val TIER_PROSE = 2
+        private const val TIER_LINE_START = 3
+
+        /** Outcome of checking and rewriting an existing credentials file in place (145/40.103). */
+        sealed class RewriteResult {
+            data class Safe(val text: String) : RewriteResult()
+            data class Unsafe(val reason: String) : RewriteResult()
+        }
+
         /**
          * Scans normalized text for Aura credential key/value pairs. Handles multi-line files, single-line joined
          * pastes, `export ` prefixes, `KEY: value`, Markdown backticks/bold/code fences, smart quotes, and NBSPs.
+         * Prefers values from lines that start with the key over prose mentions, and prose over comment lines.
          */
         private fun parseKeyValues(text: String): Map<String, String> {
             val s = normalizeForParse(text)
             val map = HashMap<String, String>()
+            val bestTier = HashMap<String, Int>()
+            fun record(key: String, value: String, tier: Int) {
+                val prev = bestTier[key] ?: 0
+                if (tier >= prev) {
+                    bestTier[key] = tier
+                    map[key] = value
+                }
+            }
             var i = 0
             var atLineStart = true
+            var lineIsComment = false
+            var lineCanBeKeyStart = true
             while (i < s.length) {
                 val c = s[i]
                 if (c == '\n' || c == '\r') {
                     atLineStart = true
+                    lineIsComment = false
+                    lineCanBeKeyStart = true
                     i++
                     continue
                 }
@@ -240,34 +263,66 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                 }
                 if (s.startsWith("```", i) || s.startsWith("~~~", i)) {
                     i += 3
-                    // Skip optional fence language tag on its own line (e.g. "```env\n" or "```bash ").
+                    // Skip optional fence language tag (e.g. "```env\n" or "```bash ").
                     while (i < s.length && isKeyChar(s[i])) i++
                     atLineStart = false
                     continue
                 }
                 if (atLineStart && c == '#') {
-                    // Skip `# KEY=...` commented-out lines, but keep scanning Aura header lines joined onto one line with real keys.
+                    // Skip `# KEY=...` commented-out lines, but keep scanning Aura header lines joined onto one line
+                    // at comment tier so they never override a real line.
                     var p = i + 1
                     while (p < s.length && isHSpace(s[p])) p++
                     if (matchKeyAt(s, p) != null) {
                         while (i < s.length && s[i] != '\n' && s[i] != '\r') i++
                         continue
                     }
-                    // Otherwise step past '#' and keep scanning in case keys were joined onto the same line.
                     atLineStart = false
+                    lineIsComment = true
+                    lineCanBeKeyStart = false
                     i++
                     continue
+                }
+                if (lineCanBeKeyStart) {
+                    // Allow leading markdown bullet / emphasis before a standalone line-start key.
+                    if (c == '-' || c == '•' || c == '—') {
+                        var p = i + 1
+                        if (p < s.length && isHSpace(s[p])) {
+                            i = p + 1
+                            atLineStart = false
+                            continue
+                        }
+                    }
+                    if (c == '*' || c == '_' || c == '`') {
+                        i++
+                        atLineStart = false
+                        continue
+                    }
+                    if (startsExportKeyAt(s, i)) {
+                        var p = i + 6
+                        while (p < s.length && isHSpace(s[p])) p++
+                        i = p
+                        atLineStart = false
+                        continue
+                    }
                 }
                 atLineStart = false
                 val match = matchKeyAt(s, i)
                 if (match != null) {
+                    val tier = when {
+                        lineIsComment -> TIER_COMMENT
+                        lineCanBeKeyStart -> TIER_LINE_START
+                        else -> TIER_PROSE
+                    }
+                    lineCanBeKeyStart = false
                     val (value, next) = readValue(s, match.valueStart, match.canonicalKey)
                     if (match.canonicalKey != null) {
-                        map[match.canonicalKey] = value
+                        record(match.canonicalKey, value, tier)
                     }
                     i = if (next > i) next else i + 1
                     continue
                 }
+                lineCanBeKeyStart = false
                 i++
             }
             return map
@@ -334,78 +389,248 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             return AuraCredentials(url, user, password, database, instanceId)
         }
 
+        private val EDITABLE_KEYS = setOf(KEY_URI, KEY_USER, KEY_PASSWORD, KEY_DATABASE)
+
+        private fun splitLinesExact(text: String): List<Pair<String, String>> {
+            val lines = ArrayList<Pair<String, String>>()
+            var i = 0
+            while (i < text.length) {
+                val lf = text.indexOf('\n', i)
+                if (lf < 0) {
+                    lines.add(text.substring(i) to "")
+                    break
+                } else if (lf > i && text[lf - 1] == '\r') {
+                    lines.add(text.substring(i, lf - 1) to "\r\n")
+                    i = lf + 1
+                } else {
+                    lines.add(text.substring(i, lf) to "\n")
+                    i = lf + 1
+                }
+            }
+            return lines
+        }
+
+        private fun containsAnyKeyMatch(s: String): Boolean {
+            var i = 0
+            while (i < s.length) {
+                if (matchKeyAt(s, i) != null) return true
+                i++
+            }
+            return false
+        }
+
+        /** Checks whether a line is a clean standalone `NEO4J_URI|USERNAME|PASSWORD|DATABASE = value` line. */
+        private fun parseCleanEditableLine(withoutBom: String): Triple<String, String, Int>? {
+            var start = 0
+            while (start < withoutBom.length && isHSpace(withoutBom[start])) start++
+            if (start >= withoutBom.length || withoutBom[start] == '#') return null
+            val keyMatch = EDITABLE_KEYS.firstOrNull { key ->
+                withoutBom.regionMatches(start, key, 0, key.length, ignoreCase = true)
+            } ?: return null
+            var p = start + keyMatch.length
+            while (p < withoutBom.length && isHSpace(withoutBom[p])) p++
+            if (p >= withoutBom.length || withoutBom[p] != '=') return null
+            val eqIndex = p
+            val rawKey = withoutBom.substring(0, eqIndex)
+            return Triple(keyMatch, rawKey, eqIndex)
+        }
+
+        /** Verifies the value side of a clean `KEY=value` line holds only a single value (no second key or unclosed quote). */
+        private fun isCleanValueSide(withoutBom: String, eqIndex: Int, canonicalKey: String): Boolean {
+            var p = eqIndex + 1
+            while (p < withoutBom.length && isHSpace(withoutBom[p])) p++
+            if (p >= withoutBom.length) return true // empty value (e.g. NEO4J_PASSWORD=)
+            val first = withoutBom[p]
+            if (first == '"' || first == '\'') {
+                var i = p + 1
+                while (i < withoutBom.length) {
+                    val c = withoutBom[i]
+                    if (c == '\\' && i + 1 < withoutBom.length && (withoutBom[i + 1] == first || withoutBom[i + 1] == '\\')) {
+                        i += 2
+                        continue
+                    }
+                    if (c == first) {
+                        i++
+                        while (i < withoutBom.length && isHSpace(withoutBom[i])) i++
+                        return i == withoutBom.length
+                    }
+                    i++
+                }
+                return false // unclosed quote
+            }
+            // Unquoted value must not carry a second key assignment, code fence, or (for non-password) trailing prose/comment.
+            if (withoutBom.contains("```") || withoutBom.contains("~~~")) return false
+            var i = p
+            while (i < withoutBom.length) {
+                if (isNextKeyBoundary(withoutBom, i, atValueStart = (i == p))) return false
+                i++
+            }
+            if (canonicalKey != KEY_PASSWORD) {
+                val trimmed = withoutBom.substring(p).trimEnd()
+                if (trimmed.any { isHSpace(it) }) return false
+            }
+            return true
+        }
+
+        private fun encodeValueForFile(value: String, canonicalKey: String): String {
+            val needsQuotes = if (canonicalKey == KEY_PASSWORD) {
+                value.isNotEmpty() && (
+                    value.first().isWhitespace() ||
+                        value.last().isWhitespace() ||
+                        value.any { it == ' ' || it == '\t' || it == '#' || it == ':' || it == '=' || it == '"' || it == '\'' || it == '\\' || it == '`' }
+                    )
+            } else {
+                value.any { it == '"' || it == '\'' || it == '\\' }
+            }
+            if (!needsQuotes) return value
+            val escaped = buildString(value.length + 4) {
+                for (ch in value) {
+                    if (ch == '\\' || ch == '"') append('\\')
+                    append(ch)
+                }
+            }
+            return "\"$escaped\""
+        }
+
         /**
-         * Rewrites [original] replacing only the known Aura credential lines (`NEO4J_URI`, `NEO4J_USERNAME`,
-         * `NEO4J_PASSWORD`, `NEO4J_DATABASE`) with the values in [updated]. Every other line (comments, blank
-         * lines, `AURA_INSTANCEID`, custom notes) is kept unchanged, along with BOM and line-ending style.
-         * Non-blank fields in [updated] whose key was absent from [original] are appended at the end.
-         * Never logs or echoes the values.
+         * Safely checks and rewrites [original] in place, allowing modification ONLY when every known editable key
+         * sits alone on a clean `KEY=value` line (no duplicates, no prose/markdown/joined lines, no newline injection).
+         * Verifies the rewritten text parses back to the exact values in [updated] with every other line unchanged.
+         * Never logs or echoes values.
          */
-        fun rewriteFileText(original: String, updated: AuraCredentials): String {
-            if (original.isEmpty()) return updated.toFileText()
-            val newline = if ("\r\n" in original) "\r\n" else "\n"
+        fun tryRewriteFileText(original: String, updated: AuraCredentials): RewriteResult {
+            if (original.isEmpty()) {
+                return RewriteResult.Unsafe("This file is empty or does not use one KEY=value line per setting. Use Save a copy instead.")
+            }
             val replacements = linkedMapOf<String, String?>(
                 KEY_URI to updated.url,
                 KEY_USER to updated.user,
                 KEY_PASSWORD to updated.password,
                 KEY_DATABASE to updated.database,
             )
-            val seen = HashSet<String>()
-            val out = StringBuilder(original.length + 64)
-            var i = 0
-            var lastEndedWithNewline = false
-            while (i < original.length) {
-                val lf = original.indexOf('\n', i)
-                val lineEnd: Int
-                val ending: String
-                if (lf < 0) {
-                    lineEnd = original.length
-                    ending = ""
-                    lastEndedWithNewline = false
-                } else if (lf > i && original[lf - 1] == '\r') {
-                    lineEnd = lf - 1
-                    ending = "\r\n"
-                    lastEndedWithNewline = true
-                } else {
-                    lineEnd = lf
-                    ending = "\n"
-                    lastEndedWithNewline = true
+            for ((key, value) in replacements) {
+                if (value == null) continue
+                if ('\n' in value || '\r' in value) {
+                    return RewriteResult.Unsafe("A value contains a line break, so it cannot be saved in place. Use Save a copy instead.")
                 }
-                val content = original.substring(i, lineEnd)
+                if (key == KEY_PASSWORD && isPlaceholderPassword(value)) {
+                    return RewriteResult.Unsafe("Type the real password before saving changes to the file.")
+                }
+            }
+            val newline = if ("\r\n" in original) "\r\n" else "\n"
+            val lines = splitLinesExact(original)
+            val seen = HashSet<String>()
+            val otherLines = ArrayList<String>()
+            val out = StringBuilder(original.length + 64)
+            var lastEndedWithNewline = false
+
+            for ((content, ending) in lines) {
+                lastEndedWithNewline = ending.isNotEmpty()
                 val bom = if (content.startsWith("\uFEFF")) "\uFEFF" else ""
                 val withoutBom = content.removePrefix("\uFEFF")
                 val trimmed = withoutBom.trim()
-                val eq = if (trimmed.isNotEmpty() && !trimmed.startsWith("#")) withoutBom.indexOf('=') else -1
-                if (eq > 0) {
-                    val rawKey = withoutBom.substring(0, eq)
-                    val upperKey = rawKey.trim().uppercase()
-                    if (upperKey in replacements) {
-                        seen.add(upperKey)
-                        val newValue = replacements[upperKey]
-                        if (newValue != null) {
-                            val wsAfterEq = withoutBom.substring(eq + 1).takeWhile { it == ' ' || it == '\t' }
-                            out.append(bom).append(rawKey).append('=').append(wsAfterEq).append(newValue).append(ending)
-                        } else {
-                            out.append(content).append(ending)
-                        }
+
+                if (trimmed.isEmpty()) {
+                    otherLines.add(content)
+                    out.append(content).append(ending)
+                    continue
+                }
+                if (trimmed.startsWith("#")) {
+                    val afterHash = trimmed.substring(1).trimStart()
+                    if (afterHash.isNotEmpty() && matchKeyAt(afterHash, 0) == null && containsAnyKeyMatch(afterHash)) {
+                        return RewriteResult.Unsafe("A comment line also contains settings. Use Save a copy instead.")
+                    }
+                    otherLines.add(content)
+                    out.append(content).append(ending)
+                    continue
+                }
+
+                val clean = parseCleanEditableLine(withoutBom)
+                if (clean != null) {
+                    val (canonicalKey, rawKey, eqIndex) = clean
+                    if (!isCleanValueSide(withoutBom, eqIndex, canonicalKey)) {
+                        return RewriteResult.Unsafe("A setting line has extra text or another setting on it. Use Save a copy instead.")
+                    }
+                    if (!seen.add(canonicalKey)) {
+                        return RewriteResult.Unsafe("The file repeats a setting line. Use Save a copy instead.")
+                    }
+                    val newValue = replacements[canonicalKey]
+                    if (newValue != null) {
+                        val wsAfterEq = withoutBom.substring(eqIndex + 1).takeWhile { isHSpace(it) }
+                        val encoded = encodeValueForFile(newValue, canonicalKey)
+                        out.append(bom).append(rawKey).append('=').append(wsAfterEq).append(encoded).append(ending)
                     } else {
                         out.append(content).append(ending)
                     }
                 } else {
+                    if (containsAnyKeyMatch(withoutBom)) {
+                        // Allow clean standalone AURA_INSTANCEID=... or AURA_INSTANCENAME=... lines to stay untouched.
+                        val normStart = withoutBom.trimStart()
+                        val isAuraMeta = (
+                            normStart.startsWith("AURA_INSTANCEID", ignoreCase = true) ||
+                                normStart.startsWith("AURA_INSTANCENAME", ignoreCase = true)
+                            ) && parseKeyValues(normStart).keys.none { it in EDITABLE_KEYS } &&
+                            normStart.indexOf('=') > 0
+                        if (!isAuraMeta) {
+                            return RewriteResult.Unsafe("Some settings are not on clean KEY=value lines. Use Save a copy instead.")
+                        }
+                    }
+                    otherLines.add(content)
                     out.append(content).append(ending)
                 }
-                i = if (lf < 0) original.length else lf + 1
             }
+
+            if (seen.isEmpty()) {
+                return RewriteResult.Unsafe("No clean KEY=value setting lines were found. Use Save a copy instead.")
+            }
+
             for ((key, value) in replacements) {
                 if (key !in seen && !value.isNullOrBlank()) {
                     if (out.isNotEmpty() && !lastEndedWithNewline) {
                         out.append(newline)
                         lastEndedWithNewline = true
                     }
-                    out.append(key).append('=').append(value).append(newline)
+                    out.append(key).append('=').append(encodeValueForFile(value, key)).append(newline)
                 }
             }
-            return out.toString()
+
+            val rewritten = out.toString()
+            // Mandatory round-trip check: every updated value matches and every other line is preserved identically.
+            val parsedBack = parse(rewritten)
+                ?: return RewriteResult.Unsafe("Could not verify the updated file safely. Use Save a copy instead.")
+            if (updated.url != null && (updated.url.isNotBlank() || KEY_URI in seen) && parsedBack.url != updated.url) {
+                return RewriteResult.Unsafe("Could not verify the updated Address safely. Use Save a copy instead.")
+            }
+            if (updated.user != null && (updated.user.isNotBlank() || KEY_USER in seen) && parsedBack.user != updated.user) {
+                return RewriteResult.Unsafe("Could not verify the updated User safely. Use Save a copy instead.")
+            }
+            if (updated.database != null && (updated.database.isNotBlank() || KEY_DATABASE in seen) && parsedBack.database != updated.database) {
+                return RewriteResult.Unsafe("Could not verify the updated Database safely. Use Save a copy instead.")
+            }
+            if (updated.password != null && parsedBack.password != updated.password) {
+                return RewriteResult.Unsafe("Could not verify the updated Password safely. Use Save a copy instead.")
+            }
+            val rewrittenOthers = ArrayList<String>()
+            val rewrittenSeen = HashSet<String>()
+            for ((content, _) in splitLinesExact(rewritten)) {
+                val withoutBom = content.removePrefix("\uFEFF")
+                val clean = parseCleanEditableLine(withoutBom)
+                if (clean != null) {
+                    if (!rewrittenSeen.add(clean.first)) {
+                        return RewriteResult.Unsafe("Could not verify the updated file safely. Use Save a copy instead.")
+                    }
+                } else {
+                    rewrittenOthers.add(content)
+                }
+            }
+            if (rewrittenOthers != otherLines) {
+                return RewriteResult.Unsafe("Could not confirm every other line would stay untouched. Use Save a copy instead.")
+            }
+            return RewriteResult.Safe(rewritten)
         }
+
+        /** Backwards-compatible wrapper returning rewritten text only when [tryRewriteFileText] proves it safe. */
+        fun rewriteFileText(original: String, updated: AuraCredentials): String? =
+            (tryRewriteFileText(original, updated) as? RewriteResult.Safe)?.text
     }
 }
