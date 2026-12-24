@@ -114,3 +114,12 @@ Not tried: a reminder actually ringing, a reboot, "Saved", speech, Gemini.
 | W51 | Make clear what "● Listening" means | The proxy could not tell if the phone was hearing them |
 
 Also seen: "Use Sun 17 Jan, 7:00 PM" sits beside "Keep reminder" and means the same; an evening popup covered the home screen on opening.
+
+## The result card, asked button by button (same proxy, 2026-12-24)
+
+W49 seen working after a restart: "Kept on this phone", the plan first, the memory line below (build 82e767e). "Stop reminder" (W50) was not on screen in that look.
+
+| id | What | Proxy, from the picture only |
+|---|---|---|
+| W52 | Before anything is typed, the card must make sense and every button must say what it does | Only the box and "Keep on phone" were clear. No idea about "Set up memory", "Dismiss", "Keep a plan" (how it differs from the box) or "Where it opens". The card reads like an error message and a notepad stuck together |
+| W53 | Spoken help that answers "what is this?" about the screen, and can be talked back to | Wanted only when asked: never starting by itself, no opening tour, not needed with sound off. It does not replace a clear card |
