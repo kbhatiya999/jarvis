@@ -215,6 +215,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val pageAsk = remember(asked) { asked?.let { a -> PageAsk(a.page, a.id) { if (vm.pageAsk === a) vm.pageAsk = null } } }
     // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
     val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
+    LaunchedEffect(wake.awake) { if (wake.awake) vm.clearQuietStopNotice() }
     // W9: tapping Talk asks only for the microphone in plain words — never Active mode's notifications/battery/accessibility wall.
     // Notifications on Android 13+ are offered once optionally when Talk starts so the Stop notification can show; Talk works even if refused.
     val shellActivity = remember(context) {
@@ -478,8 +479,9 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                     // T102 / 145/40.47 the bar never moves: My day, the box, the plain Talk button, Everything
                     if (REDRAW && !peeking) {
+                        val talkActive = vm.listening || wake.awake
                         val showPaymentTalkNotice = payment && paymentTalkNotice
-                        val showQuietStopNotice = !payment && vm.stoppedForQuiet
+                        val showQuietStopNotice = !payment && !talkActive && vm.stoppedForQuiet
                         if (showPaymentTalkNotice || showQuietStopNotice) {
                             Row(
                                 modifier = Modifier

@@ -36,6 +36,11 @@ internal class NowBriefUseCase(
     private val queueView: () -> QueueView.View,
     private val timedReminders: () -> List<TimedReminders.Reminder> = { emptyList() },
 ) {
+    companion object {
+        private const val MAX_DATED_ITEMS = 5
+        private const val UPCOMING_DAYS = 7
+    }
+
     private data class BriefItem(val title: String, val id: String?, val atMs: Long)
 
     /** The living screens' snoozes (`{id: untilMs}`): a put-off item is not what to do now. */
@@ -57,7 +62,6 @@ internal class NowBriefUseCase(
         val c = clock()
         val t = now()
         fun ok(visibility: String?) = privateAllowed || (visibility ?: "normal") == "normal"
-        fun name(title: String, id: String?) = "\"${title.take(80)}\"" + (id?.let { " (id $it)" } ?: "")
         fun str(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.contentOrNull?.takeIf { it != "null" }
         fun long(o: JsonObject, k: String) = (o[k] as? JsonPrimitive)?.longOrNull
 
@@ -68,6 +72,10 @@ internal class NowBriefUseCase(
         val catalogue = allCatalogue.filter { !it.archived }
         val byId = catalogue.associateBy { it.id }
         val allById = allCatalogue.associateBy { it.id }
+        fun name(title: String, id: String?): String {
+            val resolvedId = id?.takeIf { it.isNotBlank() && it in allById }
+            return "\"${title.take(80)}\"" + (resolvedId?.let { " (id $it)" } ?: "")
+        }
         val hidden = blockedNowIds.value + snoozedIds()
         val rawReminders = timedReminders()
         val ws = if (enabled()) currentWorkingSet() else null
@@ -81,7 +89,7 @@ internal class NowBriefUseCase(
                 hiddenIds = hidden,
                 privateAllowed = privateAllowed,
                 dayIso = today,
-            )
+            ).take(MAX_DATED_ITEMS)
             val localUpcoming = LocalReminderFilter.visible(
                 reminders = rawReminders,
                 catById = allById,
@@ -90,16 +98,16 @@ internal class NowBriefUseCase(
                 hiddenIds = hidden,
                 privateAllowed = privateAllowed,
                 afterDayIso = today,
-            )
+            ).take(MAX_DATED_ITEMS)
             if (localToday.isEmpty() && localUpcoming.isEmpty()) return null
             val lines = ArrayList<String>()
             lines += "Time: ${c.nowForPrompt()}."
-            lines += "Fixed today: " + if (localToday.isEmpty()) "nothing more." else localToday.take(5).joinToString("; ") { "${name(it.text, it.aboutId)} at ${c.describe(it.at)}" }
+            lines += "Fixed today: " + if (localToday.isEmpty()) "not known." else localToday.joinToString("; ") { "${name(it.text, it.aboutId)} at ${c.describe(it.at)}" }
             if (localToday.isEmpty() && localUpcoming.isNotEmpty()) {
                 val next = localUpcoming.first()
                 lines += "Next up: ${name(next.text, next.aboutId)} (${c.describe(next.at)})."
             }
-            lines += "Coming up: " + if (localUpcoming.isEmpty()) "nothing scheduled." else localUpcoming.take(5).joinToString("; ") { "${name(it.text, it.aboutId)} (${c.describe(it.at)})" }
+            lines += "Coming up: " + if (localUpcoming.isEmpty()) "not known." else localUpcoming.joinToString("; ") { "${name(it.text, it.aboutId)} (${c.describe(it.at)})" }
             return lines.joinToString("\n")
         }
 
@@ -119,28 +127,78 @@ internal class NowBriefUseCase(
         val pickId = primary?.id ?: open.firstOrNull()?.id
         val pickTitle = primary?.title ?: open.firstOrNull()?.title
         val pickDue = primary?.dueMs ?: open.firstOrNull()?.dueMs
+        val overdue = open.filter { it.id != pickId && (it.dueMs?.let { d -> d < t } == true || it.slipping(t)) }
+        val cutoffs = open.filter { it.hard && it.id != pickId && it.dueMs?.let { d -> d >= t && dayStart != null && d < dayStart + 86_400_000L } == true }.take(3)
 
         val lines = ArrayList<String>()
         val band = minute?.let { m -> resolvedBands().firstOrNull { m >= it.startMin && m < it.endMin }?.band?.label }
         lines += "Time: ${c.nowForPrompt()}" + (band?.let { ", ${it.lowercase()}" } ?: "") + "; day mode ${currentDayMode().label}."
 
-        val appointmentsToday = ws.list("appointments")
-            .mapNotNull { o ->
-                val id = str(o, "id")
-                val atMs = long(o, "at_ms") ?: return@mapNotNull null
-                val title = str(o, "title").orEmpty()
-                if (!ok(str(o, "vis")) || (id != null && id in hidden)) return@mapNotNull null
-                if (atMs < t || dayStart == null || atMs >= dayStart + 86_400_000L) return@mapNotNull null
-                if (!ContainmentGate.checkById(id, allById, t, title).show) return@mapNotNull null
-                BriefItem(title, id, atMs)
-            }
-        val todayDeadlines = open.filter { d ->
-            val due = d.dueMs
-            due != null && dayStart != null && due >= dayStart && due < dayStart + 86_400_000L
+        fun localMinuteOfDay(ms: Long): Int {
+            val d = c.localDate(ms)
+            val start = c.parseLocal("${d}T00:00") ?: return 0
+            return ((ms - start) / 60_000L).toInt().coerceIn(0, 24 * 60 - 1)
         }
-        val existingTodayIds = (appointmentsToday.mapNotNull { it.id } + todayDeadlines.map { it.id }).toHashSet()
-        val existingTodayWords = (appointmentsToday.map { it.title } + todayDeadlines.map { it.title })
-            .mapTo(HashSet()) { ReminderIdentity.words(it) }
+        fun toEpochMs(day: RoutineSchedule.Day, minOfDay: Int): Long? {
+            val hh = (minOfDay / 60).coerceIn(0, 23).toString().padStart(2, '0')
+            val mm = (minOfDay % 60).coerceIn(0, 59).toString().padStart(2, '0')
+            return c.parseLocal("${day}T$hh:$mm")
+        }
+        val sourceAppts = ws.appointments.mapNotNull { a ->
+            val atMs = a.atMs ?: return@mapNotNull null
+            val id = a.id
+            if (!ok(a.visibility) || a.visibility == "vault" || (id != null && id in hidden)) return@mapNotNull null
+            if (!ContainmentGate.checkById(id, allById, t, a.title).show) return@mapNotNull null
+            val cEntry = id?.let { allById[it] }
+            val doneDay = (a.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(c.localDate(it)) }
+            CalendarSchedule.SourceAppointment(
+                id = id.orEmpty(),
+                title = a.title,
+                startsMs = atMs,
+                endsMs = a.endMs ?: cEntry?.endsMs,
+                repeat = a.repeat ?: cEntry?.repeat,
+                prepLeadMin = a.prepLeadMin ?: cEntry?.prepLeadMin,
+                visibility = a.visibility,
+                code = a.code ?: cEntry?.code,
+                leadDays = a.leadDays ?: cEntry?.leadDays,
+                countFromDone = a.countFromDone || cEntry?.countFromDone == true,
+                lastDoneDay = doneDay,
+                isBill = a.isBill || cEntry?.isBill == true,
+                amount = a.amount ?: cEntry?.amount,
+                amountOverrides = a.amountOverrides ?: cEntry?.amountOverrides,
+            )
+        }
+        val todayDay = RoutineSchedule.Day.parse(today)
+        val appointmentsToday = if (todayDay == null) {
+            emptyList()
+        } else {
+            CalendarSchedule.expandDay(
+                day = todayDay,
+                today = todayDay,
+                nowMin = minute,
+                appointments = sourceAppts,
+                deadlines = emptyList(),
+                localDate = c::localDate,
+                localMinuteOfDay = ::localMinuteOfDay,
+                toEpochMs = ::toEpochMs,
+            ).appointments
+                .filter { it.occurrenceStartMs >= t }
+                .map { BriefItem(it.title, it.id.ifBlank { null }, it.occurrenceStartMs) }
+                .sortedBy { it.atMs }
+        }
+        val printedApptsToday = appointmentsToday.take(MAX_DATED_ITEMS)
+        val printedDeadlineIds = buildSet {
+            if (pickId != null) add(pickId)
+            overdue.take(3).forEach { add(it.id) }
+            cutoffs.forEach { add(it.id) }
+        }
+        val printedDeadlineWords = buildSet {
+            if (!pickTitle.isNullOrBlank()) add(ReminderIdentity.words(pickTitle))
+            overdue.take(3).forEach { add(ReminderIdentity.words(it.title)) }
+            cutoffs.forEach { add(ReminderIdentity.words(it.title)) }
+        }
+        val existingTodayIds = (printedApptsToday.mapNotNull { it.id } + printedDeadlineIds).toHashSet()
+        val existingTodayWords = (printedApptsToday.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) } + printedDeadlineWords)
         val localTodayItems = LocalReminderFilter.visible(
             reminders = rawReminders,
             catById = allById,
@@ -152,23 +210,37 @@ internal class NowBriefUseCase(
             existingWords = existingTodayWords,
             dayIso = today,
         ).map { BriefItem(it.text, it.aboutId, it.at) }
-        val fixedToday = (appointmentsToday + localTodayItems).sortedBy { it.atMs }.take(5)
+        val fixedToday = (appointmentsToday + localTodayItems).sortedBy { it.atMs }.take(MAX_DATED_ITEMS)
         lines += "Fixed today: " + if (fixedToday.isEmpty()) "nothing more." else fixedToday.joinToString("; ") { "${name(it.title, it.id)} at ${c.describe(it.atMs)}" }
         val free = dayPlan()?.free.orEmpty().filter { minute == null || it.toMin > minute }.take(2)
         lines += "Free: " + if (free.isEmpty()) "not known." else free.joinToString(", ") { LivingDay.freeLine(it) }
 
-        val upcomingAppts = ws.list("appointments")
-            .mapNotNull { o ->
-                val id = str(o, "id")
-                val atMs = long(o, "at_ms") ?: return@mapNotNull null
-                val title = str(o, "title").orEmpty()
-                if (!ok(str(o, "vis")) || (id != null && id in hidden)) return@mapNotNull null
-                if (dayStart == null || atMs < dayStart + 86_400_000L) return@mapNotNull null
-                if (!ContainmentGate.checkById(id, allById, t, title).show) return@mapNotNull null
-                BriefItem(title, id, atMs)
+        val upcomingApptsRaw = buildList {
+            if (todayDay != null) {
+                for (offset in 1..UPCOMING_DAYS) {
+                    val futureDay = RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + offset)
+                    CalendarSchedule.expandDay(
+                        day = futureDay,
+                        today = todayDay,
+                        nowMin = minute,
+                        appointments = sourceAppts,
+                        deadlines = emptyList(),
+                        localDate = c::localDate,
+                        localMinuteOfDay = ::localMinuteOfDay,
+                        toEpochMs = ::toEpochMs,
+                    ).appointments.forEach { add(BriefItem(it.title, it.id.ifBlank { null }, it.occurrenceStartMs)) }
+                }
+                val afterExpandedStart = c.parseLocal("${RoutineSchedule.Day.ofEpochDay(todayDay.epochDay + UPCOMING_DAYS + 1L)}T00:00")
+                if (afterExpandedStart != null) {
+                    sourceAppts
+                        .filter { it.startsMs >= afterExpandedStart }
+                        .forEach { add(BriefItem(it.title, it.id.ifBlank { null }, it.startsMs)) }
+                }
             }
-        val existingUpcomingIds = upcomingAppts.mapNotNull { it.id }.toHashSet()
-        val existingUpcomingWords = upcomingAppts.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) }
+        }.distinctBy { (it.id ?: it.title) to it.atMs }.sortedBy { it.atMs }
+        val printedUpcomingAppts = upcomingApptsRaw.take(MAX_DATED_ITEMS)
+        val existingUpcomingIds = printedUpcomingAppts.mapNotNull { it.id }.toHashSet()
+        val existingUpcomingWords = printedUpcomingAppts.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) }
         val localUpcomingItems = LocalReminderFilter.visible(
             reminders = rawReminders,
             catById = allById,
@@ -180,12 +252,12 @@ internal class NowBriefUseCase(
             existingWords = existingUpcomingWords,
             afterDayIso = today,
         ).map { BriefItem(it.text, it.aboutId, it.at) }
-        val upcoming = (upcomingAppts + localUpcomingItems).sortedBy { it.atMs }.take(5)
+        val upcoming = (upcomingApptsRaw + localUpcomingItems).sortedBy { it.atMs }.take(MAX_DATED_ITEMS)
 
         val entry: CatalogueEntry? = pickId?.let { byId[it] }
         val step = entry?.let { e -> StepOrder.sort(catalogue.filter { it.homeId == e.id && it.id !in hidden && ok(it.visibility) }).firstOrNull { it.status != "done" } }
         lines += if (pickId == null || pickTitle == null) {
-            if (upcoming.isNotEmpty()) {
+            if (fixedToday.isEmpty() && upcoming.isNotEmpty()) {
                 val next = upcoming.first()
                 "Do now: nothing is picked. Next up: ${name(next.title, next.id)} (${c.describe(next.atMs)})."
             } else {
@@ -199,10 +271,7 @@ internal class NowBriefUseCase(
             append(step?.let { name(it.title, it.id) } ?: entry?.nextTask?.let { "\"${it.take(80)}\"" } ?: "none recorded.")
         }
         lines += "Coming up: " + if (upcoming.isEmpty()) "nothing scheduled." else upcoming.joinToString("; ") { "${name(it.title, it.id)} (${c.describe(it.atMs)})" }
-
-        val overdue = open.filter { it.id != pickId && (it.dueMs?.let { d -> d < t } == true || it.slipping(t)) }
         lines += "Overdue or slipping: " + if (overdue.isEmpty()) "none." else overdue.take(3).joinToString("; ") { name(it.title, it.id) } + (if (overdue.size > 3) "; ${overdue.size - 3} more" else "") + "."
-        val cutoffs = open.filter { it.hard && it.id != pickId && it.dueMs?.let { d -> d >= t && dayStart != null && d < dayStart + 86_400_000L } == true }.take(3)
         lines += "Hard cutoffs still today: " + if (cutoffs.isEmpty()) "none." else cutoffs.joinToString("; ") { "${name(it.title, it.id)} by ${c.describe(it.dueMs!!)}" }
 
         fun hhmm(m: Long) = LivingDay.hhmm(m.toInt())

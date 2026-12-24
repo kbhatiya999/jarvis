@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.ReminderIdentity
+import com.kbhatiya999.jarvis.domain.HardRules
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 
 /**
@@ -14,7 +15,9 @@ import com.kbhatiya999.jarvis.domain.PrivacyPolicy
  * - reminders currently held (`heldUntil > nowMs`)
  * - reminders blocked by [ContainmentGate] (put-off or closed ancestor)
  * - reminders whose id (`<id>` / `local-rem:<id>`) or `aboutId` is in [hiddenIds]
- * - private/money/health/family reminders when [privateAllowed] is false
+ * - when [privateAllowed] is false: any reminder whose `aboutId` does not resolve to a catalogue
+ *   entry marked `normal` (so snooze placeholders like `"card-snooze"`, `"stage-snooze"`, or
+ *   `"waiting-nudge"` never leak to third-party providers), plus any sensitive text
  * - duplicates already represented in [existingIds] or [existingWords]
  */
 object LocalReminderFilter {
@@ -47,9 +50,15 @@ object LocalReminderFilter {
                 (aboutId == null || aboutId !in hiddenIds)
         }
         .filter { r ->
-            val aboutId = r.aboutId
-            val vis = aboutId?.let { catById[it]?.visibility }
-            privateAllowed || !PrivacyPolicy.isSensitive(vis, r.text)
+            if (privateAllowed) {
+                true
+            } else {
+                val aboutId = r.aboutId
+                val entry = if (aboutId.isNullOrBlank()) null else catById[aboutId]
+                entry != null &&
+                    entry.visibility.trim().lowercase() == HardRules.VISIBILITY_NORMAL &&
+                    !PrivacyPolicy.isSensitive(entry.visibility, r.text)
+            }
         }
         .filter { r ->
             ContainmentGate.checkById(r.aboutId, catById, nowMs, r.text).show

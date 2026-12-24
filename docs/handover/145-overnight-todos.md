@@ -672,3 +672,14 @@ Not compiled from the worktree; compiled after the merge (145/40.73). Not tested
 - **W29 (`RedrawBar.kt`):** The existing `"Add"` button shown while text is typed only called `send()` (`onTold` -> `Redraw.told`), not `onCapture()`. Renamed it to green-highlighted, content-sized `"Send"` (`LivingCompactButton("Send", highlighted = true) { send() }`) so it is unmistakable which button sends typed text while keeping exact behavior intact. Long-press on Talk still opens `Add note` (`onCapture`).
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
 Not compiled, not tested.
+
+### 145/40.75 Review fixes for 145/40.74 (W26, W28)
+
+1. **Dedupe only printed items (`NowBriefUseCase.kt`):** Moved `overdue` and `cutoffs` ahead of `localTodayItems` and deduplicated `localTodayItems` only against `appointmentsToday.take(MAX_DATED_ITEMS)` plus actually printed deadlines (`pickId`/`pickTitle`, `overdue.take(3)`, `cutoffs`). Soft, unpicked, non-overdue deadlines no longer suppress matching local reminders.
+2. **`Next up:` respects `fixedToday` (`NowBriefUseCase.kt`):** Added `fixedToday.isEmpty() &&` before appending `Next up:` on the `Do now:` line so an appointment next week never masks an item due later today.
+3. **Expand repeating appointments (`NowBriefUseCase.kt`):** Built `CalendarSchedule.SourceAppointment` rows from `ws.appointments` (respecting `ok(visibility)`, `vault`, `hidden`, and `ContainmentGate`) and expanded them via `CalendarSchedule.expandDay` for today (`occurrenceStartMs >= t`) and the next 7 days (plus any `startsMs` beyond the 7-day window), using pure KMP `AgentClock` helpers. Restored the `Overdue or slipping:` line after `Coming up:`.
+4. **Placeholder `aboutId` privacy & ID resolution (`LocalReminderFilter.kt`, `NowBriefUseCase.kt`):** When `privateAllowed == false`, `LocalReminderFilter.visible` now includes a reminder only when `aboutId` resolves in `catById` to an entry marked `normal` and its text is not sensitive (blocking `"card-snooze"`, `"stage-snooze"`, `"waiting-nudge"`, and unlinked reminders from third-party models). `NowBriefUseCase.name` prints `(id …)` only when the id resolves in `allById`. Home screen and **My day** (`privateAllowed == true`) are unchanged.
+5. **Hide quiet-stop notice during wake-word talk (`LivingShell.kt`):** Hid `showQuietStopNotice` while `vm.listening || wake.awake` and cleared `vm.stoppedForQuiet` when `wake.awake` turns true.
+6. **Honest `ws == null` wording & 5-item caps (`NowBriefUseCase.kt`):** With no working set, `Fixed today:` and `Coming up:` now say `"not known."` instead of `"nothing more."`/`"nothing scheduled."`, and both sections are capped at `MAX_DATED_ITEMS = 5` across both branches to protect the 2500-char voice brief.
+- Updated `docs/BEHAVIOR_SPEC.md` and `docs/ui-design/requirements.md`.
+Not compiled, not tested.
