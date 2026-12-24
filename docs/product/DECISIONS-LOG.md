@@ -103,3 +103,10 @@ The owner asked the `human` proxy to decide these. The answers come from an imag
 - **D-119 · 2026-12-24 · Decided by proxy, 2026-12-24** · I. Sunday: three questions, plus a skippable fuller look monthly.
 - **D-120 · 2026-12-24 · Decided by proxy, 2026-12-24** · J. Two tiles, one widget, the letter is silent, timed notices are loud.
 - **D-121 · 2026-12-24 · Decided by proxy, 2026-12-24** · If unsure whether words are private, keep them on the phone or ask first. Faint unconfirmed items never vanish and return on Sunday or monthly.
+
+## Next three (`docs/design-v2/19-next-three.md`)
+Judged by the `human` proxy from imagined use, **not a real test**; the owner may overrule any of these.
+- **D-122 · 2026-12-24 · Decided by proxy, 2026-12-24** · No drawing over other apps. **Flag: the owner may weigh this differently** (14 recommends the bubble and offers the permission, off, for an edge handle and the persona view; the owner had asked for draw-over-screen ideas). Confirms D-115. Removing the built card (`112/1.1`) still needs the owner's yes.
+- **D-123 · 2026-12-24 · Decided by proxy, 2026-12-24** · Build first: (a) leaving on time, which must still alert loudly if "Start getting ready" is never tapped; (b) plain notifications with up to three answers, a receipt and Undo, starting with only a quiet one and a ringing one; (c) a home widget with tick boxes. Plan: `docs/design-v2/19-next-three.md`.
+- **D-124 · 2026-12-24 · Decided by proxy, 2026-12-24** · Amounts can be typed or said, not only slid.
+- **D-125 · 2026-12-24 · Decided by proxy, 2026-12-24** · Every gesture also has a visible tap way, and Undo.
