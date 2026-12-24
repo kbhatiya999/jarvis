@@ -44,3 +44,11 @@ agy builds -> `reviewer` checks the diff -> `human` judges. You cannot call the 
 Offload heavy reading to agy when its quota allows: agy MCP tools only (never `agy` in a shell), `cwd` the absolute repo root, and say
 "Read-only. Do not edit, create or delete any file, and do not run shell commands." Check what it cites before relying on it. If it is
 low, refused or unavailable, do the work yourself and say so.
+
+## Learned (2026-12-24)
+
+- Requirements say what the app must do and show, never which screens. Designs may replace or delete screens on paper.
+- After any removal, check every action is still reachable. Give it a way in that fits the new design; do not rebuild the old one.
+- Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
+- Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
+- A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
