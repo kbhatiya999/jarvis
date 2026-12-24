@@ -653,4 +653,4 @@ Updated `KeyUi.healthLine` to pass notes through `domain/KeyError.plain` (no HTT
 4. **Typed Live text (W20):** `LiveSession.sendText(text, typed = true)` and `JarvisViewModel.ensureSession(replyThreadId, forTyping = true)` add a non-wake directive so typed lines routed to Live never get `"Listening."` / `"Yes?"`.
 5. **Coming up containment, stale note clearing, mic settings:** filtered `heldUntil` and closed/put-off parents via `ContainmentGate` in both `RedrawDay.screenOf` (Coming up) and `LivingPhoneData.calendarDay`. Tracked `clearedFailureTexts` in `JarvisViewModel.onKeyChanged` so `TalkShape` stops re-showing old failure notes from chat history after a key change (removing the text again if the new key hits the same error). Permanently denied microphone permission now opens app system settings (`openAppDetails`) when tapping **Allow**.
 6. **WebSocket auth reverted:** restored `header("x-goog-api-key", apiKey)` on `LiveSession`'s `BidiGenerateContent` WebSocket connection (no key in the URL).
-Not compiled or tested yet.
+Compiled with `tilt:build` and `tilt:ios-kmp`; not tested or tried on a phone.
