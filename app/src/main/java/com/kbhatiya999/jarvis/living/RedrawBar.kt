@@ -110,7 +110,7 @@ internal fun RedrawBar(
                 focusedContainerColor = look.card, unfocusedContainerColor = look.card,
             ),
         )
-        if (words.isNotBlank()) LivingCompactButton("Add") { send() }
+        if (words.isNotBlank()) LivingCompactButton("Send", highlighted = true) { send() }
         Box(
             Modifier
                 .size(ORB)

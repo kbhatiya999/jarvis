@@ -2,8 +2,10 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
+import com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
 import com.kbhatiya999.jarvis.core.memory.local.StepOrder
@@ -32,7 +34,10 @@ internal class NowBriefUseCase(
     private val dayPlan: () -> LivingDay.Plan?,
     private val changes: PhoneChangeLog,
     private val queueView: () -> QueueView.View,
+    private val timedReminders: () -> List<TimedReminders.Reminder> = { emptyList() },
 ) {
+    private data class BriefItem(val title: String, val id: String?, val atMs: Long)
+
     /** The living screens' snoozes (`{id: untilMs}`): a put-off item is not what to do now. */
     private fun snoozedIds(): Set<String> = runCatching {
         val t = now()
@@ -44,10 +49,11 @@ internal class NowBriefUseCase(
      * 85/2.1 What is true right now, in a few lines, the same for the voice, the talks Jarvis starts and typed chat: time, the fixed things and free
      * time, the one thing to do with its first step, what is overdue, open routines, what is in the way, energy and place. An empty part says so,
      * so nothing has to be guessed.
+     *
+     * 145/40.74 (W26): Includes local timed reminders for today and upcoming days (filtered by [LocalReminderFilter] and
+     * [ContainmentGate] so held/quietened/put-off items do not reappear), and works even when no working set is loaded yet.
      */
     fun build(privateAllowed: Boolean): String? {
-        if (!enabled()) return null
-        val ws = currentWorkingSet() ?: return null
         val c = clock()
         val t = now()
         fun ok(visibility: String?) = privateAllowed || (visibility ?: "normal") == "normal"
@@ -58,12 +64,47 @@ internal class NowBriefUseCase(
         val today = c.localDate(t)
         val dayStart = c.parseLocal("${today}T00:00")
         val minute = dayStart?.let { ((t - it) / 60_000L).toInt() }
-        val catalogue = livingCatalogue().filter { !it.archived }
+        val allCatalogue = livingCatalogue()
+        val catalogue = allCatalogue.filter { !it.archived }
         val byId = catalogue.associateBy { it.id }
+        val allById = allCatalogue.associateBy { it.id }
         val hidden = blockedNowIds.value + snoozedIds()
+        val rawReminders = timedReminders()
+        val ws = if (enabled()) currentWorkingSet() else null
+
+        if (ws == null) {
+            val localToday = LocalReminderFilter.visible(
+                reminders = rawReminders,
+                catById = allById,
+                clock = c,
+                nowMs = t,
+                hiddenIds = hidden,
+                privateAllowed = privateAllowed,
+                dayIso = today,
+            )
+            val localUpcoming = LocalReminderFilter.visible(
+                reminders = rawReminders,
+                catById = allById,
+                clock = c,
+                nowMs = t,
+                hiddenIds = hidden,
+                privateAllowed = privateAllowed,
+                afterDayIso = today,
+            )
+            if (localToday.isEmpty() && localUpcoming.isEmpty()) return null
+            val lines = ArrayList<String>()
+            lines += "Time: ${c.nowForPrompt()}."
+            lines += "Fixed today: " + if (localToday.isEmpty()) "nothing more." else localToday.take(5).joinToString("; ") { "${name(it.text, it.aboutId)} at ${c.describe(it.at)}" }
+            if (localToday.isEmpty() && localUpcoming.isNotEmpty()) {
+                val next = localUpcoming.first()
+                lines += "Next up: ${name(next.text, next.aboutId)} (${c.describe(next.at)})."
+            }
+            lines += "Coming up: " + if (localUpcoming.isEmpty()) "nothing scheduled." else localUpcoming.take(5).joinToString("; ") { "${name(it.text, it.aboutId)} (${c.describe(it.at)})" }
+            return lines.joinToString("\n")
+        }
+
         val state = nowState()
 
-        val allById = livingCatalogue().associateBy { it.id }
         val open = ws.deadlines
             .filter {
                 val ce = allById[it.id]
@@ -83,22 +124,81 @@ internal class NowBriefUseCase(
         val band = minute?.let { m -> resolvedBands().firstOrNull { m >= it.startMin && m < it.endMin }?.band?.label }
         lines += "Time: ${c.nowForPrompt()}" + (band?.let { ", ${it.lowercase()}" } ?: "") + "; day mode ${currentDayMode().label}."
 
-        val appointments = ws.list("appointments")
-            .filter { ok(str(it, "vis")) && (long(it, "at_ms") ?: 0L) >= t && dayStart != null && (long(it, "at_ms") ?: 0L) < dayStart + 86_400_000L && ContainmentGate.checkById(str(it, "id"), allById, t, str(it, "title").orEmpty()).show }
-            .sortedBy { long(it, "at_ms") }.take(3)
-        lines += "Fixed today: " + if (appointments.isEmpty()) "nothing more." else appointments.joinToString("; ") { "${name(str(it, "title").orEmpty(), str(it, "id"))} at ${c.describe(long(it, "at_ms")!!)}" }
+        val appointmentsToday = ws.list("appointments")
+            .mapNotNull { o ->
+                val id = str(o, "id")
+                val atMs = long(o, "at_ms") ?: return@mapNotNull null
+                val title = str(o, "title").orEmpty()
+                if (!ok(str(o, "vis")) || (id != null && id in hidden)) return@mapNotNull null
+                if (atMs < t || dayStart == null || atMs >= dayStart + 86_400_000L) return@mapNotNull null
+                if (!ContainmentGate.checkById(id, allById, t, title).show) return@mapNotNull null
+                BriefItem(title, id, atMs)
+            }
+        val todayDeadlines = open.filter { d ->
+            val due = d.dueMs
+            due != null && dayStart != null && due >= dayStart && due < dayStart + 86_400_000L
+        }
+        val existingTodayIds = (appointmentsToday.mapNotNull { it.id } + todayDeadlines.map { it.id }).toHashSet()
+        val existingTodayWords = (appointmentsToday.map { it.title } + todayDeadlines.map { it.title })
+            .mapTo(HashSet()) { ReminderIdentity.words(it) }
+        val localTodayItems = LocalReminderFilter.visible(
+            reminders = rawReminders,
+            catById = allById,
+            clock = c,
+            nowMs = t,
+            hiddenIds = hidden,
+            privateAllowed = privateAllowed,
+            existingIds = existingTodayIds,
+            existingWords = existingTodayWords,
+            dayIso = today,
+        ).map { BriefItem(it.text, it.aboutId, it.at) }
+        val fixedToday = (appointmentsToday + localTodayItems).sortedBy { it.atMs }.take(5)
+        lines += "Fixed today: " + if (fixedToday.isEmpty()) "nothing more." else fixedToday.joinToString("; ") { "${name(it.title, it.id)} at ${c.describe(it.atMs)}" }
         val free = dayPlan()?.free.orEmpty().filter { minute == null || it.toMin > minute }.take(2)
         lines += "Free: " + if (free.isEmpty()) "not known." else free.joinToString(", ") { LivingDay.freeLine(it) }
 
+        val upcomingAppts = ws.list("appointments")
+            .mapNotNull { o ->
+                val id = str(o, "id")
+                val atMs = long(o, "at_ms") ?: return@mapNotNull null
+                val title = str(o, "title").orEmpty()
+                if (!ok(str(o, "vis")) || (id != null && id in hidden)) return@mapNotNull null
+                if (dayStart == null || atMs < dayStart + 86_400_000L) return@mapNotNull null
+                if (!ContainmentGate.checkById(id, allById, t, title).show) return@mapNotNull null
+                BriefItem(title, id, atMs)
+            }
+        val existingUpcomingIds = upcomingAppts.mapNotNull { it.id }.toHashSet()
+        val existingUpcomingWords = upcomingAppts.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) }
+        val localUpcomingItems = LocalReminderFilter.visible(
+            reminders = rawReminders,
+            catById = allById,
+            clock = c,
+            nowMs = t,
+            hiddenIds = hidden,
+            privateAllowed = privateAllowed,
+            existingIds = existingUpcomingIds,
+            existingWords = existingUpcomingWords,
+            afterDayIso = today,
+        ).map { BriefItem(it.text, it.aboutId, it.at) }
+        val upcoming = (upcomingAppts + localUpcomingItems).sortedBy { it.atMs }.take(5)
+
         val entry: CatalogueEntry? = pickId?.let { byId[it] }
         val step = entry?.let { e -> StepOrder.sort(catalogue.filter { it.homeId == e.id && it.id !in hidden && ok(it.visibility) }).firstOrNull { it.status != "done" } }
-        lines += if (pickId == null || pickTitle == null) "Do now: nothing is picked." else buildString {
+        lines += if (pickId == null || pickTitle == null) {
+            if (upcoming.isNotEmpty()) {
+                val next = upcoming.first()
+                "Do now: nothing is picked. Next up: ${name(next.title, next.id)} (${c.describe(next.atMs)})."
+            } else {
+                "Do now: nothing is picked."
+            }
+        } else buildString {
             append("Do now: ").append(name(pickTitle, pickId))
             pickDue?.let { append(if (it < t) ", was due " else ", due ").append(c.describe(it)) }
             entry?.home?.let { append(", in \"").append(it.take(60)).append('"') }
             append(". First open step: ")
             append(step?.let { name(it.title, it.id) } ?: entry?.nextTask?.let { "\"${it.take(80)}\"" } ?: "none recorded.")
         }
+        lines += "Coming up: " + if (upcoming.isEmpty()) "nothing scheduled." else upcoming.joinToString("; ") { "${name(it.title, it.id)} (${c.describe(it.atMs)})" }
 
         val overdue = open.filter { it.id != pickId && (it.dueMs?.let { d -> d < t } == true || it.slipping(t)) }
         lines += "Overdue or slipping: " + if (overdue.isEmpty()) "none." else overdue.take(3).joinToString("; ") { name(it.title, it.id) } + (if (overdue.size > 3) "; ${overdue.size - 3} more" else "") + "."

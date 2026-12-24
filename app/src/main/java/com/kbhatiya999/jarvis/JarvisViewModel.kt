@@ -120,6 +120,13 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var listening by mutableStateOf(false)
         private set
+    /** W28: true only when Talk stopped by itself after hearing nothing for the idle window. */
+    var stoppedForQuiet by mutableStateOf(false)
+        private set
+
+    fun clearQuietStopNotice() {
+        stoppedForQuiet = false
+    }
 
     /** Downloading the offline speech model for "Jarvis wake up": 0..1, or null when not downloading. */
     var wakeDownload by mutableStateOf<Float?>(null)
@@ -190,7 +197,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 main.postDelayed(talkIdleTimeout, com.kbhatiya999.jarvis.core.SpeechHold.RECHECK_MS)
             else -> {
                 endSession()
-                status = "Stopped after quiet."
+                stoppedForQuiet = true
+                status = "Stopped because I heard nothing."
                 statusKind = null
             }
         }
@@ -349,11 +357,12 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Single gate for every entry that opens the microphone (Talk button, tile, CoachPane, Rant Mode). */
     private fun voiceBlockedReason(): String? = when {
-        AndroidPlatform.paymentOn(getApplication()) -> "Payment mode is on. Voice is paused."
+        AndroidPlatform.paymentOn(getApplication()) -> "Payment mode is on. Exit it to talk."
         else -> null
     }
 
     fun toggleVoice() {
+        stoppedForQuiet = false
         if (listening) {
             // Stop ends the session cleanly so OneJarvis.chat is released and "Jarvis" wake is not ignored afterward.
             endSession()
@@ -397,6 +406,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val cur = session
+        stoppedForQuiet = false
         if (cur == null) {
             val s = ensureSession()
             s.startMic()
@@ -498,6 +508,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun sendText(text: String): TextOutcome {
         val t = text.trim()
         if (t.isEmpty()) return TextOutcome.Failed("")
+        stoppedForQuiet = false
         // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
         val tid = writer?.threadId ?: typedTarget()
         lastTypedThreadId = tid
@@ -643,6 +654,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         main.removeCallbacks(talkStartListening)
         main.removeCallbacks(talkIdleTimeout)
         talkToolsPendingSince = 0L
+        stoppedForQuiet = false
         jarvis.memory.updateRantUi(false)
         // A voice talk on the chat screen ended: what was said that never reached memory is kept by a digest a minute later.
         if (hadSession) jarvis.memory.conversationEnded()
@@ -721,6 +733,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         override fun onReady() {
             if (!live()) return
             connected = true
+            stoppedForQuiet = false
             voiceUnavailableReason = null
             voiceUnavailableKind = null
             statusKind = null
@@ -798,6 +811,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             main.removeCallbacks(talkStartListening)
             main.removeCallbacks(talkIdleTimeout)
             talkToolsPendingSince = 0L
+            stoppedForQuiet = false
             writer?.closeTurn()
             val closedTalk = session?.talk
             val errKind = session?.lastErrorKind
