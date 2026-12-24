@@ -36,10 +36,6 @@ interface HandOffHost {
     fun dispatchHandOff(prompt: String, interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT, autoReturn: Boolean = false): String =
         handOff(prompt, interactive, target)
 
-    /** W35: Copies [prompt] and opens Gemini, putting it in the box without pressing send when Accessibility is on. */
-    fun draftHandOff(prompt: String, interactive: Boolean, target: GeminiTarget = GeminiTarget.DEFAULT): String =
-        handOff(prompt, interactive, target)
-
     /** 54/1.1 Opens Gemini Skills on the web as the chosen account and runs Accessibility automation to delete (if installed) and recreate the skill with [name], [description], and [instructions]. */
     fun recreateSkillOnWeb(name: String, description: String, instructions: String): String = "This device cannot open Gemini."
 

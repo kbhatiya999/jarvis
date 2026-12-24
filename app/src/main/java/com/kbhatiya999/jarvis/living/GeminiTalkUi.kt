@@ -58,38 +58,49 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     var pickingForId by remember { mutableStateOf<String?>(null) }
 
     val expectedEmail = settings.webEmail()
+    val hasSavedMemoryConfig = settings.hasSavedMemoryConfig
     val memoryConfigured = settings.neo4jConfigured
-    val memorySignedIn = !vm.jarvis.memory.isMemorySignedOut()
-    val memorySignedOut = !memoryConfigured || !memorySignedIn
+    val linkState = GeminiTalk.memoryLinkState(
+        hasSavedConfig = hasSavedMemoryConfig,
+        configured = memoryConfigured,
+    )
+    val memorySignedOut = linkState != GeminiTalk.MemoryLinkState.SIGNED_IN
     val skillAdded = settings.skillAdded
-    val checkAbility = remember(memorySignedIn, memoryConfigured, rev, showPicker) {
+    val checkAbility = remember(memoryConfigured, rev, showPicker) {
         GeminiTalkController.checkAbility(context)
     }
-    val beforeLeavingNote = remember(checkAbility, skillAdded, Redraw.draftWords) {
+    val effectiveChannel = preferred?.let { ch ->
+        if (ch == GeminiTalk.Channel.APP && !appInstalled) GeminiTalk.Channel.WEB else ch
+    }
+    val beforeLeavingNote = remember(effectiveChannel, checkAbility, linkState, skillAdded, Redraw.draftWords) {
         GeminiTalk.beforeLeavingNote(
+            channel = effectiveChannel,
             checkAbility = checkAbility,
+            linkState = linkState,
             skillAdded = skillAdded,
             hasTypedWords = Redraw.draftWords.isNotBlank(),
         )
     }
-    val pickerSetupNotice = remember(memorySignedIn, memoryConfigured, skillAdded, expectedEmail) {
+    val pickerSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail) {
         GeminiTalk.setupNotice(
-            memorySignedIn = memorySignedIn,
+            memorySignedIn = memoryConfigured,
             memoryConfigured = memoryConfigured,
             skillAdded = skillAdded,
             expectedEmail = expectedEmail,
             wordsKept = false,
             datesKept = false,
+            hasSavedMemoryConfig = hasSavedMemoryConfig,
         )
     }
-    val verdictSetupNotice = remember(memorySignedIn, memoryConfigured, skillAdded, expectedEmail, pending.wordsKept, pending.datesKept) {
+    val verdictSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail, pending.wordsKept, pending.datesKept) {
         GeminiTalk.setupNotice(
-            memorySignedIn = memorySignedIn,
+            memorySignedIn = memoryConfigured,
             memoryConfigured = memoryConfigured,
             skillAdded = skillAdded,
             expectedEmail = expectedEmail,
             wordsKept = pending.wordsKept,
             datesKept = pending.datesKept,
+            hasSavedMemoryConfig = hasSavedMemoryConfig,
         )
     }
 
@@ -138,8 +149,9 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     // W30 / Fix #9: Show plain launch message / error when no verdict card is currently active.
     val shownNotice = (launchNotice ?: pending.notice)?.takeIf { it.isNotBlank() }
     val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
-    if (shownNotice != null && !showVerdictCard && !showPicker && !(showSignedOutChoice && memorySignedOut)) {
-        Text(shownNotice, style = LivingType.small, color = look.muted)
+    val anyChoiceOpen = showPicker || (showSignedOutChoice && memorySignedOut)
+    if (!showVerdictCard && !anyChoiceOpen) {
+        Text(shownNotice ?: beforeLeavingNote, style = LivingType.small, color = look.muted)
     }
 
     // Build ordered list of eligible cards so at most ONE card shows above NextStepCard by default.
@@ -179,7 +191,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Gemini cannot save this yet.", style = LivingType.body, color = look.text)
                         LivingButtons {
-                            LivingButton("Sign in first", primary = true) {
+                            LivingButton(
+                                if (linkState == GeminiTalk.MemoryLinkState.NOT_SET_UP) "Set up memory" else "Sign in first",
+                                primary = true,
+                            ) {
                                 showSignedOutChoice = false
                                 vm.open("memory", vm.screen)
                             }
@@ -273,7 +288,16 @@ private fun PickerCard(
                 style = LivingType.small,
                 color = look.muted,
             )
-            Text(beforeLeavingNote, style = LivingType.body, color = look.text)
+            val pickerNote = if (setupNotice != null && setupNotice.route == "memory") {
+                if (setupNotice.buttonLabel == "Set up memory") {
+                    "Once set up, start with @jarvis on the web to save."
+                } else {
+                    "Once signed in, start with @jarvis on the web to save."
+                }
+            } else {
+                beforeLeavingNote
+            }
+            Text(pickerNote, style = LivingType.body, color = look.text)
             if (setupNotice != null) {
                 Text(setupNotice.line, style = LivingType.small, color = look.muted)
             }

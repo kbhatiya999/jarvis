@@ -71,9 +71,6 @@ class GeminiHandOff(
     override fun dispatchHandOff(prompt: String, interactive: Boolean, target: GeminiTarget, autoReturn: Boolean): String =
         handOffImpl(prompt, interactive, target, forceSend = false, autoReturn = autoReturn)
 
-    override fun draftHandOff(prompt: String, interactive: Boolean, target: GeminiTarget): String =
-        handOffImpl(prompt, interactive, target, forceSend = false, autoReturn = false, send = false)
-
     /** 54/1.2 Opens Gemini Skills in Chrome for the chosen account and runs Accessibility automation to delete (if present) and recreate [name]. */
     override fun recreateSkillOnWeb(name: String, description: String, instructions: String): String {
         if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
@@ -134,31 +131,19 @@ class GeminiHandOff(
         return "Copied to clipboard (${prompt.length} chars). Switch to Gemini, use Task mode, pick @jarvis if needed, paste and send."
     }
 
-    private fun handOffImpl(
-        prompt: String,
-        interactive: Boolean,
-        target: GeminiTarget,
-        forceSend: Boolean,
-        autoReturn: Boolean = false,
-        account: String? = null,
-        send: Boolean = true,
-    ): String {
+    private fun handOffImpl(prompt: String, interactive: Boolean, target: GeminiTarget, forceSend: Boolean, autoReturn: Boolean = false, account: String? = null): String {
         if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
         if (target == GeminiTarget.APP && !installed(context)) return APP_MISSING
         copyText(context, prompt, sensitive = true) // 23/5.1: the person's own words: hidden from the clipboard preview, not shared to other devices
         // Lengths only: the prompt is the user's own words and stays out of the log.
-        JarvisLog.i("HandOff", "prompt copied (${prompt.length} chars), interactive=$interactive, gemini app installed=${installed(context)}, send=$send")
+        JarvisLog.i("HandOff", "prompt copied (${prompt.length} chars), interactive=$interactive, gemini app installed=${installed(context)}")
         val open = target(target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (interactive) {
             return try {
                 prepareForLaunch()
                 context.startActivity(open)
-                val helper = armGemini(target, prompt, autoReturn, account, send = send)
-                when {
-                    forceSend -> "Opening Gemini." + appAccountNote(target) + helper
-                    !send -> DRAFT_INSTRUCTION + appAccountNote(target) + helper
-                    else -> HandOff.INSTRUCTION + appAccountNote(target) + helper
-                }
+                val helper = armGemini(target, prompt, autoReturn, account)
+                if (forceSend) "Opening Gemini." + appAccountNote(target) + helper else HandOff.INSTRUCTION + appAccountNote(target) + helper
             } catch (e: Exception) {
                 JarvisLog.w("HandOff", "could not open Gemini, keeping clipboard fallback", e)
                 offerTab(0)
@@ -203,32 +188,22 @@ class GeminiHandOff(
      * After the Gemini app was opened (the person is in front of the phone): hand the helper its steps (switch to Task, type [prompt], press send, check the account). Returns what to add to the
      * line for the person: nothing when the helper runs or has nothing to do, or how to turn it on.
      */
-    private fun armGemini(t: GeminiTarget, prompt: String?, autoReturn: Boolean = false, account: String? = null, send: Boolean = true): String {
-        if (!usesApp(t)) return armWeb(prompt, autoReturn = autoReturn, send = send)
-        val steps = GeminiDrive.plan(hasPrompt = prompt != null, live = false, checkAccount = true, send = send)
-        if (GeminiAccountWatcher.start(context, steps, prompt, account ?: email(), switchAccount = account != null || switchAccount(), autoReturn = autoReturn)) {
-            return if (!send && prompt != null) " I will put it in the box for you without sending." else ""
-        }
-        return when {
-            prompt == null -> ""
-            !send -> " To have it put in the box for you, turn on \"Jarvis\" in Accessibility settings."
-            else -> " To have it done for you, turn on \"Jarvis\" in Accessibility settings."
-        }
+    private fun armGemini(t: GeminiTarget, prompt: String?, autoReturn: Boolean = false, account: String? = null): String {
+        if (!usesApp(t)) return armWeb(prompt, autoReturn = autoReturn)
+        val steps = GeminiDrive.plan(hasPrompt = prompt != null, live = false, checkAccount = true)
+        if (GeminiAccountWatcher.start(context, steps, prompt, account ?: email(), switchAccount = account != null || switchAccount(), autoReturn = autoReturn)) return ""
+        return if (prompt != null) " To have it done for you, turn on \"Jarvis\" in Accessibility settings." else ""
     }
 
     /**
-     * 13/4.3 + 118/1.1 Gemini on the web in Chrome: wait for the Gemini page, read which account it is on, type what was handed over, and press send (unless [send] is false). The
+     * 13/4.3 + 118/1.1 Gemini on the web in Chrome: wait for the Gemini page, read which account it is on, type what was handed over, and press send. The
      * helper acts in Chrome only while the page is gemini.google.com. Returns what to add to the line for the person.
      */
-    private fun armWeb(prompt: String?, autoReturn: Boolean = false, send: Boolean = true): String {
-        val steps = GeminiDrive.planWeb(hasPrompt = prompt != null, checkAccount = true, send = send)
+    private fun armWeb(prompt: String?, autoReturn: Boolean = false): String {
+        val steps = GeminiDrive.planWeb(hasPrompt = prompt != null, checkAccount = true)
         if (steps.isEmpty()) return ""
-        if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true, autoReturn = autoReturn)) {
-            return if (send) " I will type it into Gemini and press send; stay on that page."
-            else " I will put it in the box for you without sending; stay on that page."
-        }
-        return if (send) " To have it typed for you, turn on \"Jarvis\" in Accessibility settings."
-        else " To have it put in the box for you, turn on \"Jarvis\" in Accessibility settings."
+        if (GeminiAccountWatcher.start(context, steps, prompt, email(), web = true, autoReturn = autoReturn)) return " I will type it into Gemini and press send; stay on that page."
+        return " To have it typed for you, turn on \"Jarvis\" in Accessibility settings."
     }
 
     /** 14/9.1 Gemini opens (the app or Chrome, as [target] says) and the helper taps the microphone in its composer: dictation, not Gemini Live. */
@@ -328,7 +303,6 @@ class GeminiHandOff(
 
         /** The Gemini app's package id. Seen on the Pixel this was tested on (adb shell pm list packages). */
         const val GEMINI_PACKAGE = "com.google.android.apps.bard"
-        private const val DRAFT_INSTRUCTION = "Copied. In Gemini, paste it if needed, add what you want to talk about, and send it yourself."
         private const val APP_MISSING = "The Gemini app is not installed on this phone. Use Gemini web."
         private const val PAYMENT_PAUSED = "Paused for payment mode."
         private const val CHANNEL = "handoff"

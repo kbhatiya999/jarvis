@@ -74,6 +74,18 @@ object GeminiTalk {
 
     enum class CheckAbility { CAN_CHECK, SIGNED_OUT, OFFLINE }
 
+    enum class MemoryLinkState { SIGNED_IN, SIGNED_OUT, NOT_SET_UP }
+
+    /**
+     * W38/W35: Based on sign-in/configuration state ONLY, never database reachability
+     * (so a temporary network blip never says "Memory is signed out.").
+     */
+    fun memoryLinkState(hasSavedConfig: Boolean, configured: Boolean): MemoryLinkState = when {
+        configured -> MemoryLinkState.SIGNED_IN
+        hasSavedConfig -> MemoryLinkState.SIGNED_OUT
+        else -> MemoryLinkState.NOT_SET_UP
+    }
+
     enum class SaveStatus { IDLE, WAITING, SAVED, NOT_SAVED, CANNOT_CHECK }
 
     data class ArrivedItem(
@@ -93,6 +105,7 @@ object GeminiTalk {
         val words: String,
         val wordsKept: Boolean = words.isNotBlank(),
         val appInstalled: Boolean = true,
+        val hasSavedMemoryConfig: Boolean = true,
         val arrivedItems: List<ArrivedItem> = emptyList(),
         val baselineCatalogueEmpty: Boolean = false,
         val startedAtMs: Long,
@@ -132,7 +145,7 @@ object GeminiTalk {
                 status = SaveStatus.CANNOT_CHECK,
                 headline = "Cannot check if it saved",
                 detail = buildString {
-                    append("Memory is not signed in.")
+                    append(if (input.hasSavedMemoryConfig) "Memory is not signed in." else "Memory is not set up yet.")
                     if (input.wordsKept) append(" Your words are kept on this phone.")
                 },
                 signedOutNotice = true,
@@ -267,9 +280,9 @@ object GeminiTalk {
     // ---- W38: Home signed-out line timing
 
     /**
-     * W38 (D-135): Show the signed-out line on My day unless Payment mode is on or it was ignored.
-     * After the first Ignore it returns at most once on the next calendar day if still signed out;
-     * after the second Ignore it stays hidden until memory signs in and later signs out again.
+     * W38 (D-135): Show the signed-out / not-set-up line on My day unless Payment mode is on or it was ignored.
+     * After the first Ignore it comes back on ONE calendar day only (the next day opened),
+     * then stays hidden until memory signs in and later signs out again.
      */
     fun showSignedOutHomeLine(
         signedOut: Boolean,
@@ -277,37 +290,46 @@ object GeminiTalk {
         todayIso: String,
         ignoredDayIso: String?,
         ignoreCount: Int,
+        returnedDayIso: String? = null,
     ): Boolean {
         if (!signedOut || paymentMode) return false
         if (ignoreCount <= 0) return true
         if (ignoreCount >= 2) return false
         val day = ignoredDayIso ?: return false
-        return todayIso > day
+        if (todayIso <= day) return false
+        return returnedDayIso == null || returnedDayIso == todayIso
     }
 
     // ---- W35: Plain guidance before leaving for Gemini
 
     /**
-     * W35: One or two plain lines before leaving for Gemini saying what to tell Gemini and
-     * whether it can be saved right now. Never claims it will save when memory cannot be checked,
-     * and avoids repeating the signed-out sentence shown by [setupNotice].
+     * W35: One short plain line before leaving for Gemini saying what to say (`@jarvis`) and
+     * whether it can be saved right now, worded per channel so the Gemini app user is never told
+     * to use `@jarvis` in the app to save.
      */
     fun beforeLeavingNote(
+        channel: Channel?,
         checkAbility: CheckAbility,
+        linkState: MemoryLinkState,
         skillAdded: Boolean,
         hasTypedWords: Boolean,
-    ): String {
-        val readyToSave = checkAbility == CheckAbility.CAN_CHECK && skillAdded
-        return when {
-            readyToSave && hasTypedWords ->
-                "Your words will start with @jarvis. I will check for a memory change when you come back."
-            readyToSave ->
-                "Start with @jarvis and ask Gemini to save dates or tasks. I will check for a memory change when you come back."
-            checkAbility == CheckAbility.OFFLINE ->
-                "You are offline, so I cannot check if it saves right now. You can still talk it through in Gemini."
-            else ->
-                "It cannot be saved to memory right now. Once set up, start with @jarvis to save."
-        }
+    ): String = when {
+        channel == Channel.APP ->
+            "The app cannot save to memory; switch to web and use @jarvis to save."
+        linkState == MemoryLinkState.NOT_SET_UP ->
+            "Cannot save to memory until it is set up. Once set up, start with @jarvis on the web to save."
+        linkState == MemoryLinkState.SIGNED_OUT ->
+            "Cannot save to memory yet. Once signed in, start with @jarvis on the web to save."
+        checkAbility == CheckAbility.OFFLINE ->
+            "You are offline, so I cannot check if it saves. Use @jarvis on the web once online."
+        !skillAdded ->
+            "Cannot save until the Gemini skill is set up. Once set up, start with @jarvis on the web to save."
+        channel == Channel.WEB && hasTypedWords ->
+            "Your words will start with @jarvis on the web. I will check when you come back."
+        channel == Channel.WEB ->
+            "Start with @jarvis on the web to save dates or tasks. I will check when you come back."
+        else ->
+            "On the web, start with @jarvis to save. The Gemini app cannot connect to Jarvis memory."
     }
 
     // ---- W32: Single plain non-blocking setup notice
@@ -329,6 +351,7 @@ object GeminiTalk {
         expectedEmail: String?,
         wordsKept: Boolean = false,
         datesKept: Boolean = false,
+        hasSavedMemoryConfig: Boolean = true,
     ): SetupNotice? {
         val cleanEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
         val accountPart = if (cleanEmail != null) {
@@ -341,8 +364,17 @@ object GeminiTalk {
             wordsKept -> " Your words are kept on this phone meanwhile."
             else -> ""
         }
+        val linkState = memoryLinkState(
+            hasSavedConfig = hasSavedMemoryConfig,
+            configured = memoryConfigured && memorySignedIn,
+        )
         return when {
-            !memoryConfigured || !memorySignedIn -> SetupNotice(
+            linkState == MemoryLinkState.NOT_SET_UP -> SetupNotice(
+                line = "Memory is not set up yet. $accountPart$keptPart",
+                buttonLabel = "Set up memory",
+                route = "memory",
+            )
+            linkState == MemoryLinkState.SIGNED_OUT -> SetupNotice(
                 line = "Memory is not signed in. $accountPart$keptPart",
                 buttonLabel = "Sign in to memory",
                 route = "memory",

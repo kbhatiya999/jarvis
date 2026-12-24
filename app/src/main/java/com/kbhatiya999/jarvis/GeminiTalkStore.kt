@@ -51,6 +51,7 @@ object GeminiTalkStore {
     private const val KEY_PENDING_WORDS_KEPT = "pending_words_kept"
     private const val KEY_PENDING_DATES_KEPT = "pending_dates_kept"
     private const val KEY_SIGNED_OUT_IGNORED_DAY = "signed_out_home_ignored_day"
+    private const val KEY_SIGNED_OUT_RETURNED_DAY = "signed_out_home_returned_day"
     private const val KEY_SIGNED_OUT_IGNORE_COUNT = "signed_out_home_ignore_count"
     private const val KEY_COACH_ITEMS = "coach_items"
 
@@ -97,7 +98,7 @@ object GeminiTalkStore {
         bump()
     }
 
-    /** W38 (D-135): Whether the signed-out home line should show today for the current sign-out. */
+    /** W38 (D-135): Whether the signed-out / not-set-up home line should show today. */
     fun shouldShowSignedOutLine(
         context: Context,
         signedOut: Boolean,
@@ -111,12 +112,29 @@ object GeminiTalkStore {
             todayIso = todayIso,
             ignoredDayIso = p.getString(KEY_SIGNED_OUT_IGNORED_DAY, null),
             ignoreCount = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0),
+            returnedDayIso = p.getString(KEY_SIGNED_OUT_RETURNED_DAY, null),
         )
     }
 
     /**
-     * W38 (D-135): First Ignore hides the line for the rest of [todayIso] and lets it return once
-     * the next calendar day if still signed out. Second Ignore keeps it hidden until sign-in then sign-out.
+     * W38 (D-135): Records the single calendar day the line returned after Ignore #1, so the next
+     * calendar day hides it automatically even if Ignore is not tapped a second time.
+     */
+    fun markSignedOutLineShown(context: Context, todayIso: String) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val count = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0)
+            val ignoredDay = p.getString(KEY_SIGNED_OUT_IGNORED_DAY, null)
+            val returnedDay = p.getString(KEY_SIGNED_OUT_RETURNED_DAY, null)
+            if (count == 1 && ignoredDay != null && todayIso > ignoredDay && returnedDay == null) {
+                p.edit().putString(KEY_SIGNED_OUT_RETURNED_DAY, todayIso).apply()
+            }
+        }
+    }
+
+    /**
+     * W38 (D-135): First Ignore hides the line for the rest of [todayIso] and lets it return on
+     * ONE calendar day after that if still signed out. Second Ignore keeps it hidden until sign-in then sign-out.
      */
     fun ignoreSignedOutLine(context: Context, todayIso: String) {
         synchronized(lock) {
@@ -124,6 +142,7 @@ object GeminiTalkStore {
             val nextCount = (p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) + 1).coerceAtMost(2)
             p.edit()
                 .putString(KEY_SIGNED_OUT_IGNORED_DAY, todayIso)
+                .remove(KEY_SIGNED_OUT_RETURNED_DAY)
                 .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, nextCount)
                 .apply()
         }
@@ -136,12 +155,14 @@ object GeminiTalkStore {
         val cleared = synchronized(lock) {
             val p = prefs(context)
             val hasState = p.getInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0) != 0 ||
-                p.contains(KEY_SIGNED_OUT_IGNORED_DAY)
+                p.contains(KEY_SIGNED_OUT_IGNORED_DAY) ||
+                p.contains(KEY_SIGNED_OUT_RETURNED_DAY)
             if (!hasState) {
                 false
             } else {
                 p.edit()
                     .remove(KEY_SIGNED_OUT_IGNORED_DAY)
+                    .remove(KEY_SIGNED_OUT_RETURNED_DAY)
                     .putInt(KEY_SIGNED_OUT_IGNORE_COUNT, 0)
                     .apply()
                 true
@@ -353,7 +374,7 @@ object GeminiTalkController {
     fun checkAbility(context: Context): GeminiTalk.CheckAbility {
         val memory = AndroidPlatform.jarvis(context).memory
         return when {
-            !memory.settings.neo4jConfigured || memory.isMemorySignedOut() -> GeminiTalk.CheckAbility.SIGNED_OUT
+            !memory.settings.neo4jConfigured -> GeminiTalk.CheckAbility.SIGNED_OUT
             !hasNetwork(context) -> GeminiTalk.CheckAbility.OFFLINE
             else -> GeminiTalk.CheckAbility.CAN_CHECK
         }
@@ -448,11 +469,9 @@ object GeminiTalkController {
                     liveVersion
                 }
 
-                // Fix #4 + W35: wrap typed words with existing HandOff.prompt so Gemini knows to use @jarvis and save.
-                // For blank words when memory can be checked and the skill is set up, put a ready opening in the box
-                // via draftHandOff (NO auto-send so nothing the person did not choose is sent).
-                val useDraftOpening = words.isBlank() && canSaveNow
-                val promptToSend = if (words.isNotBlank() || useDraftOpening) {
+                // Fix #4: wrap typed words with existing HandOff.prompt so Gemini knows to use @jarvis and save.
+                // Blank words keep openGemini without touching the clipboard or typing anything unseen.
+                val promptToSend = if (words.isNotBlank()) {
                     HandOff.prompt(
                         request = words,
                         nowLocal = jarvis.agent.clock.nowForPrompt(),
@@ -472,10 +491,10 @@ object GeminiTalkController {
                         "This device cannot open Gemini."
                     } else {
                         try {
-                            when {
-                                words.isNotBlank() -> host.dispatchHandOff(promptToSend, interactive = true, target = target, autoReturn = true)
-                                useDraftOpening -> host.draftHandOff(promptToSend, interactive = true, target = target)
-                                else -> host.openGemini(interactive = true, target = target)
+                            if (words.isNotBlank()) {
+                                host.dispatchHandOff(promptToSend, interactive = true, target = target, autoReturn = true)
+                            } else {
+                                host.openGemini(interactive = true, target = target)
                             }
                         } catch (e: Exception) {
                             JarvisLog.w("GeminiTalk", "could not open Gemini", e)
@@ -483,7 +502,8 @@ object GeminiTalkController {
                         }
                     }
                 }
-                val launchMsg = if (!canCheckNow) {
+                val canTrack = canCheckNow && decision.chosen == GeminiTalk.Channel.WEB
+                val launchMsg = if (!canTrack) {
                     rawLaunchMsg.replace(" I will keep track of it here and tell you what changed.", "")
                 } else {
                     rawLaunchMsg
@@ -493,8 +513,8 @@ object GeminiTalkController {
                 val fullMessage = buildList {
                     decision.notice?.let { add(it) }
                     if (launchMsg.isNotBlank()) add(launchMsg)
-                    if (ok && words.isBlank() && canSaveNow && !useDraftOpening) {
-                        add("Say @jarvis if you want Gemini to save to memory.")
+                    if (ok && words.isBlank() && canSaveNow && decision.chosen == GeminiTalk.Channel.WEB) {
+                        add("Start with @jarvis if you want Gemini to save to memory.")
                     }
                 }.joinToString(" ").takeIf { it.isNotBlank() }
 
@@ -614,10 +634,13 @@ object GeminiTalkController {
     fun onReturnedToJarvis(context: Context) {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return
-        // W38: Reset the ignore flag when returning signed in so a later sign-out surfaces the line again.
-        val currentMemory = AndroidPlatform.jarvis(app).memory
-        val memorySignedOut = !currentMemory.settings.neo4jConfigured || currentMemory.isMemorySignedOut()
-        GeminiTalkStore.onMemorySignedOutObserved(app, memorySignedOut)
+        // W38: Reset ignore state when returning with memory signed in (based on sign-in state only, not reachability).
+        val currentSettings = AndroidPlatform.jarvis(app).memory.settings
+        val memoryNotReady = GeminiTalk.memoryLinkState(
+            hasSavedConfig = currentSettings.hasSavedMemoryConfig,
+            configured = currentSettings.neo4jConfigured,
+        ) != GeminiTalk.MemoryLinkState.SIGNED_IN
+        GeminiTalkStore.onMemorySignedOutObserved(app, memoryNotReady)
         // Fix #7: keep memory-backed coach alarms in sync even when no hand-off is currently pending.
         runCatching {
             val cat = AndroidPlatform.jarvis(app).memory.livingCatalogue()
@@ -901,6 +924,7 @@ object GeminiTalkController {
                 words = p.words,
                 wordsKept = p.wordsKept,
                 appInstalled = GeminiHandOff.installed(context),
+                hasSavedMemoryConfig = AndroidPlatform.jarvis(context).memory.settings.hasSavedMemoryConfig,
                 arrivedItems = p.arrived,
                 baselineCatalogueEmpty = p.baselineCatalogueEmpty,
                 startedAtMs = p.startedAtMs,
