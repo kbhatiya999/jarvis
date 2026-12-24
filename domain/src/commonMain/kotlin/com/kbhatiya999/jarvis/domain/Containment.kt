@@ -177,7 +177,8 @@ object Containment {
      * Plain-English reason why [node] must still reach the person even inside a held or closed parent,
      * or `null` if it should go quiet.
      *
-     * Fail-open: forms, renewals, soft or unconfirmed dates, and undated items that might cost something still ring.
+     * A person's own soft day goes quiet; fixed appointments, hard deadlines, bills, forms, renewals, medicine,
+     * family/pet, cost/legal terms, and unconfirmed or unclassified dates still ring.
      */
     fun exceptionReason(node: Node, textHint: String = ""): String? {
         if ("Appointment" in node.kinds) return "appointment"
@@ -202,11 +203,11 @@ object Containment {
         if (FAMILY_PET_RE.containsMatchIn(hay)) return "family or pet"
         if (COST_OR_UNKNOWN_RE.containsMatchIn(hay)) return "may cost something"
 
-        // Soft, unconfirmed, or unknown dates still ring/show when we cannot tell they are harmless.
+        // A person's own soft day goes quiet; fixed or unconfirmed/unclassified dates still ring.
         if (node.hasDate) return when (node.dateFixed) {
             true -> "fixed date"
             null -> "date not confirmed fixed"
-            false -> "dated (kept visible)"
+            false -> null
         }
 
         return null

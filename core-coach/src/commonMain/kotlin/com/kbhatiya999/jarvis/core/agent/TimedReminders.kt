@@ -21,7 +21,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     enum class Status { PENDING, SAID, CANCELLED, MISSED, QUIET }
 
     /** [moveId] and [aboutId] (12/4.1) tie a reminder to the memory step the edit lane planned for it, so the wake planner leaves that step to this exact timer. */
-    data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null)
+    data class Reminder(val id: String, val text: String, val at: Long, val status: Status, val moveId: String? = null, val aboutId: String? = null, val heldUntil: Long? = null)
 
     val items = Watchable(load())
 
@@ -133,10 +133,11 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         if (decision != null && !decision.show) {
             val wakeAt = (decision.state as? com.kbhatiya999.jarvis.domain.Containment.State.Held)?.untilMs
             return if (wakeAt != null && wakeAt > agent.now) {
+                save(items.value.map { if (it.id == id) it.copy(heldUntil = wakeAt) else it })
                 agent.schedule(timerId(r.id), wakeAt)
                 Outcome.Silent("reminder $id re-armed for parent wake")
             } else {
-                save(items.value.map { if (it.id == id) it.copy(status = Status.QUIET) else it })
+                save(items.value.map { if (it.id == id) it.copy(status = Status.QUIET, heldUntil = null) else it })
                 Outcome.Silent("reminder $id quiet: inside put-off or closed parent")
             }
         }
@@ -145,7 +146,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         } else {
             r.text
         }
-        save(items.value.map { if (it.id == id) it.copy(status = Status.SAID) else it })
+        save(items.value.map { if (it.id == id) it.copy(status = Status.SAID, heldUntil = null) else it })
         onSaid?.invoke(r) // 30/3.2 the memory writes a ledger row for it
         val late = agent.now - r.at
         return Outcome.Speak(
@@ -160,18 +161,19 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         )
     }
 
-    /** 145/40.57 Re-arm any [Status.QUIET] reminders that are now allowed by [gate] (e.g. after a parent resumes). */
+    /** 145/40.57 Re-arm any [Status.QUIET] or parent-deferred reminders now allowed by [gate] (e.g. after a parent resumes). */
     fun wakeQuiet() {
         val g = gate ?: return
         val now = agent.now
         var changed = false
         val updated = items.value.map { r ->
-            if (r.status != Status.QUIET) return@map r
+            val deferred = r.status == Status.PENDING && r.heldUntil != null
+            if (r.status != Status.QUIET && !deferred) return@map r
             if (!g(r.aboutId, r.text, now).show) return@map r
             val at = if (r.at > now) r.at else now + 2_000L
             agent.schedule(timerId(r.id), at)
             changed = true
-            r.copy(status = Status.PENDING)
+            r.copy(status = Status.PENDING, heldUntil = null)
         }
         if (changed) save(updated)
     }
@@ -215,16 +217,18 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     private fun newId() = agent.now.toString(36) + (0..2).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
 
     private fun save(list: List<Reminder>) {
-        // Keep every waiting reminder, and only the latest finished ones.
-        val (waiting, done) = list.partition { it.status == Status.PENDING }
+        // Keep every waiting and quiet reminder, and only the latest finished ones.
+        val (waiting, done) = list.partition { it.status == Status.PENDING || it.status == Status.QUIET }
         val kept = waiting + done.sortedBy { it.at }.takeLast(KEEP_DONE)
         items.value = kept
         store.set(KEY, JsonArray(kept.map {
-            JsonObject(mapOf(
+            val fields = mutableMapOf(
                 "id" to JsonPrimitive(it.id), "text" to JsonPrimitive(it.text),
                 "at" to JsonPrimitive(it.at), "status" to JsonPrimitive(it.status.name),
                 "move" to JsonPrimitive(it.moveId.orEmpty()), "about" to JsonPrimitive(it.aboutId.orEmpty()),
-            ))
+            )
+            it.heldUntil?.let { h -> fields["held"] = JsonPrimitive(h) }
+            JsonObject(fields)
         }).toString())
     }
 
@@ -235,6 +239,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
                 o["id"]!!.jsonPrimitive.content, o["text"]!!.jsonPrimitive.content, o["at"]!!.jsonPrimitive.long,
                 Status.valueOf(o["status"]!!.jsonPrimitive.content),
                 o["move"]?.jsonPrimitive?.content?.ifEmpty { null }, o["about"]?.jsonPrimitive?.content?.ifEmpty { null },
+                o["held"]?.jsonPrimitive?.long,
             )
         }
     } catch (e: Exception) {

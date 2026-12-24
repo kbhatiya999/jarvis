@@ -113,9 +113,12 @@ object ContainmentGate {
     ): Boolean {
         if (entry.status?.trim()?.lowercase() != "waiting") return false
         if (entry.waitingOn?.trim()?.lowercase() != "paused") return false
+        val wake = entry.wakeAtMs ?: return false
         val node = toNode(entry)
-        return Containment.exceptionReason(node, textHint) != null &&
-            (check(entry, byId, nowMs, textHint).state !is Containment.State.Live || entry.homeId != null || entry.servesId != null)
+        val state = Containment.stateOf(node, { id -> byId[id]?.let(::toNode) }, nowMs)
+        return state is Containment.State.Held &&
+            state.untilMs == wake &&
+            Containment.exceptionReason(node, textHint) != null
     }
 
     private val LIVE = Containment.Decision(

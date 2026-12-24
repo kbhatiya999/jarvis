@@ -160,7 +160,7 @@ class Memory internal constructor(
             val catById = livingCatalogue().associateBy { it.id }
             com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(aboutId, catById, nowMs, text)
         }
-        onWorkingSet = { planNextWake(); jarvis.agent.timedReminders.wakeQuiet() }
+        onWorkingSet = { planNextWake() }
     }
 
     /** 12/2.2: once per install every speaking limit goes to none (also on a fresh install, where it only marks it done). Called by [Jarvis] once active mode exists. */
@@ -2295,7 +2295,10 @@ class Memory internal constructor(
     fun routineOpening(): RoutineOpening? = attentionUseCase.routineOpening()
 
     /** Arms the one wake timer for the next look around (or cancels it when speaking up is off). Cheap: no reads. */
-    fun planNextWake() = attentionUseCase.planNextWake()
+    fun planNextWake() {
+        attentionUseCase.planNextWake()
+        jarvis.agent.timedReminders.wakeQuiet()
+    }
 
     /** Plan 59: Triggers an immediate `FLOOR` wake through [Agent.fire] for ADB/manual verification of live attention pitches. */
     fun triggerAttentionNow(kindFilter: String? = null) = attentionUseCase.triggerAttentionNow(kindFilter)

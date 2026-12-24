@@ -325,7 +325,7 @@ For `docs/design-v2/10-rest-of-app.md` (T127-T136) the `human` agent, as the own
 
 Replaces copy-down pause on direct children in `Overlay.kt`, `ReorgRequest.kt`, and `SkillParts.kt` (`SKILL_VERSION = 28`) with a pure `:domain` ancestor rule (`Containment`) evaluated through one gate (`ContainmentGate`) on phone lists, proactive wakes/briefs, and at ring time.
 
-1. Pausing a parent patches only the parent (no `v.ids` required). Resuming wakes the parent and legacy cascade-paused children sharing its `wake_at`/`wakeAtMs`; children paused on their own stay paused.
-2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; forms, renewals, soft/unconfirmed dates, and potentially costly items still show/ring.
-3. Exceptions still show and ring for `HELD`, `CLOSED`, and legacy cascade-paused items. Private/vault parent titles never leak (`(inside something put off)` / `finished` / `dropped`). Urgency matching runs on the unsuffixed body; full-screen alerts and cards receive the same suffixed text.
-4. Quieted timed reminders re-arm at parent wake time when known, or move to `QUIET` (outside the 30 `PENDING` cap) until `wakeQuiet()` re-arms them.
+1. Pausing a parent patches only the parent (no `v.ids` required). Resuming (`Overlay.kt`, `Neo4jItemMutationCommands.RESUME_STATEMENT`, `SkillParts.kt`) wakes the parent and legacy cascade-paused children sharing its `wake_at`/`wakeAtMs`; children paused on their own stay paused.
+2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; forms, renewals, family/pet, cost/legal terms, and unconfirmed/unclassified dates still show/ring, while a person's own soft day goes quiet.
+3. Exceptions still show and ring for `HELD`, `CLOSED`, and legacy cascade-paused items sharing a paused ancestor's `wakeAtMs`. Private/vault parent titles never leak (`(inside something put off)` / `finished` / `dropped`). Urgency matching runs on the unsuffixed body; full-screen alerts and cards receive the same suffixed text.
+4. Quieted timed reminders re-arm at parent wake time (`heldUntil`), or move to `QUIET` (kept outside both the 30 `PENDING` cap and the 20 `done` cap) until `wakeQuiet()` restores them on `planNextWake()` (any local change including offline resume, or working-set refresh).

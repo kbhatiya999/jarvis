@@ -199,7 +199,12 @@ class Neo4jItemMutationCommands(
                 "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
 
         const val RESUME_STATEMENT =
-            "MATCH (w:Want {id: \$id}) SET w.status = 'active', w.waiting_on = null, w.wake_at = null, w.updated_at = datetime({epochMillis: \$now}) " +
+            "MATCH (w:Want {id: \$id}) " +
+                "WITH w, w.wake_at AS oldWake " +
+                "OPTIONAL MATCH (c:Want)-[:IN]->(w) WHERE oldWake IS NOT NULL AND c.status = 'waiting' AND c.waiting_on = 'paused' AND c.wake_at = oldWake " +
+                "WITH w, collect(c) AS legacy " +
+                "SET w.status = 'active', w.waiting_on = null, w.wake_at = null, w.updated_at = datetime({epochMillis: \$now}) " +
+                "FOREACH (c IN legacy | SET c.status = 'active', c.waiting_on = null, c.wake_at = null, c.updated_at = datetime({epochMillis: \$now})) " +
                 "CREATE (ev:Event {id: randomUUID(), type: 'transition', title: 'resumed', at: datetime({epochMillis: \$now}), created_at: datetime({epochMillis: \$now}), by: 'phone-skill', visibility: coalesce(w.visibility, 'normal')}) " +
                 "CREATE (ev)-[:ABOUT]->(w) RETURN w.id AS id"
 
