@@ -21,3 +21,19 @@ Order: W1 and W2, then W3 to W5, then W6 and W7, then W8 (W1 and W2 can be its f
 **Owner's call:** W6 removes the key wall, and W2 makes the phone, not Gemini's memory, the first holder of a reminder.
 
 Not covered: speaking, ticking off, putting something off, correcting a mistake. None could be tried after the first task failed.
+
+## Second round (2026-12-24, after W1-W6)
+
+The reminder now works with no AI: "Reminder set", day, time, "On this phone only". The same newcomer then tried to chat and change the key.
+
+| No. | To-do | What the person saw |
+|---|---|---|
+| W9 | Ask only for what the thing in hand needs, in plain words | Tapping Talk: "Required before turning on Active mode", "foreground service", accessibility; would have cancelled |
+| W10 | Talk must show a conversation, or say why not | "● Listening" and nothing else |
+| W11 | An error that says "Settings" takes you there with one tap | Found the key only through Everything, Settings, Advanced, API keys, More, Replace |
+| W12 | Plain error on the key screen too, no codes or web addresses | "prepayment credits", "HTTP 402"; "Am I being charged?" |
+| W13 | Close the keyboard when a menu opens | The keyboard covered most of "Where to?" |
+| W14 | A set reminder stays visible on the home screen | "Nothing is waiting on you": "my bill seems gone" |
+| W15 | "Done" on a reminder card must not read as "bill paid" | Would not touch it |
+
+W13 was seen only on the emulator. W14 is what the person saw after an emulator restart; whether the reminder survived was not checked.
