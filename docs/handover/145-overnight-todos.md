@@ -715,6 +715,8 @@ Not compiled, not tested.
 - Updated `docs/ui-design/requirements.md`, `docs/BEHAVIOR_SPEC.md`, and `docs/DECISIONS.md` (ADR-041). Zero model calls; no features or files removed; `ios/` untouched.
 - Not compiled, not tested.
 
+> 145/40.76-40.80: compiled after the merge (Android and shared iOS). Not tested.
+
 ### 145/40.80 Review fixes for Talk it over with Gemini (1b4d0b9, items 1–10)
 
 After the second review: repeat taps compare the full kept words (not the first line), an unrelated memory change no longer uses up the talk's reminder offer, and one smart-cast compile error is fixed. Left open: a memory version read slower than 2 s shows "Not seen yet"; "Bring back" does not re-arm until restart; a failed launch keeps nothing; a due check-in retries every 15 minutes during Payment mode.

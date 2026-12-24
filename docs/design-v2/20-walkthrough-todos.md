@@ -129,3 +129,5 @@ From the code: after a web hand-off sent by the Accessibility helper, Jarvis wai
 | W33 | Coaching for what was said to Gemini: a nudge before the date, one next step, then "did it happen?", without pestering |
 
 Asked afterwards, the proxy was not satisfied with the calendar, did not believe telling Gemini is as good as telling Jarvis, and would stop using this route without coaching. The nudging Jarvis does for things it already holds was not tried.
+
+W30-W33 built the same day (145/40.76-40.80) and merged; compiled for Android and shared iOS, not yet tried on a device. "Saved" is a careful match of your words against what arrived, not a confirmation from Gemini.
