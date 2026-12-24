@@ -436,6 +436,7 @@ object GeminiTalk {
             val itemId: String,
             val title: String,
             val dueMs: Long,
+            val remindAtMs: Long? = null,
         ) : CoachDecision
         data class ShowPreNudge(
             val itemId: String,
@@ -488,63 +489,80 @@ object GeminiTalk {
     }
 
     /**
-     * Pure coaching decision for one item:
-     * - Already answered -> [CoachDecision.Silent].
-     * - Arrived from memory awaiting confirmation -> [CoachDecision.AskRemind].
+     * W44: Single reminder time for an item (at most ONE reminder per thing).
+     * If the person explicitly chose [chosenAtMs] in the future, uses that (moved past quiet hours).
+     * Otherwise plans one time before [dueMs]. Never schedules a second post-due reminder.
+     */
+    fun singleReminderTimeMs(
+        dueMs: Long,
+        nowMs: Long,
+        chosenAtMs: Long? = null,
+        adjustOutOfQuiet: (Long) -> Long = { it },
+    ): Long? {
+        if (chosenAtMs != null && chosenAtMs > nowMs) {
+            return adjustOutOfQuiet(chosenAtMs).takeIf { it > nowMs }
+        }
+        return planPreNudgeMs(dueMs, nowMs, adjustOutOfQuiet)
+    }
+
+    /**
+     * Pure coaching decision for one item (W33 + W44):
+     * - Already answered or stopped -> [CoachDecision.Silent].
      * - No date -> [CoachDecision.OfferDatePick] for 24 hours, then [CoachDecision.Silent].
      * - Payment mode, silence, quiet hours, or held/closed parent containment -> [CoachDecision.Silent].
-     * - Pre-nudge stays visible until [CoachItem.preNudgeDismissed] (independent of [CoachItem.preNudgeSent]).
-     * - Post-ask stays visible until [CoachItem.answer] != null (independent of [CoachItem.postAskSent]).
+     * - Awaiting confirmation -> [CoachDecision.AskRemind] (only while still upcoming; no overdue pile).
+     * - At most ONE reminder per item ([CoachDecision.ShowPreNudge]) while active and before [dueMs].
+     * - Never piles up past/overdue reminders and never uses "missed".
      */
     fun decideCoach(item: CoachItem, ctx: CoachContext): CoachDecision {
-        if (item.answer != null) return CoachDecision.Silent
+        if (item.answer != null || item.remindersUndone) return CoachDecision.Silent
         val due = item.dueMs ?: return if (item.createdMs > 0L && ctx.nowMs - item.createdMs > UNDATED_OFFER_MS) {
             CoachDecision.Silent
         } else {
             CoachDecision.OfferDatePick
         }
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return CoachDecision.Silent
-        if (item.needsConfirm && !item.remindersUndone) {
-            return CoachDecision.AskRemind(item.id, item.title, due)
+        if (ctx.nowMs >= due) return CoachDecision.Silent
+        if (item.needsConfirm) {
+            return CoachDecision.AskRemind(item.id, item.title, due, item.preNudgeAtMs)
         }
         val sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title)
 
         val preAt = item.preNudgeAtMs
-        if (!item.remindersUndone && !item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt && ctx.nowMs < due) {
-            return CoachDecision.ShowPreNudge(
-                itemId = item.id,
-                title = item.title,
-                nextStep = item.nextStep?.takeIf { it.isNotBlank() } ?: extractNextStep(item.title, item.title),
-                sensitive = sensitive,
-            )
-        }
-
-        val postAt = item.postAskAtMs ?: planPostAskMs(due)
-        if (!item.remindersUndone && ctx.nowMs >= postAt) {
-            return CoachDecision.ShowPostAsk(
-                itemId = item.id,
-                title = item.title,
-                question = "Did it happen?",
-                sensitive = sensitive,
-            )
+        if (!item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt) {
+            val activeWindow = ctx.nowMs < due || (preAt >= due && ctx.nowMs - preAt < UNDATED_OFFER_MS)
+            if (activeWindow) {
+                return CoachDecision.ShowPreNudge(
+                    itemId = item.id,
+                    title = item.title,
+                    nextStep = item.nextStep?.takeIf { it.isNotBlank() } ?: extractNextStep(item.title, item.title),
+                    sensitive = sensitive,
+                )
+            }
         }
 
         return CoachDecision.Silent
     }
 
-    /** Ring-time notification check for a pre-nudge or post-ask alarm. */
+    /**
+     * Ring-time notification check (W44): at most ONE reminder alarm per item.
+     * Post-due (`isAfter == true`) alarms are disabled so nothing rings twice.
+     */
     fun canFireAlarm(item: CoachItem, ctx: CoachContext, isAfter: Boolean): Boolean {
+        if (isAfter) return false
         val due = item.dueMs ?: return false
+        val preAt = item.preNudgeAtMs ?: return false
         if (item.answer != null || item.remindersUndone || item.needsConfirm) return false
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return false
-        return if (isAfter) !item.postAskSent else !item.preNudgeSent && !item.preNudgeDismissed && ctx.nowMs < due
+        if (item.preNudgeSent || item.preNudgeDismissed) return false
+        return preAt >= due || ctx.nowMs < due
     }
 
     /** Lock-screen-safe preview reusing [PrivacyPolicy]. */
     fun lockScreenPreview(item: CoachItem, isAfter: Boolean): PrivacyPolicy.LockScreenPreview =
         PrivacyPolicy.lockScreenPreview(
             sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title),
-            ordinaryTitle = if (isAfter) "Did it happen?" else "Coming up",
+            ordinaryTitle = "Reminder",
             ordinaryText = "Unlock to see details",
         )
 

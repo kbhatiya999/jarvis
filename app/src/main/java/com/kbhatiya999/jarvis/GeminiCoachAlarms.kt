@@ -12,17 +12,19 @@ import androidx.core.app.NotificationCompat
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.domain.GeminiTalk
+import com.kbhatiya999.jarvis.domain.KeptPlan
 
 /**
- * W33: Exact alarms for coaching on dated items kept from or arrived via Gemini hand-offs.
+ * W33 + W44 + W46: Exact alarms for single reminders on plans and items kept on this phone or from Gemini.
  *
- * Rules live in [GeminiTalk] (`:domain`):
- * - At most ONE pre-nudge before the date (with one next step) and ONE "Did it happen?" question after.
+ * Rules live in [GeminiTalk] and [KeptPlan] (`:domain`):
+ * - At most ONE reminder per item (never schedules a second post-due alarm).
+ * - Only armed after the person chose or saw the time stated before it was set.
+ * - One-tap "Stop this" action on the notification cancels the reminder immediately.
  * - Moves scheduled times out of quiet hours (`VoiceSnapshot.nextQuietEndMs`).
  * - Returns an honest error string when notifications are off, the channel is muted, or AlarmManager fails.
  * - Reschedules once when skipped due to quiet hours, silence, or Payment mode so nothing is silently lost.
- * - Marks `preNudgeSent` / `postAskSent` independently of home-card dismissal/answer so tapping or swiping
- *   the notification never loses the question.
+ * - Never uses the word "missed" or builds an overdue pile.
  * - Zero model calls.
  */
 object GeminiCoachAlarms {
@@ -31,6 +33,7 @@ object GeminiCoachAlarms {
     const val CHANNEL = "jarvis_gemini_coach"
     const val ACTION_YES = "com.kbhatiya999.jarvis.action.GCOACH_YES"
     const val ACTION_NOT_YET = "com.kbhatiya999.jarvis.action.GCOACH_NOT_YET"
+    const val ACTION_STOP = "com.kbhatiya999.jarvis.action.GCOACH_STOP"
     const val EXTRA_ITEM_ID = "gcoach_id"
 
     private const val PAYMENT_RETRY_MS = 15 * 60_000L
@@ -58,17 +61,12 @@ object GeminiCoachAlarms {
         val preAt = item.preNudgeAtMs
         if (!item.preNudgeSent && !item.preNudgeDismissed && preAt != null && preAt > now) {
             val safePre = VoiceSnapshot.nextQuietEndMs(app, preAt)
-            if (safePre < due) {
+            if (safePre < due || preAt >= due) {
                 val res = scheduleOne(app, alarms, PREFIX_PRE + item.id, safePre)
                 if (res != null) scheduleError = res
             }
         }
-        val postAt = item.postAskAtMs
-        if (!item.postAskSent && postAt != null && postAt > now) {
-            val safePost = VoiceSnapshot.nextQuietEndMs(app, postAt)
-            val res = scheduleOne(app, alarms, PREFIX_POST + item.id, safePost)
-            if (res != null) scheduleError = scheduleError ?: res
-        }
+        // W44: At most ONE reminder per thing — never arm PREFIX_POST.
 
         val finalError = scheduleError ?: notifWarning
         if (item.armError != finalError) {
@@ -124,7 +122,7 @@ object GeminiCoachAlarms {
         val checked = item.copy(contained = contained)
         if (!GeminiTalk.canFireAlarm(checked, ctx, isAfter = isAfter)) {
             // Fix #6: when skipped for quiet hours, silence, or Payment mode, reschedule so the alert is not silently lost.
-            if (item.answer == null && !item.remindersUndone && !item.needsConfirm && !contained) {
+            if (!isAfter && item.answer == null && !item.remindersUndone && !item.needsConfirm && !contained) {
                 val retryAt = when {
                     paymentOn -> now + PAYMENT_RETRY_MS
                     silenced -> (AndroidPlatform.jarvis(app).memory.settings.quietUntil + 60_000L).coerceAtLeast(now + 60_000L)
@@ -179,22 +177,17 @@ object GeminiCoachAlarms {
         )
 
         val preview = GeminiTalk.lockScreenPreview(item, isAfter = isAfter)
-        val title = if (isAfter) "Did it happen?" else "Coming up"
-        val body = if (isAfter) {
-            item.title
-        } else {
-            val step = item.nextStep?.takeIf { it.isNotBlank() } ?: GeminiTalk.extractNextStep(item.title, item.title)
+        val title = "Reminder"
+        val step = item.nextStep?.takeIf { it.isNotBlank() }
+        val body = if (step != null && step != item.title) {
             "${item.title}\nNext step: $step"
+        } else {
+            item.title
         }
 
-        val actions = if (isAfter) {
-            listOf(
-                action(app, item.id, notifId, ACTION_YES, "Yes", offset = 1),
-                action(app, item.id, notifId, ACTION_NOT_YET, "Not yet", offset = 2),
-            )
-        } else {
-            emptyList()
-        }
+        val actions = listOf(
+            action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_THIS, offset = 3),
+        )
 
         val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
