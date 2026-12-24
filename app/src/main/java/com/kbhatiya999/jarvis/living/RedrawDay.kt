@@ -241,7 +241,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                     }
                     if (shown.more > 0 && !all) LivingButtons { LivingButton("and ${shown.more} more today") { all = true } }
                     if (shown.upcoming.isNotEmpty()) {
-                        Text("Coming up", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = if (shown.lines.isNotEmpty()) 6.dp else 2.dp))
+                        Text("Coming up \u00b7 not on your calendar", style = LivingType.small, color = look.muted, modifier = Modifier.padding(top = if (shown.lines.isNotEmpty()) 6.dp else 2.dp))
                         val shownUp = if (allUpcoming) shown.upcoming else shown.upcoming.take(3)
                         shownUp.forEach { line ->
                             Text(
@@ -340,9 +340,11 @@ private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape
     LivingCard {
         Text("Reminder set: ${s.words}", style = LivingType.title, color = look.text)
         Text(whenLabel, style = LivingType.body, color = look.text)
-        if (s.unsynced) {
-            Text("On this phone only.", style = LivingType.small, color = look.muted)
-        }
+        Text(
+            if (s.unsynced) "On this phone only \u00b7 not on your calendar." else "Not on your calendar.",
+            style = LivingType.small,
+            color = look.muted,
+        )
         if (notifsOff) {
             Text(
                 "Notifications are off, so this won't alert you until you turn them on.",

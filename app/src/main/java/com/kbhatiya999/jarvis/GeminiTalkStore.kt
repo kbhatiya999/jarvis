@@ -325,7 +325,8 @@ object GeminiTalkStore {
 
     private fun encodeArrived(items: List<GeminiTalk.ArrivedItem>): String =
         items.joinToString("\n") { item ->
-            listOf(esc(item.id), esc(item.title), esc(item.kindLabel), esc(item.where)).joinToString("\t")
+            val date = item.dateLabel.orEmpty()
+            listOf(esc(item.id), esc(item.title), esc(item.kindLabel), esc(item.where), esc(date)).joinToString("\t")
         }
 
     private fun decodeArrived(raw: String): List<GeminiTalk.ArrivedItem> {
@@ -333,7 +334,8 @@ object GeminiTalkStore {
         return raw.lineSequence().mapNotNull { line ->
             val p = line.split('\t')
             if (p.size < 4) return@mapNotNull null
-            GeminiTalk.ArrivedItem(unesc(p[0]), unesc(p[1]), unesc(p[2]), unesc(p[3]))
+            val date = p.getOrNull(4)?.let(::unesc)?.takeIf { it.isNotEmpty() }
+            GeminiTalk.ArrivedItem(unesc(p[0]), unesc(p[1]), unesc(p[2]), unesc(p[3]), dateLabel = date)
         }.toList()
     }
 
@@ -920,12 +922,27 @@ object GeminiTalkController {
             "Task" in e.kinds -> "To do"
             else -> "My things"
         }
-        return GeminiTalk.ArrivedItem(e.id, e.title, kindLabel, where)
+        val whenMs = e.startsMs ?: e.dueMs
+        val dateLabel = whenMs?.let { PhoneFaint.formatDateLabel(it) }
+        return GeminiTalk.ArrivedItem(e.id, e.title, kindLabel, where, dateLabel = dateLabel)
     }
 
     fun verdict(context: Context): GeminiTalk.SaveVerdict {
         val p = GeminiTalkStore.pending(context)
         if (!p.active) return GeminiTalk.SaveVerdict(GeminiTalk.SaveStatus.IDLE, "")
+        val coachItems = GeminiTalkStore.coachItems(context)
+        val arrivedWithReminders = p.arrived.map { item ->
+            val coach = coachItems.firstOrNull { it.aboutId == item.id || it.id == item.id }
+            val active = coach != null && KeptPlan.hasActiveReminder(
+                preNudgeAtMs = coach.preNudgeAtMs,
+                preNudgeSent = coach.preNudgeSent,
+                remindersUndone = coach.remindersUndone,
+                needsConfirm = coach.needsConfirm,
+                answer = coach.answer,
+                armError = coach.armError,
+            )
+            item.copy(hasReminder = active)
+        }
         return GeminiTalk.judgeSave(
             GeminiTalk.CheckInput(
                 active = true,
@@ -939,7 +956,7 @@ object GeminiTalkController {
                 appInstalled = GeminiHandOff.installed(context),
                 hasSavedMemoryConfig = AndroidPlatform.jarvis(context).memory.settings.hasSavedMemoryConfig,
                 skillAdded = AndroidPlatform.jarvis(context).memory.settings.skillAdded,
-                arrivedItems = p.arrived,
+                arrivedItems = arrivedWithReminders,
                 baselineCatalogueEmpty = p.baselineCatalogueEmpty,
                 startedAtMs = p.startedAtMs,
                 waitStartedAtMs = p.waitStartedAtMs,

@@ -93,6 +93,8 @@ object GeminiTalk {
         val title: String,
         val kindLabel: String,
         val where: String,
+        val dateLabel: String? = null,
+        val hasReminder: Boolean = false,
     )
 
     data class CheckInput(
@@ -185,8 +187,14 @@ object GeminiTalk {
         if (bumped) {
             val arrived = input.arrivedItems
             if (input.words.isBlank()) {
-                val changedNote = if (!input.baselineCatalogueEmpty && arrived.isNotEmpty()) {
-                    " Changed: ${arrived.take(3).joinToString(", ") { it.title }}."
+                val shown = if (!input.baselineCatalogueEmpty) arrived.take(3) else emptyList()
+                val changedNote = if (shown.isNotEmpty()) {
+                    val itemsText = shown.joinToString(", ") { formatFoundItem(it) }
+                    val extra = buildString {
+                        if (shown.none { it.hasReminder }) append(" ${KeptPlan.NO_REMINDER_SET}")
+                        if (shown.any { !it.dateLabel.isNullOrBlank() }) append(" ${KeptPlan.NOT_ON_CALENDAR}")
+                    }
+                    " Changed: $itemsText.$extra"
                 } else {
                     ""
                 }
@@ -210,22 +218,26 @@ object GeminiTalk {
             val matched = strongMatchArrived(input.words, arrived)
             return when {
                 matched.isNotEmpty() -> {
-                    val names = matched.take(3).joinToString(", ") { "${it.title} (${it.kindLabel})" }
+                    val names = matched.take(3).joinToString(", ") { formatFoundItem(it) }
                     val more = if (matched.size > 3) " and ${matched.size - 3} more" else ""
                     val places = matched.map { it.where }.distinct().joinToString(" and ")
+                    val reminderNote = if (matched.none { it.hasReminder }) " ${KeptPlan.NO_REMINDER_SET}" else ""
+                    val calendarNote = if (matched.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
                         status = SaveStatus.SAVED,
                         headline = "Saved",
-                        detail = "Arrived: $names$more.",
+                        detail = "Found: $names$more.$reminderNote$calendarNote",
                         where = if (places.isNotEmpty()) "See it in $places." else "See it in Coming up or Working on.",
                     )
                 }
                 arrived.isNotEmpty() -> {
-                    val other = arrived.take(2).joinToString(", ") { it.title }
+                    val shown = arrived.take(2)
+                    val other = shown.joinToString(", ") { formatFoundItem(it) }
+                    val calendarNote = if (shown.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
                         status = SaveStatus.NOT_SAVED,
                         headline = "Not saved",
-                        detail = "Memory changed ($other), but I cannot tell if it matches this talk.$keptSuffix",
+                        detail = "Memory changed ($other), but I cannot tell if it matches this talk.$keptSuffix$calendarNote",
                         where = "Check Coming up or Working on.",
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
@@ -263,6 +275,11 @@ object GeminiTalk {
             headline = "Waiting to see if it saves\u2026",
             detail = "Opened in ${channelLabel(input.channel)}. Come back when you are done.",
         )
+    }
+
+    private fun formatFoundItem(item: ArrivedItem): String {
+        val date = item.dateLabel?.takeIf { it.isNotBlank() }
+        return if (date != null) "${item.title} (${item.kindLabel}, $date)" else "${item.title} (${item.kindLabel})"
     }
 
     private fun fallbackChannel(channel: Channel, appInstalled: Boolean): Channel? =

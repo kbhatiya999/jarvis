@@ -284,6 +284,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                             style = LivingType.body,
                             color = if (card.item.armError != null) look.amber else look.text,
                         )
+                        Text(KeptPlan.NOT_ON_CALENDAR, style = LivingType.small, color = look.muted)
                         LivingButtons {
                             LivingButton("Got it") { GeminiTalkController.dismissReminderNotice(context, card.item.id) }
                             LivingButton(KeptPlan.STOP_THIS) { GeminiTalkController.stopReminder(context, card.item.id) }
@@ -489,6 +490,7 @@ private fun CoachCard(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Set a reminder?", style = LivingType.title, color = look.text)
                     Text("${decision.title} ($whenLabel)", style = LivingType.body, color = look.text)
+                    Text(KeptPlan.NOT_ON_CALENDAR, style = LivingType.small, color = look.muted)
                     if (remindLabel != null) {
                         Text("One reminder on $remindLabel.", style = LivingType.small, color = look.muted)
                     }
