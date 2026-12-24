@@ -103,3 +103,26 @@ Not tried: speech (the emulator hears nothing), the error card with its API keys
 | W29 | A send button of our own for typed text | Enter adds a new line; sending needed the keyboard's send key |
 
 W26-W29 built the same day (145/40.74-40.75) and merged; compiled for Android and shared iOS, not yet tried on a device.
+
+## Describe a project in Gemini, then find it in Jarvis (owner's task, tried by the proxy 2026-12-24)
+
+Result: it did not reach Jarvis. Memory was not signed in and the Gemini skill was not set up on this emulator, and the message did not ask Gemini to make calendar entries, so this does not show what a set-up phone would do. No Gemini app is installed on the emulator, so only the web page was tried.
+
+Where the proxy got lost, in order:
+1. Nothing about Gemini on the first screen.
+2. Found it under Everything, scrolled down, as "Hand over". A chat about a project does not feel like handing over.
+3. "Hand over" showed two red warnings (skill version, memory sign-in) and unfamiliar names. Gave up on Jarvis here.
+4. "More" asked for copy-and-paste setup between two places.
+5. The web page worked, but Jarvis never said which Google account it expects.
+6. Gemini gave a plan with no word about anything being saved.
+7. "Coming up" opens on Today and says "Offline" although the phone is online.
+
+Owner's need (2026-12-24): Jarvis stays on standby, confirms the first message was really saved, and if not, offers the other way (app to web or web to app), starting from the person's choice. Signing in and connecting stay with the person.
+
+From the code: after a web hand-off sent by the Accessibility helper, Jarvis waits up to 2 minutes for memory to change and comes back to the front if it does. On no change it says nothing, and it never switches between app and web.
+
+| To-do | What |
+|---|---|
+| W30 | One clear "Talk it over with Gemini" on the first screen, app or web, remembering the choice |
+| W31 | Wait and say "Saved" or "Not saved"; offer the other way and keep what was said |
+| W32 | No setup homework on the way: one plain line naming what the owner must sign in to and with which account; keep the words and dates on the phone meanwhile |
