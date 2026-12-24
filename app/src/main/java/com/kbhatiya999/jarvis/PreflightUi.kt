@@ -190,7 +190,7 @@ private fun PreflightDialog(
         titleContentColor = look.text,
         textContentColor = look.text,
         title = {
-            Text(if (autoApply) "Required before turning on ${target.title}" else "${target.title} requirements")
+            Text(if (autoApply) "Before turning on ${target.title}" else "${target.title} permissions")
         },
         text = {
             Column(
@@ -198,7 +198,7 @@ private fun PreflightDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (hard.isNotEmpty()) {
-                    Text("Missing required items:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.red)
+                    Text("Needed for this feature:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.red)
                     hard.forEach { item ->
                         PreflightItemRow(
                             vm = vm,
@@ -225,7 +225,7 @@ private fun PreflightDialog(
                     }
                 }
                 if (soft.isNotEmpty()) {
-                    Text("Recommended:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.amber)
+                    Text("Optional:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = look.amber)
                     soft.forEach { item ->
                         PreflightItemRow(
                             vm = vm,

@@ -53,21 +53,21 @@ object Preflight {
     fun evaluate(target: Target, s: Snapshot): List<Item> = buildList {
         when (target) {
             Target.ACTIVE_MODE -> {
-                if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed so Jarvis can listen to your voice."))
-                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Active mode running as a foreground service."))
-                if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so Android doesn't kill Active mode in the background."))
+                if (!s.micGranted) add(Item(Fix.MIC, hard = true, "So Jarvis can hear you when you speak."))
+                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "So you can see and stop background listening from your notifications."))
+                if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Optional: helps keep background listening from stopping."))
                 if (!s.accessibilityEnabled) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended to restart voice talks from the background."))
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Optional: helps reopen voice talks after switching apps."))
                 }
             }
 
             Target.HYPER_MODE -> {
-                if (!s.micGranted) add(Item(Fix.MIC, hard = true, "Needed to listen for \"Jarvis\" and your request."))
-                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "Needed to keep Hyper listening alive in the background."))
-                if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Hyper listening requires downloading the 40 MB offline speech model."))
-                if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Recommended so always-on wake listening isn't stopped by battery optimization."))
+                if (!s.micGranted) add(Item(Fix.MIC, hard = true, "So Jarvis can listen for its name and your request."))
+                if (!s.notificationsEnabled) add(Item(Fix.NOTIFICATIONS, hard = true, "So you can see and stop always-on listening from your notifications."))
+                if (!s.wakeModelReady) add(Item(Fix.SPEECH_MODEL, hard = true, "Always-on wake listening needs the small offline speech model (40 MB)."))
+                if (!s.batteryUnrestricted) add(Item(Fix.BATTERY, hard = false, "Optional: helps keep always-on listening from stopping."))
                 if (!s.accessibilityEnabled) {
-                    add(Item(Fix.ACCESSIBILITY, hard = false, "Recommended for background wake reliability."))
+                    add(Item(Fix.ACCESSIBILITY, hard = false, "Optional: helps keep always-on listening reliable."))
                 }
             }
 

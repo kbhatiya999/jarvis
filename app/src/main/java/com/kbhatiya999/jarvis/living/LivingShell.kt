@@ -213,6 +213,21 @@ fun LivingShell(vm: JarvisViewModel) {
     val pageAsk = remember(asked) { asked?.let { a -> PageAsk(a.page, a.id) { if (vm.pageAsk === a) vm.pageAsk = null } } }
     // 92/1.2 the arc: the GTD verbs, then PARA and Jarvis; each sector's first place is where a bare release lands
     val wake = com.kbhatiya999.jarvis.rememberWakeButton(vm)
+    // W9: tapping Talk asks only for the microphone in plain words — never Active mode's notifications/battery/accessibility wall.
+    var askMicDialog by remember { mutableStateOf(false) }
+    val talkMicLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { ok ->
+        if (ok) vm.talkNow()
+    }
+    val onTalkTap: () -> Unit = {
+        when {
+            vm.listening -> vm.toggleVoice()
+            ActiveModeService.awake -> ActiveModeService.sleep(context)
+            com.kbhatiya999.jarvis.granted(context, android.Manifest.permission.RECORD_AUDIO) -> vm.talkNow()
+            else -> askMicDialog = true
+        }
+    }
     val crumbs = remember { Crumbs() }
     val orbSectors = remember(dataStamp, routeKey, payment) {
         val S = com.kbhatiya999.jarvis.core.Screens
@@ -424,10 +439,10 @@ fun LivingShell(vm: JarvisViewModel) {
                     }
                     // T102 / 145/40.47 the bar never moves: My day, the box, the plain Talk button, Everything
                     if (REDRAW && !peeking) RedrawBar(
-                        listening = wake.awake,
+                        listening = vm.listening || wake.awake,
                         onMyDay = { Redraw.shape = Redraw.Shape.Day; host.open(LivingRoute.Home) },
                         onTold = { Redraw.told(vm, host, it) },
-                        onTalk = { wake.onTap() },
+                        onTalk = onTalkTap,
                         onCapture = { host.capture() },
                         onEverything = { panelOpen = true },
                     )
@@ -543,6 +558,25 @@ fun LivingShell(vm: JarvisViewModel) {
             if (queueOpen) {
                 Box(Modifier.fillMaxSize().background(Color(0x66000000)).clickable(onClickLabel = "Close the queue") { queueOpen = false })
                 Box(Modifier.align(Alignment.BottomCenter)) { QueueSheet(vm) { queueOpen = false } }
+            }
+            if (askMicDialog) {
+                androidx.compose.material3.AlertDialog(
+                    onDismissRequest = { askMicDialog = false },
+                    containerColor = look.sheet,
+                    titleContentColor = look.text,
+                    textContentColor = look.text,
+                    title = { Text("Allow the microphone?") },
+                    text = { Text("Jarvis only needs the microphone to hear you when you tap Talk.") },
+                    confirmButton = {
+                        LivingButton("Allow", primary = true, tone = LivingTone.GO) {
+                            askMicDialog = false
+                            talkMicLauncher.launch(android.Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    dismissButton = {
+                        LivingButton("Not now") { askMicDialog = false }
+                    },
+                )
             }
         }
         }
