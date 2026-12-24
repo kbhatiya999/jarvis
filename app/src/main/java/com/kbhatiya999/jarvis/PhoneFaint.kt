@@ -350,6 +350,13 @@ object PhoneFaint {
     fun formatDateLabel(ms: Long): String =
         SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(ms))
 
+    /** Compact chip label (e.g. "Sun 17 Jan, 7 PM" or "Sun 17 Jan, 7:30 PM"). */
+    fun formatChipDateLabel(ms: Long): String {
+        val cal = Calendar.getInstance().apply { timeInMillis = ms }
+        val pattern = if (cal.get(Calendar.MINUTE) == 0) "EEE d MMM, h a" else "EEE d MMM, h:mm a"
+        return SimpleDateFormat(pattern, Locale.getDefault()).format(Date(ms))
+    }
+
     private fun looksDated(text: String): Boolean =
         Regex("""\b\d{1,2}[/-]\d{1,2}\b|\b\d{1,2}\b""").containsMatchIn(text)
 }

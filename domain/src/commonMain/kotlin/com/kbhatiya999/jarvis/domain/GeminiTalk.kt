@@ -126,6 +126,7 @@ object GeminiTalk {
         val unrelatedBumpWarning: Boolean = false,
         val signedOutNotice: Boolean = false,
         val keptMemoryNote: String? = null,
+        val failureLine: String? = null,
     )
 
     fun isPendingExpired(startedAtMs: Long, nowMs: Long): Boolean =
@@ -156,12 +157,18 @@ object GeminiTalk {
             } else {
                 "Not in memory. Memory is not set up yet."
             }
+            val failLine = if (input.hasSavedMemoryConfig) {
+                "Gemini did not save it: memory is not signed in."
+            } else {
+                "Gemini did not save it: Jarvis has no memory database yet."
+            }
             return SaveVerdict(
                 status = SaveStatus.NOT_SAVED,
                 headline = "Not saved",
                 detail = why + keptSuffix,
                 signedOutNotice = true,
                 keptMemoryNote = shortMemory,
+                failureLine = failLine,
             )
         }
         if (!input.skillAdded) {
@@ -170,6 +177,7 @@ object GeminiTalk {
                 headline = "Not saved",
                 detail = "The Gemini skill is not set up yet, so Gemini could not save this.$keptSuffix",
                 keptMemoryNote = "Not in memory. The Gemini skill is not set up yet.",
+                failureLine = "Gemini did not save it: the Gemini skill is not set up yet.",
             )
         }
         if (input.channel == Channel.APP) {
@@ -179,6 +187,7 @@ object GeminiTalk {
                 detail = "The Gemini app cannot connect to Jarvis memory.$keptSuffix",
                 offerOtherChannel = Channel.WEB,
                 keptMemoryNote = "Not in memory. The Gemini app cannot connect to Jarvis memory.",
+                failureLine = "Gemini did not save it: the Gemini app cannot connect to Jarvis memory.",
             )
         }
         if (input.checkAbility == CheckAbility.OFFLINE) {
@@ -187,6 +196,7 @@ object GeminiTalk {
                 headline = "Cannot check if it saved",
                 detail = "You are offline. Come back to Jarvis once online to check.$keptSuffix",
                 keptMemoryNote = "Could not check memory. You are offline.",
+                failureLine = "Gemini may have saved it. Jarvis could not check: you are offline.",
             )
         }
 
@@ -252,6 +262,7 @@ object GeminiTalk {
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
                         keptMemoryNote = "Not matched in memory. Memory changed ($other).$calendarNote",
+                        failureLine = "Gemini did not save it: memory changed ($other), which may not match.",
                     )
                 }
                 else -> SaveVerdict(
@@ -272,6 +283,7 @@ object GeminiTalk {
                     detail = "No starting memory version was available to compare.$keptSuffix",
                     offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                     keptMemoryNote = "Could not check memory. No starting version to compare.",
+                    failureLine = "Gemini may have saved it. Jarvis could not check: no starting memory version.",
                 )
             }
             return SaveVerdict(
@@ -280,6 +292,7 @@ object GeminiTalk {
                 detail = "Nothing arrived in memory.$keptSuffix",
                 offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                 keptMemoryNote = "Not in memory. Nothing arrived.",
+                failureLine = "Gemini did not save it: nothing arrived in memory.",
             )
         }
 
@@ -392,14 +405,58 @@ object GeminiTalk {
     )
 
     /**
-     * W49: Switches the result card heading to "Kept on this phone" ONLY when a plan from it is
-     * genuinely kept on the phone (`keptOnPhone == true`); otherwise keeps the memory verdict heading.
+     * W52 (D-138): Heading names the job when saving/copying on the phone; switches to
+     * "Kept on this phone" once a plan from this card is genuinely kept.
+     * "Cannot check" never says "not saved".
      */
-    fun verdictHeadline(verdict: SaveVerdict, keptOnPhone: Boolean): String =
-        if (keptOnPhone) KeptPlan.KEPT_ON_PHONE else verdict.headline
+    fun verdictHeadline(verdict: SaveVerdict, keptOnPhone: Boolean): String = when {
+        keptOnPhone -> KeptPlan.KEPT_ON_PHONE
+        verdict.status == SaveStatus.NOT_SAVED -> "Keep your plan on this phone"
+        verdict.status == SaveStatus.CANNOT_CHECK -> "Keep a copy on this phone"
+        else -> verdict.headline
+    }
+
+    /** W52 (D-138): Hides "Where it opens" / channel switching when the Gemini app is not installed. */
+    fun showWhereItOpens(preferred: Channel?, appInstalled: Boolean): Boolean =
+        preferred != null && appInstalled
+
+    /** W52 (D-138): Hides try-Gemini-again on the card when memory is not set up; keeps it for offline and other cases. */
+    fun showTryGeminiAgain(
+        verdict: SaveVerdict,
+        linkState: MemoryLinkState,
+        appInstalled: Boolean,
+    ): Boolean {
+        val offer = verdict.offerOtherChannel ?: return false
+        if (linkState == MemoryLinkState.NOT_SET_UP) return false
+        return offer != Channel.APP || appInstalled
+    }
+
+    data class NoPlanPrompt(
+        val hint: String,
+        val confirmQuestion: String,
+        val keepLabel: String,
+        val closeLabel: String,
+    )
+
+    /** W52 (D-138): Explains what "No plan to keep" does when words are typed, so nothing is lost by a slip. */
+    fun noPlanPrompt(hasSavedPlan: Boolean): NoPlanPrompt = if (hasSavedPlan) {
+        NoPlanPrompt(
+            hint = "No plan to keep closes without saving changes (asks first).",
+            confirmQuestion = "Close without saving these changes? Your saved plan stays on this phone.",
+            keepLabel = "Keep editing",
+            closeLabel = "Close card",
+        )
+    } else {
+        NoPlanPrompt(
+            hint = "No plan to keep closes without saving (asks first).",
+            confirmQuestion = "Throw away what you typed and close? Nothing will be kept on this phone.",
+            keepLabel = "Keep typing",
+            closeLabel = "Throw away and close",
+        )
+    }
 
     /**
-     * W49: Short, honest memory truth lines shown BELOW the kept plan on the result card.
+     * W49 + W52: Short, honest memory truth lines shown BELOW the kept plan on the result card.
      * Drops the Google account line while memory is not set up.
      */
     fun keptCardMemoryLines(
@@ -409,11 +466,12 @@ object GeminiTalk {
         linkState: MemoryLinkState,
     ): List<String> {
         if (!keptOnPhone) return emptyList()
+        if (linkState == MemoryLinkState.NOT_SET_UP) {
+            return listOf("Gemini cannot see this plan.")
+        }
         return buildList {
             verdict.keptMemoryNote?.takeIf { it.isNotBlank() }?.let { add(it) }
-            if (linkState != MemoryLinkState.NOT_SET_UP) {
-                setupNotice?.accountLine?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }
+            setupNotice?.accountLine?.takeIf { it.isNotBlank() }?.let { add(it) }
         }
     }
 

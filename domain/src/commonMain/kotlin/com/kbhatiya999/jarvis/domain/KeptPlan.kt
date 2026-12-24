@@ -12,9 +12,59 @@ object KeptPlan {
     const val SOURCE_GEMINI = "gemini"
 
     const val STOP_REMINDER = "Stop reminder"
+    const val DELETE_PLAN = "Delete plan"
     const val KEPT_ON_PHONE = "Kept on this phone"
     const val NO_REMINDER_SET = "No reminder set."
     const val NOT_ON_CALENDAR = "Not on your calendar."
+    const val NO_PLAN_TO_KEEP = "No plan to keep"
+    const val DONE_PLAN_STAYS = "Done, plan stays"
+    const val SETUP_MEMORY_LINK = "Set up Gemini's memory (needs a database)"
+
+    /** W52 (D-138): At most one reminder choice per plan; neither is on unless tapped. */
+    enum class ReminderChoice { NONE, DAY_BEFORE, AT_TIME }
+
+    data class ReminderOptions(
+        val dayBeforeMs: Long? = null,
+        val atTimeMs: Long? = null,
+        val datePassed: Boolean = false,
+    ) {
+        val hasAny: Boolean get() = dayBeforeMs != null || atTimeMs != null
+    }
+
+    /**
+     * W52 (D-138): Computes plain reminder options for a dated plan (at most one can be picked):
+     * - Day-before: 24 hours before [dueMs] (moved out of quiet hours via [adjustOutOfQuiet]),
+     *   offered only when strictly in the future and strictly before [dueMs].
+     * - At-the-time: [dueMs] itself (moved out of quiet hours via [adjustOutOfQuiet]),
+     *   offered only when strictly in the future.
+     * If day-before has passed (or collides with at-the-time), only at-the-time is offered.
+     * If both have passed, neither is offered and [ReminderOptions.datePassed] is true.
+     */
+    fun reminderOptions(
+        dueMs: Long?,
+        nowMs: Long,
+        adjustOutOfQuiet: (Long) -> Long = { it },
+    ): ReminderOptions {
+        if (dueMs == null) return ReminderOptions()
+        val rawDayBefore = dueMs - GeminiTalk.PRE_NUDGE_LEAD_MS
+        val dayBefore = if (rawDayBefore > nowMs) {
+            adjustOutOfQuiet(rawDayBefore).takeIf { it > nowMs && it < dueMs }
+        } else {
+            null
+        }
+        val atTime = if (dueMs > nowMs) {
+            adjustOutOfQuiet(dueMs).takeIf { it > nowMs }
+        } else {
+            null
+        }
+        val distinctDayBefore = dayBefore?.takeIf { atTime == null || it / 60_000L != atTime / 60_000L }
+        val bothPassed = distinctDayBefore == null && atTime == null
+        return ReminderOptions(
+            dayBeforeMs = distinctDayBefore,
+            atTimeMs = atTime,
+            datePassed = bothPassed,
+        )
+    }
 
     /** Sources whose alarms and coaching live in `GeminiTalkStore` / `GeminiCoachAlarms` (not `FaintAlarms`). */
     fun isCoachedSource(source: String): Boolean =

@@ -169,6 +169,7 @@ fun LivingButton(
     tone: LivingTone = LivingTone.NEUTRAL,
     modifier: Modifier = Modifier,
     icon: String? = null,
+    enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
     // 89/1.1 the main action is a filled pill; the rest are outlined, tinted by purpose
@@ -180,18 +181,40 @@ fun LivingButton(
         LivingTone.NEUTRAL -> if (primary) look.go else look.text
     }
     val shape = RoundedCornerShape(12.dp)
+    val bg = when {
+        !enabled -> look.muted.copy(alpha = 0.14f)
+        primary -> colour
+        else -> look.card
+    }
+    val borderColor = when {
+        !enabled -> look.line
+        primary -> colour
+        tone == LivingTone.NEUTRAL -> look.line
+        else -> colour.copy(alpha = 0.55f)
+    }
+    val fg = when {
+        !enabled -> look.muted
+        primary -> if (tone == LivingTone.NEUTRAL || tone == LivingTone.GO) look.onGo else Color(0xFF0B0B0F)
+        tone == LivingTone.NEUTRAL -> look.text
+        else -> colour
+    }
+    val iconFg = when {
+        !enabled -> look.muted
+        primary -> fg
+        tone == LivingTone.NEUTRAL -> look.muted
+        else -> colour
+    }
     Row(
         modifier.heightIn(min = 44.dp).clip(shape)
-            .background(if (primary) colour else look.card)
-            .border(1.dp, if (primary) colour else if (tone == LivingTone.NEUTRAL) look.line else colour.copy(alpha = 0.55f), shape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .background(bg)
+            .border(1.dp, borderColor, shape)
+            .let { if (enabled) it.clickable(role = Role.Button, onClickLabel = label, onClick = onClick) else it }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        val fg = if (primary) (if (tone == LivingTone.NEUTRAL || tone == LivingTone.GO) look.onGo else Color(0xFF0B0B0F)) else if (tone == LivingTone.NEUTRAL) look.text else colour
-        icon?.let { Text(it, style = LivingType.body.copy(fontSize = 15.sp), color = if (primary) fg else if (tone == LivingTone.NEUTRAL) look.muted else colour) }
-        Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (primary) FontWeight.Medium else FontWeight.Normal), color = fg, maxLines = 1)
+        icon?.let { Text(it, style = LivingType.body.copy(fontSize = 15.sp), color = iconFg) }
+        Text(label, style = LivingType.body.copy(fontSize = 14.sp, fontWeight = if (primary && enabled) FontWeight.Medium else FontWeight.Normal), color = fg, maxLines = 1)
     }
 }
 
