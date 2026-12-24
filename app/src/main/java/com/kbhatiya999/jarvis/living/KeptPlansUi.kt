@@ -39,9 +39,14 @@ internal fun KeepPlanBox(
     initialRemindAtMs: Long? = null,
     initialReminderScheduled: Boolean = false,
     heading: String = "Keep a plan on this phone",
+    subtitle: String? = null,
     saveLabel: String = "Keep plan",
+    cancelLabel: String = "Cancel",
+    confirmCancelWhenTyped: Boolean = false,
+    hasSavedPlan: Boolean = existingId != null,
     onSaved: (Faint.Item) -> Unit,
     onCancel: (() -> Unit)? = null,
+    extraButtons: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
@@ -49,15 +54,15 @@ internal fun KeepPlanBox(
     var pickedDateMs by remember(existingId, initialDateMs) { mutableStateOf(initialDateMs) }
     var dateEdited by remember(existingId) { mutableStateOf(false) }
     var reminderEdited by remember(existingId) { mutableStateOf(false) }
-    var wantReminder by remember(existingId, initialReminderScheduled) { mutableStateOf(initialReminderScheduled) }
-    var remindAtDate by remember(existingId, initialRemindAtMs, initialDateMs) {
-        mutableStateOf(initialRemindAtMs != null && initialDateMs != null && initialRemindAtMs == initialDateMs)
-    }
+    var selectedChoice by remember(existingId) { mutableStateOf(KeptPlan.ReminderChoice.NONE) }
+    var confirmCancel by remember(existingId) { mutableStateOf(false) }
+    var refreshTick by remember(existingId) { mutableStateOf(0) }
     var error by remember(existingId) { mutableStateOf<String?>(null) }
 
     val now = System.currentTimeMillis()
+    val hasWords = words.trim().isNotEmpty()
     val parsedDates = remember(words) { PhoneFaint.parseAllDates(words) }
-    val futureDates = remember(parsedDates, now / 60_000L) { parsedDates.filter { it.first > now } }
+    val futureDates = remember(parsedDates, now / 60_000L, refreshTick) { parsedDates.filter { it.first > now } }
     val keepStoredDate = existingId != null && !dateEdited && initialDateMs != null
     val activeDateMs: Long? = when {
         keepStoredDate -> initialDateMs
@@ -69,40 +74,41 @@ internal fun KeepPlanBox(
         else -> parsedDates.firstOrNull { it.first == activeDateMs }?.second ?: activeDateMs?.let { PhoneFaint.formatDateLabel(it) }
     }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
-    val beforeTimeMs = remember(activeDateMs, now / 60_000L) {
-        if (activeDateMs != null && activeDateMs > now) {
-            GeminiTalk.planPreNudgeMs(activeDateMs, now, adjustQuiet)
-        } else {
-            null
-        }
+    val remindOptions = remember(activeDateMs, now / 60_000L, refreshTick) {
+        KeptPlan.reminderOptions(activeDateMs, now, adjustQuiet)
     }
-    val chosenRemindMs = remember(activeDateMs, beforeTimeMs, remindAtDate, now / 60_000L) {
-        if (activeDateMs == null || activeDateMs <= now) {
-            null
-        } else if (!remindAtDate && beforeTimeMs != null) {
-            beforeTimeMs
-        } else {
-            adjustQuiet(activeDateMs).takeIf { it > now }
-        }
-    }
-    val chosenRemindLabel = remember(chosenRemindMs) {
-        chosenRemindMs?.let { PhoneFaint.formatDateLabel(it) }
+    val dayBeforeMs = remindOptions.dayBeforeMs
+    val atTimeMs = remindOptions.atTimeMs
+    val atTimeAfterDue = remindOptions.atTimeAfterDue
+    val dayBeforeLabel = remember(dayBeforeMs) { dayBeforeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
+    val atTimeLabel = remember(atTimeMs) { atTimeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
+    val chosenRemindMs: Long? = when (selectedChoice) {
+        KeptPlan.ReminderChoice.DAY_BEFORE -> dayBeforeMs
+        KeptPlan.ReminderChoice.AT_TIME -> atTimeMs
+        KeptPlan.ReminderChoice.NONE -> null
     }
     val storedRemindLabel = remember(initialRemindAtMs) {
-        initialRemindAtMs?.let { PhoneFaint.formatDateLabel(it) }
+        initialRemindAtMs?.let { PhoneFaint.formatChipDateLabel(it) }
     }
     val dateChangedFromStored = existingId != null && initialDateMs != null && activeDateMs != initialDateMs
     val preservingStoredReminder = existingId != null && initialReminderScheduled && !reminderEdited && !dateChangedFromStored
+    val noPlanPrompt = remember(hasSavedPlan) { GeminiTalk.noPlanPrompt(hasSavedPlan) }
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(heading, style = LivingType.title, color = look.text)
+        if (heading.isNotBlank()) {
+            Text(heading, style = LivingType.title, color = look.text)
+        }
+        if (!subtitle.isNullOrBlank()) {
+            Text(subtitle, style = LivingType.small, color = look.muted)
+        }
         LivingField(
             value = words,
             onChange = {
                 words = it
                 error = null
+                if (it.trim().isEmpty()) confirmCancel = false
             },
-            hint = "Write your plan and dates (e.g. dentist 18 Jan, 7pm)",
+            hint = "Type it, for example: dentist 18 Jan, 7pm",
             lines = 2,
         )
 
@@ -122,7 +128,7 @@ internal fun KeepPlanBox(
                             dateEdited = true
                             pickedDateMs = ms
                             reminderEdited = true
-                            wantReminder = false
+                            selectedChoice = KeptPlan.ReminderChoice.NONE
                         }
                     }
                 }
@@ -130,7 +136,7 @@ internal fun KeepPlanBox(
         } else if (parsedDates.isNotEmpty()) {
             val allLabels = parsedDates.joinToString(" · ") { it.second }
             Text(
-                if (parsedDates.size == 1) "Date found: $allLabels" else "Dates found: $allLabels",
+                if (parsedDates.size == 1) "Date: $allLabels" else "Dates: $allLabels",
                 style = LivingType.small,
                 color = look.text,
             )
@@ -148,97 +154,161 @@ internal fun KeepPlanBox(
                         LivingButton(label, primary = activeDateMs == ms) {
                             dateEdited = true
                             pickedDateMs = ms
-                            if (existingId != null && ms != initialDateMs) {
-                                reminderEdited = true
-                                wantReminder = false
-                            }
+                            reminderEdited = true
+                            selectedChoice = KeptPlan.ReminderChoice.NONE
                         }
                     }
                 }
             }
-        } else if (words.isNotBlank()) {
+        } else if (hasWords) {
             Text("No date read yet. You can still keep it and add one later.", style = LivingType.small, color = look.muted)
         }
 
         if (preservingStoredReminder && storedRemindLabel != null) {
-            Text("Keeping reminder: $storedRemindLabel", style = LivingType.small, color = look.muted)
+            Text("Reminder kept: $storedRemindLabel", style = LivingType.small, color = look.muted)
             LivingButtons {
-                LivingButton("Keep reminder", primary = true) {
-                    reminderEdited = false
-                    wantReminder = true
-                }
-                LivingButton("No reminder") {
-                    reminderEdited = true
-                    wantReminder = false
-                }
-                if (chosenRemindLabel != null) {
-                    LivingButton("Use $chosenRemindLabel") {
+                if (dayBeforeMs != null && dayBeforeLabel != null && (initialRemindAtMs == null || dayBeforeMs / 60_000L != initialRemindAtMs / 60_000L)) {
+                    LivingButton("Remind me $dayBeforeLabel") {
                         reminderEdited = true
-                        wantReminder = true
+                        selectedChoice = KeptPlan.ReminderChoice.DAY_BEFORE
+                        error = null
+                    }
+                }
+                if (atTimeMs != null && atTimeLabel != null && (initialRemindAtMs == null || atTimeMs / 60_000L != initialRemindAtMs / 60_000L)) {
+                    LivingButton(if (atTimeAfterDue) "Remind $atTimeLabel (after)" else "Remind me at $atTimeLabel") {
+                        reminderEdited = true
+                        selectedChoice = KeptPlan.ReminderChoice.AT_TIME
+                        error = null
+                    }
+                }
+                LivingButton("Turn off reminder") {
+                    reminderEdited = true
+                    selectedChoice = KeptPlan.ReminderChoice.NONE
+                    error = null
+                }
+            }
+            if (atTimeAfterDue && atTimeLabel != null) {
+                Text("$atTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
+            }
+        } else if (remindOptions.hasAny) {
+            LivingButtons {
+                if (dayBeforeMs != null && dayBeforeLabel != null) {
+                    val picked = selectedChoice == KeptPlan.ReminderChoice.DAY_BEFORE
+                    LivingButton(
+                        label = if (picked) "Will remind $dayBeforeLabel" else "Remind me $dayBeforeLabel",
+                        primary = false,
+                        tone = if (picked) LivingTone.GO else LivingTone.NEUTRAL,
+                        icon = if (picked) "\u2713" else null,
+                    ) {
+                        reminderEdited = true
+                        selectedChoice = if (picked) KeptPlan.ReminderChoice.NONE else KeptPlan.ReminderChoice.DAY_BEFORE
+                        error = null
+                    }
+                }
+                if (atTimeMs != null && atTimeLabel != null) {
+                    val picked = selectedChoice == KeptPlan.ReminderChoice.AT_TIME
+                    val chipText = when {
+                        picked && atTimeAfterDue -> "Will remind $atTimeLabel (after)"
+                        picked -> "Will remind at $atTimeLabel"
+                        atTimeAfterDue -> "Remind $atTimeLabel (after)"
+                        else -> "Remind me at $atTimeLabel"
+                    }
+                    LivingButton(
+                        label = chipText,
+                        primary = false,
+                        tone = if (picked) LivingTone.GO else LivingTone.NEUTRAL,
+                        icon = if (picked) "\u2713" else null,
+                    ) {
+                        reminderEdited = true
+                        selectedChoice = if (picked) KeptPlan.ReminderChoice.NONE else KeptPlan.ReminderChoice.AT_TIME
+                        error = null
                     }
                 }
             }
-        } else if (chosenRemindMs != null && chosenRemindLabel != null) {
+            if (atTimeAfterDue && atTimeLabel != null) {
+                Text("$atTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
+            }
             Text(
-                if (wantReminder) "Will set one reminder for: $chosenRemindLabel"
-                else "No reminder unless you pick one.",
+                if (selectedChoice == KeptPlan.ReminderChoice.NONE) "No reminder unless you tap one."
+                else "One reminder only. Tap again to turn it off.",
                 style = LivingType.small,
                 color = look.muted,
             )
-            LivingButtons {
-                LivingButton("No reminder", primary = !wantReminder) {
-                    reminderEdited = true
-                    wantReminder = false
-                }
-                LivingButton("Remind $chosenRemindLabel", primary = wantReminder, tone = LivingTone.GO) {
-                    reminderEdited = true
-                    wantReminder = true
-                }
-                if (beforeTimeMs != null && activeDateMs != null && activeDateMs > now) {
-                    LivingButton(if (remindAtDate) "Use heads-up" else "Use exact time") {
-                        remindAtDate = !remindAtDate
-                        reminderEdited = true
-                    }
-                }
-            }
-        } else if (activeDateMs != null && activeDateMs <= now) {
-            Text("That date has passed. No reminder will be set.", style = LivingType.small, color = look.muted)
+        } else if (remindOptions.datePassed) {
+            Text("That time has passed. You can still keep the plan, with no reminder.", style = LivingType.small, color = look.muted)
         }
 
         error?.let { Text(it, style = LivingType.small, color = look.amber) }
 
-        LivingButtons {
-            LivingButton(saveLabel, primary = true, tone = LivingTone.GO) {
-                val clean = words.trim()
-                if (clean.isEmpty()) {
-                    error = "Type something to keep first."
-                    return@LivingButton
-                }
-                val mode = when {
-                    preservingStoredReminder -> GeminiTalkController.ReminderMode.KEEP
-                    !reminderEdited -> GeminiTalkController.ReminderMode.KEEP
-                    wantReminder && chosenRemindMs != null -> GeminiTalkController.ReminderMode.SET
-                    else -> GeminiTalkController.ReminderMode.NONE
-                }
-                val saved = GeminiTalkController.keepPlan(
-                    context = context,
-                    rawWords = clean,
-                    selectedDateMs = activeDateMs,
-                    remindAtMs = if (mode == GeminiTalkController.ReminderMode.SET) chosenRemindMs else null,
-                    reminderMode = mode,
-                    source = KeptPlan.SOURCE_PLAN,
-                    existingId = existingId,
-                )
-                if (saved != null) {
-                    error = null
-                    onSaved(saved)
-                } else {
-                    error = "Could not keep this on your phone."
+        if (confirmCancel && hasWords && onCancel != null) {
+            Text(noPlanPrompt.confirmQuestion, style = LivingType.small, color = look.warn)
+            LivingButtons {
+                LivingButton(noPlanPrompt.keepLabel) { confirmCancel = false }
+                LivingButton(noPlanPrompt.closeLabel, primary = true, tone = LivingTone.DESTRUCTIVE) {
+                    confirmCancel = false
+                    onCancel()
                 }
             }
-            if (onCancel != null) {
-                LivingButton("Cancel") { onCancel() }
+        } else {
+            LivingButtons {
+                LivingButton(saveLabel, primary = true, tone = LivingTone.GO, enabled = hasWords) {
+                    val clean = words.trim()
+                    if (clean.isEmpty()) {
+                        error = "Type something to keep first."
+                        return@LivingButton
+                    }
+                    val tapNow = System.currentTimeMillis()
+                    if (!preservingStoredReminder && reminderEdited && selectedChoice != KeptPlan.ReminderChoice.NONE) {
+                        val pickedMs = chosenRemindMs
+                        if (pickedMs == null || pickedMs <= tapNow) {
+                            selectedChoice = KeptPlan.ReminderChoice.NONE
+                            if (existingId != null && initialReminderScheduled) {
+                                reminderEdited = false
+                                error = "That time has passed. Your existing reminder is unchanged."
+                            } else {
+                                error = "That time has passed. Pick another option or tap $saveLabel again for no reminder."
+                            }
+                            refreshTick++
+                            return@LivingButton
+                        }
+                    }
+                    val freshRemindMs = chosenRemindMs?.takeIf { it > tapNow }
+                    val mode = when {
+                        preservingStoredReminder -> GeminiTalkController.ReminderMode.KEEP
+                        !reminderEdited -> GeminiTalkController.ReminderMode.KEEP
+                        freshRemindMs != null -> GeminiTalkController.ReminderMode.SET
+                        else -> GeminiTalkController.ReminderMode.NONE
+                    }
+                    val saved = GeminiTalkController.keepPlan(
+                        context = context,
+                        rawWords = clean,
+                        selectedDateMs = activeDateMs,
+                        remindAtMs = if (mode == GeminiTalkController.ReminderMode.SET) freshRemindMs else null,
+                        reminderMode = mode,
+                        source = KeptPlan.SOURCE_PLAN,
+                        existingId = existingId,
+                    )
+                    if (saved != null) {
+                        error = null
+                        onSaved(saved)
+                    } else {
+                        error = "Could not keep this on your phone."
+                    }
+                }
+                if (onCancel != null) {
+                    LivingButton(cancelLabel) {
+                        if (confirmCancelWhenTyped && hasWords) {
+                            confirmCancel = true
+                        } else {
+                            onCancel()
+                        }
+                    }
+                }
             }
+            if (confirmCancelWhenTyped && hasWords && onCancel != null) {
+                Text(noPlanPrompt.hint, style = LivingType.small, color = look.muted)
+            }
+            extraButtons?.invoke()
         }
     }
 }
@@ -260,6 +330,7 @@ internal fun KeptPlanRow(
     var editing by remember(item.id) { mutableStateOf(false) }
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var confirmRemind by remember(item.id) { mutableStateOf(false) }
+    var refreshTick by remember(item.id) { mutableStateOf(0) }
 
     val now = System.currentTimeMillis()
     val itemDateMs = item.dateMs
@@ -305,11 +376,14 @@ internal fun KeptPlanRow(
     )
     val futureDateMs = itemDateMs?.takeIf { it > now }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
-    val proposedRemindMs = remember(futureDateMs, now / 60_000L) {
-        futureDateMs?.let { GeminiTalk.singleReminderTimeMs(it, now, adjustOutOfQuiet = adjustQuiet) }
-            ?: futureDateMs?.let { adjustQuiet(it).takeIf { safe -> safe > now } }
+    val rowRemindOptions = remember(futureDateMs, now / 60_000L, refreshTick) {
+        KeptPlan.reminderOptions(futureDateMs, now, adjustQuiet)
     }
-    val proposedRemindLabel = remember(proposedRemindMs) { proposedRemindMs?.let { PhoneFaint.formatDateLabel(it) } }
+    val rowDayBeforeMs = rowRemindOptions.dayBeforeMs
+    val rowAtTimeMs = rowRemindOptions.atTimeMs
+    val rowAtTimeAfterDue = rowRemindOptions.atTimeAfterDue
+    val rowDayBeforeLabel = remember(rowDayBeforeMs) { rowDayBeforeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
+    val rowAtTimeLabel = remember(rowAtTimeMs) { rowAtTimeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
 
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 4.dp)) {
         if (editing) {
@@ -348,20 +422,38 @@ internal fun KeptPlanRow(
         if (confirmDelete) {
             Text("Delete this plan from your phone?", style = LivingType.small, color = look.warn)
             LivingButtons {
-                LivingButton("Delete", primary = true, tone = LivingTone.DESTRUCTIVE) {
+                LivingButton(KeptPlan.DELETE_PLAN, primary = true, tone = LivingTone.DESTRUCTIVE) {
                     GeminiTalkController.deleteKeptPlan(context, item.id)
                     confirmDelete = false
                     onChanged()
                 }
                 LivingButton("Cancel") { confirmDelete = false }
             }
-        } else if (confirmRemind && futureDateMs != null && proposedRemindMs != null && proposedRemindLabel != null) {
-            Text("Set one reminder for $proposedRemindLabel?", style = LivingType.small, color = look.text)
+        } else if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
+            Text("Pick one reminder (neither is on until tapped):", style = LivingType.small, color = look.text)
+            if (rowAtTimeAfterDue && rowAtTimeLabel != null) {
+                Text("$rowAtTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
+            }
             LivingButtons {
-                LivingButton("Set reminder", primary = true, tone = LivingTone.GO) {
-                    GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, proposedRemindMs)
-                    confirmRemind = false
-                    onChanged()
+                if (rowDayBeforeMs != null && rowDayBeforeLabel != null) {
+                    LivingButton("Remind me $rowDayBeforeLabel") {
+                        if (rowDayBeforeMs > System.currentTimeMillis()) {
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowDayBeforeMs)
+                        }
+                        confirmRemind = false
+                        refreshTick++
+                        onChanged()
+                    }
+                }
+                if (rowAtTimeMs != null && rowAtTimeLabel != null) {
+                    LivingButton(if (rowAtTimeAfterDue) "Remind $rowAtTimeLabel (after)" else "Remind me at $rowAtTimeLabel") {
+                        if (rowAtTimeMs > System.currentTimeMillis()) {
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowAtTimeMs)
+                        }
+                        confirmRemind = false
+                        refreshTick++
+                        onChanged()
+                    }
                 }
                 LivingButton("Cancel") { confirmRemind = false }
             }
@@ -372,11 +464,11 @@ internal fun KeptPlanRow(
                         GeminiTalkController.stopReminder(context, item.id)
                         onChanged()
                     }
-                } else if (futureDateMs != null && proposedRemindMs != null) {
+                } else if (futureDateMs != null && rowRemindOptions.hasAny) {
                     LivingButton("Set reminder") { confirmRemind = true }
                 }
                 LivingButton("Change") { editing = true }
-                LivingButton("Delete", tone = LivingTone.DESTRUCTIVE) { confirmDelete = true }
+                LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) { confirmDelete = true }
             }
         }
     }
