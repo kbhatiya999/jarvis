@@ -100,3 +100,17 @@ Smaller points the last review left open:
 - While a silence or quiet-hours retry waits, the row says "Did not ring" with no Stop, though it will still ring once.
 - A time on a later, unrelated line ("dentist 18 Jan; call Sam 5pm") moves the earlier date to that time.
 - The "Pick a date" card can no longer appear; removing its code needs the owner's yes.
+
+## Emulator try of D-136 (fresh proxy, build d001185, 2026-12-24)
+
+Worked: "dentist 18 Jan, 7pm" read as Mon 18 Jan 7:00 PM; the day-before reminder was really scheduled (17 Jan 19:00 in the system's alarms); changing the words kept date and reminder; "Stop this" removed the alarm and said "Reminder stopped". The proxy mostly trusts it and would keep a dentist date here.
+
+Not tried: a reminder actually ringing, a reboot, "Saved", speech, Gemini.
+
+| id | What | Seen |
+|---|---|---|
+| W49 | Once kept, the card's heading should say it is kept, not "Not saved"; the memory and account text should not sit above the plan | The proxy would believe the heading and write it down elsewhere (the worst one) |
+| W50 | "Stop this" should say it stops the reminder | Unclear beside "Delete" |
+| W51 | Make clear what "● Listening" means | The proxy could not tell if the phone was hearing them |
+
+Also seen: "Use Sun 17 Jan, 7:00 PM" sits beside "Keep reminder" and means the same; an evening popup covered the home screen on opening.
