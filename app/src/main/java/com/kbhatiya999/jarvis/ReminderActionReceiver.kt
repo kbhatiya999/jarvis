@@ -95,7 +95,25 @@ class ReminderActionReceiver : BroadcastReceiver() {
             }
             return
         }
-        // W33 + W44 + W50: Coaching / plan reminder notification actions (Stop reminder / Yes / Not yet, zero model calls).
+        // W33 + W44 + W50 + D-139: Coaching / plan reminder notification actions (Done / Later / Stop reminder / Swipe / Yes / Not yet, zero model calls).
+        if (action == GeminiCoachAlarms.ACTION_DONE) {
+            val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
+            if (coachId.isEmpty()) return
+            GeminiTalkController.doneReminder(app, coachId)
+            return
+        }
+        if (action == GeminiCoachAlarms.ACTION_LATER) {
+            val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
+            if (coachId.isEmpty()) return
+            GeminiTalkController.laterReminder(app, coachId)
+            return
+        }
+        if (action == GeminiCoachAlarms.ACTION_SWIPE) {
+            val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
+            if (coachId.isEmpty()) return
+            GeminiCoachAlarms.onSwipe(app, coachId)
+            return
+        }
         if (action == GeminiCoachAlarms.ACTION_STOP) {
             val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
             if (coachId.isEmpty()) return

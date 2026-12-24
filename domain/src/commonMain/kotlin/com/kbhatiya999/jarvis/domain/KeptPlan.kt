@@ -12,6 +12,9 @@ object KeptPlan {
     const val SOURCE_GEMINI = "gemini"
 
     const val STOP_REMINDER = "Stop reminder"
+    const val ACTION_DONE = "Done"
+    const val ACTION_LATER = "Later"
+    const val ACTION_LATER_LABEL = "Later (30 min)"
     const val DELETE_PLAN = "Delete plan"
     const val KEPT_ON_PHONE = "Kept on this phone"
     const val NO_REMINDER_SET = "No reminder set."
@@ -19,6 +22,140 @@ object KeptPlan {
     const val NO_PLAN_TO_KEEP = "No plan to keep"
     const val DONE_PLAN_STAYS = "Done, plan stays"
     const val SETUP_MEMORY_LINK = "Set up Gemini's memory (needs a database)"
+    const val FULL_SCREEN_NOT_ALLOWED = "Full-screen alarms are turned off in phone settings. This will show as a pop-up instead."
+    const val OPEN_FULL_SCREEN_SETTINGS = "Open alarm settings"
+
+    /** D-139 (W56): Timing rules for reminder levels. */
+    const val LATER_MS = 30 * 60_000L
+    const val REPEAT_FIRST_DELAY_MS = 10 * 60_000L
+    const val REPEAT_SECOND_DELAY_MS = 30 * 60_000L
+    const val MAX_KEEP_REPEATS = 2
+    const val ALARM_RING_DURATION_MS = 60_000L
+
+    /**
+     * D-139 (W56): Per-plan reminder level chosen explicitly by the person (never guessed).
+     * Existing reminders with no stored level default to [ONCE].
+     */
+    enum class ReminderLevel(val key: String, val label: String, val meaning: String) {
+        ONCE(
+            key = "once",
+            label = "Once",
+            meaning = "One pop-up, buzz and sound, then stays quietly until you deal with it.",
+        ),
+        KEEP_UNTIL_DONE(
+            key = "keep",
+            label = "Keep until done",
+            meaning = "Stays with Done and Later. Buzzes up to 2 more times (10 and 30 min) if ignored, then quiet.",
+        ),
+        MUST_NOT_MISS(
+            key = "urgent",
+            label = "Must not miss",
+            meaning = "Full-screen alarm for about 1 min, then stays quietly. Silent in calls, driving or Do Not Disturb.",
+        );
+
+        companion object {
+            fun fromKey(key: String?): ReminderLevel =
+                entries.firstOrNull { it.key == key } ?: ONCE
+        }
+    }
+
+    /** Phone conditions read at ring time (D-139). */
+    data class RingEnvironment(
+        val paymentMode: Boolean = false,
+        val silenced: Boolean = false,
+        val quietHours: Boolean = false,
+        val inCall: Boolean = false,
+        val carMode: Boolean = false,
+        val doNotDisturb: Boolean = false,
+        val contained: Boolean = false,
+    )
+
+    /** How a reminder may deliver right now. */
+    enum class DeliveryMode { QUIET_NOTIFICATION, POPUP, FULL_SCREEN_ALARM }
+
+    /** D-139: True when the reminder must defer (Payment mode, silence, quiet hours, or put-off parent). */
+    fun shouldDefer(env: RingEnvironment): Boolean =
+        env.paymentMode || env.silenced || env.quietHours || env.contained
+
+    /** D-139: Never ring loud or full-screen during a call, car mode/driving, or Do Not Disturb. */
+    fun shouldStayQuiet(env: RingEnvironment): Boolean =
+        env.inCall || env.carMode || env.doNotDisturb
+
+    /**
+     * D-139: Pure delivery choice at ring time.
+     * - Deferred or call/car/DND -> [DeliveryMode.QUIET_NOTIFICATION].
+     * - [ReminderLevel.MUST_NOT_MISS] without full-screen permission or when late after reboot -> [DeliveryMode.POPUP].
+     */
+    fun deliveryMode(
+        level: ReminderLevel,
+        env: RingEnvironment,
+        fullScreenAllowed: Boolean,
+        isLate: Boolean = false,
+    ): DeliveryMode = when {
+        shouldDefer(env) || shouldStayQuiet(env) -> DeliveryMode.QUIET_NOTIFICATION
+        level == ReminderLevel.MUST_NOT_MISS && fullScreenAllowed && !isLate -> DeliveryMode.FULL_SCREEN_ALARM
+        else -> DeliveryMode.POPUP
+    }
+
+    /** Plain sentence saying why a reminder was held quietly (call, car/driving, or Do Not Disturb). */
+    fun quietReason(env: RingEnvironment): String? {
+        val reasons = buildList {
+            if (env.inCall) add("a phone call")
+            if (env.carMode) add("driving / car mode")
+            if (env.doNotDisturb) add("Do Not Disturb")
+        }
+        return when (reasons.size) {
+            0 -> null
+            1 -> "Held quietly because of ${reasons[0]}."
+            2 -> "Held quietly because of ${reasons[0]} and ${reasons[1]}."
+            else -> "Held quietly because of ${reasons[0]}, ${reasons[1]} and ${reasons[2]}."
+        }
+    }
+
+    /** Delay from the first fire for repeat #1 (~10 min) and #2 (~30 min); null past 2. */
+    fun repeatDelayMs(repeatNumber: Int): Long? = when (repeatNumber) {
+        1 -> REPEAT_FIRST_DELAY_MS
+        2 -> REPEAT_SECOND_DELAY_MS
+        else -> null
+    }
+
+    /**
+     * D-139: Next repeat time anchored to [baseFireMs] for [ReminderLevel.KEEP_UNTIL_DONE].
+     * Never exceeds [MAX_KEEP_REPEATS] (2) per chosen time.
+     * When [firedAtMs] is supplied (e.g. a late repeat after reboot), keeps at least
+     * [REPEAT_FIRST_DELAY_MS] (10 min) between repeats so they never fire back to back.
+     */
+    fun nextRepeatAtMs(
+        level: ReminderLevel,
+        baseFireMs: Long,
+        repeatsSent: Int,
+        firedAtMs: Long? = null,
+    ): Long? {
+        if (level != ReminderLevel.KEEP_UNTIL_DONE) return null
+        val nextNum = repeatsSent + 1
+        if (nextNum > MAX_KEEP_REPEATS) return null
+        val delay = repeatDelayMs(nextNum) ?: return null
+        val anchored = baseFireMs + delay
+        return if (firedAtMs != null) maxOf(anchored, firedAtMs + REPEAT_FIRST_DELAY_MS) else anchored
+    }
+
+    fun laterLabel(timeLabel: String): String = "$ACTION_LATER ($timeLabel)"
+
+    /** True when a "Keep until done" repeat is still pending and allowed to fire. */
+    fun hasScheduledRepeat(
+        level: ReminderLevel,
+        pendingRepeatAtMs: Long?,
+        repeatCount: Int,
+        remindersUndone: Boolean,
+        preNudgeDismissed: Boolean,
+        answer: String?,
+    ): Boolean =
+        level == ReminderLevel.KEEP_UNTIL_DONE &&
+            pendingRepeatAtMs != null &&
+            repeatCount < MAX_KEEP_REPEATS &&
+            !remindersUndone &&
+            !preNudgeDismissed &&
+            answer == null
 
     /** W52 (D-138): At most one reminder choice per plan; neither is on unless tapped. */
     enum class ReminderChoice { NONE, DAY_BEFORE, AT_TIME }
