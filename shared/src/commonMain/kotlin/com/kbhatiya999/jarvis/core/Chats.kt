@@ -165,8 +165,13 @@ class Chats internal constructor(private val platform: Platform) {
         }
     }
 
-    /** A writer for the lines of a voice talk, in its thread (opened here when it was not). */
-    fun writerFor(talk: Talk): Writer {
+    /** A writer for the lines of a voice talk, in [threadId] when given (so a typed request's reply stays with the typed line) or the talk's own thread. */
+    fun writerFor(talk: Talk, threadId: String? = null): Writer {
+        if (threadId != null) {
+            if (thread(threadId) == null) newThread(threadId, talk.startedAt)
+            openTalks[talk.id] = talk
+            return Writer(threadId)
+        }
         if (thread(talk.id) == null) openVoice(talk) else if (openTalks[talk.id] == null) openTalks[talk.id] = talk
         return Writer(talk.id)
     }

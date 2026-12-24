@@ -1341,6 +1341,10 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         amount: Double?,
         amountOverrides: String?,
     ): Outcome {
+        if (id.startsWith("local-rem:")) {
+            val res = jarvis.agent.timedReminders.moveById(id.removePrefix("local-rem:"), startsMs)
+            return if (res is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok) Outcome.APPLIED else Outcome.NOT_SAVED
+        }
         val canOnline = memory.livingCanWriteDirect()
         val ok = memory.livingMoveAppointment(id, startsMs, endsMs, repeat, prepLeadMin, leadDays, countFromDone, isBill, amount, amountOverrides)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()
@@ -1360,6 +1364,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     }
 
     override fun cancelAppointment(id: String): Outcome {
+        if (id.startsWith("local-rem:")) {
+            return if (jarvis.agent.timedReminders.cancelById(id.removePrefix("local-rem:"))) Outcome.APPLIED else Outcome.NOT_SAVED
+        }
         val canOnline = memory.livingCanWriteDirect()
         val ok = memory.livingCancelAppointment(id)
         if (ok) com.kbhatiya999.jarvis.appointmentsChanged()

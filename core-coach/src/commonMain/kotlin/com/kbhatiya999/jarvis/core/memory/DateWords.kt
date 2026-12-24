@@ -12,7 +12,22 @@ object DateWords {
     private val MONTHS = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
     private val NUMBERS = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
     private val WEEKDAY = Regex("""\b(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?\b""")
+    private val PRECEDED_WEEKDAY = Regex("""\b(?:on|this|next|by|for)\s+(mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(day)?\b""")
+    private val RELATIVE_TIME = Regex("""\b(?:in|after)\s+(\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(min|mins|minute|minutes|hr|hrs|hour|hours)\b""", RegexOption.IGNORE_CASE)
+    private val PART_OF_DAY = listOf("afternoon" to 15, "morning" to 9, "evening" to 18, "tonight" to 20, "noon" to 12)
+        .map { (word, hour) -> Regex("""\b$word\b""") to hour }
     private val MONTH = "(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*"
+
+    /** Parses relative time offsets like "in 2 hours", "in 30 minutes", or "in an hour" into milliseconds. */
+    fun readRelativeOffsetMs(text: String): Long? {
+        val m = RELATIVE_TIME.find(text) ?: return null
+        val n = m.groupValues[1].toIntOrNull()
+            ?: if (m.groupValues[1].lowercase() in setOf("a", "an")) 1
+            else (NUMBERS.indexOf(m.groupValues[1].lowercase()) + 1).coerceAtLeast(1)
+        val unit = m.groupValues[2].lowercase()
+        val perUnitMs = if (unit.startsWith("h")) 3_600_000L else 60_000L
+        return n.toLong() * perUnitMs
+    }
 
     fun read(text: String, today: RoutineSchedule.Day): Said? {
         var t = " " + text.lowercase().replace(Regex("""[,!?]"""), " ").replace("a.m.", "am").replace("p.m.", "pm") + " "
@@ -29,7 +44,7 @@ object DateWords {
         if (minute == null) take(Regex("""\b(\d{1,2}) ?(am|pm)\b""")) { at(hour(it.groupValues[1].toInt(), it.groupValues[2]), 0) }
         // "at 3" in ordinary talk is the afternoon
         if (minute == null) take(Regex("""\bat (\d{1,2})\b""")) { val h = it.groupValues[1].toInt(); at(if (h in 1..7) h + 12 else h, 0) }
-        if (minute == null) listOf("noon" to 12, "morning" to 9, "afternoon" to 15, "evening" to 18, "tonight" to 20).firstOrNull { it.first in t }?.let { minute = it.second * 60 }
+        if (minute == null) PART_OF_DAY.firstOrNull { (r, _) -> r.containsMatchIn(t) }?.let { (_, h) -> minute = h * 60 }
 
         fun plus(days: Long) = RoutineSchedule.Day.ofEpochDay(today.epochDay + days)
         if (day == null) day = when {
@@ -44,15 +59,19 @@ object DateWords {
         }
         if (day == null) Regex("""\b(\d{1,2})(?:st|nd|rd|th)? (?:of )?$MONTH""").find(t)?.let { day = dated(today, it.groupValues[1].toInt(), MONTHS.indexOf(it.groupValues[2]) + 1) }
         if (day == null) Regex("""\b$MONTH (\d{1,2})(?:st|nd|rd|th)?\b""").find(t)?.let { day = dated(today, it.groupValues[2].toInt(), MONTHS.indexOf(it.groupValues[1]) + 1) }
-        if (day == null) WEEKDAY.find(t)?.let { m ->
-            val dow = DAYS.indexOf(m.groupValues[1].take(3)) + 1
-            var ahead = (dow - today.isoDow + 7) % 7
-            if (ahead == 0) ahead = 7
-            if ("next week" in t) ahead += if (ahead <= 7 - today.isoDow) 7 else 0
-            day = plus(ahead.toLong())
+        if (day == null) {
+            // Prefer the last explicit "on/this/next <weekday>", else the trailing weekday match (avoids "sun" in "sit in the sun on Friday").
+            val m = PRECEDED_WEEKDAY.findAll(t).lastOrNull() ?: WEEKDAY.findAll(t).lastOrNull()
+            if (m != null) {
+                val dow = DAYS.indexOf(m.groupValues[1].take(3)) + 1
+                var ahead = (dow - today.isoDow + 7) % 7
+                if (ahead == 0) ahead = 7
+                if (Regex("""\bnext week\b""").containsMatchIn(t)) ahead += if (ahead <= 7 - today.isoDow) 7 else 0
+                day = plus(ahead.toLong())
+            }
         }
-        if (day == null && "next week" in t) day = plus(7)
-        if (day == null && "next month" in t) day = months(today, 1)
+        if (day == null && Regex("""\bnext week\b""").containsMatchIn(t)) day = plus(7)
+        if (day == null && Regex("""\bnext month\b""").containsMatchIn(t)) day = months(today, 1)
         if (day == null) Regex("""\bthe (\d{1,2})(?:st|nd|rd|th)\b""").find(t)?.let { m ->
             val n = m.groupValues[1].toInt()
             val month = if (n >= today.day) today else months(today.copy(day = 1), 1)
@@ -72,7 +91,7 @@ object DateWords {
                 """day after tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj|""" +
                 """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
                 """next week|next month|""" +
-                """(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten) (?:day|week|month)s?|""" +
+                """(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|week|month)s?|""" +
                 """\d{4}-\d{2}-\d{2}|""" +
                 """\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|""" +
                 """(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?|""" +
