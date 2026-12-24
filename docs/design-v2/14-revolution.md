@@ -81,31 +81,48 @@ You handle the thing itself. Buttons stay as the second way, not the only one.
 |---|---|---|---|
 | Glance, one silent line | Minor news | Folds into the note | Nothing needed |
 | Note, stays and expands | The day | A tall card | Reply by typing, talk |
-| Countdown, live | Leave-by | Full card when nearly up | Left, 5 more |
-| Trip, live with a filling bar | "I'm out" | Next item each tick | Got it, skip |
-| Proposal | Something to agree | Receipt, then one line | Yes, wrong date, undo |
-| Ringing, not confirmed | Its time | Receipt | Step the day, type it |
-| Person | A debt or a reply | Draft | Softer, open in messages |
+| Countdown, live | Only after you tap **Start getting ready**, a step timer or a calm minute | Full card when nearly up | Left, 5 more |
+| Trip with a filling bar | You say "I'm out" | Next item each tick | Got it, skip |
+| Proposal | Something to agree | Receipt, then one line (content swaps; no animation) | Yes, wrong date, undo |
+| Ringing, not confirmed | Its time | Receipt | Yes, type the date, later |
+| Conversation with Jarvis | Talking it over, a draft | A **bubble** you keep, opening a panel where drag and ink work | Reply, open in messages |
 | Question run | Weekly three | Next question in place | Answer |
 | Tools | Microphone, music, fault | | Stop, pause, fix |
 | Full screen | Urgent and locked | | Later, unlock |
 | Sign reset | Someone asked | Returns until answered | Stop |
 
-At most one rings at a time; only timed things make a sound. Limits: a notice allows [taps, a custom layout](https://developer.android.com/develop/ui/views/notifications/custom-notification) and a reply box, **not dragging**; some versions guarantee only 48, 88 and 252 dp of height (closed, popped up, open). [Countdown numbers](https://developer.android.com/develop/ui/views/notifications/metric-style) need Android 17; live notices are for something in progress, not the all-day note.
+At most one rings at a time; only timed things make a sound. Checked against [18-surfaces.md](18-surfaces.md):
+
+- **No dragging or animation inside a notice.** Three actions at most, a reply box counting as one. A tall custom card is guaranteed only 48, 88 and 252 dp (closed, popped up, open) and can never be a live one.
+- **Live notices** are only for something you started that is under way: not a reminder of a coming event, a nudge, a chat or a custom look. So leave-by arrives as an ordinary card, and counts down live only once you tap Start. A shopping trip may not count as time-sensitive; then it is an ordinary stays-put card with the same bar.
+- **Countdown numbers** need Android 17 (plain card below). The bar needs Android 16.
+- **Full screen** is granted by default only to call and alarm apps. Jarvis asks, uses it only for times you set, and falls back to a pop-up.
+- Locked, a safe stand-in version of each notice is shown, and private ones are not sent to a watch.
+
+**Other places, used without any overlay:**
+
+| Place | Use | Catch |
+|---|---|---|
+| Widget with tick boxes | Tick the shopping, say Yes, on the home screen | No dragging or typing in it; neutral words on the lock screen |
+| Quick tile that opens a small window | Write or talk from the shade, even locked | Unlock to see anything |
+| Screen saver while charging | Tonight's and tomorrow's note by the bed | Anyone can read it: nothing private |
+| "Look Up" on selected text (Android 17 QPR2) | Select words in any app, ask Jarvis | Text only; newest Android |
+| Live wallpaper (an experiment) | The note drawn behind your icons, inking where you touch | You must pick it; fights home screen swipes; nothing private |
+
+Refused: picture-in-picture (meant for video), an accessibility overlay (an AI may not act through it).
 
 ## Over other apps, reopened
 
-I earlier proposed removing this. With drag now central, it is worth offering again. **The owner chooses.**
+I earlier proposed removing this. **The owner chooses.** The conversation bubble already gives drag and ink over other apps with no overlay, so the case for the permission is smaller than I first wrote.
 
 | | Without the permission | With it (off at first) |
 |---|---|---|
-| Get | Heads-up cards, a bubble you make | Also an edge handle you pull, a time pill, drop-to-share, the persona view (ADR-034) |
-| Drag, ink, strike over another app | No | Yes |
+| Get | Heads-up cards, the conversation bubble, any-app bubble | Also an edge handle you pull, a time pill, the persona view over an app in use (ADR-034) |
+| Drag, ink, strike over another app | Yes, inside the bubble's panel | Also from the edge, without opening a panel |
+| Reads or takes things from the other app | No | No |
 | Cost | Nothing | A sensitive permission; banking apps may object, so Payment mode or knowing the front app comes back |
 
-Pass-through overlays are [restricted since Android 12](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events), so ours are small windows you touch, never see-through layers over another app's buttons. Over other apps money, health and family stay unnamed. **Recommendation:** offer it, off, for the handle and the persona view only.
-
-The separate list of what Android allows (18-surfaces.md) was not there when this was written; check these forms against it.
+Pass-through overlays are [restricted since Android 12](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events), so ours are small windows you touch, never see-through layers over another app's buttons. Sensitive screens can hide them, and they cannot cover the status bar or keyboard. Over other apps money, health and family stay unnamed. **Recommendation:** use the bubble; offer the permission, off, for the edge handle and persona view only.
 
 ## Nothing goes missing
 
