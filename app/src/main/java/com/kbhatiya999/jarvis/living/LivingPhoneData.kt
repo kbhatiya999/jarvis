@@ -1342,6 +1342,8 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         amountOverrides: String?,
     ): Outcome {
         if (id.startsWith("local-rem:")) {
+            // A reminder on the phone only has a time: refuse rather than report a repeat or bill change that would not happen.
+            if (!repeat.isNullOrBlank() || prepLeadMin != null || leadDays != null || countFromDone || isBill) return Outcome.NOT_SAVED
             val res = jarvis.agent.timedReminders.moveById(id.removePrefix("local-rem:"), startsMs)
             return if (res is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok) Outcome.APPLIED else Outcome.NOT_SAVED
         }
