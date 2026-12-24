@@ -90,3 +90,13 @@ Also: an old result card from an earlier try stayed on the first screen beside t
 Later: W42 (say "not on your calendar" meanwhile), W43, W40. Left: W39. W45 waits for the owner's sign-in.
 
 W46 starts from what exists: the phone already holds a reminder first and syncs later (D-129), and keeps typed words (`PhoneFaint`). The database stays replaceable.
+
+## Built: D-136 (145/40.88-40.92), 2026-12-24
+
+W46, W44, W47, W48 and W41 are merged and compile for Android and shared iOS. Not tried on a device; no tests added.
+
+Smaller points the last review left open:
+- A chosen reminder on a plan linked to a memory item with a different time is cancelled and asked again; if that card is ignored it is lost.
+- While a silence or quiet-hours retry waits, the row says "Did not ring" with no Stop, though it will still ring once.
+- A time on a later, unrelated line ("dentist 18 Jan; call Sam 5pm") moves the earlier date to that time.
+- The "Pick a date" card can no longer appear; removing its code needs the owner's yes.
