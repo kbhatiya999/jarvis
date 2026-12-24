@@ -171,6 +171,7 @@ class MainActivity : ComponentActivity() {
 
     private fun absorbIntent(intent: Intent?) {
         if (intent == null) return
+        LeaveAlarms.handleTap(this, intent)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
         if (intent.getBooleanExtra("test_rant", false)) rantOnResume = true
         if (intent.getBooleanExtra("test_attention", false)) {
