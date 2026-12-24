@@ -320,3 +320,11 @@ For `docs/design-v2/10-rest-of-app.md` (T127-T136) the `human` agent, as the own
 
 **Approved by owner (2026-12-24):** Owner approved deleting the eight "Remove?" items (`set-phone`, `ConvertScreen`/`memory-convert`, `set-look`, `set-more` More hub keeping Advanced as `set-advanced`, `set-models` hub only, `CodeDialog`, `ThumbOrbLayer`, and `LivingSettingsSheet`). Built in `145/40.47`–`40.49`: Fan extras/Fan corner moved to `AppearanceScreen`, `RedrawBar` owns the plain **Talk** button (tap = talk, hold = quick add/capture, pulsing ring while listening), and `shared/` conversion logic (`SetupStepId.CONVERT`, `MemoryConvert`) stays for existing tests and registry references.
 
+
+## ADR-039 · Inherited put-off and closed state (`Containment`, D-127, 2026-12-24)
+
+Replaces copy-down pause/resume of direct children in `Overlay.kt` and `ReorgRequest.kt` with a pure `:domain` ancestor rule (`Containment`) evaluated through one gate (`ContainmentGate`) on phone lists and at ring time.
+
+1. Putting a parent off never rewrites a child's own dates or status; waking the parent never wakes a child that was put off on its own.
+2. Cycle-safe and fail-open: unknown ancestors treat the item as `LIVE`; unknown date certainty on a dated item still rings.
+3. Exceptions (fixed appointments, hard deadlines, bills, expiries, someone coming to the house, paid deposits, money owed, medicine) still show and ring for both `HELD` and `CLOSED` ancestors, naming the parent (`(inside X, put off)` / `finished` / `dropped`). Other waiting-fors go quiet.

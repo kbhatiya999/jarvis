@@ -278,3 +278,11 @@ take-overs today (urgent: three), a due one under 30 minutes after the last, or 
 **Never over this app & "how do I" steps (`145/40.37`, ADR-037).** Overlays shown over another app offer **Never over this app** (`FanExtras.blockApp`), stored alongside automatic payment/banking blocking with no hand-ticked app list. A "how do I" question (`StepPlan.isHowDoI`) shows its brief answer and offers **Shall I keep these as steps?**; only on tap does `StepPlan.fromAnswer` create and save a step plan.
 
 **Songs (`145/40.38`, T125, ADR-036).** Songs pause while Jarvis listens or speaks (`JarvisViewModel`, `ActiveModeService`). After **I'm swamped**, **Play something calm** is offered (never autoplayed). Play, pause, resume, next, stop, and mood requests (`calm`/`relax`/`motivate`/`focus`) work by voice and typed words (`FreeWords.Want.Music` → `VoiceQuickCommands` → `SongPlaybackService.playMoodOrNotify`).
+
+## Inherited put-off and closed state (`Containment`, `145/40.55`–`40.57`, D-127)
+
+- **Nothing is rewritten on children.** Pausing (`Op.PAUSE`) a parent sets `waiting`/`paused` only on the parent itself; waking (`Op.RESUME`) wakes only the parent, so a child put off on its own stays put off.
+- **Ancestor walk (`domain/Containment.kt`).** Pure KMP, cycle-safe, fail-open: checks `homeId` (`IN`), `servesId` (`SERVES`), and optional `partOfId` (`PART_OF`). An expired parent pause (`wakeAtMs <= nowMs`) no longer holds. A `CLOSED` ancestor (`done`, `dropped`, `declined`, `lapsed`, `archived`) overrides a closer `HELD` ancestor. Missing ancestors fail open as `LIVE`.
+- **Single gate (`core-coach/.../ContainmentGate.kt`).** Applied to `LivingPhoneData` (`calendarSources`, `activeNextActionEntries`, `waitingItems`), `NoteSource`, and re-checked at ring time in `TimedReminders`, `CalendarAlarms`, and `LeaveAlarms`.
+- **Exceptions that still reach the person** (for both `HELD` and `CLOSED` ancestors): fixed appointments, hard deadlines, bills, anything that expires, someone coming to the house, paid deposits, money owed to them, medicine, and any dated item whose `dateFixed` certainty is unknown (`null`). Other waiting-fors and ordinary tasks/habits go quiet.
+- **Ringing context.** Exceptions append `(inside <parent>, put off)` or `(inside <parent>, finished|dropped)` to the ringing/display text.

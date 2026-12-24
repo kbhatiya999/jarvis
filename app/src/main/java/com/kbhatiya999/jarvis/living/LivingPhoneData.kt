@@ -66,6 +66,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
 
         val ws = memory.currentWorkingSet()
         val allCat = memory.livingCatalogue()
+        val allCatById = allCat.associateBy { it.id }
         val cat = allCat.filter { !it.archived }
         val catById = cat.associateBy { it.id }
         val doneLocal = activeDoneTodayIds(startOfTodayMs)
@@ -82,6 +83,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             val id = a.id ?: return@forEach
             val ms = a.atMs ?: return@forEach
             if (id in closedApptIds || a.visibility == "vault") return@forEach
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(id, allCatById, nowMs, a.title).show) return@forEach
             val cEntry = catById[id]
             val doneDay = (a.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             apptsById[id] = CalendarSchedule.SourceAppointment(
@@ -104,6 +106,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         cat.forEach { e ->
             if ("Appointment" !in e.kinds || e.id in closedApptIds || e.id in apptsById) return@forEach
             if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.check(e, allCatById, nowMs).show) return@forEach
             val starts = e.startsMs ?: e.dueMs ?: return@forEach
             val doneDay = e.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             apptsById[e.id] = CalendarSchedule.SourceAppointment(
@@ -154,6 +157,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         ws?.deadlines.orEmpty().forEach { d ->
             val due = d.dueMs ?: return@forEach
             if (d.id in doneLocal || d.id in closedWantIds || d.waitingOn == "paused" || d.visibility == "vault") return@forEach
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(d.id, allCatById, nowMs, d.title).show) return@forEach
             val cEntry = catById[d.id]
             val isTask = cEntry?.let { "Project" !in it.kinds } ?: true
             val doneDay = (d.doneAtMs ?: cEntry?.doneAtMs)?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
@@ -177,6 +181,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             if (e.id in doneLocal || e.id in closedWantIds || e.id in deadlinesById) return@forEach
             if (("Task" !in e.kinds && "Project" !in e.kinds) || "Appointment" in e.kinds) return@forEach
             if (e.visibility == "vault" || e.status !in listOf(null, "active", "waiting")) return@forEach
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.check(e, allCatById, nowMs).show) return@forEach
             val due = e.dueMs ?: return@forEach
             val doneDay = e.doneAtMs?.let { RoutineSchedule.Day.parse(clock.localDate(it)) }
             deadlinesById[e.id] = CalendarSchedule.SourceDeadline(
@@ -1459,6 +1464,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
     ): List<CatalogueEntry> {
         val blocked = memory.blockedNowIds.value
         val todayStr = clock.localDate(nowMs)
+        val allCatById = memory.livingCatalogue().associateBy { it.id }
         return cat.asSequence()
             .filter { e ->
                 val tickler = e.ticklerDate
@@ -1472,6 +1478,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
                     (parked == null || parked <= nowMs)
             }
             .filter { it.id !in snoozed && it.id !in blocked }
+            .filter { com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.check(it, allCatById, nowMs).show }
             .sortedWith(
                 compareByDescending<CatalogueEntry> { it.horizon == "today" }
                     .thenByDescending { it.essential }
@@ -1554,9 +1561,12 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
 
     private fun waitingItems(ws: WorkingSet?, cat: List<CatalogueEntry>): List<WaitingEntry> {
         val catById = cat.associateBy { it.id }
+        val allCatById = memory.livingCatalogue().associateBy { it.id }
+        val nowMs = jarvis.platform.nowMillis()
         val seen = HashSet<String>()
         val list = ArrayList<WaitingEntry>()
         ws?.waitingFor.orEmpty().forEach { wf ->
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(wf.id, allCatById, nowMs, wf.title).show) return@forEach
             if (seen.add(wf.id)) {
                 val entry = catById[wf.id]
                 val on = (wf.person ?: wf.waitingOn).ifBlank { entry?.waitingOn.orEmpty() }
@@ -1571,6 +1581,7 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
             }
         }
         cat.filter { it.status == "waiting" && it.waitingOn != "paused" }.forEach { e ->
+            if (!com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.check(e, allCatById, nowMs).show) return@forEach
             if (seen.add(e.id)) {
                 list += WaitingEntry(
                     id = e.id,

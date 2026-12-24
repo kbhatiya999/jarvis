@@ -28,6 +28,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     /** 30/3.2 Called when a timer is about to say its reminder: the memory records it in its ledger of what was raised (the timer is the person's own and is never refused). */
     var onSaid: ((Reminder) -> Unit)? = null
 
+    /** 145/40.57 Optional ring-time containment gate (D-127): fail-open when null. */
+    var gate: ((aboutId: String?, text: String, nowMs: Long) -> com.kbhatiya999.jarvis.domain.Containment.Decision)? = null
+
     /** 144/1.1 A reminder came due while the phone was off or held: the platform says so. */
     var onMissed: ((Reminder) -> Unit)? = null
 
@@ -126,14 +129,23 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val id = (trigger as Trigger.Timer).id.removePrefix(PREFIX)
         val r = items.value.firstOrNull { it.id == id } ?: return Outcome.Silent("reminder $id no longer exists")
         if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
+        val decision = gate?.invoke(r.aboutId, r.text, agent.now)
+        if (decision != null && !decision.show) {
+            return Outcome.Silent("reminder $id quiet: inside put-off or closed parent")
+        }
+        val spokenText = if (decision != null && decision.ringSuffix.isNotEmpty()) {
+            com.kbhatiya999.jarvis.domain.Containment.withContext(r.text, decision.state)
+        } else {
+            r.text
+        }
         save(items.value.map { if (it.id == id) it.copy(status = Status.SAID) else it })
         onSaid?.invoke(r) // 30/3.2 the memory writes a ledger row for it
         val late = agent.now - r.at
         return Outcome.Speak(
-            prompt = Prompts.timedReminder(r.text, agent.clock.nowForPrompt()),
+            prompt = Prompts.timedReminder(spokenText, agent.clock.nowForPrompt()),
             cue = "(The reminder is due now. Say it.)",
             fallbackTitle = "Reminder",
-            fallbackText = r.text,
+            fallbackText = spokenText,
             source = SOURCE,
             why = "due ${agent.clock.describe(r.at)}" + if (late > 60_000) " (${late / 60_000} min late)" else "",
             aboutId = r.aboutId,

@@ -156,6 +156,10 @@ class Memory internal constructor(
         jarvis.agent.onProactiveDelivered = { onProactiveDelivered(it) }
         jarvis.agent.onProactiveUndelivered = { undelivered(it) }
         jarvis.agent.timedReminders.onSaid = { r -> recordTimerSaid(r.aboutId, r.text, r.at, r.id) }
+        jarvis.agent.timedReminders.gate = { aboutId, text, nowMs ->
+            val catById = livingCatalogue().associateBy { it.id }
+            com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(aboutId, catById, nowMs, text)
+        }
         onWorkingSet = { planNextWake() }
     }
 

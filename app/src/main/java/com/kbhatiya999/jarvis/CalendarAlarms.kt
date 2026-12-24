@@ -99,25 +99,32 @@ object CalendarAlarms {
         val wanted = LinkedHashMap<String, Alarm>()
         val leaveWanted = ArrayList<LeaveAlarms.Entry>()
         val useLeaveAlarms = com.kbhatiya999.jarvis.living.FirstPiece.on(context)
+        val catById = runCatching { AndroidPlatform.jarvis(context).memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
         for (i in 0..DAYS) {
             val day = reads.expandCalendar(sources, RoutineSchedule.Day.ofEpochDay(sources.today.epochDay + i))
             for (a in day.appointments) {
+                val decision = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(a.id, catById, now, a.title)
+                if (!decision.show) continue
                 val lead = ((a.startMin - (a.leaveMin ?: a.startMin)).coerceAtLeast(0)) * 60_000L
                 val at = a.occurrenceStartMs - lead
                 val time = Instant.ofEpochMilli(a.occurrenceStartMs).atZone(zone).toLocalTime()
-                val text = if (a.isBill) "Bill due at %02d:%02d".format(time.hour, time.minute) else "Appointment at %02d:%02d".format(time.hour, time.minute)
+                val baseText = if (a.isBill) "Bill due at %02d:%02d".format(time.hour, time.minute) else "Appointment at %02d:%02d".format(time.hour, time.minute)
+                val text = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext(baseText, decision)
                 val sensitive = a.isBill || PrivacyPolicy.isSensitive(a.visibility, a.title, text)
                 // 145/40.54 Behind First piece, appointments with a leave time hand over to LeaveAlarms (never both).
                 if (useLeaveAlarms && a.leaveMin != null && lead > 0L) {
-                    leaveWanted.add(LeaveAlarms.entryFor(a.id, at, a.occurrenceStartMs, a.title, a.isBill, sensitive))
+                    val entry = LeaveAlarms.entryFor(a.id, at, a.occurrenceStartMs, a.title, a.isBill, sensitive)
+                    leaveWanted.add(entry.copy(text = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext(entry.text, decision)))
                 } else {
                     add(wanted, Alarm("$PREFIX${a.id}:$at", at, a.title, text, sensitive), now)
                 }
             }
             for (d in day.hardDeadlines) {
+                val decision = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(d.id, catById, now, d.title)
+                if (!decision.show) continue
                 val due = Instant.ofEpochMilli(d.occurrenceDueMs).atZone(zone)
                 val at = if (due.toLocalTime() >= DATE_ONLY) due.toLocalDate().atTime(MORNING).atZone(zone).toInstant().toEpochMilli() else d.occurrenceDueMs
-                val text = "Hard deadline today"
+                val text = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext("Hard deadline today", decision)
                 val sensitive = PrivacyPolicy.isSensitive(d.visibility, d.title, text)
                 add(wanted, Alarm("$PREFIX${d.id}:$at", at, d.title, text, sensitive), now)
             }
@@ -149,16 +156,22 @@ object CalendarAlarms {
         val saved = context.getSharedPreferences(STORE, Context.MODE_PRIVATE).getString(id, null) ?: return
         val parts = saved.split('\n', limit = 4)
         if (parts.size < 3) return
+        // 145/40.57 Re-check inherited put-off / closed state at ring time (fail-open if catalogue unavailable).
+        val itemId = id.removePrefix(PREFIX).substringBeforeLast(':').takeIf { it.isNotBlank() }
+        val catById = runCatching { AndroidPlatform.jarvis(context).memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
+        val decision = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(itemId, catById, System.currentTimeMillis(), parts[2])
+        if (!decision.show) return
+        val body = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext(parts[1], decision)
         val isPrivate = if (parts.size >= 4) parts[3] != "0" else true // private by default for older saved alarms
-        val sensitive = PrivacyPolicy.isSensitive(if (isPrivate) "private" else "normal", parts[2], parts[1])
+        val sensitive = PrivacyPolicy.isSensitive(if (isPrivate) "private" else "normal", parts[2], body)
         val nm = context.getSystemService(NotificationManager::class.java)
         val atMs = atOf(saved)
         atMs?.let { val late = System.currentTimeMillis() - it; if (late > 60_000) JarvisLog.w("CalendarAlarms", "$id fired ${late / 60_000} min late") }
         val urgent = com.kbhatiya999.jarvis.domain.FullScreenRule.isUrgent(
             title = parts[2],
-            body = parts[1],
-            isBillDueToday = parts[1].contains("bill", ignoreCase = true),
-            isAppointmentToLeaveFor = parts[1].contains("leave", ignoreCase = true),
+            body = body,
+            isBillDueToday = body.contains("bill", ignoreCase = true),
+            isAppointmentToLeaveFor = body.contains("leave", ignoreCase = true),
         )
         val nearlyUp = atMs != null && (atMs - System.currentTimeMillis()) <= 5 * 60_000L
         val busy = FanExtras.busyForAlert(context)
@@ -167,7 +180,7 @@ object CalendarAlarms {
         val builder = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(parts[2])
-            .setContentText(parts[1])
+            .setContentText(body)
             .setContentIntent(open)
             .setAutoCancel(true)
         if (urgent && !busy) {
