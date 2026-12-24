@@ -244,12 +244,8 @@ object Overlay {
                 if (currentCat.status == "waiting" && currentCat.waitingOn == "paused") return ReorgDecision.NoOp
                 if (currentCat.status != null && currentCat.status != "active") return ReorgDecision.Conflict
 
-                val kids = currentValues.filter { !it.archived && it.homeId == targetId && isWant(it) && it.status == "active" }
-                if (PhoneChange.IDS in c.values && kids.isNotEmpty()) {
-                    val listed = parseIds(c.values[PhoneChange.IDS])
-                    if (kids.any { k -> !idListed(k.id, listed) }) return ReorgDecision.Conflict
-                }
-                val affected = listOf(targetId) + kids.map { it.id }
+                // 145/40.56 Do not rewrite child items when a parent is put off; ContainmentGate handles inheritance at read/ring time.
+                val affected = listOf(targetId)
                 val mutations = affected.map { id ->
                     CatMutation.Patch(id) {
                         it.copy(status = "waiting", waitingOn = "paused", wakeAtMs = to, nudgeMs = null)
@@ -271,10 +267,17 @@ object Overlay {
                 if (currentCat.status == "active") return ReorgDecision.NoOp
                 if (currentCat.status != "waiting" || currentCat.waitingOn != "paused") return ReorgDecision.Conflict
 
-                val kids = currentValues.filter {
-                    !it.archived && it.homeId == targetId && isWant(it) && it.status == "waiting" && it.waitingOn == "paused"
+                // 145/40.56 Waking a parent must not wake a child put off on its own, but does wake legacy cascade-paused children sharing its wakeAtMs.
+                val parentWake = currentCat.wakeAtMs
+                val legacyKids = if (parentWake != null) {
+                    currentValues.filter {
+                        !it.archived && it.homeId == targetId && isWant(it) &&
+                            it.status == "waiting" && it.waitingOn == "paused" && it.wakeAtMs == parentWake
+                    }
+                } else {
+                    emptyList()
                 }
-                val affected = listOf(targetId) + kids.map { it.id }
+                val affected = listOf(targetId) + legacyKids.map { it.id }
                 val mutations = affected.map { id ->
                     CatMutation.Patch(id) {
                         it.copy(status = "active", waitingOn = null, waitingSinceMs = null, wakeAtMs = null, nudgeMs = null)

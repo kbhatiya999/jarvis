@@ -169,11 +169,11 @@ object ReorgRequest {
             Op.PAUSE -> {
                 val at = requireNotNull(arg.atMs) { "pause until when" }
                 touches += "pauses ${q(target.title)} until ${describe(at)}"
-                if (tasks.isNotEmpty()) touches += "pauses its ${tasks.size} open task${if (tasks.size == 1) "" else "s"} with it"
+                if (tasks.isNotEmpty()) notChanged += "its ${tasks.size} open task${if (tasks.size == 1) "" else "s"} keep their own dates and state (quiet inside it unless fixed or urgent)"
                 touches += "snoozes the steps planned about it"
-                values[PhoneChange.TO] = at.toString(); values[PhoneChange.IDS] = tasks.take(MAX_IDS).joinToString(",") { it.id }
+                values[PhoneChange.TO] = at.toString()
                 when_ = describe(at)
-                "Pause $what until ${describe(at)} (epoch milliseconds $at). Set its status to waiting with waiting_on 'paused' and wake_at at that time, snooze every pending step about it${if (tasks.isEmpty()) "" else " and pause its open tasks (${ids(tasks)}) the same way"}. It comes back on that date. Delete nothing."
+                "Pause $what until ${describe(at)} (epoch milliseconds $at). Set its status to waiting with waiting_on 'paused' and wake_at at that time, and snooze every pending step about it. Do not rewrite items inside it; they keep their own dates and state (the phone hides ordinary ones while this is paused and still rings fixed dates, bills, expiries, deposits, money owed, house visits and medicine). It comes back on that date. Delete nothing."
             }
             Op.CONVERT -> {
                 val to = requireNotNull(arg.toKind) { "convert to what" }

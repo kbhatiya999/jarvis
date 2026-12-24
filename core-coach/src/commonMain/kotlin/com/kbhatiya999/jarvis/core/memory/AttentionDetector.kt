@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.domain.HardRules
 
@@ -281,6 +282,7 @@ object AttentionDetector {
             )
         }
         return merged
+            .filter { ContainmentGate.checkById(it.itemId, catById, now, it.title).show }
             .filterNot { item ->
                 val cat = catById[item.itemId]
                 val dl = ws?.deadlines?.firstOrNull { it.id == item.itemId }

@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis.core.memory
 
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Candidate
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.domain.NudgePolicy
@@ -30,8 +32,10 @@ object WakeCandidates {
         /** 40/6.2 and 40/6.3 What the phone derived about the day: readiness checks and the deadline sentinel ([ReadyChecks]). They are steps of the phone's own, never in the graph. */
         derived: List<Intention> = emptyList(),
         dayMode: DayMode = DayMode.OFFICE,
+        catById: Map<String, CatalogueEntry> = emptyMap(),
     ): List<Intention> {
-        val visibleSlots = if (dayMode == DayMode.OFFICE) slots else slots.filterNot { DayMode.shouldSuppress(it.title, dayMode) }
+        val visibleSlots = (if (dayMode == DayMode.OFFICE) slots else slots.filterNot { DayMode.shouldSuppress(it.title, dayMode) })
+            .filter { ContainmentGate.checkById(it.routineId, catById, now, it.title).show }
         val suppressedIds = if (dayMode == DayMode.OFFICE) emptySet() else slots.filter { DayMode.shouldSuppress(it.title, dayMode) }.map { it.routineId }.toSet()
         val deferredUntil = ws?.deadlines.orEmpty().mapNotNull { d ->
             val nudge = d.nextNudgeMs
@@ -61,7 +65,8 @@ object WakeCandidates {
                     it.moveId !in exactMoveIds &&
                     !WakePlanner.isCoveredByTimer(exactTimers, it) &&
                     !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
-                    (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in staleUndatedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode)))
+                    (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in staleUndatedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode))) &&
+                    ContainmentGate.checkById(it.aboutId, catById, now, it.about).show
             }
     }
 
@@ -115,7 +120,7 @@ object WakeCandidates {
      * follow-up also the deadlines that are urgent (level 1 or more) and not already a step here; and the rhythm event itself. [useFit] is false while the skill that wrote the plan is too old to have a `fit` (30/7.1). With [voiceFrom] 0 (everything may speak) a plain look with nothing else is a
      * candidate of its own, as the model alone decided before the gate. A retry is the one talk again ([retryAbout] is what it was about).
      */
-    fun entries(plan: WakePlan, ws: WorkingSet?, now: Long, steps: List<Intention>, slots: List<RoutineSchedule.Slot>, ledger: Ledger, rules: Batch.Rules, voiceFrom: Int, retryAbout: String?, useFit: Boolean = true): List<Entry> {
+    fun entries(plan: WakePlan, ws: WorkingSet?, now: Long, steps: List<Intention>, slots: List<RoutineSchedule.Slot>, ledger: Ledger, rules: Batch.Rules, voiceFrom: Int, retryAbout: String?, useFit: Boolean = true, catById: Map<String, CatalogueEntry> = emptyMap()): List<Entry> {
         if (plan.reason == WakeReason.NIGHT_SORT) return emptyList()
         if (plan.reason == WakeReason.RETRY) return listOf(Entry(Candidate(retryAbout ?: "look:retry", Origin.RETRY, title = "the talk that could not be spoken")))
         val out = ArrayList<Entry>()
@@ -131,7 +136,8 @@ object WakeCandidates {
                 val deferredHard = u >= Urgency.MAX && d.nextNudgeMs != null && d.nextNudgeMs > now && (d.dueMs == null || d.dueMs > now)
                 val blockerCount = ws?.hurdles.orEmpty().count { it.matches(d.id, d.title) }
                 val parked = CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)
-                !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id }
+                !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id } &&
+                    ContainmentGate.checkById(d.id, catById, now, d.title).show
             }.forEach { d ->
                 val fast = d.hard && d.dueMs != null && d.dueMs >= now && d.dueMs - now <= AttentionPacer.FAST_LANE_MS
                 val neverBackOff = NudgePolicy.neverBacksOff(hasDate = d.dueMs != null, important = d.hard || d.criticality >= NudgePolicy.IMPORTANT_CRITICALITY, title = d.title)

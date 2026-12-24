@@ -231,6 +231,12 @@ object LeaveAlarms {
     ) {
         val store = app.getSharedPreferences(STORE, Context.MODE_PRIVATE)
         val entry = parse(baseId, store.getString(baseId, null)) ?: return
+        // 145/40.57 Re-check inherited put-off / closed state at ring time (fail-open if catalogue unavailable).
+        val itemId = baseId.removePrefix(PREFIX).substringBeforeLast(':').takeIf { it.isNotBlank() }
+        val catById = runCatching { AndroidPlatform.jarvis(app).memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
+        val decision = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(itemId, catById, System.currentTimeMillis(), entry.title)
+        if (!decision.show) return
+        val baseEntryText = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext(entry.text, decision)
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         val channelId = if (forceVibrateOnly) {
             Notices.ensureVibrateOnly(nm)
@@ -265,7 +271,7 @@ object LeaveAlarms {
             )
         val vibratePattern = if (forceVibrateOnly) longArrayOf(0, 600, 200, 600, 200, 600) else longArrayOf(0, 400, 200, 400, 200, 400)
 
-        val bodyText = if (isRetry) "${entry.text} (second ring)" else entry.text
+        val bodyText = if (isRetry) "$baseEntryText (second ring)" else baseEntryText
         val builder = NotificationCompat.Builder(app, channelId)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(entry.title)

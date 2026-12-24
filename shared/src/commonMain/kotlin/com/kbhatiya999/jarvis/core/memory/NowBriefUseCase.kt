@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
 import com.kbhatiya999.jarvis.core.memory.local.StepOrder
@@ -62,8 +63,16 @@ internal class NowBriefUseCase(
         val hidden = blockedNowIds.value + snoozedIds()
         val state = nowState()
 
+        val allById = livingCatalogue().associateBy { it.id }
         val open = ws.deadlines
-            .filter { ok(it.visibility) && it.id !in hidden && it.horizon != "future" && it.waitingOn != "paused" && !NowPicker.isStaleUndatedNudge(it, t) }
+            .filter {
+                val ce = allById[it.id]
+                val legacyExc = it.waitingOn == "paused" && ce != null && ContainmentGate.isLegacyPausedException(ce, allById, t, it.title)
+                ok(it.visibility) && it.id !in hidden && it.horizon != "future" &&
+                    (it.waitingOn != "paused" || legacyExc) &&
+                    !NowPicker.isStaleUndatedNudge(it, t) &&
+                    ContainmentGate.checkById(it.id, allById, t, it.title).show
+            }
             .sortedWith(compareByDescending<WorkingSet.Deadline> { it.slipping(t) }.thenByDescending { it.horizon == "today" }.thenByDescending { it.urgency(t) }.thenBy { it.dueMs ?: Long.MAX_VALUE })
         val primary = state.primary?.takeIf { it.id !in hidden && ok(it.visibility) }
         val pickId = primary?.id ?: open.firstOrNull()?.id
@@ -75,7 +84,7 @@ internal class NowBriefUseCase(
         lines += "Time: ${c.nowForPrompt()}" + (band?.let { ", ${it.lowercase()}" } ?: "") + "; day mode ${currentDayMode().label}."
 
         val appointments = ws.list("appointments")
-            .filter { ok(str(it, "vis")) && (long(it, "at_ms") ?: 0L) >= t && dayStart != null && (long(it, "at_ms") ?: 0L) < dayStart + 86_400_000L }
+            .filter { ok(str(it, "vis")) && (long(it, "at_ms") ?: 0L) >= t && dayStart != null && (long(it, "at_ms") ?: 0L) < dayStart + 86_400_000L && ContainmentGate.checkById(str(it, "id"), allById, t, str(it, "title").orEmpty()).show }
             .sortedBy { long(it, "at_ms") }.take(3)
         lines += "Fixed today: " + if (appointments.isEmpty()) "nothing more." else appointments.joinToString("; ") { "${name(str(it, "title").orEmpty(), str(it, "id"))} at ${c.describe(long(it, "at_ms")!!)}" }
         val free = dayPlan()?.free.orEmpty().filter { minute == null || it.toMin > minute }.take(2)
@@ -97,7 +106,7 @@ internal class NowBriefUseCase(
         lines += "Hard cutoffs still today: " + if (cutoffs.isEmpty()) "none." else cutoffs.joinToString("; ") { "${name(it.title, it.id)} by ${c.describe(it.dueMs!!)}" }
 
         fun hhmm(m: Long) = LivingDay.hhmm(m.toInt())
-        val routines = state.routines.routines.filter { ok(it.visibility) && it.reported == null }.take(4)
+        val routines = state.routines.routines.filter { ok(it.visibility) && it.reported == null && ContainmentGate.checkById(it.id, allById, t, it.title).show }.take(4)
         lines += "Open routines: " + if (routines.isEmpty()) "none." else routines.joinToString("; ") { r ->
             val window = listOfNotNull(r.winStart?.let(::hhmm), r.winEnd?.let(::hhmm)).joinToString(" to ")
             name(r.title, r.id) + (if (r.essential) ", essential" else "") + (if (window.isNotEmpty()) ", $window" else "") +

@@ -95,6 +95,7 @@ internal object NoteSource {
         val seen = HashSet<String>()
         val entries = ArrayList<Letter.Entry>()
         val catalogue = raw.catalogue
+        val catById = catalogue.associateBy { it.id }
         val visibilityById = catalogue.associate { it.id to it.visibility }
 
         fun maskIfLocked(entry: Letter.Entry, visibility: String?): Letter.Entry {
@@ -103,8 +104,17 @@ internal object NoteSource {
             return if (sensitive) entry.copy(title = "Important reminder", detail = "Locked") else entry
         }
 
-        fun addUnique(entry: Letter.Entry, visibility: String? = visibilityById[entry.id]) {
-            if (seen.add(entry.id)) entries.add(maskIfLocked(entry, visibility))
+        fun addUnique(entry: Letter.Entry, visibility: String? = visibilityById[entry.id], checkId: String = entry.id) {
+            val decision = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(checkId, catById, nowMs, entry.title)
+            if (!decision.show) return
+            val withCtx = if (decision.ringSuffix.isNotEmpty()) {
+                val baseDetail = entry.detail.orEmpty()
+                val newDetail = if (baseDetail.isBlank()) decision.ringSuffix else "$baseDetail ${decision.ringSuffix}"
+                entry.copy(detail = newDetail)
+            } else {
+                entry
+            }
+            if (seen.add(withCtx.id)) entries.add(maskIfLocked(withCtx, visibility))
         }
 
         // 1. Today: calendar appointments, hard deadlines, due tasks, missed hard deadlines, and pending/missed phone reminders.
@@ -136,7 +146,7 @@ internal object NoteSource {
                 }
                 // Never collapse distinct "kept" reminders into one entry.
                 val realId = r.aboutId?.takeIf { it.isNotBlank() && it != "kept" } ?: "rem:${r.id}"
-                addUnique(Letter.Entry(id = realId, title = r.text, section = sec, detail = detail, time = timeFmt))
+                addUnique(Letter.Entry(id = realId, title = r.text, section = sec, detail = detail, time = timeFmt), checkId = r.aboutId?.takeIf { it.isNotBlank() && it != "kept" } ?: realId)
             }
 
         // 2. Coming: upcoming calendar warnings (deduped on real item id).
