@@ -75,3 +75,14 @@ Ways to do W25. Owner chose the first on 2026-12-24 (D-131):
 - Scan a code on the laptop screen. Google's key page shows none, so the laptop would need a helper page.
 
 Limits for the paste page: one key, one use, closes after a few minutes; the key is encrypted in the page with a one-time code shown on the phone. That stops someone listening on the Wi-Fi, not someone who can change the traffic, so home Wi-Fi only.
+
+## Built 2026-12-24 (W9, W11, W12, W14, W19-W22): compiled, not yet tried on a device
+
+Left over from the last review:
+- Talk: if a reply starts and never finishes (dropped connection), no idle timer runs until someone speaks.
+- A "limit reached" message can name an older model failure as today's cause.
+- My day reads the saved-item list while drawing; check it is cheap.
+- Old saved key notes can still say "prepayment credits" until the key is tested again.
+- The second voice model (`gemini-live-1`) is untried on a free key.
+
+W19 is not closed: why 4 of 5 models fail is unknown until Test key is run on this build.

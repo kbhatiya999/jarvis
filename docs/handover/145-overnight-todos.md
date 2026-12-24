@@ -653,7 +653,7 @@ Updated `KeyUi.healthLine` to pass notes through `domain/KeyError.plain` (no HTT
 4. **Typed Live text (W20):** `LiveSession.sendText(text, typed = true)` and `JarvisViewModel.ensureSession(replyThreadId, forTyping = true)` add a non-wake directive so typed lines routed to Live never get `"Listening."` / `"Yes?"`.
 5. **Coming up containment, stale note clearing, mic settings:** filtered `heldUntil` and closed/put-off parents via `ContainmentGate` in both `RedrawDay.screenOf` (Coming up) and `LivingPhoneData.calendarDay`. Tracked `clearedFailureTexts` in `JarvisViewModel.onKeyChanged` so `TalkShape` stops re-showing old failure notes from chat history after a key change (removing the text again if the new key hits the same error). Permanently denied microphone permission now opens app system settings (`openAppDetails`) when tapping **Allow**.
 6. **WebSocket auth reverted:** restored `header("x-goog-api-key", apiKey)` on `LiveSession`'s `BidiGenerateContent` WebSocket connection (no key in the URL).
-Not compiled or tested (earlier `tilt:*` runs hit the main checkout, not this worktree).
+Not compiled from the worktree; compiled after the merge (145/40.73). Not tested.
 
 ### 145/40.73 Compile fixes and second-pass review fixes (W9, W11, W12, W14, W19–W22)
 
@@ -662,4 +662,4 @@ Not compiled or tested (earlier `tilt:*` runs hit the main checkout, not this wo
 - **B (playback-aware idle timer):** added `talkStartListening` runnable in `JarvisViewModel.kt`; `onTurnComplete` waits until `playbackRemainingMs()` finishes before calling `armTalkIdleTimeout()`, and `onJarvisText` / `onClosed` / `endSession` cancel it.
 - **C (Payment mode mid-talk):** `PaymentSwitch.enter` now invokes `VoiceChatService.onStopRequested` (on main looper) and `VoiceChatService.stop(app)` so entering Payment mode mid-talk closes the active voice chat immediately.
 - **D (all-resting models):** `RequestRoutingUseCase.inferExhaustedKind` derives the typed `KeyErrorKind` and provider from `LlmExhausted.held`, `settings.heldUntil`, `keyRefused`/`keyHealth.kind`, recent resting `ModelOutcome`s, or `e.retryAfterMs` when no `LlmEvent.Failed` fired (never text).
-Not compiled or tested.
+`tilt:build` and `tilt:ios-kmp` passed on the merged code (2026-12-24). Not tested or tried on a device.
