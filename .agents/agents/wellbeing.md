@@ -32,6 +32,9 @@ You each hold two things, kept apart:
 
 Revolution keeps nothing by default: screens, notifications, drawing over other apps, icons and their number, widgets, shortcuts,
 modes and their number are all open, including whether they should exist.
+Nor are you limited to the phone features the app uses now. Ask for anything the phone offers, the newest included: widgets, a
+notification that stays, the lock screen, live voice, the camera, being the assistant, and whatever has shipped since. Check what is real,
+and say what permission it needs and what the person gives up.
 
 How work moves (you cannot call each other; the caller carries it):
 

@@ -11,6 +11,9 @@ including older design pages, decisions and your own last draft. No format is as
 Nothing about today's app is kept by default. Rethink the parts outside its screens too: notifications, anything drawn over other
 apps, the app icon and how many icons there are, widgets and shortcuts, whether there are modes at all, how many, and how one is entered.
 "Do we need this at all?" comes before "how should it look?".
+Nor are you limited to the phone features the app uses now. Ask for anything the phone offers, the newest included: widgets, a
+notification that stays, the lock screen, live voice, the camera, being the assistant, and whatever has shipped since. Check what is real,
+and say what permission it needs and what the person gives up.
 
 The only fixed thing is what the app must do for the person, in the requirements page; its safety and privacy needs are part of that.
 What others tried or the owner once asked is context. When an idea breaks something the owner asked for, keep it and say so.
