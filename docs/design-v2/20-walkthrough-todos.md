@@ -45,3 +45,14 @@ Changing the key (same newcomer): "slowed me a lot; without a friend I might hav
 | W16 | Say which key to copy and that the free one is fine; mark the failing one | Several keys on Google's page, the failing one among them; "Set up billing" scared them |
 | W17 | Say to come back, and move on to the paste step on return | No way back shown; the app still said "Step 1 of 3, open AI Studio" |
 | W18 | Keep the link to the key page visible while replacing a key | "Manage your Gemini API keys" vanished when the box opened |
+
+After the key was replaced with a free-tier one (the person pasted it; Save key and Test key were then pressed).
+
+| No. | To-do | What was seen |
+|---|---|---|
+| W19 | Free tier: use only models that answer on a free key, and say why the others fail | Test key: "Some models fail", 1 of 5 answers; 3.8 flash, 3.6 flash, 3.1 flash lite, 2.5 flash lite failing; no reason shown or logged |
+| W20 | The home card shows the message just sent and its reply (W1 and W3 not met here) | "Nothing sent yet." while the chat held the words and a reply "Listening." |
+| W21 | The voice must work on the free tier or say plainly that it cannot | Talk screen header: the key "could not be accepted", after the new key was saved |
+| W22 | Clear the old failure as soon as the key changes | The "credits ran out" card stayed on the home screen |
+
+W19 and W21 are D-130 (free tier). Causes are not yet found.
