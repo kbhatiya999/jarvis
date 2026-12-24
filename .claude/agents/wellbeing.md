@@ -55,3 +55,8 @@ The judgement is yours. Use agy (MCP tools only, read-only) just for repo checks
 - Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
 - Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
 - A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
+
+## When the interface is generated
+
+Calm, crisis, quiet and lock-screen privacy are fixed and drawn by rule: a model never composes, hides or delays them. Judge what a
+changing interface does to a stressed person: surprise, moving targets, too much at once.

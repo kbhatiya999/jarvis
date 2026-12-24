@@ -16,3 +16,8 @@ not as limits. When an idea breaks something the owner asked for, keep the idea 
 The checks by others come after your design, and judge it against the requirements, not against how things were done before.
 
 Deliver on paper: a short design page and self-contained HTML mockups. Change no code. The repo is public, so use invented data only.
+
+## 2027
+
+Interfaces are starting to be composed in the moment by a model (A2UI and others) instead of navigated. Treat that as a starting point
+you may go beyond, not a format to fit. When `human` rejects something, rethink the idea rather than retreat to the old pattern.

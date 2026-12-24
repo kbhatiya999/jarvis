@@ -65,3 +65,8 @@ low, refused or unavailable, do the work yourself and say so.
 - Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
 - Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
 - A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
+
+## When the interface is generated
+
+Check by action, not by screen: every GTD and PARA action must be reachable however the interface is drawn, including with no model.
+Counts and lists shown must come from the data, never written by a model.

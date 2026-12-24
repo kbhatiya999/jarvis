@@ -49,3 +49,10 @@ low, refused or unavailable, do the work yourself and say so.
 - Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
 - Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
 - A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
+
+## Generated interfaces
+
+As of 2026-12-24 (recheck): A2UI spec 1.0 is out; Android's Compose renderer is alpha (1.0.0-alpha02) and speaks 0.9.1.
+Sources: https://developer.android.com/develop/ui/compose/agentic and https://developers.googleblog.com/en/a2ui-10-build-delightful-fast-reliable-agentic-experiences/
+For any design that redraws itself, give calls and tokens per redraw, what is drawn by rule with no model, delay to first draw, whether
+free-tier models can produce valid output reliably, and what happens when the output is wrong, late or missing.

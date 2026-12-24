@@ -47,3 +47,8 @@ Check every design and plan against docs/design-v2/13-owner-instructions.md, the
 - Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
 - Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
 - A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
+
+## Generated interfaces
+
+Where a model composes the interface: only catalogued components render; bad output falls back safely; nothing is sent, paid, deleted or
+changed without a shown confirmation; text from messages, files or the web can never trigger an action; every action has a path with no model.
