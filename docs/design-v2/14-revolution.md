@@ -52,7 +52,17 @@
 
 **White by default**; dark only if you choose it. Large heavy headlines, soft rounded blocks, one floating bar for Write, Calm me, Get help, Quiet.
 
-**The AI composes the page inside a fence**: A2UI-shaped messages over our own blocks (headline, block, faint proposal, comparison, draft, wheel, slider, photo stop, count). Rules first place what must show; the model only orders, words and shapes the rest by item number, and the app fills in names, dates and amounts. A page missing a must-show item or using an unknown block is thrown away for the rules' page, which is also the offline page. The model never writes lock screen or notice words and never sees hidden things. Nothing rearranges while you read. A composed morning page is one call (estimate 2,000 tokens in, 500 out).
+**The AI composes the page inside a fence**: A2UI-shaped messages over our own blocks (headline, block, faint proposal, comparison, draft, wheel, photo stop, count). Rules first place what must show; the model only orders, words and shapes the rest by item number, and the app fills in names, dates and amounts. A page missing a must-show item or using an unknown block is thrown away for the rules' page, which is also the offline page. The model never writes lock screen or notice words and never sees hidden things. Nothing rearranges while you read. A composed morning page is one call (estimate 2,000 tokens in, 500 out).
+
+## Proxy verdict on gestures and notices (imagined, not tested)
+
+**Loved:** strike-through with Undo; hold-and-speak if it shows what it heard; three answers and a receipt with Undo; the leave-on-time countdown; widget tick boxes.
+
+**Rejected:** tracing to accept (not discoverable); the amount slider; dragging onto a time or person; six notice shapes (three is enough); weekly questions arriving unasked; full screen unless set by you; the name "Look Up"; the wallpaper note; drawing over apps.
+
+**Must:** leave-by still alerts loudly if "Start getting ready" is never tapped.
+
+Reworked below and not judged again.
 
 ## Past the button
 
@@ -60,14 +70,13 @@ You handle the thing itself. Buttons stay as the second way, not the only one.
 
 | Move | What it does | Tap and screen reader way |
 |---|---|---|
-| Strike through a line | Done | Tap the line: Done. A custom action. |
-| Trace a faint proposal | Yes; it inks as you go | Yes |
-| Pull a time or date | A wheel with notches you feel | Named steps or typing; announced as a slider |
-| Drag along an amount | How much came back | All, none, or type |
-| Carry a line onto a time or person | Not until, or a draft for them | Tap the line: the same names |
-| Hold a finger and speak | "Make it Friday", about that thing | Say its name |
-| A card changes shape | Proposal, receipt, one line with Undo | The new state is announced |
-| Slide a knob to the end | Delete for good only | Two-step confirm |
+| Strike through a line | Done, with Undo beside it | Tap the line: Done. A custom action. |
+| Hold a finger and speak | Shows "I heard: make it Friday" and waits for Yes | Say its name |
+| Turn a time like a wheel (not judged) | New time, notches you feel | Named steps or typing; announced as a slider |
+| A card changes to its receipt | Three answers, then receipt with Undo | The new state is announced |
+| Slide a knob to the end (not judged) | Delete for good only | Two-step confirm |
+
+Accepting a proposal is **Yes**. Amounts are **said or typed**. A line's times and people appear when you tap it. Tracing, the amount slider and dragging onto things were rejected and are gone.
 
 **Rules that stop accidents** (from [WCAG pointer cancellation](https://www.w3.org/WAI/WCAG22/Understanding/pointer-cancellation.html) and [dragging movements](https://www.w3.org/WAI/WCAG22/Understanding/dragging-movements)): nothing happens on touch-down; lift to act, slide back to cancel; every drag has a single-tap way; every change has Undo. Jarvis never sends or pays: a gesture only opens the draft or your app. Get help is tap only.
 
@@ -75,28 +84,26 @@ You handle the thing itself. Buttons stay as the second way, not the only one.
 
 **Feel:** ticks on each notch and at the point where letting go will act, using Android's [standard feedback](https://developer.android.com/develop/ui/views/haptics/haptics-apis), which follows the phone's touch setting. Screen readers get [custom actions](https://developer.android.com/develop/ui/compose/accessibility/semantics). Reduced motion stops the movement, not the function. Not tested on any person or phone.
 
-## The family of notices
+## Three notices, and no more
 
-| Form | Moment | Grows into | Done without opening |
-|---|---|---|---|
-| Glance, one silent line | Minor news | Folds into the note | Nothing needed |
-| Note, stays and expands | The day | A tall card | Reply by typing, talk |
-| Countdown, live | Only after you tap **Start getting ready**, a step timer or a calm minute | Full card when nearly up | Left, 5 more |
-| Trip with a filling bar | You say "I'm out" | Next item each tick | Got it, skip |
-| Proposal | Something to agree | Receipt, then one line (content swaps; no animation) | Yes, wrong date, undo |
-| Ringing, not confirmed | Its time | Receipt | Yes, type the date, later |
-| Conversation with Jarvis | Talking it over, a draft | A **bubble** you keep, opening a panel where drag and ink work | Reply, open in messages |
-| Question run | Weekly three | Next question in place | Answer |
-| Tools | Microphone, music, fault | | Stop, pause, fix |
-| Full screen | Urgent and locked | | Later, unlock |
-| Sign reset | Someone asked | Returns until answered | Stop |
+| Shape | What it carries | Done without opening |
+|---|---|---|
+| **Today**: silent, stays | Everything without a time, including "your Sunday letter is ready" and waiting yeses | Type a reply, talk, open |
+| **Rings**: needs you now | Leave-by, a timed thing, an unconfirmed date, a fault that stops reminders, a sign reset | At most three answers, then a receipt with Undo in the same card |
+| **Running**: something you started | Countdown, trip with a filling bar, microphone, calm minute (music uses the phone's own player) | Done, 5 more, skip, stop |
+
+The weekly questions are asked only when you open the letter. There is no separate conversation or proposal notice.
+
+**Leave-by never depends on a tap.** A loud exact-time ring 15 minutes before ("Start getting ready · 5 more") and another at the leaving time ("Leave now"), repeating until you answer, on the alarm volume so silent mode does not mute it. Starting the countdown does not cancel the second ring. Do Not Disturb settings can still block alarms. If you turn on Quiet while a leave-time is due, it asks once whether that one may still ring. Exact alarms are already declared by the app; none of this is tried on a phone.
+
+**Full screen** is used only for a thing you yourself set to ring that way. Otherwise it is a pop-up, even when locked.
 
 At most one rings at a time; only timed things make a sound. Checked against [18-surfaces.md](18-surfaces.md):
 
 - **No dragging or animation inside a notice.** Three actions at most, a reply box counting as one. A tall custom card is guaranteed only 48, 88 and 252 dp (closed, popped up, open) and can never be a live one.
 - **Live notices** are only for something you started that is under way: not a reminder of a coming event, a nudge, a chat or a custom look. So leave-by arrives as an ordinary card, and counts down live only once you tap Start. A shopping trip may not count as time-sensitive; then it is an ordinary stays-put card with the same bar.
 - **Countdown numbers** need Android 17 (plain card below). The bar needs Android 16.
-- **Full screen** is granted by default only to call and alarm apps. Jarvis asks, uses it only for times you set, and falls back to a pop-up.
+- **Full screen** is granted by default only to call and alarm apps, so Jarvis must ask.
 - Locked, a safe stand-in version of each notice is shown, and private ones are not sent to a watch.
 
 **Other places, used without any overlay:**
@@ -106,23 +113,15 @@ At most one rings at a time; only timed things make a sound. Checked against [18
 | Widget with tick boxes | Tick the shopping, say Yes, on the home screen | No dragging or typing in it; neutral words on the lock screen |
 | Quick tile that opens a small window | Write or talk from the shade, even locked | Unlock to see anything |
 | Screen saver while charging | Tonight's and tomorrow's note by the bed | Anyone can read it: nothing private |
-| "Look Up" on selected text (Android 17 QPR2) | Select words in any app, ask Jarvis | Text only; newest Android |
-| Live wallpaper (an experiment) | The note drawn behind your icons, inking where you touch | You must pick it; fights home screen swipes; nothing private |
+| **Keep this** in the menu on selected text | Select words in any app and keep them | Text only; apps with their own menu may not show it |
 
 Refused: picture-in-picture (meant for video), an accessibility overlay (an AI may not act through it).
 
-## Over other apps, reopened
+## Over other apps: not in the design
 
-I earlier proposed removing this. **The owner chooses.** The conversation bubble already gives drag and ink over other apps with no overlay, so the case for the permission is smaller than I first wrote.
+The proxy said no to drawing over apps, so the edge handle, time pill and overlay panel are gone. Over other apps you get the ordinary pop-up, **Keep this**, and a bubble only if you make one.
 
-| | Without the permission | With it (off at first) |
-|---|---|---|
-| Get | Heads-up cards, the conversation bubble, any-app bubble | Also an edge handle you pull, a time pill, the persona view over an app in use (ADR-034) |
-| Drag, ink, strike over another app | Yes, inside the bubble's panel | Also from the edge, without opening a panel |
-| Reads or takes things from the other app | No | No |
-| Cost | Nothing | A sensitive permission; banking apps may object, so Payment mode or knowing the front app comes back |
-
-Pass-through overlays are [restricted since Android 12](https://developer.android.com/about/versions/12/behavior-changes-all#untrusted-touch-events), so ours are small windows you touch, never see-through layers over another app's buttons. Sensitive screens can hide them, and they cannot cover the status bar or keyboard. Over other apps money, health and family stay unnamed. **Recommendation:** use the bubble; offer the permission, off, for the edge handle and persona view only.
+**Still the owner's choice:** the persona views over an app in use (ADR-034) need the draw-over permission. The owner may want to keep it, or more. It would be a sensitive permission, off at first, that banking apps may object to, bringing back Payment mode or knowing which app is in front.
 
 ## Nothing goes missing
 
