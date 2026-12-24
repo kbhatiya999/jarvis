@@ -177,7 +177,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     private var talkToolsPendingSince = 0L
     private val talkIdleTimeout: Runnable = Runnable {
         val s = session ?: return@Runnable
-        if (!listening || s.openedForTyping) return@Runnable
+        if (!listening) return@Runnable
         val now = System.currentTimeMillis()
         val text = if (s.lastUserTextAt >= talkWindowStartedAt) s.lastUserTextAt else 0L
         val left = s.playbackRemainingMs()
@@ -196,13 +196,26 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Waits until Jarvis's audio finishes playing before starting the idle listen window. */
+    private val talkStartListening: Runnable = Runnable {
+        val s = session ?: return@Runnable
+        if (!listening) return@Runnable
+        val left = s.playbackRemainingMs()
+        if (left > 0) {
+            main.postDelayed(talkStartListening, left + 300)
+            return@Runnable
+        }
+        armTalkIdleTimeout()
+    }
+
     private fun armTalkIdleTimeout() {
         val s = session ?: return
-        if (!listening || s.openedForTyping) return
+        if (!listening) return
         val now = System.currentTimeMillis()
         talkWindowStartedAt = now
         talkWindowVoiceBase = s.voiceChunks
         val waitMs = if (s.rantMode) com.kbhatiya999.jarvis.core.SpeechHold.RANT_QUIET_MS else jarvis.active.listenSeconds.coerceAtLeast(10) * 1_000L
+        main.removeCallbacks(talkStartListening)
         main.removeCallbacks(talkIdleTimeout)
         main.postDelayed(talkIdleTimeout, waitMs)
     }
@@ -551,15 +564,16 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     s.sendText(t, typed = true)
                 }
                 is Answer.Failed -> {
-                    val text = answer.kind?.let {
+                    val errKind = answer.kind
+                    val text = errKind?.let {
                         com.kbhatiya999.jarvis.domain.KeyError.format(it, answer.provider ?: "Gemini", answer.message)
                     } ?: com.kbhatiya999.jarvis.domain.KeyError.stripTech(answer.message)
                     jarvis.chats.add(tid, Message.DECISION, text)
-                    if (answer.kind != null) {
+                    if (errKind != null) {
                         clearedFailureTexts = clearedFailureTexts - text
-                        lastTypedError = TypedError(tid, text, answer.kind)
+                        lastTypedError = TypedError(tid, text, errKind)
                         status = text
-                        statusKind = answer.kind
+                        statusKind = errKind
                     }
                 }
                 else -> {} // the reply, or why it waits, is already in the chat
@@ -626,6 +640,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun endSession() {
         val hadSession = session != null
         currentToken = Any()
+        main.removeCallbacks(talkStartListening)
         main.removeCallbacks(talkIdleTimeout)
         talkToolsPendingSince = 0L
         jarvis.memory.updateRantUi(false)
@@ -736,6 +751,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (!live()) return
             SongPlaybackService.pause(getApplication())
             writer?.jarvisDelta(delta)
+            main.removeCallbacks(talkStartListening)
             main.removeCallbacks(talkIdleTimeout)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.JARVIS,
@@ -761,7 +777,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 val wait = session?.playbackRemainingMs() ?: 0
                 main.postDelayed({ if (live()) { endSession(); status = ""; statusKind = null } }, wait + 300)
             } else if (listening || session?.rantMode == true) {
-                armTalkIdleTimeout()
+                val wait = session?.playbackRemainingMs() ?: 0L
+                main.removeCallbacks(talkIdleTimeout)
+                main.removeCallbacks(talkStartListening)
+                main.postDelayed(talkStartListening, wait + 300)
             }
         }
         override fun onEndRequested() { if (live()) endAfterTurn = true }
@@ -776,6 +795,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         override fun onClosed(reason: String?) {
             if (!live()) return
+            main.removeCallbacks(talkStartListening)
             main.removeCallbacks(talkIdleTimeout)
             talkToolsPendingSince = 0L
             writer?.closeTurn()

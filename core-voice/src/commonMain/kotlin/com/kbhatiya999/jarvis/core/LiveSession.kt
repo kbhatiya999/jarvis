@@ -157,8 +157,9 @@ class LiveSession(
                 throw e
             } catch (e: Exception) {
                 val raw = e.message ?: e.toString()
-                lastErrorKind = classifyError(raw, null)
-                reason = com.kbhatiya999.jarvis.domain.KeyError.formatVoice(lastErrorKind!!)
+                val kind = classifyError(raw, null)
+                lastErrorKind = kind
+                reason = com.kbhatiya999.jarvis.domain.KeyError.formatVoice(kind)
             } finally {
                 finish(reason)
             }
@@ -276,6 +277,8 @@ class LiveSession(
 
     fun startMic() {
         if (recording || closed) return
+        // A session first opened for typing that later opens the mic is now a live voice talk again.
+        openedForTyping = false
         recording = true
         openAudioFile()
         micOpenedAt = jarvis.platform.nowMillis()

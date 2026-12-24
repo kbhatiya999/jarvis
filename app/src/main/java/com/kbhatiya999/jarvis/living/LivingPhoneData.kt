@@ -259,8 +259,9 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val catById = memory.livingCatalogue().associateBy { it.id }
         val localReminderRows = jarvis.agent.timedReminders.pending()
             .filter { r ->
+                val held = r.heldUntil
                 clock.localDate(r.at) == expanded.day.toString() &&
-                    (r.heldUntil == null || r.heldUntil!! <= nowMs) &&
+                    (held == null || held <= nowMs) &&
                     com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(r.aboutId, catById, nowMs, r.text).show &&
                     (r.aboutId == null || r.aboutId !in existingIds) &&
                     com.kbhatiya999.jarvis.core.memory.ReminderIdentity.words(r.text) !in existingWords

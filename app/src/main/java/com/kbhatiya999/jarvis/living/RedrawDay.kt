@@ -113,11 +113,12 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
         .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
     val soonFmt = SimpleDateFormat("EEE, h:mm a", Locale.getDefault())
     val laterFmt = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
-    val catById = vm.jarvis.app.shell.catalogue.value.associateBy { it.id }
+    val catById = vm.jarvis.memory.livingCatalogue().associateBy { it.id }
     val upcoming = vm.jarvis.agent.timedReminders.pending()
         .filter { r ->
+            val held = r.heldUntil
             clock.localDate(r.at) > today &&
-                (r.heldUntil == null || r.heldUntil!! <= now) &&
+                (held == null || held <= now) &&
                 com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(r.aboutId, catById, now, r.text).show
         }
         .map { r ->

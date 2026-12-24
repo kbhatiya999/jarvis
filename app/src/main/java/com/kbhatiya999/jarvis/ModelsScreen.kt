@@ -284,8 +284,8 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
                 }
             }
             // W21: say plainly when voice cannot run on this Gemini key (already formatted from typed error).
-            if (p == Provider.GEMINI && vm.voiceUnavailableReason != null) {
-                Text("Voice: ${vm.voiceUnavailableReason!!}", color = look.amber, fontSize = 13.sp)
+            if (p == Provider.GEMINI) {
+                vm.voiceUnavailableReason?.let { Text("Voice: $it", color = look.amber, fontSize = 13.sp) }
             }
             // Gemini keys belong to a Google account: its user, from the emails given, is who the website button below opens as.
             if (p == Provider.GEMINI) GoogleUserPicker(vm, choices, settings, active.id)
