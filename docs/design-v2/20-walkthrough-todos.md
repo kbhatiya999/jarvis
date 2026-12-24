@@ -76,7 +76,7 @@ Ways to do W25. Owner chose the first on 2026-12-24 (D-131):
 
 Limits for the paste page: one key, one use, closes after a few minutes; the key is encrypted in the page with a one-time code shown on the phone. That stops someone listening on the Wi-Fi, not someone who can change the traffic, so home Wi-Fi only.
 
-## Built 2026-12-24 (W9, W11, W12, W14, W19-W22): compiled, not yet tried on a device
+## Built 2026-12-24 (W9, W11, W12, W14, W19-W22): compiled, partly tried on the emulator
 
 Left over from the last review:
 - Talk: if a reply starts and never finishes (dropped connection), no idle timer runs until someone speaks.
@@ -85,4 +85,19 @@ Left over from the last review:
 - Old saved key notes can still say "prepayment credits" until the key is tested again.
 - The second voice model (`gemini-live-1`) is untried on a free key.
 
-W19 is not closed: why 4 of 5 models fail is unknown until Test key is run on this build.
+## Tried on the emulator, 2026-12-24 (build 9bd2469, free key)
+
+- Test key: 3 of 5 models answer. `gemini-3.8-flash` was busy or unreachable; `gemini-2.5-flash-lite` is not available on this key. The earlier 1 of 5 included temporary failures.
+- The coming reminder shows on the home screen.
+- A typed question gets its reply on the home screen.
+- Talk closed the microphone by itself after about 20 seconds of silence.
+- Payment mode cut the microphone during Talk, kept Talk off, and listening came back on Exit.
+
+Not tried: speech (the emulator hears nothing), the error card with its API keys button, the permission prompts (already granted), My day.
+
+| To-do | What | Seen |
+|---|---|---|
+| W26 | A typed "what is next" should know the next item | Reply said it is not in today's brief while the home screen showed it |
+| W27 | Say why Talk does nothing in Payment mode | The tap gives no visible reason |
+| W28 | Say something when Talk ends in silence | The button goes back to Talk with no word |
+| W29 | A send button of our own for typed text | Enter adds a new line; sending needed the keyboard's send key |
