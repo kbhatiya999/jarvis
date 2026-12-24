@@ -673,6 +673,8 @@ Not compiled from the worktree; compiled after the merge (145/40.73). Not tested
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
 Not compiled, not tested.
 
+> 145/40.74-40.75: compiled after the merge (Android and shared iOS). Not tested.
+
 ### 145/40.75 Review fixes for 145/40.74 (W26, W28)
 
 1. **Dedupe only printed items (`NowBriefUseCase.kt`):** Moved `overdue` and `cutoffs` ahead of `localTodayItems` and deduplicated `localTodayItems` only against `appointmentsToday.take(MAX_DATED_ITEMS)` plus actually printed deadlines (`pickId`/`pickTitle`, `overdue.take(3)`, `cutoffs`). Soft, unpicked, non-overdue deadlines no longer suppress matching local reminders.

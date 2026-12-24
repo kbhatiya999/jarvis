@@ -101,3 +101,5 @@ Not tried: speech (the emulator hears nothing), the error card with its API keys
 | W27 | Say why Talk does nothing in Payment mode | The tap gives no visible reason |
 | W28 | Say something when Talk ends in silence | The button goes back to Talk with no word |
 | W29 | A send button of our own for typed text | Enter adds a new line; sending needed the keyboard's send key |
+
+W26-W29 built the same day (145/40.74-40.75) and merged; compiled for Android and shared iOS, not yet tried on a device.
