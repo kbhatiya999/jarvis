@@ -123,3 +123,11 @@ W49 seen working after a restart: "Kept on this phone", the plan first, the memo
 |---|---|---|
 | W52 | Before anything is typed, the card must make sense and every button must say what it does | Only the box and "Keep on phone" were clear. No idea about "Set up memory", "Dismiss", "Keep a plan" (how it differs from the box) or "Where it opens". The card reads like an error message and a notepad stuck together |
 | W53 | Spoken help that answers "what is this?" about the screen, and can be talked back to | Wanted only when asked: never starting by itself, no opening tour, not needed with sound off. It does not replace a clear card |
+
+## The clearer card on the emulator (build a09a596, 2026-12-24)
+
+W52 built (145/40.95-40.96) and seen: the empty card and the kept card match the drawing; "Where it opens" is hidden without the Gemini app. The proxy finds it clear and, by proxy, good enough for the phone. Not seen: "No plan to keep" with typed words, the reminder choices in the new card, a reminder ringing.
+
+| id | What | Seen |
+|---|---|---|
+| W54 | A date with no time shows "9:00 AM", which the person never said | Reads as made up and slows the reader |
