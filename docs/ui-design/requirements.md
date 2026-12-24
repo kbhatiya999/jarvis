@@ -520,3 +520,4 @@ capture, search and going anywhere.
 
 - The reminder card and full-screen alert say "Not now", not "Snooze 15m" (145/37.4).
 - Screen labels use plain words, not "PARA" or "GTD"; the item sheet says "Not now" (145/38.2, decided by proxy).
+- **First piece (145/40.50, Piece A steps A1–A3):** behind the **First piece** switch in **Advanced** (off by default; off leaves today's app unchanged), My day shows a **Note** door opening a rule-written letter (`Short · Usual · Long` hides reading only, never moves or drops items) with **See all N** (one line per item in order: today, coming, waiting, not yet decided, stuck, saved, finished; type to jump), last-read time, the backup/offline notice, and what the phone's copy leaves out. Sends nothing to any model.

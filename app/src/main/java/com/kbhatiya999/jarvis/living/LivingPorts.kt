@@ -40,6 +40,8 @@ sealed interface LivingRoute {
     data object Projects : LivingRoute { override val key = "projects" }
     /** 92/2.3 Reflect: Someday / Maybe on its own. */
     data object Someday : LivingRoute { override val key = "someday" }
+    /** 145/40.50 Piece A: rule-written letter and See all behind the First piece switch. */
+    data object Note : LivingRoute { override val key = "note" }
     data class Item(val id: String) : LivingRoute { override val key = "item:$id" }
 
     /** A page over a workspace: Back leaves it. */
@@ -49,7 +51,7 @@ sealed interface LivingRoute {
     val fullScreen: Boolean get() = this == InTray || this == Review
 
     val workspace: Workspace get() = when (this) {
-        Home, Calendar, DayPlan, Handover, InTray -> Workspace.CALENDAR
+        Home, Calendar, DayPlan, Handover, InTray, Note -> Workspace.CALENDAR
         Para, is Area, is Project -> Workspace.PARA
         Horizons, Review, Projects, Someday -> Workspace.HORIZONS
         else -> Workspace.ENGAGE
@@ -72,6 +74,7 @@ sealed interface LivingRoute {
             key == "journal" -> Journal
             key == "projects" -> Projects
             key == "someday" -> Someday
+            key == "note" -> Note
             key.startsWith("item:") -> Item(key.removePrefix("item:"))
             // 92/3.31 Reference list is retired; coerce any saved list:REFERENCE route to Para
             key == "list:${ListKind.REFERENCE.name}" -> Para

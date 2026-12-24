@@ -138,9 +138,22 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
 
 @Composable
 fun AdvancedSettingsScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
     val models = vm.jarvis.app.models.live()
     val settings = vm.jarvis.app.choices.live()
+    var firstPiece by remember { mutableStateOf(com.kbhatiya999.jarvis.living.FirstPiece.on(context)) }
     Page("Advanced", onBack = { vm.closeScreen() }) {
+        Group("First piece") {
+            PrefSwitch(
+                "First piece",
+                if (firstPiece) "Shows the Note door on My day" else "Off (today's app unchanged)",
+                firstPiece,
+                last = true,
+            ) {
+                com.kbhatiya999.jarvis.living.FirstPiece.set(context, it)
+                firstPiece = it
+            }
+        }
         Group("Search & repair") {
             PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", "set-advanced") }) { PermissionsChip() }
             PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "set-advanced") })

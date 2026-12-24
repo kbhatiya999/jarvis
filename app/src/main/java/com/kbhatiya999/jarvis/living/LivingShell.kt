@@ -183,6 +183,7 @@ fun LivingShell(vm: JarvisViewModel) {
             "journal" -> LivingRoute.Journal
             "projects" -> LivingRoute.Projects
             "someday" -> LivingRoute.Someday
+            "note" -> LivingRoute.Note
             "search" -> LivingRoute.Search
             // 92/3.31 Reference list is retired; route to PARA Resources
             "reference" -> {
@@ -570,6 +571,7 @@ private fun Pane(route: LivingRoute, vm: JarvisViewModel, host: LivingHost, paym
     LivingRoute.Journal -> JournalPane(vm, host, modifier)
     LivingRoute.Projects -> ProjectsPane(host, modifier)
     LivingRoute.Someday -> SomedayPane(host, modifier)
+    LivingRoute.Note -> NotePage(vm, host, modifier)
     is LivingRoute.Item -> ItemPane(route.id, vm, host, modifier)
 }
 
@@ -750,4 +752,4 @@ private val Workspace.label get() = when (this) {
 }
 
 /** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
-val LIVING_SCREENS: Set<String?> = setOf(null, "home", "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")
+val LIVING_SCREENS: Set<String?> = setOf(null, "home", "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "note", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")
