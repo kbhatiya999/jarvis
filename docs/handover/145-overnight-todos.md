@@ -927,3 +927,17 @@ After the second review: repeat taps compare the full kept words (not the first 
 
 - `FullScreenPersonaAlertActivity` now provides `LocalLook` (`LivingLook.plain()`). Without it the buttons took the dark look, so **Stop reminder** was white on the white screen (seen on the emulator).
 
+### 145/40.101 Remember, edit in place, and unmask Aura credentials file on Memory login
+
+- **Pure helpers (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AuraCredentials.kt`):**
+  - Added `isPlaceholderPassword(raw)` (blank, contains `REDACTED` ignoring case, or wrapped like `<password>`), `hasPlaceholderPassword(text)`, and `parseKeyValue(raw)` (using `KEY_*` constants). Pure Kotlin stdlib only (iOS-safe); never logs or echoes values.
+  - Updated `AuraCredentials.parse` and `AuraCredentials.usable` so empty or placeholder passwords become `null` and are never treated as passwords (while still recognizing files that contain a `NEO4J_PASSWORD=` line).
+  - Added `rewriteFileText(original, updated)` to update only `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE` in place while preserving comments, blank lines, unknown keys (e.g. `AURA_INSTANCEID`), BOM, spacing around `=`, and `\n`/`\r\n` endings; appends missing non-blank known fields.
+- **UI & SAF persistence (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`):**
+  - Remembers the content URI in private `SharedPreferences` (`jarvis_memory_file` / `credentials_uri`) after **Choose the .txt file** (when parsed as Aura credentials) or **Save a copy** (when written), taking persistable read+write permission with read-only fallback. Shows content-sized **Open my saved file** (`AppButton`) to reload without a picker; if it no longer opens, clears it, says so plainly, and falls back to the picker.
+  - Tracks the loaded file text and form snapshot (up to `MAX_CRED_FILE_CHARS = 20_000` so larger files are never truncated on rewrite). When changed, shows **Save changes to the file**, which after a plain confirm dialog (noting it holds the database password in plain text) rewrites that file in place (`openOutputStream(uri, "wt")`, checking non-null stream). On write failure (read-only provider), says so plainly and shows **Save a copy**. **Save a copy** rewrites against `loadedFileText` when present so extra lines are preserved.
+  - On empty/placeholder password, clears and focuses the Password box (`FocusRequester` + `LaunchedEffect`) and shows `"The password in your file is a placeholder. Type the real one here."`; disables **Test the connection**, **Set up memory**, **Save changes to the file**, and **Save a copy** while the password is empty or a placeholder.
+  - Added a content-sized **Show** / **Hide** `AppButton` beside the Password box (hidden by default).
+  - Payment mode checks on Drive search (`Search Drive for file`, `Drive app`, `Drive web`) unchanged; no network calls added; never logs or displays file contents or the password elsewhere; no tests added, no removals, `ios/` untouched.
+- Updated `docs/ui-design/requirements.md`. Not compiled, not tested, no adb run.
+

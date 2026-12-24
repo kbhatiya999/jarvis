@@ -26,16 +26,20 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
@@ -447,6 +451,56 @@ private fun OAuthFields(vm: JarvisViewModel) {
 private const val CREDENTIALS_FILE_NAME = "jarvis-neo4j-credentials.txt"
 private const val DRIVE_PACKAGE = "com.google.android.apps.docs"
 private const val DRIVE_SEARCH_URL = "https://drive.google.com/drive/search?q=$CREDENTIALS_FILE_NAME"
+private const val CRED_FILE_PREFS = "jarvis_memory_file"
+private const val CRED_FILE_URI_KEY = "credentials_uri"
+private const val MAX_CRED_FILE_CHARS = 20_000
+
+private data class CredFormValues(val url: String, val user: String, val password: String, val database: String)
+private enum class FilledTone { Ok, Warn, Error, Muted }
+
+private fun loadRememberedCredUri(context: android.content.Context): android.net.Uri? =
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .getString(CRED_FILE_URI_KEY, null)
+        ?.takeIf { it.isNotBlank() }
+        ?.let { runCatching { android.net.Uri.parse(it) }.getOrNull() }
+
+private fun saveRememberedCredUri(context: android.content.Context, uri: android.net.Uri) {
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putString(CRED_FILE_URI_KEY, uri.toString())
+        .apply()
+}
+
+private fun clearRememberedCredUri(context: android.content.Context) {
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .remove(CRED_FILE_URI_KEY)
+        .apply()
+}
+
+private fun takeCredUriPermissions(context: android.content.Context, uri: android.net.Uri) {
+    val resolver = context.contentResolver
+    val rw = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+    val r = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+    if (runCatching { resolver.takePersistableUriPermission(uri, rw) }.isFailure) {
+        runCatching { resolver.takePersistableUriPermission(uri, r) }
+    }
+}
+
+private fun readTextFromUri(context: android.content.Context, uri: android.net.Uri): String? =
+    runCatching {
+        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(MAX_CRED_FILE_CHARS + 1) }
+    }.getOrNull()
+
+private fun writeTextToUri(context: android.content.Context, uri: android.net.Uri, text: String): Boolean =
+    runCatching {
+        val stream = context.contentResolver.openOutputStream(uri, "wt") ?: return@runCatching false
+        stream.bufferedWriter().use { it.write(text) }
+        true
+    }.getOrDefault(false)
 
 /** The database's own user and password, over the Query API. The password is kept encrypted on this phone. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -460,34 +514,128 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var filled by remember { mutableStateOf<String?>(null) }
-    /** 105/1.1: fills the form from the text of Aura's credentials file. Values are never shown or logged. */
-    fun fill(text: String?) {
-        val c = text?.let { com.kbhatiya999.jarvis.core.memory.AuraCredentials.parse(it) }
-        if (c == null) { filled = "That is not Aura's credentials text. It should have lines like NEO4J_URI=… and NEO4J_PASSWORD=…"; return }
-        c.url?.let { url = it }; c.user?.let { user = it }; c.password?.let { password = it }; c.database?.let { database = it }
-        filled = if (c.usable) "Filled in from the text. Tap Test the connection." else "Only part of the details were there. Fill in the rest."
+    var filledTone by remember { mutableStateOf(FilledTone.Muted) }
+    var rememberedUri by remember { mutableStateOf(loadRememberedCredUri(context)) }
+    var loadedUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    var loadedFileText by remember { mutableStateOf<String?>(null) }
+    var loadedSnapshot by remember { mutableStateOf<CredFormValues?>(null) }
+    var showPassword by remember { mutableStateOf(false) }
+    var focusPasswordTick by remember { mutableStateOf(0) }
+    val passwordFocus = remember { FocusRequester() }
+    var askOverwrite by remember { mutableStateOf(false) }
+    var savingFile by remember { mutableStateOf(false) }
+    var saveFileFailed by remember { mutableStateOf(false) }
+    var askSave by remember { mutableStateOf(false) }
+
+    LaunchedEffect(focusPasswordTick) {
+        if (focusPasswordTick > 0) runCatching { passwordFocus.requestFocus() }
     }
-    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+
+    /** 105/1.1, 145/40.101: fills the form from the text of Aura's credentials file. Values are never shown or logged. */
+    fun fill(text: String?): CredFormValues? {
+        val c = text?.let { com.kbhatiya999.jarvis.core.memory.AuraCredentials.parse(it) }
+        if (text == null || c == null) {
+            filled = "That is not Aura's credentials text. It should have lines like NEO4J_URI=… and NEO4J_PASSWORD=…"
+            filledTone = FilledTone.Muted
+            return null
+        }
+        val placeholderPassword = com.kbhatiya999.jarvis.core.memory.AuraCredentials.hasPlaceholderPassword(text)
+        c.url?.let { url = it }
+        c.user?.let { user = it }
+        c.database?.let { database = it }
+        if (placeholderPassword) {
+            password = ""
+            filled = "The password in your file is a placeholder. Type the real one here."
+            filledTone = FilledTone.Warn
+            focusPasswordTick++
+        } else {
+            c.password?.let { password = it }
+            filled = if (c.usable) "Filled in from the text. Tap Test the connection." else "Only part of the details were there. Fill in the rest."
+            filledTone = if (c.usable) FilledTone.Ok else FilledTone.Muted
+        }
+        return CredFormValues(url, user, password, database)
+    }
+
+    fun loadFromUri(uri: android.net.Uri, fromSaved: Boolean, fallbackPicker: () -> Unit) {
         scope.launch {
             val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText().take(20_000) } }.getOrNull()
+                readTextFromUri(context, uri)
             }
-            if (text == null) filled = "The file could not be read." else fill(text)
+            if (text == null) {
+                if (fromSaved) {
+                    clearRememberedCredUri(context)
+                    rememberedUri = null
+                    loadedUri = null
+                    loadedFileText = null
+                    loadedSnapshot = null
+                    saveFileFailed = false
+                    filled = "Your saved file could not be opened. Choose it again."
+                    filledTone = FilledTone.Warn
+                    fallbackPicker()
+                } else {
+                    filled = "The file could not be read."
+                    filledTone = FilledTone.Error
+                }
+                return@launch
+            }
+            val applied = fill(text)
+            if (applied != null) {
+                saveRememberedCredUri(context, uri)
+                rememberedUri = uri
+                saveFileFailed = false
+                if (text.length <= MAX_CRED_FILE_CHARS) {
+                    loadedUri = uri
+                    loadedFileText = text
+                    loadedSnapshot = applied
+                } else {
+                    loadedUri = null
+                    loadedFileText = null
+                    loadedSnapshot = null
+                    filled = (filled ?: "") + " This file is too large to edit in place; use Save a copy."
+                }
+            } else {
+                loadedUri = null
+                loadedFileText = null
+                loadedSnapshot = null
+                saveFileFailed = false
+            }
         }
+    }
+
+    val pickFile = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri: android.net.Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        takeCredUriPermissions(context, uri)
+        loadFromUri(uri, fromSaved = false) {}
     }
     var askDrive by remember { mutableStateOf(false) }
     val driveInstalled = remember(askDrive) { context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE) != null }
     Note("Easiest: open Aura's credentials .txt file (Neo4j-…-Created-….txt) or copy its text, then use a button below. The form fills itself.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppButton("Choose the .txt file", ButtonKind.Primary, compact = true) { pickFile.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
-        AppButton("Paste copied text", ButtonKind.Secondary, compact = true) {
+        rememberedUri?.let { savedUri ->
+            AppButton("Open my saved file", ButtonKind.Primary, enabled = !savingFile, compact = true) {
+                loadFromUri(savedUri, fromSaved = true) {
+                    pickFile.launch(arrayOf("text/plain", "application/octet-stream", "*/*"))
+                }
+            }
+        }
+        AppButton(
+            "Choose the .txt file",
+            if (rememberedUri == null) ButtonKind.Primary else ButtonKind.Secondary,
+            enabled = !savingFile,
+            compact = true,
+        ) { pickFile.launch(arrayOf("text/plain", "application/octet-stream", "*/*")) }
+        AppButton("Paste copied text", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
             val clip = runCatching { context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString() }.getOrNull()
+            loadedUri = null
+            loadedFileText = null
+            loadedSnapshot = null
+            saveFileFailed = false
             fill(clip)
         }
         AppButton("Search Drive for file", ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
                 filled = "Payment mode is on. Exit it to open Google Drive."
+                filledTone = FilledTone.Muted
             } else {
                 askDrive = true
             }
@@ -508,6 +656,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                             askDrive = false
                             if (AndroidPlatform.paymentOn(context)) {
                                 filled = "Payment mode is on. Exit it to open Google Drive."
+                                filledTone = FilledTone.Muted
                                 return@AppButton
                             }
                             val opened = runCatching {
@@ -516,55 +665,148 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                                 context.startActivity(intent)
                             }.isSuccess
-                            if (!opened) filled = "The Drive app could not open that search. Try Drive web."
+                            if (!opened) {
+                                filled = "The Drive app could not open that search. Try Drive web."
+                                filledTone = FilledTone.Error
+                            }
                         }
                     }
                     AppButton("Drive web", if (driveInstalled) ButtonKind.Secondary else ButtonKind.Primary, compact = true) {
                         askDrive = false
                         if (AndroidPlatform.paymentOn(context)) {
                             filled = "Payment mode is on. Exit it to open Google Drive."
+                            filledTone = FilledTone.Muted
                             return@AppButton
                         }
                         runCatching { GeminiHandOff.openInBrowser(context, DRIVE_SEARCH_URL) }
-                            .onFailure { filled = "Could not open the browser." }
+                            .onFailure {
+                                filled = "Could not open the browser."
+                                filledTone = FilledTone.Error
+                            }
                     }
                 }
             },
             dismissButton = { AppButton("Not now", ButtonKind.Text, compact = true) { askDrive = false } },
         )
     }
-    filled?.let { Text(it, fontSize = 13.sp, color = if (it.startsWith("Filled")) LocalLook.current.go else LocalLook.current.muted) }
+    val passwordValid = !com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(password)
+    filled?.let {
+        val look = LocalLook.current
+        val msgColor = when (filledTone) {
+            FilledTone.Ok -> look.go
+            FilledTone.Warn -> look.amber
+            FilledTone.Error -> look.red
+            FilledTone.Muted -> look.muted
+        }
+        Text(it, fontSize = 13.sp, color = msgColor)
+    }
+    if (saveFileFailed && url.isNotBlank() && passwordValid) {
+        AppButton("Save a copy", ButtonKind.Primary, enabled = !savingFile, compact = true) { askSave = true }
+    }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(user, { user = it }, label = { Text("User") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
         OutlinedTextField(database, { database = it }, label = { Text("Database") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
     }
-    OutlinedTextField(
-        password, { password = it }, label = { Text("Password") }, singleLine = true,
-        visualTransformation = PasswordVisualTransformation(), colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(),
-    )
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        OutlinedTextField(
+            password, { password = it }, label = { Text("Password") }, singleLine = true,
+            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+            colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp),
+            modifier = Modifier.weight(1f).focusRequester(passwordFocus),
+        )
+        AppButton(if (showPassword) "Hide" else "Show", ButtonKind.Secondary, compact = true) { showPassword = !showPassword }
+    }
     // 105/1.2 The connector address is never asked for: it follows from the database address (same Aura instance id).
     val inferredMcp = com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(url)
     inferredMcp?.let { Note("Gemini connector address, worked out from the database address: $it") }
-    CheckAndSetUp(vm, canRun = url.isNotBlank() && password.isNotEmpty()) {
+    CheckAndSetUp(vm, canRun = url.isNotBlank() && passwordValid) {
         settings.neo4jUrl = url; settings.neo4jUser = user; settings.neo4jPassword = password; settings.neo4jDatabase = database
         if (inferredMcp != null && settings.mcpUrl != inferredMcp) settings.mcpUrl = inferredMcp
     }
-    // 105/1.2 Offer a copy of the file for later. The system "save as" picker lists Google Drive; nothing is sent from the app itself.
-    var askSave by remember { mutableStateOf(false) }
+    // 105/1.2, 145/40.101 Rewrite the remembered file in place when changed, or save a copy (e.g. Google Drive via the system picker).
+    val currentSnapshot = CredFormValues(url, user, password, database)
+    val fileChanged = loadedUri != null && loadedFileText != null && loadedSnapshot != null && currentSnapshot != loadedSnapshot
     val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri: android.net.Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
-        val text = com.kbhatiya999.jarvis.core.memory.AuraCredentials(url, user, password, database).toFileText()
+        takeCredUriPermissions(context, uri)
+        val snapshot = CredFormValues(url, user, password, database)
+        val creds = com.kbhatiya999.jarvis.core.memory.AuraCredentials(snapshot.url, snapshot.user, snapshot.password, snapshot.database)
+        val text = loadedFileText?.let { com.kbhatiya999.jarvis.core.memory.AuraCredentials.rewriteFileText(it, creds) } ?: creds.toFileText()
+        savingFile = true
         scope.launch {
             val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                runCatching { context.contentResolver.openOutputStream(uri, "wt")?.bufferedWriter()?.use { it.write(text) } }.isSuccess
+                writeTextToUri(context, uri, text)
             }
-            filled = if (ok) "Saved a copy where you chose." else "The copy could not be saved."
+            savingFile = false
+            if (ok) {
+                saveRememberedCredUri(context, uri)
+                rememberedUri = uri
+                loadedUri = uri
+                loadedFileText = text
+                loadedSnapshot = snapshot
+                saveFileFailed = false
+                filled = "Saved a copy where you chose."
+                filledTone = FilledTone.Ok
+            } else {
+                filled = "The copy could not be saved."
+                filledTone = FilledTone.Error
+            }
         }
     }
-    if (url.isNotBlank() && password.isNotEmpty()) {
-        AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, compact = true) { askSave = true }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (fileChanged) {
+            AppButton(
+                if (savingFile) "Saving…" else "Save changes to the file",
+                ButtonKind.Secondary,
+                enabled = !savingFile && url.isNotBlank() && passwordValid,
+                compact = true,
+            ) { askOverwrite = true }
+        }
+        if (!saveFileFailed && url.isNotBlank() && passwordValid) {
+            AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, enabled = !savingFile, compact = true) { askSave = true }
+        }
+    }
+    if (askOverwrite) {
+        val look = LocalLook.current
+        AlertDialog(
+            onDismissRequest = { askOverwrite = false },
+            containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
+            title = { Text("Save changes to this file?") },
+            text = { Text("This rewrites your saved $CREDENTIALS_FILE_NAME file in place. It holds your database password in plain text, so keep it private. Only the address, user, password, and database lines change; every other line stays as it was.") },
+            confirmButton = {
+                AppButton("Save changes", ButtonKind.Done, compact = true) {
+                    askOverwrite = false
+                    val targetUri = loadedUri ?: return@AppButton
+                    val original = loadedFileText ?: return@AppButton
+                    val snapshot = CredFormValues(url, user, password, database)
+                    val updatedText = com.kbhatiya999.jarvis.core.memory.AuraCredentials.rewriteFileText(
+                        original,
+                        com.kbhatiya999.jarvis.core.memory.AuraCredentials(snapshot.url, snapshot.user, snapshot.password, snapshot.database),
+                    )
+                    savingFile = true
+                    scope.launch {
+                        val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                            writeTextToUri(context, targetUri, updatedText)
+                        }
+                        savingFile = false
+                        if (ok) {
+                            loadedFileText = updatedText
+                            loadedSnapshot = snapshot
+                            saveFileFailed = false
+                            filled = "Saved changes to your file."
+                            filledTone = FilledTone.Ok
+                        } else {
+                            saveFileFailed = true
+                            filled = "This file could not be written (it may be read-only). Use Save a copy instead."
+                            filledTone = FilledTone.Error
+                        }
+                    }
+                }
+            },
+            dismissButton = { AppButton("Not now", ButtonKind.Text, compact = true) { askOverwrite = false } },
+        )
     }
     if (askSave) {
         val look = LocalLook.current
