@@ -37,6 +37,7 @@ internal class NowBriefUseCase(
     private val timedReminders: () -> List<TimedReminders.Reminder> = { emptyList() },
 ) {
     companion object {
+        private val SNOOZE_PLACEHOLDER_IDS = setOf("card-snooze", "stage-snooze", "waiting-nudge")
         private const val MAX_DATED_ITEMS = 5
         private const val UPCOMING_DAYS = 7
     }
@@ -73,7 +74,7 @@ internal class NowBriefUseCase(
         val byId = catalogue.associateBy { it.id }
         val allById = allCatalogue.associateBy { it.id }
         fun name(title: String, id: String?): String {
-            val resolvedId = id?.takeIf { it.isNotBlank() && it in allById }
+            val resolvedId = id?.takeIf { it.isNotBlank() && it !in SNOOZE_PLACEHOLDER_IDS }
             return "\"${title.take(80)}\"" + (resolvedId?.let { " (id $it)" } ?: "")
         }
         val hidden = blockedNowIds.value + snoozedIds()
@@ -187,18 +188,9 @@ internal class NowBriefUseCase(
                 .sortedBy { it.atMs }
         }
         val printedApptsToday = appointmentsToday.take(MAX_DATED_ITEMS)
-        val printedDeadlineIds = buildSet {
-            if (pickId != null) add(pickId)
-            overdue.take(3).forEach { add(it.id) }
-            cutoffs.forEach { add(it.id) }
-        }
-        val printedDeadlineWords = buildSet {
-            if (!pickTitle.isNullOrBlank()) add(ReminderIdentity.words(pickTitle))
-            overdue.take(3).forEach { add(ReminderIdentity.words(it.title)) }
-            cutoffs.forEach { add(ReminderIdentity.words(it.title)) }
-        }
-        val existingTodayIds = (printedApptsToday.mapNotNull { it.id } + printedDeadlineIds).toHashSet()
-        val existingTodayWords = (printedApptsToday.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) } + printedDeadlineWords)
+        // Deadline lines carry no time of day, so a reminder is only folded into a printed appointment.
+        val existingTodayIds = printedApptsToday.mapNotNull { it.id }.toHashSet()
+        val existingTodayWords = printedApptsToday.mapTo(HashSet()) { ReminderIdentity.words(it.title) }
         val localTodayItems = LocalReminderFilter.visible(
             reminders = rawReminders,
             catById = allById,
@@ -237,7 +229,7 @@ internal class NowBriefUseCase(
                         .forEach { add(BriefItem(it.title, it.id.ifBlank { null }, it.startsMs)) }
                 }
             }
-        }.distinctBy { (it.id ?: it.title) to it.atMs }.sortedBy { it.atMs }
+        }.sortedBy { it.atMs }.distinctBy { it.id ?: it.title }
         val printedUpcomingAppts = upcomingApptsRaw.take(MAX_DATED_ITEMS)
         val existingUpcomingIds = printedUpcomingAppts.mapNotNull { it.id }.toHashSet()
         val existingUpcomingWords = printedUpcomingAppts.map { it.title }.mapTo(HashSet()) { ReminderIdentity.words(it) }
