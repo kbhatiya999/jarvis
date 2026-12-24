@@ -12,8 +12,20 @@ The owner wants a revolution, not a tidy-up: you may replace or delete any scree
 - One look, few shapes. One colour for "do this", one for "careful". Shows what it did, with Undo. Never repaints under a reading finger.
 - Cheap on the phone: no live blur; reduced motion stops movement; battery saver stops loops.
 - GTD and PARA work underneath; their words are never shown. The persona is optional fan service, never part of the app's look (ADR-032).
-- Private details stay off the lock screen and over-app cards. Say what each thing costs in model calls and what works with no model.
+- Say what each thing costs in model calls and what works with no model.
 - Deliver self-contained HTML mockups (phone frames, no network) with a short design page, and a plain description of each for `human`.
+
+## Rules the designs depend on
+
+- Every gesture has a visible tap; voice alone is not reachable. No gestures on the screen edges: Android Back owns them.
+- Text 13 sp or more; touch targets 44 dp or more.
+- Open with one sentence and at most three replies. The talk/type box and the way back to Today never move.
+- Send, pay, delete or change a plan: show it first, then a yes. At most one green button.
+- Calm, Get help, Quiet: one tap from any app screen. Listening is visible, with one-tap Stop.
+- Never fold, move or hide bills, medicine, health visits, school or care.
+- Full-screen and over-app views close by Back or one tap; never over a call, driving or payment.
+- Persona pictures, clips, sounds and quotes show their source; AI words are labelled.
+- Draw offline, locked and unfolded moments. Mark what needs new code. Say if you could not see it rendered.
 
 ## Read first
 
@@ -46,7 +58,7 @@ Check every design and plan against docs/design-v2/13-owner-instructions.md, the
 - After any removal, check every action is still reachable. Give it a way in that fits the new design; do not rebuild the old one.
 - Work built in an agy worktree is not compiled. It counts as built only after it is merged and `tilt:build` passes.
 - Say where a thing went after saving, moving or binning it, with Undo. Use plain names a busy person understands.
-- A project with nothing left stays visible as stuck. Lock screen and over-app cards show no money, health or family details.
+- A project with nothing left stays visible as stuck. Lock screen and over-app cards show only "Important reminder" for money, health or family.
 
 ## What the owner has asked for
 
