@@ -540,10 +540,16 @@ internal class SetupUseCase(
             val inList = listing?.getOrNull()?.toSet()
             val results = ArrayList<PingResult>()
             if (listed?.keyRejected == true) {
+                JarvisLog.w("KeyTest", "${p.label} model list rejected key (${listed.brief})")
                 models.forEach { results += PingResult(it, false, PingKind.KEY, listed.brief, 0, now()) }
             } else {
+                JarvisLog.i("KeyTest", "${p.label} key test: checking ${models.size} model(s) (listed=${inList?.size ?: "unavailable"})")
                 // 20/5.1 the models are tested by KeyPing.keyTest: a model the provider does not list is marked gone for this account
                 results += KeyPing.keyTest(client, p, models, inList, now, progress) { settings.setPingResults(p, keyId, it) }
+            }
+            results.forEach { r ->
+                if (r.ok) JarvisLog.i("KeyTest", "${p.label} ${r.model}: ok (${r.ms} ms) — ${r.note}")
+                else JarvisLog.w("KeyTest", "${p.label} ${r.model}: FAILED kind=${r.kind} (${r.ms} ms) — ${KeyPing.plainReason(r)} [${r.note}]")
             }
             settings.setPingResults(p, keyId, results)
             // 78/2.1 the step follows the same rule as a real request. A provider whose model list is public (OpenRouter) refuses the key only at the pings; no answer at all says nothing.

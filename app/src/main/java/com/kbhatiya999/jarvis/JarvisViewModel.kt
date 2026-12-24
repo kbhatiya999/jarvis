@@ -95,6 +95,12 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
     var status by mutableStateOf("")
         private set
+    /** W21: plain reason voice cannot run on the current key right now (null when usable or not yet tried). */
+    var voiceUnavailableReason by mutableStateOf<String?>(null)
+        private set
+    /** W20: exact thread id written by the most recent [sendText], so the home card never falls back to "Nothing sent yet." */
+    var lastTypedThreadId by mutableStateOf<String?>(null)
+        private set
     var connected by mutableStateOf(false)
         private set
     var listening by mutableStateOf(false)
@@ -219,7 +225,17 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         // The key belongs to the Gemini account in use (it is also the app's key from now on).
         jarvis.memory.settings.setKey(dev.freellm.Provider.GEMINI, key.trim())
         editingKey = false
-        endSession() // reconnect with the new key next time
+        onKeyChanged(dev.freellm.Provider.GEMINI)
+    }
+
+    /** W22: clears stale voice/quota/error UI state as soon as a provider key is saved, replaced, switched, or removed. */
+    fun onKeyChanged(p: Provider) {
+        if (p == Provider.GEMINI) {
+            endSession() // reconnect with the new key next time
+            status = ""
+            voiceUnavailableReason = null
+            com.kbhatiya999.jarvis.core.ConversationFeed.clearError()
+        }
     }
 
     /** Settings "clear all Jarvis chats" (22/5.5): every thread but the friends' and the Gemini app's. */
@@ -389,6 +405,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         if (t.isEmpty()) return TextOutcome.Failed("")
         // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
         val tid = writer?.threadId ?: typedTarget()
+        lastTypedThreadId = tid
         jarvis.chats.add(tid, Message.USER, t)
         // W2/W6: handle "remind me" here so EVERY input (RedrawDay, CoachPane, CoachBox) works with no key, network, or model.
         val want = com.kbhatiya999.jarvis.domain.FreeWords.of(t)
@@ -422,7 +439,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val memory = jarvis.memory
         if (!memory.enabled) {
             if (jarvis.apiKey.value.isNullOrBlank()) {
-                val msg = "AI is off right now. Add a key in Settings to talk."
+                val msg = "AI is off right now. Add a Gemini key in API keys to talk."
                 jarvis.chats.add(tid, Message.DECISION, msg)
                 status = "Add a Gemini key to talk."
                 return TextOutcome.Failed(msg)
@@ -438,7 +455,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             when (answer) {
                 is Answer.UseVoice -> {
                     if (jarvis.apiKey.value.isNullOrBlank()) {
-                        jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a key in Settings to talk.")
+                        jarvis.chats.add(tid, Message.DECISION, "AI is off right now. Add a Gemini key in API keys to talk.")
                         return@askAsync
                     }
                     val s = ensureSession(replyThreadId = tid)
@@ -447,7 +464,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     if (answer.reason != Router.NO_MEMORY) jarvis.chats.add(to, Message.ROUTE, "voice only · ${answer.reason}. Nothing was saved.")
                     s.sendText(t)
                 }
-                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, LiveSession.plainError(answer.message))
+                is Answer.Failed -> jarvis.chats.add(tid, Message.DECISION, com.kbhatiya999.jarvis.domain.KeyError.plain(answer.message))
                 else -> {} // the reply, or why it waits, is already in the chat
             }
         }
@@ -580,6 +597,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         override fun onReady() {
             if (!live()) return
             connected = true
+            voiceUnavailableReason = null
             status = when {
                 session?.rantMode == true -> "Rant Mode · uninterrupted"
                 listening -> "Listening"
@@ -650,8 +668,9 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 closedTalk.heardSeconds >= com.kbhatiya999.jarvis.core.SpeechHold.HEARD_KEEP_SECONDS
             val shownReason = if (keptUnread) com.kbhatiya999.jarvis.core.memory.UnreadTalks.TRAY_LABEL else reason
             if (shownReason != null) {
+                voiceUnavailableReason = shownReason
                 // W4: record the single plain line in the visible thread so the person sees why the model stopped without losing their words.
-                val target = jarvis.chats.peekTyped() ?: writer?.threadId
+                val target = lastTypedThreadId?.takeIf { jarvis.chats.thread(it) != null } ?: jarvis.chats.peekTyped() ?: writer?.threadId
                 if (target != null && jarvis.chats.linesOf(target).lastOrNull()?.text != shownReason) {
                     jarvis.chats.add(target, Message.DECISION, shownReason)
                 }

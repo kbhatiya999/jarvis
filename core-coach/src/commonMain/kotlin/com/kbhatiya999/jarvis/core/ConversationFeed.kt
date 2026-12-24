@@ -129,6 +129,13 @@ object ConversationFeed {
         }
     }
 
+    /** Clears a stale error state (for example right after a new API key is saved or switched). */
+    fun clearError() {
+        _snapshot.update { cur ->
+            if (cur.state is ConversationState.Cannot) cur.copy(state = ConversationState.Idle) else cur
+        }
+    }
+
     private fun closeLast(lines: List<ConversationLine>, cutOff: Boolean): List<ConversationLine> {
         val last = lines.lastOrNull() ?: return lines
         if (last.final) return lines

@@ -74,9 +74,10 @@ object JarvisLog {
 
     /** Masks anything that looks like an API key, an email address or a web address (relay topics are contact addresses). */
     fun redact(text: String): String = text
-        .replace(Regex("https?://\\S+"), "[url]")
+        .replace(Regex("(?:https?|wss?)://\\S+"), "[url]")
         .replace(Regex("AIza[0-9A-Za-z_\\-]{20,}"), "[key]")
         .replace(Regex("(?i)(api[_-]?key|x-goog-api-key)([=:\\s\"']+)[^\\s\"',;&]+"), "$1$2[key]")
+        .replace(Regex("(?i)([?&]key=)[^\\s&\"']+"), "$1[key]")
         .replace(Regex("[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}"), "[email]")
 
     /** One line of the log file. [timestamp] is already formatted by the platform. Newlines in [message] become " | ". */

@@ -363,7 +363,7 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     val look = LocalLook.current
     val chats = vm.jarvis.chats
     chats.threads.observe()
-    val thread = chats.peekTyped()
+    val thread = vm.lastTypedThreadId?.takeIf { chats.thread(it) != null } ?: chats.peekTyped()
     val none = remember { Watchable<List<Message>>(emptyList()) }
     val messages = (thread?.let { chats.messagesOf(it) } ?: none).observe()
     val asked = messages.indexOfLast { it.role == Message.USER }

@@ -94,7 +94,21 @@ object KeyPing {
         return results
     }
 
-    /** What a set of results says about the key as a whole, in a few words: it feeds the key card's status and the chat. */
+    /** One model's failure reason in plain everyday words (no HTTP codes, URLs, or "prepayment credits"). */
+    fun plainReason(r: PingResult): String {
+        val cleaned = com.kbhatiya999.jarvis.domain.KeyError.plain(r.note)
+        return when (r.kind) {
+            PingKind.OK -> "answered"
+            PingKind.KEY -> "key was not accepted"
+            PingKind.QUOTA -> "free limit or rate limit reached"
+            PingKind.MODEL -> if (NOT_LISTED in r.note) "not listed for this key" else "not available on this key"
+            PingKind.BUSY -> if ("did not answer within" in r.note.lowercase()) "timed out" else "busy or unreachable right now"
+            PingKind.TOO_LARGE -> "request too big for this model's limit"
+            PingKind.OTHER -> cleaned.ifBlank { "no clear error returned" }
+        }
+    }
+
+    /** What a set of results says about the key as a whole, in a few plain words: it feeds the key card's status and the chat. */
     fun summary(results: List<PingResult>): KeyHealth? {
         if (results.isEmpty()) return null
         val at = results.maxOf { it.at }
@@ -103,8 +117,13 @@ object KeyPing {
         return when {
             bad.isEmpty() -> KeyHealth(true, "all ${results.size} model${if (results.size == 1) "" else "s"} answered", at)
             good.isEmpty() && bad.all { it.kind == PingKind.KEY } -> KeyHealth(false, "the key was rejected", at)
-            good.isEmpty() -> KeyHealth(false, "no model answered (${bad.first().note})", at)
-            else -> KeyHealth(true, "${good.size} of ${results.size} models answer; failing: ${bad.joinToString(", ") { it.model }}", at, partial = true)
+            good.isEmpty() -> KeyHealth(false, "no model answered (${plainReason(bad.first())})", at)
+            else -> KeyHealth(
+                true,
+                "${good.size} of ${results.size} models answer; failing: ${bad.joinToString("; ") { "${it.model} (${plainReason(it)})" }}",
+                at,
+                partial = true,
+            )
         }
     }
 }

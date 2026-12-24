@@ -81,6 +81,9 @@ class LiveSession(
     private var heldRecap: String? = null
     // 16/5.1: whether any connection of this session got ready (a refusal after that is not about the setup).
     private var everReady = false
+    // W21: index into VOICE_MODELS so a free key that lacks the primary live model falls back to the next documented Live model.
+    private var modelIdx = 0
+    private val activeModel: String get() = VOICE_MODELS[modelIdx]
     // 16/4.5: other context for the voice (the mind's questions), held the same way.
     private val heldContext = mutableListOf<String>()
     // 16/2.3: when this reply began (0: none yet) and how long after the user's last words, to tell a cut-in.
@@ -119,19 +122,27 @@ class LiveSession(
                     val drop = connectOnce()
                     // 16/5.1: a setup refused before the first ready, with vocabulary in it: try once more without, and say so (the model may not take it).
                     if (dropVocabulary(drop, everReady, vocabulary.isNotEmpty())) {
-                        JarvisLog.w(TAG, "setup refused with ${vocabulary.size} vocabulary terms (${drop.describe()}): connecting again without them")
+                        JarvisLog.w(TAG, "setup refused with ${vocabulary.size} vocabulary terms (${JarvisLog.redact(drop.describe())}): connecting again without them")
                         vocabulary = emptyList()
                         try { onVocabularyRefused?.invoke(drop.describe()) } catch (e: Exception) { JarvisLog.w(TAG, "could not note the refusal: ${e.message}") }
+                        continue
+                    }
+                    // W21: if the primary live model is unavailable/refused before setup completes (and it isn't an invalid API key), try the next live model.
+                    if (shouldTryFallbackModel(drop, everReady, modelIdx)) {
+                        val failedModel = activeModel
+                        modelIdx++
+                        JarvisLog.w(TAG, "voice model $failedModel failed (${JarvisLog.redact(drop.describe())}); trying $activeModel")
                         continue
                     }
                     // 16/2.1: the server closes a connection after about ten minutes (it warns with goAway first) and networks drop; the talk goes on
                     // over a new connection with the resumption handle, inside this session: the listener sees no close.
                     if (shouldResume(resumeHandle, drop, goAwaySeen, resumeAttempts)) {
-                        JarvisLog.i(TAG, "connection dropped (${drop.describe()}${if (goAwaySeen) ", after goAway" else ""}): resuming, attempt ${resumeAttempts + 1}")
+                        JarvisLog.i(TAG, "connection dropped (${JarvisLog.redact(drop.describe())}${if (goAwaySeen) ", after goAway" else ""}): resuming, attempt ${resumeAttempts + 1}")
                         prepareResume()
                         delay(RESUME_BACKOFF_MS * resumeAttempts)
                         continue
                     }
+                    JarvisLog.w(TAG, "voice session ended on $activeModel (${JarvisLog.redact(drop.describe())})")
                     reason = drop.reason()
                     break
                 }
@@ -164,7 +175,8 @@ class LiveSession(
         val open = CompletableDeferred<Unit>().also { gate = it }
         return try {
             var drop = Drop(null, "", failed = null)
-            client.webSocket(urlString = URL, request = { header("x-goog-api-key", apiKey) }) {
+            // Google's BidiGenerateContent WebSocket documents passing the key as ?key= (some clients fail when sent only as a header).
+            client.webSocket(urlString = "$URL?key=$apiKey") {
                 val sender = launch {
                     open.await()
                     for (m in queue) {
@@ -509,7 +521,7 @@ class LiveSession(
 
     fun setupMessage(): JsonObject {
         val setup = mutableMapOf(
-            "model" to JsonPrimitive(MODEL),
+            "model" to JsonPrimitive(activeModel),
             "generationConfig" to JsonObject(mapOf(
                 "responseModalities" to JsonArray(listOf(JsonPrimitive("AUDIO"))),
                 "speechConfig" to JsonObject(mapOf(
@@ -835,18 +847,32 @@ class LiveSession(
         /** "<no speech>", "{pause}", "[silence]", "(no response)"...: a stage direction, not something to say. */
         private val PLACEHOLDER = Regex("""^\s*([<{\[][^>}\]]*[>}\]]|\((silence|pause|no speech|no response|nothing)[^)]*\))""", RegexOption.IGNORE_CASE)
 
-        /** Turns a raw socket/model failure into one plain line without codes, JSON, or URLs. */
+        /** Turns a raw socket/model failure into one plain line without codes, JSON, URLs, or "prepayment credits". */
         fun plainError(raw: String, code: Int? = null): String {
             val m = raw.lowercase()
+            val explicitKeyError = "api key" in m || "invalid key" in m || "api_key_invalid" in m || "key not valid" in m || "unauthorized" in m || "401" in m
+            val modelUnavailable = "not found" in m || "not supported" in m || "does not exist" in m || "unknown model" in m || "deprecated" in m
             return when {
                 quotaHit(code, raw) || "credit" in m || "depleted" in m || "prepayment" in m || "billing" in m || "quota" in m || "429" in m || "resource_exhausted" in m ->
-                    "Gemini's usage limit or credits ran out. Check your key in Settings."
-                code == 1008 || "api key" in m || "unauthorized" in m || "permission" in m || "invalid key" in m || "401" in m || "403" in m ->
-                    "Gemini could not accept your key. Check it in Settings."
+                    "Voice is paused because Gemini's free limit was reached. You can still type and set reminders."
+                explicitKeyError ->
+                    "Your Gemini key was not accepted. Check it in API keys."
+                modelUnavailable || code == 1008 || code == 1007 || "permission" in m || "403" in m ->
+                    "Voice is not available on this Gemini key right now. You can still type and set reminders."
                 "unknownhost" in m || "unable to resolve" in m || "timeout" in m || "timed out" in m || "connect" in m || "network" in m || "socket" in m || "eof" in m ->
                     "Could not reach Gemini right now. Check your connection."
-                else -> "Could not reach Gemini right now."
+                else -> "Could not reach Gemini right now. You can still type and set reminders."
             }
+        }
+
+        /** Whether a failed pre-ready connection should try the next model in [VOICE_MODELS]. */
+        fun shouldTryFallbackModel(drop: Drop, everReady: Boolean, currentIdx: Int): Boolean {
+            if (everReady || currentIdx + 1 >= VOICE_MODELS.size) return false
+            val m = (drop.message + " " + drop.failed.orEmpty()).lowercase()
+            val explicitKeyError = "api key" in m || "invalid key" in m || "api_key_invalid" in m || "key not valid" in m || "401" in m
+            if (explicitKeyError || quotaHit(drop.code, m)) return false
+            return drop.code == 1007 || drop.code == 1008 || drop.code == 1003 ||
+                "not found" in m || "not supported" in m || "unknown model" in m || "does not exist" in m
         }
 
         private fun closeReason(code: Int, message: String) = plainError(message, code)
@@ -888,6 +914,8 @@ class LiveSession(
         ))
 
         const val MODEL = "models/gemini-3.8-live"
+        /** W21: primary live model first, followed by the documented GA Live fallback. */
+        val VOICE_MODELS = listOf(MODEL, "models/gemini-live-1")
         const val VOICE = "Charon"
         private const val TAG = "Live"
         const val SILENCE_MS = 2000 // 15/2.2: a pause of two seconds, not a breath, ends a turn
