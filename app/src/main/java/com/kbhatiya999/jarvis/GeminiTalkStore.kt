@@ -1260,7 +1260,7 @@ object GeminiTalkController {
         GeminiCoachAlarms.arm(app, updated)
     }
 
-    /** W44: One-tap "Stop this" — cancels the alarm and marks the reminder stopped while keeping the plan itself. */
+    /** W44/W50: One-tap "Stop reminder" — cancels the alarm and marks the reminder stopped while keeping the plan itself. */
     fun stopReminder(context: Context, itemId: String) {
         val app = context.applicationContext
         GeminiCoachAlarms.cancel(app, itemId)

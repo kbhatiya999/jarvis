@@ -2,7 +2,7 @@ package com.kbhatiya999.jarvis.domain
 
 /**
  * Pure KMP rules for W46 + W44 (keep a plan and its dates on this phone with no database, key, or email;
- * at most one reminder per thing, only chosen or stated before it is set, one-tap "Stop this",
+ * at most one reminder per thing, only chosen or stated before it is set, one-tap "Stop reminder",
  * never "missed", and no overdue pile).
  *
  * Depends only on Kotlin stdlib (iOS-safe, zero Android/Java APIs).
@@ -11,7 +11,8 @@ object KeptPlan {
     const val SOURCE_PLAN = "plan"
     const val SOURCE_GEMINI = "gemini"
 
-    const val STOP_THIS = "Stop this"
+    const val STOP_REMINDER = "Stop reminder"
+    const val KEPT_ON_PHONE = "Kept on this phone"
     const val NO_REMINDER_SET = "No reminder set."
     const val NOT_ON_CALENDAR = "Not on your calendar."
 
@@ -56,7 +57,7 @@ object KeptPlan {
 
     /**
      * True whenever a pending reminder alarm is scheduled in the future, even if notifications
-     * are off or muted (`armError != null`), so the person still gets a one-tap "Stop this".
+     * are off or muted (`armError != null`), so the person still gets a one-tap "Stop reminder".
      */
     fun hasScheduledReminder(
         preNudgeAtMs: Long?,

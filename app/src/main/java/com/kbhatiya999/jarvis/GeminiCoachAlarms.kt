@@ -20,7 +20,7 @@ import com.kbhatiya999.jarvis.domain.KeptPlan
  * Rules live in [GeminiTalk] and [KeptPlan] (`:domain`):
  * - At most ONE reminder per item (never schedules a second post-due alarm).
  * - Only armed after the person chose or saw the time stated before it was set.
- * - One-tap "Stop this" action on the notification cancels the reminder immediately.
+ * - One-tap "Stop reminder" action on the notification cancels the reminder immediately.
  * - Moves scheduled times out of quiet hours (`VoiceSnapshot.nextQuietEndMs`).
  * - Returns an honest error string when notifications are off, the channel is muted, or AlarmManager fails.
  * - Reschedules once when skipped due to quiet hours, silence, or Payment mode so nothing is silently lost.
@@ -239,7 +239,7 @@ object GeminiCoachAlarms {
         val body = baseBody + lateNote
 
         val actions = listOf(
-            action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_THIS, offset = 3),
+            action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_REMINDER, offset = 3),
         )
 
         val builder = NotificationCompat.Builder(app, CHANNEL)

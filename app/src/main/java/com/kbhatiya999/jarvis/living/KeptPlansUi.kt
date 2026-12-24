@@ -246,12 +246,13 @@ internal fun KeepPlanBox(
 /**
  * W46 + W44: Summary row for one kept plan.
  * Shows and uses ONLY stored dates (never re-parses relative words like "tomorrow 3pm").
- * Offers one-tap **Stop this** whenever a reminder is scheduled, even if notifications are off.
+ * Offers one-tap **Stop reminder** whenever a reminder is scheduled, even if notifications are off.
  */
 @Composable
 internal fun KeptPlanRow(
     item: Faint.Item,
     coach: GeminiTalk.CoachItem?,
+    showKeptPrefix: Boolean = true,
     onChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
@@ -339,7 +340,7 @@ internal fun KeptPlanRow(
             )
         }
         Text(
-            "Kept on this phone \u00b7 $statusLine",
+            if (showKeptPrefix) "${KeptPlan.KEPT_ON_PHONE} \u00b7 $statusLine" else statusLine,
             style = LivingType.small,
             color = if (coachArmError != null || reminderIsPast) look.amber else look.muted,
         )
@@ -367,7 +368,7 @@ internal fun KeptPlanRow(
         } else {
             LivingButtons {
                 if (reminderActive || reminderScheduled) {
-                    LivingButton(KeptPlan.STOP_THIS) {
+                    LivingButton(KeptPlan.STOP_REMINDER) {
                         GeminiTalkController.stopReminder(context, item.id)
                         onChanged()
                     }
