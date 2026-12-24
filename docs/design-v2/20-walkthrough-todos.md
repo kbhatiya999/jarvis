@@ -37,3 +37,11 @@ The reminder now works with no AI: "Reminder set", day, time, "On this phone onl
 | W15 | "Done" on a reminder card must not read as "bill paid" | Would not touch it |
 
 W13 was seen only on the emulator. W14 is what the person saw after an emulator restart; whether the reminder survived was not checked.
+
+Changing the key (same newcomer): "slowed me a lot; without a friend I might have given up".
+
+| No. | To-do | What the person saw |
+|---|---|---|
+| W16 | Say which key to copy and that the free one is fine; mark the failing one | Several keys on Google's page, the failing one among them; "Set up billing" scared them |
+| W17 | Say to come back, and move on to the paste step on return | No way back shown; the app still said "Step 1 of 3, open AI Studio" |
+| W18 | Keep the link to the key page visible while replacing a key | "Manage your Gemini API keys" vanished when the box opened |
