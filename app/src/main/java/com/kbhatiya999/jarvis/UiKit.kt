@@ -55,6 +55,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.composed
 import com.kbhatiya999.jarvis.living.LivingButton
@@ -159,11 +160,12 @@ enum class ButtonKind { Primary, Secondary, Open, Text, Danger, Done }
  * The one button. Every button in the app is this, so none is drawn on its own: a screen picks a [kind] (what it is for, see [ButtonKind]: blue main, slate another action, violet goes somewhere, red
  * removes, green confirms or turns on, text a small move) and nothing else about how it looks. A button that cannot be pressed has faded text and a dull block (a Text one has none). A button is **never full width** (35/1.3): it is as wide as its label, so no caller passes `fillMaxWidth`; [compact] (36 dp, 13 sp) is the size a playbook uses. No outlines. The colours are the theme's (Theme.kt). `AppButtonGuardTest` fails for a screen that uses a Material button or chip directly.
  */
-/** Monolith Neo-Tactile dark Material theme for Settings and form screens (green selection/go, dark floor, hairline outlines). */
+/** Monolith Neo-Tactile Material theme, light or dark as the theme says, for Settings and form screens (green selection/go, dark floor, hairline outlines). */
 @Composable
 internal fun MonolithTheme(content: @Composable () -> Unit) {
     val look = LocalLook.current
-    val scheme = darkColorScheme(
+    val base = if (Ui.palette.dark) darkColorScheme() else lightColorScheme()
+    val scheme = base.copy(
         primary = look.go,
         onPrimary = look.onGo,
         secondary = look.move,

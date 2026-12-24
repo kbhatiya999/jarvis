@@ -104,9 +104,9 @@ object ThemeStore {
         val p = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs = p
         phoneIsDark = (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
-        val wanted = p.getString(SELECTED, Themes.SYSTEM) ?: Themes.SYSTEM
-        // T117 three choices: match the phone, light, dark; any older choice follows the phone
-        selectedId = if (wanted == Themes.SYSTEM || wanted == Themes.LIGHT.id || wanted == Themes.DARK.id) wanted else Themes.SYSTEM
+        val wanted = p.getString(SELECTED, Themes.LIGHT.id) ?: Themes.LIGHT.id
+        // T117 three choices: match the phone, light, dark; nothing chosen, or an older choice, is Light (owner, 2026-12-24)
+        selectedId = if (wanted == Themes.SYSTEM || wanted == Themes.LIGHT.id || wanted == Themes.DARK.id) wanted else Themes.LIGHT.id
         apply()
     }
 
