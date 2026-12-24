@@ -1079,7 +1079,7 @@ object GeminiTalkController {
         } else {
             null
         } ?: return
-        GeminiCoachAlarms.arm(app, updated)
+        GeminiCoachAlarms.arm(app, updated ?: return)
     }
 
     /** W44: One-tap "Stop this" — cancels the alarm and marks the reminder stopped while keeping the plan itself. */
