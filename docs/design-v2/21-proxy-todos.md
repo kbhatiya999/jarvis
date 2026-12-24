@@ -51,3 +51,23 @@ Automatic writing, uploading, downloading or filling in of the database file. So
 1. W38: after "ignore", is the line gone for good, until the next start, or until something needs memory? (Suggest: until something needs memory.)
 2. W35: signed out, should the Gemini button still go on, or offer sign-in first? (Suggest: offer sign-in, with "Go anyway".)
 3. W37: if the button can only open Drive, not the file itself, is it still worth having?
+
+## Added after the checks (2026-12-24)
+
+W34, W35, W36, W38 and the Drive search button (W37) are merged and compile for Android and shared iOS (145/40.81-40.87). Not tried on a device.
+
+Proxy's later answers (D-135): the signed-out line returns once, the next day; signed out, the Gemini button offers "Sign in first" beside "Go anyway".
+
+Not built yet, from `methods` and `wellbeing` (reading only):
+
+| id | What | From |
+|---|---|---|
+| W39 | "Not yet" should ask when, or what is next, instead of ending the follow-up | methods |
+| W40 | A project that arrives without a date still needs a next action, or is shown as stalled | methods |
+| W41 | "Saved" reads surer than a word match: say what was found, and never imply a reminder that is not set | wellbeing, methods |
+| W42 | Offer real dates to the phone's calendar, or say "not on your calendar" | methods |
+| W43 | One calm kept item to retry, edit or delete after "Not saved" or time away; no backlog or overdue pile | wellbeing |
+| W44 | Coaching: at most one nudge per thing, a one-tap "stop this", no "missed" wording | wellbeing |
+| W45 | A signed-in, end-to-end try: describe, find it, get the nudge, answer "Not yet" (needs the owner's sign-in) | methods |
+
+Open disagreement: `wellbeing` would not put a sign-in choice between a tired person and talking; the proxy wants it, with "Go anyway". The proxy's choice is what is built.
