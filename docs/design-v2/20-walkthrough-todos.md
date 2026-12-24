@@ -126,3 +126,6 @@ From the code: after a web hand-off sent by the Accessibility helper, Jarvis wai
 | W30 | One clear "Talk it over with Gemini" on the first screen, app or web, remembering the choice |
 | W31 | Wait and say "Saved" or "Not saved"; offer the other way and keep what was said |
 | W32 | No setup homework on the way: one plain line naming what the owner must sign in to and with which account; keep the words and dates on the phone meanwhile |
+| W33 | Coaching for what was said to Gemini: a nudge before the date, one next step, then "did it happen?", without pestering |
+
+Asked afterwards, the proxy was not satisfied with the calendar, did not believe telling Gemini is as good as telling Jarvis, and would stop using this route without coaching. The nudging Jarvis does for things it already holds was not tried.
