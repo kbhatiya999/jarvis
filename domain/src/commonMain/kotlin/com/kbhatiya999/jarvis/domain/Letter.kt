@@ -48,6 +48,7 @@ object Letter {
         val seeAllLabel: String,
         val entries: List<Entry>,
         val unconfirmedCount: Int = 0,
+        val sundayLine: String? = null,
         val syncSummary: String? = null,
         val readAtLabel: String? = null,
     ) {
@@ -63,6 +64,7 @@ object Letter {
         syncSummary: String? = null,
         readAtLabel: String? = null,
         unconfirmedCount: Int = 0,
+        dayOfWeekIso: Int? = null,
     ): Note {
         val bySection = Section.entries.associateWith { sec -> items.filter { it.section == sec } }
         val ordered = Section.entries.flatMap { sec -> bySection[sec].orEmpty() }
@@ -99,6 +101,7 @@ object Letter {
             seeAllLabel = "See all $total",
             entries = ordered,
             unconfirmedCount = unconfirmedCount,
+            sundayLine = if (dayOfWeekIso == 7 && unconfirmedCount > 0) "$unconfirmedCount still not confirmed" else null,
             syncSummary = syncSummary?.takeIf { it.isNotBlank() },
             readAtLabel = readAtLabel?.takeIf { it.isNotBlank() },
         )

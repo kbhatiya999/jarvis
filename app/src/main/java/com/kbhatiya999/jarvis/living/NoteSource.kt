@@ -1,9 +1,11 @@
 package com.kbhatiya999.jarvis.living
 
+import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.searchHereAsync
+import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.Letter
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import java.text.SimpleDateFormat
@@ -25,12 +27,14 @@ internal object NoteSource {
 
     data class Snapshot(
         val entries: List<Letter.Entry>,
+        val faintItems: List<Faint.Item>,
+        val unconfirmedCount: Int,
         val readAtLabel: String,
         val syncSummary: String?,
         val leftOut: String = LEFT_OUT,
     )
 
-    fun load(jarvis: Jarvis, host: LivingHost, locked: Boolean = false): Snapshot {
+    fun load(jarvis: Jarvis, host: LivingHost, locked: Boolean = false, faintItems: List<Faint.Item> = emptyList()): Snapshot {
         val nowMs = System.currentTimeMillis()
         val todayIso = todayIso()
         val seen = HashSet<String>()
@@ -159,6 +163,43 @@ internal object NoteSource {
             }
         }
 
+        // 0. Faint items kept on this phone (never deleted; included in See all and counted when unconfirmed).
+        val visibleFaint = if (locked) {
+            faintItems.map { item ->
+                val sensitive = item.keepHere || PrivacyPolicy.isSensitive(null, item.words)
+                if (sensitive) item.copy(words = "Important reminder, not confirmed", dateLabel = null) else item
+            }
+        } else {
+            faintItems
+        }
+        visibleFaint.forEach { item ->
+            val sec = when (item.state) {
+                Faint.State.NOT_DOING -> Letter.Section.FINISHED
+                Faint.State.FAINT, Faint.State.YES -> when {
+                    item.dateMs != null && item.dateMs <= nowMs -> Letter.Section.TODAY
+                    item.dateMs != null -> Letter.Section.COMING
+                    else -> Letter.Section.SAVED
+                }
+            }
+            val detail = buildList {
+                if (item.state == Faint.State.NOT_DOING) add("Kept (not doing it)")
+                else if (item.state == Faint.State.FAINT) add("Not confirmed")
+                if (item.keepHere) add("Keep here")
+                add(item.source)
+            }.joinToString(" · ")
+            entries.add(
+                Letter.Entry(
+                    id = item.id,
+                    title = item.words,
+                    section = sec,
+                    detail = detail,
+                    time = item.dateLabel,
+                    faint = item.state == Faint.State.FAINT,
+                ),
+            )
+            seen.add(item.id)
+        }
+
         // Queue status summary (read-only, no model call).
         val qv = jarvis.app.shell.queueView()
         val syncSummary = buildList {
@@ -176,7 +217,13 @@ internal object NoteSource {
             "Copy has not been read from the database yet"
         }
 
-        return Snapshot(entries = entries, readAtLabel = readAtLabel, syncSummary = syncSummary)
+        return Snapshot(
+            entries = entries,
+            faintItems = visibleFaint,
+            unconfirmedCount = Faint.unconfirmedCount(faintItems),
+            readAtLabel = readAtLabel,
+            syncSummary = syncSummary,
+        )
     }
 
     /** Reuses off-main-thread search ([searchHereAsync]) to jump inside See all when the user types a query. */

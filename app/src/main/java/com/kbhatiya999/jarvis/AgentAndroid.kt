@@ -161,8 +161,10 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 /** An agent alarm went off. */
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         val id = intent.data?.schemeSpecificPart ?: return
+        // 145/40.51 Faint dates ring as a fixed, no-model notice even in Payment mode so a date is never silently held.
+        if (id.startsWith(FaintAlarms.PREFIX)) { FaintAlarms.fire(context, id); return }
+        if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         // Wake alarms run on a cold start through WakeWorker (42/1.1 deferRearm), so avoid calling jarvis() here before onWakeAlarm checks payment.
         if (!id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX) && AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         // 86/1.3 an appointment or a hard deadline
@@ -180,6 +182,7 @@ class AgentRearmReceiver : BroadcastReceiver() {
         // 144/1.1 setting alarms posts nothing, so it happens in Payment mode too: what comes due there is held, not lost
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
         CalendarAlarms.rearm(context)
+        FaintAlarms.rearm(context)
         PaymentSwitch.rearmTimer(context)
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent
