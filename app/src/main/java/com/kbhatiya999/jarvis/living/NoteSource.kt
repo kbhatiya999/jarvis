@@ -229,10 +229,12 @@ internal object NoteSource {
         visibleFaint.forEach { item ->
             val sec = when (item.state) {
                 Faint.State.NOT_DOING -> Letter.Section.FINISHED
-                Faint.State.FAINT, Faint.State.YES -> when {
-                    item.dateMs != null && item.dateMs <= nowMs -> Letter.Section.TODAY
-                    item.dateMs != null -> Letter.Section.COMING
-                    else -> Letter.Section.SAVED
+                Faint.State.FAINT, Faint.State.YES -> item.dateMs.let { due ->
+                    when {
+                        due == null -> Letter.Section.SAVED
+                        due <= nowMs -> Letter.Section.TODAY
+                        else -> Letter.Section.COMING
+                    }
                 }
             }
             val detail = buildList {
