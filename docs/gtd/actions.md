@@ -246,7 +246,7 @@ The real feature gaps: agendas, read/review, own contexts, split a project, natu
 set_up_workspace, set_up_reference_files, date_capture_note, capture_message, decline_commitment, file_as_reference, delegate_action, defer_to_calendar, group_projects, add_action_support, add_calendar_entry, add_someday_item, file_reference_item, purge_reference, resurface_tickler, rename_item, promote_action_to_project, define_following_action, delete_next_action, renegotiate_commitment, close_past_calendar_entry, follow_up_waiting_for, update_waiting_for, complete_project, delete_project, deactivate_project, delete_someday_item, record_project_lessons, wr_review_projects, wr_review_checklists, wr_review_someday, review_goals, review_vision, review_purpose, align_horizons, record_goal, record_vision, record_purpose_principle, retire_horizon_item, filter_by_time, filter_by_energy, choose_by_priority, plan_lightweight
 
 ## Not part of GTD (the app does these; keep them out of the GTD domain)
-- PARA buckets, single home, Archive, complete-and-extract (PARA rules: ask para-auditor). A/ParaPane.kt
+- PARA buckets, single home, Archive, complete-and-extract (PARA rules: ask the methods agent). A/ParaPane.kt
 - BuJo horizons today/week/month/future and push-back counting. D/HardRules.kt:84
 - Day-time bands and day planning; day mode office/WFH/weekend. A/DayPlanFlow.kt, C/TieredWall.kt:67
 - Routines and habit windows. C/local/WorkingSet.kt

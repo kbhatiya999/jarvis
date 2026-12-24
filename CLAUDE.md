@@ -27,13 +27,15 @@ Use the `agy` MCP server (`agy_run`, `agy_run_sync`, `agy_wait`, `agy_status`, `
 ### Project agents in agy
 Defined in `.agents/agents/` (listed by `agy agents` or `list_agents` with `cwd` set to the repo). Claude Code copies live in `.claude/agents/`; keep both in sync when editing one.
 
-| Agent | Use it when the change touches |
+| Agent | Use it for |
 |---|---|
-| `gtd-auditor` | inbox processing, Next Actions, Waiting For, Calendar, Projects list, stalled rule, Someday/Maybe, Tickler, Weekly Review, `NowPicker` and engage logic |
-| `para-auditor` | PARA screens and schema, folder depth, Archive, unified search, inbox filing, complete-and-extract |
-| `ux-motion-architect` | any screen, navigation, coach strip or orb, persona stage, scrims, animation, colour firewall; defer to `docs/ui-design/requirements.md` |
-| `edge-tts-expert` | speech output, a voice model, the `Speaker`/`SystemVoice`/`MartinVoice` seam, ONNX export, quantisation, TTS licences |
-| `edge-solution-architect` | a model or AI workload moved onto the phone, model delivery, memory/battery/thermal budgets, on-device versus cloud |
+| `lead` | planning, to-dos, hexagonal architecture, recording decisions, "where are we?" |
+| `designer` | any screen, mockup, movement or one-thumb use |
+| `methods` | GTD and PARA requirements and checks |
+| `wellbeing` | overload, calm, coaching wording, crisis paths |
+| `ai-voice` | free-tier models, on-device AI, speech, licences |
+| `reviewer` | checking a built diff before merging |
+| `human` | the owner's proxy and acceptance judge; plain descriptions only |
 
-- Pick the agent by the layer the change touches; for a change that crosses layers, run each relevant one and let the GTD and PARA auditors rule on methodology and the UX agent on layout and motion.
-- All three audit only: they return a verdict and fixes, and you apply the edits.
+- Order of work: `methods`, `wellbeing`, `human` say what is needed; `designer` draws; they check; `lead` writes to-dos; agy builds; `reviewer` checks; `human` judges.
+- The advisors and reviewer only report; you apply the edits.
