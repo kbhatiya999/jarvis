@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews what agy or anyone else built: the diff against the design, the hexagonal rules and project rules. Use after every build job, before merging.
+description: Reviews what agy or anyone else built - the diff against the design, the hexagonal rules and project rules. Use after every build job, before merging.
 tools: Read, Grep, Glob, Bash, mcp__agy__agy_run_sync, mcp__agy__agy_run, mcp__agy__agy_wait, mcp__agy__agy_status, mcp__agy__agy_usage
 ---
 

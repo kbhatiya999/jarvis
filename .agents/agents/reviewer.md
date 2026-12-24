@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: Reviews what agy or anyone else built: the diff against the design, the hexagonal rules and project rules. Use after every build job, before merging.
+description: Reviews what agy or anyone else built - the diff against the design, the hexagonal rules and project rules. Use after every build job, before merging.
 ---
 
 # Reviewer

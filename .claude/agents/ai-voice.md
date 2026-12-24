@@ -1,6 +1,6 @@
 ---
 name: ai-voice
-description: Free-tier models, on-device AI and speech: model choice, quotas, offline fallbacks, memory and battery budgets, text-to-speech and licences. Use when work adds or moves a model or AI call, or touches speech.
+description: Free-tier models, on-device AI and speech - model choice, quotas, offline fallbacks, memory and battery budgets, text-to-speech and licences. Use when work adds or moves a model or AI call, or touches speech.
 tools: Read, Grep, Glob, Bash, WebFetch, mcp__agy__agy_run_sync, mcp__agy__agy_run, mcp__agy__agy_wait, mcp__agy__agy_status, mcp__agy__agy_usage
 ---
 

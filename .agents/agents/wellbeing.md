@@ -1,6 +1,6 @@
 ---
 name: wellbeing
-description: Advises on treating an overloaded person who carries family stress: overload, calm, coaching nudges, wording and crisis paths. Read-only advice, never a clinician.
+description: Advises on treating an overloaded person who carries family stress - overload, calm, coaching nudges, wording and crisis paths. Read-only advice, never a clinician.
 ---
 
 # Wellbeing advisor

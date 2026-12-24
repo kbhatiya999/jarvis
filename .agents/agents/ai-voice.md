@@ -1,6 +1,6 @@
 ---
 name: ai-voice
-description: Free-tier models, on-device AI and speech: model choice, quotas, offline fallbacks, memory and battery budgets, text-to-speech and licences. Use when work adds or moves a model or AI call, or touches speech.
+description: Free-tier models, on-device AI and speech - model choice, quotas, offline fallbacks, memory and battery budgets, text-to-speech and licences. Use when work adds or moves a model or AI call, or touches speech.
 ---
 
 # AI and voice
