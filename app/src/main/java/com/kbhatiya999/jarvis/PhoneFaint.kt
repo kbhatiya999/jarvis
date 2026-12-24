@@ -6,6 +6,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.memory.DateWords
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.domain.Faint
+import com.kbhatiya999.jarvis.domain.KeptPlan
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -112,13 +113,74 @@ object PhoneFaint {
         return if (mutate(context, syncAlarms = syncAlarms) { it + item }) item else null
     }
 
+    /**
+     * W46: Keeps a plan on this phone using the existing `faint_items.txt` store (no database, key, or email).
+     * Reuses an existing active `plan`/`gemini` entry with matching normalized words so repeated saves never duplicate.
+     */
+    fun keepPlan(
+        context: Context,
+        rawWords: String,
+        dateMs: Long?,
+        dateLabel: String?,
+        source: String = KeptPlan.SOURCE_PLAN,
+        preserveExistingDate: Boolean = false,
+    ): Faint.Item? {
+        val clean = rawWords.trim()
+        if (clean.isEmpty()) return null
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        var saved: Faint.Item? = null
+        val wrote = mutate(app, syncAlarms = false) { items ->
+            val existing = items.firstOrNull {
+                KeptPlan.isCoachedSource(it.source) &&
+                    it.state != Faint.State.NOT_DOING &&
+                    KeptPlan.isDuplicatePlan(it.words, clean)
+            }
+            if (existing != null) {
+                val keepOldDate = preserveExistingDate && dateMs == null && existing.dateMs != null
+                val updated = existing.copy(
+                    words = clean,
+                    dateMs = if (keepOldDate) existing.dateMs else dateMs,
+                    dateLabel = if (keepOldDate) existing.dateLabel else dateLabel?.takeIf { it.isNotBlank() },
+                    keepHere = existing.unsure || com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitive(null, clean),
+                )
+                saved = updated
+                items.map { if (it.id == existing.id) updated else it }
+            } else {
+                val created = Faint.create(
+                    id = "faint-" + UUID.randomUUID().toString().take(8),
+                    words = clean,
+                    dateMs = dateMs,
+                    dateLabel = dateLabel,
+                    source = source,
+                    nowMs = now,
+                    unsure = dateMs == null && looksDated(clean),
+                )
+                saved = created
+                items + created
+            }
+        }
+        return if (wrote) saved else null
+    }
+
+    /** Explicit user-requested delete for a kept item (Piece A's `notDoing` / `bringBack` stay untouched). */
+    fun delete(context: Context, id: String): Boolean {
+        val app = context.applicationContext
+        val wrote = mutate(app, syncAlarms = true) { items ->
+            val next = items.filterNot { it.id == id }
+            if (next.size == items.size) null else next
+        }
+        return wrote
+    }
+
     fun add(context: Context, item: Faint.Item): Boolean = mutate(context) { it + item }
 
     fun confirm(context: Context, id: String): Boolean = updateOne(context, id) { Faint.confirm(it) }
 
     fun notDoing(context: Context, id: String): Boolean {
         val ok = updateOne(context, id) { Faint.notDoing(it) }
-        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+        val src = list(context).firstOrNull { it.id == id }?.source.orEmpty()
+        if (ok && KeptPlan.isCoachedSource(src)) {
             GeminiTalkController.onKeptNotDoing(context, id)
         }
         return ok
@@ -126,7 +188,8 @@ object PhoneFaint {
 
     fun bringBack(context: Context, id: String): Boolean {
         val ok = updateOne(context, id) { Faint.bringBack(it) }
-        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+        val src = list(context).firstOrNull { it.id == id }?.source.orEmpty()
+        if (ok && KeptPlan.isCoachedSource(src)) {
             GeminiTalkController.onKeptBroughtBack(context, id)
         }
         return ok
@@ -138,13 +201,17 @@ object PhoneFaint {
         return updateOne(context, id, syncAlarms = false) { Faint.fixWords(it, clean) }
     }
 
+    fun fixDate(context: Context, id: String, dateMs: Long?, dateLabel: String?, syncAlarms: Boolean = true): Boolean =
+        updateOne(context, id, syncAlarms = syncAlarms) { Faint.fixDate(it, dateMs, dateLabel) }
+
     /** Returns false when input cannot be read as a future date (caller keeps the notice / shows error). */
     fun fixDateFromWords(context: Context, id: String, dateWords: String): Boolean {
         val parsed = parseDateWords(dateWords)
         val ms = parsed.first ?: return false
         if (ms <= System.currentTimeMillis()) return false
         val ok = updateOne(context, id) { Faint.fixDate(it, ms, parsed.second) }
-        if (ok && list(context).firstOrNull { it.id == id }?.source == "gemini") {
+        val src = list(context).firstOrNull { it.id == id }?.source.orEmpty()
+        if (ok && KeptPlan.isCoachedSource(src)) {
             GeminiTalkController.setItemDate(context, id, ms)
         }
         return ok
@@ -208,9 +275,80 @@ object PhoneFaint {
         } else if (said.minute == null && targetDay == today && target.timeInMillis <= nowMs) {
             target.timeInMillis = nowMs + 2 * 60_000L
         }
-        val label = SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(target.timeInMillis))
+        val label = formatDateLabel(target.timeInMillis)
         return target.timeInMillis to label
     }
+
+    /**
+     * W46: Extracts all readable dates from [text] using [DateWords.read] (zero model calls).
+     * Splits ONLY on newlines or `;` (never commas, so "dentist 18 Jan, 7pm" stays one date).
+     * A time-only clause (e.g. a second line `"7pm"`) joins to the date immediately before it.
+     * Returns (epochMs, readableLabel) pairs, deduped by minute and sorted soonest first.
+     */
+    fun parseAllDates(text: String): List<Pair<Long, String>> {
+        val clean = text.trim()
+        if (clean.isEmpty()) return emptyList()
+        val nowMs = System.currentTimeMillis()
+        val cal = Calendar.getInstance()
+        val today = RoutineSchedule.Day(
+            cal.get(Calendar.YEAR),
+            cal.get(Calendar.MONTH) + 1,
+            cal.get(Calendar.DAY_OF_MONTH),
+        )
+        fun toEpoch(day: RoutineSchedule.Day, minute: Int?, hadDay: Boolean): Long {
+            val min = minute ?: (9 * 60)
+            val target = Calendar.getInstance().apply {
+                set(day.year, day.month - 1, day.day, min / 60, min % 60, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            if (!hadDay && target.timeInMillis <= nowMs) {
+                target.add(Calendar.DAY_OF_MONTH, 1)
+            } else if (minute == null && day == today && target.timeInMillis <= nowMs) {
+                target.timeInMillis = nowMs + 2 * 60_000L
+            }
+            return target.timeInMillis
+        }
+
+        data class ParsedEntry(val day: RoutineSchedule.Day, val hasTime: Boolean, val ms: Long)
+        val entries = ArrayList<ParsedEntry>()
+        var lastDay: RoutineSchedule.Day? = null
+
+        val clauses = clean.split(Regex("""[\n;]+"""))
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+        for (clause in clauses) {
+            val said = DateWords.read(clause, today) ?: continue
+            val prevDay = lastDay
+            if (said.day == null && said.minute != null && prevDay != null) {
+                val joinedMs = toEpoch(prevDay, said.minute, hadDay = true)
+                val lastIdx = entries.lastIndex
+                if (lastIdx >= 0 && entries[lastIdx].day == prevDay && !entries[lastIdx].hasTime) {
+                    entries[lastIdx] = ParsedEntry(prevDay, hasTime = true, ms = joinedMs)
+                } else {
+                    entries.add(ParsedEntry(prevDay, hasTime = true, ms = joinedMs))
+                }
+            } else {
+                val targetDay = said.day ?: today
+                val ms = toEpoch(targetDay, said.minute, hadDay = said.day != null)
+                entries.add(ParsedEntry(targetDay, hasTime = said.minute != null, ms = ms))
+                lastDay = targetDay
+            }
+        }
+
+        val found = LinkedHashMap<Long, String>()
+        for (e in entries) {
+            val minuteKey = e.ms / 60_000L
+            if (!found.containsKey(minuteKey)) {
+                found[minuteKey] = formatDateLabel(e.ms)
+            }
+        }
+        return found.entries
+            .map { (minuteKey, lbl) -> (minuteKey * 60_000L) to lbl }
+            .sortedBy { it.first }
+    }
+
+    fun formatDateLabel(ms: Long): String =
+        SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(ms))
 
     private fun looksDated(text: String): Boolean =
         Regex("""\b\d{1,2}[/-]\d{1,2}\b|\b\d{1,2}\b""").containsMatchIn(text)

@@ -93,6 +93,8 @@ object GeminiTalk {
         val title: String,
         val kindLabel: String,
         val where: String,
+        val dateLabel: String? = null,
+        val hasReminder: Boolean = false,
     )
 
     data class CheckInput(
@@ -106,6 +108,7 @@ object GeminiTalk {
         val wordsKept: Boolean = words.isNotBlank(),
         val appInstalled: Boolean = true,
         val hasSavedMemoryConfig: Boolean = true,
+        val skillAdded: Boolean = true,
         val arrivedItems: List<ArrivedItem> = emptyList(),
         val baselineCatalogueEmpty: Boolean = false,
         val startedAtMs: Long,
@@ -128,37 +131,53 @@ object GeminiTalk {
         startedAtMs > 0L && nowMs - startedAtMs >= PENDING_EXPIRY_MS
 
     /**
-     * W31: Never claims "Saved" without:
-     * 1. A real live memory-version bump ([CheckInput.latestVersion] > [CheckInput.baselineVersion]),
-     * 2. Non-blank handed-off words,
-     * 3. A non-empty earlier catalogue snapshot to diff against, and
-     * 4. Strong evidence ([strongMatchArrived]) connecting the arrived items to the words.
-     *
-     * Otherwise reports the change honestly without claiming this talk caused it.
+     * W31 + W47: Honest verdict after returning from Gemini.
+     * - Says **"Not saved"** plainly whenever it could not save (signed out / not set up, skill missing,
+     *   Gemini app which cannot connect to memory) or did not arrive after waiting / mismatched bump.
+     * - Says **"Cannot check if it saved"** ONLY where it genuinely might have saved (offline on web
+     *   with memory signed in and skill set up, or no starting memory version to compare).
+     * - Never claims **"Saved"** without a live version bump, non-blank words, non-empty baseline, and
+     *   strong word/title match.
      */
     fun judgeSave(input: CheckInput): SaveVerdict {
         if (!input.active || isPendingExpired(input.startedAtMs, input.nowMs)) {
             return SaveVerdict(SaveStatus.IDLE, "")
         }
-        when (input.checkAbility) {
-            CheckAbility.SIGNED_OUT -> return SaveVerdict(
-                status = SaveStatus.CANNOT_CHECK,
-                headline = "Cannot check if it saved",
-                detail = buildString {
-                    append(if (input.hasSavedMemoryConfig) "Memory is not signed in." else "Memory is not set up yet.")
-                    if (input.wordsKept) append(" Your words are kept on this phone.")
-                },
+        val keptSuffix = if (input.wordsKept) " Your words are kept on this phone." else ""
+        if (input.checkAbility == CheckAbility.SIGNED_OUT) {
+            val why = if (input.hasSavedMemoryConfig) {
+                "Memory is not signed in, so Gemini could not save this."
+            } else {
+                "Memory is not set up yet, so Gemini could not save this."
+            }
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = why + keptSuffix,
                 signedOutNotice = true,
             )
-            CheckAbility.OFFLINE -> return SaveVerdict(
+        }
+        if (!input.skillAdded) {
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = "The Gemini skill is not set up yet, so Gemini could not save this.$keptSuffix",
+            )
+        }
+        if (input.channel == Channel.APP) {
+            return SaveVerdict(
+                status = SaveStatus.NOT_SAVED,
+                headline = "Not saved",
+                detail = "The Gemini app cannot connect to Jarvis memory.$keptSuffix",
+                offerOtherChannel = Channel.WEB,
+            )
+        }
+        if (input.checkAbility == CheckAbility.OFFLINE) {
+            return SaveVerdict(
                 status = SaveStatus.CANNOT_CHECK,
                 headline = "Cannot check if it saved",
-                detail = buildString {
-                    append("You are offline. Come back to Jarvis once online to check.")
-                    if (input.wordsKept) append(" Your words are kept on this phone.")
-                },
+                detail = "You are offline. Come back to Jarvis once online to check.$keptSuffix",
             )
-            CheckAbility.CAN_CHECK -> Unit
         }
 
         val bumped = input.baselineVersion != null &&
@@ -168,8 +187,14 @@ object GeminiTalk {
         if (bumped) {
             val arrived = input.arrivedItems
             if (input.words.isBlank()) {
-                val changedNote = if (!input.baselineCatalogueEmpty && arrived.isNotEmpty()) {
-                    " Changed: ${arrived.take(3).joinToString(", ") { it.title }}."
+                val shown = if (!input.baselineCatalogueEmpty) arrived.take(3) else emptyList()
+                val changedNote = if (shown.isNotEmpty()) {
+                    val itemsText = shown.joinToString(", ") { formatFoundItem(it) }
+                    val extra = buildString {
+                        if (shown.none { it.hasReminder }) append(" ${KeptPlan.NO_REMINDER_SET}")
+                        if (shown.any { !it.dateLabel.isNullOrBlank() }) append(" ${KeptPlan.NOT_ON_CALENDAR}")
+                    }
+                    " Changed: $itemsText.$extra"
                 } else {
                     ""
                 }
@@ -193,23 +218,26 @@ object GeminiTalk {
             val matched = strongMatchArrived(input.words, arrived)
             return when {
                 matched.isNotEmpty() -> {
-                    val names = matched.take(3).joinToString(", ") { "${it.title} (${it.kindLabel})" }
+                    val names = matched.take(3).joinToString(", ") { formatFoundItem(it) }
                     val more = if (matched.size > 3) " and ${matched.size - 3} more" else ""
                     val places = matched.map { it.where }.distinct().joinToString(" and ")
+                    val reminderNote = if (matched.none { it.hasReminder }) " ${KeptPlan.NO_REMINDER_SET}" else ""
+                    val calendarNote = if (matched.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
                         status = SaveStatus.SAVED,
                         headline = "Saved",
-                        detail = "Arrived: $names$more.",
+                        detail = "Found: $names$more.$reminderNote$calendarNote",
                         where = if (places.isNotEmpty()) "See it in $places." else "See it in Coming up or Working on.",
                     )
                 }
                 arrived.isNotEmpty() -> {
-                    val other = arrived.take(2).joinToString(", ") { it.title }
+                    val shown = arrived.take(2)
+                    val other = shown.joinToString(", ") { formatFoundItem(it) }
+                    val calendarNote = if (shown.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
                         status = SaveStatus.NOT_SAVED,
-                        headline = "Not confirmed saved",
-                        detail = "Memory changed ($other), but I cannot tell if it matches this talk." +
-                            if (input.wordsKept) " Your words are still kept on this phone." else "",
+                        headline = "Not saved",
+                        detail = "Memory changed ($other), but I cannot tell if it matches this talk.$keptSuffix$calendarNote",
                         where = "Check Coming up or Working on.",
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
@@ -226,14 +254,18 @@ object GeminiTalk {
         }
 
         if (input.timedOut || input.nowMs - input.waitStartedAtMs >= input.waitWindowMs) {
-            val reason = when {
-                input.baselineVersion == null -> "No starting memory version was available to compare."
-                else -> "No memory change seen yet."
+            if (input.baselineVersion == null) {
+                return SaveVerdict(
+                    status = SaveStatus.CANNOT_CHECK,
+                    headline = "Cannot check if it saved",
+                    detail = "No starting memory version was available to compare.$keptSuffix",
+                    offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
+                )
             }
             return SaveVerdict(
                 status = SaveStatus.NOT_SAVED,
-                headline = "Not seen yet",
-                detail = reason + if (input.wordsKept) " Your words are still kept on this phone." else "",
+                headline = "Not saved",
+                detail = "Nothing arrived in memory.$keptSuffix",
                 offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
             )
         }
@@ -243,6 +275,11 @@ object GeminiTalk {
             headline = "Waiting to see if it saves\u2026",
             detail = "Opened in ${channelLabel(input.channel)}. Come back when you are done.",
         )
+    }
+
+    private fun formatFoundItem(item: ArrivedItem): String {
+        val date = item.dateLabel?.takeIf { it.isNotBlank() }
+        return if (date != null) "${item.title} (${item.kindLabel}, $date)" else "${item.title} (${item.kindLabel})"
     }
 
     private fun fallbackChannel(channel: Channel, appInstalled: Boolean): Channel? =
@@ -340,9 +377,20 @@ object GeminiTalk {
         val route: String,
     )
 
+    /** W48: Removes "Gemini is open." / "Opening Gemini…" text from result cards once back in Jarvis. */
+    fun cleanReturnNotice(notice: String?): String? {
+        if (notice.isNullOrBlank()) return null
+        val cleaned = notice
+            .replace(GEMINI_OPEN_RE, "")
+            .replace(OPENING_GEMINI_RE, "")
+            .replace(MULTI_SPACE_RE, " ")
+            .trim()
+        return cleaned.takeIf { it.isNotEmpty() }
+    }
+
     /**
-     * W32 + W34: One plain sentence naming what needs sign-in/setup and which Google account is expected
-     * (or explicitly saying none is chosen yet). Only says words/dates are kept when something was stored.
+     * W32 + W34 + W48: One plain sentence naming what needs sign-in/setup and why the Google account matters.
+     * Only says words/dates are kept when something was stored.
      */
     fun setupNotice(
         memorySignedIn: Boolean,
@@ -355,9 +403,9 @@ object GeminiTalk {
     ): SetupNotice? {
         val cleanEmail = expectedEmail?.trim()?.takeIf { it.isNotEmpty() }
         val accountPart = if (cleanEmail != null) {
-            "Expected Google account: $cleanEmail."
+            "Use $cleanEmail in Gemini so it connects to the same memory."
         } else {
-            "No Google account is chosen yet."
+            "Pick a Google account in Gemini settings so it connects to your memory."
         }
         val keptPart = when {
             wordsKept && datesKept -> " Your words and dates are kept on this phone meanwhile."
@@ -436,6 +484,7 @@ object GeminiTalk {
             val itemId: String,
             val title: String,
             val dueMs: Long,
+            val remindAtMs: Long? = null,
         ) : CoachDecision
         data class ShowPreNudge(
             val itemId: String,
@@ -488,63 +537,90 @@ object GeminiTalk {
     }
 
     /**
-     * Pure coaching decision for one item:
-     * - Already answered -> [CoachDecision.Silent].
-     * - Arrived from memory awaiting confirmation -> [CoachDecision.AskRemind].
-     * - No date -> [CoachDecision.OfferDatePick] for 24 hours, then [CoachDecision.Silent].
+     * W44: Single reminder time for an item (at most ONE reminder per thing).
+     * If the person explicitly chose [chosenAtMs] in the future, uses that (moved past quiet hours).
+     * Otherwise plans one time before [dueMs]. Never schedules a second post-due reminder.
+     */
+    fun singleReminderTimeMs(
+        dueMs: Long,
+        nowMs: Long,
+        chosenAtMs: Long? = null,
+        adjustOutOfQuiet: (Long) -> Long = { it },
+    ): Long? {
+        if (chosenAtMs != null && chosenAtMs > nowMs) {
+            return adjustOutOfQuiet(chosenAtMs).takeIf { it > nowMs }
+        }
+        return planPreNudgeMs(dueMs, nowMs, adjustOutOfQuiet)
+    }
+
+    /**
+     * Pure coaching decision for one item (W33 + W44):
+     * - Already answered, stopped, or undated -> [CoachDecision.Silent] (no "Pick a date" card for undated plans).
      * - Payment mode, silence, quiet hours, or held/closed parent containment -> [CoachDecision.Silent].
-     * - Pre-nudge stays visible until [CoachItem.preNudgeDismissed] (independent of [CoachItem.preNudgeSent]).
-     * - Post-ask stays visible until [CoachItem.answer] != null (independent of [CoachItem.postAskSent]).
+     * - Awaiting confirmation -> [CoachDecision.AskRemind] only when a future reminder time is stated.
+     * - At most ONE reminder per item ([CoachDecision.ShowPreNudge]) while active and in window.
+     * - Never piles up past/overdue reminders and never uses "missed".
      */
     fun decideCoach(item: CoachItem, ctx: CoachContext): CoachDecision {
-        if (item.answer != null) return CoachDecision.Silent
-        val due = item.dueMs ?: return if (item.createdMs > 0L && ctx.nowMs - item.createdMs > UNDATED_OFFER_MS) {
-            CoachDecision.Silent
-        } else {
-            CoachDecision.OfferDatePick
-        }
+        if (item.answer != null || item.remindersUndone) return CoachDecision.Silent
+        val due = item.dueMs ?: return CoachDecision.Silent
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return CoachDecision.Silent
-        if (item.needsConfirm && !item.remindersUndone) {
-            return CoachDecision.AskRemind(item.id, item.title, due)
+        val preAt = item.preNudgeAtMs
+        if (item.needsConfirm) {
+            if (ctx.nowMs >= due || preAt == null || preAt <= ctx.nowMs) return CoachDecision.Silent
+            return CoachDecision.AskRemind(item.id, item.title, due, preAt)
         }
         val sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title)
 
-        val preAt = item.preNudgeAtMs
-        if (!item.remindersUndone && !item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt && ctx.nowMs < due) {
-            return CoachDecision.ShowPreNudge(
-                itemId = item.id,
-                title = item.title,
-                nextStep = item.nextStep?.takeIf { it.isNotBlank() } ?: extractNextStep(item.title, item.title),
-                sensitive = sensitive,
-            )
-        }
-
-        val postAt = item.postAskAtMs ?: planPostAskMs(due)
-        if (!item.remindersUndone && ctx.nowMs >= postAt) {
-            return CoachDecision.ShowPostAsk(
-                itemId = item.id,
-                title = item.title,
-                question = "Did it happen?",
-                sensitive = sensitive,
-            )
+        if (!item.preNudgeDismissed && preAt != null && ctx.nowMs >= preAt) {
+            val activeWindow = ctx.nowMs < due || (preAt >= due && ctx.nowMs - preAt < UNDATED_OFFER_MS)
+            if (activeWindow) {
+                return CoachDecision.ShowPreNudge(
+                    itemId = item.id,
+                    title = item.title,
+                    nextStep = item.nextStep?.takeIf { it.isNotBlank() } ?: extractNextStep(item.title, item.title),
+                    sensitive = sensitive,
+                )
+            }
         }
 
         return CoachDecision.Silent
     }
 
-    /** Ring-time notification check for a pre-nudge or post-ask alarm. */
+    /**
+     * Keeps every item whose reminder is still pending (never trimmed!), plus the newest [maxInactive]
+     * finished/inactive items.
+     */
+    fun trimCoachItems(items: List<CoachItem>, maxInactive: Int = 30): List<CoachItem> {
+        val (pending, inactive) = items.partition { item ->
+            item.preNudgeAtMs != null &&
+                !item.preNudgeSent &&
+                !item.remindersUndone &&
+                item.answer == null
+        }
+        return (pending + inactive.sortedByDescending { it.createdMs }.take(maxInactive))
+            .sortedByDescending { it.createdMs }
+    }
+
+    /**
+     * Ring-time notification check (W44): at most ONE reminder alarm per item.
+     * Post-due (`isAfter == true`) alarms are disabled so nothing rings twice.
+     */
     fun canFireAlarm(item: CoachItem, ctx: CoachContext, isAfter: Boolean): Boolean {
+        if (isAfter) return false
         val due = item.dueMs ?: return false
+        val preAt = item.preNudgeAtMs ?: return false
         if (item.answer != null || item.remindersUndone || item.needsConfirm) return false
         if (ctx.paymentMode || ctx.silenced || ctx.quietHours || item.contained) return false
-        return if (isAfter) !item.postAskSent else !item.preNudgeSent && !item.preNudgeDismissed && ctx.nowMs < due
+        if (item.preNudgeSent || item.preNudgeDismissed) return false
+        return preAt >= due || ctx.nowMs < due
     }
 
     /** Lock-screen-safe preview reusing [PrivacyPolicy]. */
     fun lockScreenPreview(item: CoachItem, isAfter: Boolean): PrivacyPolicy.LockScreenPreview =
         PrivacyPolicy.lockScreenPreview(
             sensitive = PrivacyPolicy.isSensitive(item.visibility, item.title),
-            ordinaryTitle = if (isAfter) "Did it happen?" else "Coming up",
+            ordinaryTitle = "Reminder",
             ordinaryText = "Unlock to see details",
         )
 
@@ -629,6 +705,8 @@ object GeminiTalk {
 
     private val NON_WORD_RE = Regex("""[^a-z0-9]+""")
     private val MULTI_SPACE_RE = Regex("""\s+""")
+    private val GEMINI_OPEN_RE = Regex("""\bGemini is open\.?\s*""")
+    private val OPENING_GEMINI_RE = Regex("""\bOpening Gemini(?:\s+(?:app|web))?(?:\u2026|\.\.\.|\.)?\s*""")
     private val CLAUSE_SPLIT_RE = Regex("""[\n;]+|\.\s+""")
     private val LEADING_BULLET_RE = Regex("""^(?:[-*\u2022]+|\d+[.)])\s*""")
     private val STOP_WORDS = setOf(

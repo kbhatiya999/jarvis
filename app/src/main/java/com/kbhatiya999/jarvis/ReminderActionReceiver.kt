@@ -95,7 +95,16 @@ class ReminderActionReceiver : BroadcastReceiver() {
             }
             return
         }
-        // W33: Coaching check-in notification actions (Yes / Not yet, zero model calls).
+        // W33 + W44: Coaching / plan reminder notification actions (Stop this / Yes / Not yet, zero model calls).
+        if (action == GeminiCoachAlarms.ACTION_STOP) {
+            val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
+            if (coachId.isEmpty()) return
+            if (notificationId != 0) {
+                context.getSystemService(NotificationManager::class.java)?.cancel(notificationId)
+            }
+            GeminiTalkController.stopReminder(app, coachId)
+            return
+        }
         if (action == GeminiCoachAlarms.ACTION_YES || action == GeminiCoachAlarms.ACTION_NOT_YET) {
             val coachId = intent.getStringExtra(GeminiCoachAlarms.EXTRA_ITEM_ID)?.trim().orEmpty()
             if (coachId.isEmpty()) return

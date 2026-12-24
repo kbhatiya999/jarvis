@@ -16,9 +16,12 @@ import com.kbhatiya999.jarvis.GeminiHandOff
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.QuietMode
 import com.kbhatiya999.jarvis.VoiceSnapshot
+import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.GeminiTalk
+import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import java.text.SimpleDateFormat
@@ -26,6 +29,8 @@ import java.util.Date
 import java.util.Locale
 
 private sealed interface HomeGeminiCard {
+    data object KeepPlan : HomeGeminiCard
+    data object KeptPlans : HomeGeminiCard
     data object SignedOutChoice : HomeGeminiCard
     data object Picker : HomeGeminiCard
     data object Verdict : HomeGeminiCard
@@ -46,10 +51,16 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     if (settings.paymentMode) return
 
     val rev = GeminiTalkStore.revision.observe()
+    val faintRev = PhoneFaint.revision.observe()
+    val keptPlanCount = remember(faintRev) {
+        PhoneFaint.list(context).count { KeptPlan.isCoachedSource(it.source) && it.state != Faint.State.NOT_DOING }
+    }
     val preferred = remember(rev) { GeminiTalkStore.preferredChannel(context) }
     val pending = remember(rev) { GeminiTalkStore.pending(context) }
-    val verdict = remember(rev, pending) { GeminiTalkController.verdict(context) }
+    val verdict = remember(rev, faintRev, pending) { GeminiTalkController.verdict(context) }
     var showPicker by remember { mutableStateOf(false) }
+    var showKeepPlan by remember { mutableStateOf(false) }
+    var showKeptPlans by remember { mutableStateOf(false) }
     val appInstalled = remember(rev, showPicker) { GeminiHandOff.installed(context) }
 
     var showSignedOutChoice by remember { mutableStateOf(false) }
@@ -92,14 +103,20 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
             hasSavedMemoryConfig = hasSavedMemoryConfig,
         )
     }
-    val verdictSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail, pending.wordsKept, pending.datesKept) {
+    val keptStillExists = remember(pending.keptItemId, faintRev) {
+        val kid = pending.keptItemId
+        kid == null || PhoneFaint.list(context).any { it.id == kid && it.state != Faint.State.NOT_DOING }
+    }
+    val wordsStillKept = pending.wordsKept && keptStillExists
+    val datesStillKept = pending.datesKept && keptStillExists
+    val verdictSetupNotice = remember(memoryConfigured, hasSavedMemoryConfig, skillAdded, expectedEmail, wordsStillKept, datesStillKept) {
         GeminiTalk.setupNotice(
             memorySignedIn = memoryConfigured,
             memoryConfigured = memoryConfigured,
             skillAdded = skillAdded,
             expectedEmail = expectedEmail,
-            wordsKept = pending.wordsKept,
-            datesKept = pending.datesKept,
+            wordsKept = wordsStillKept,
+            datesKept = datesStillKept,
             hasSavedMemoryConfig = hasSavedMemoryConfig,
         )
     }
@@ -124,9 +141,25 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         }
     }
 
-    // W30: One clear content-sized button, plus a quiet switch/change option when a default is already saved.
+    // W30 + W46: One clear content-sized Gemini button, plus direct offline plan keeping with no database/key/email needed.
     LivingButtons {
+        LivingButton("Keep a plan") {
+            showPicker = false
+            showSignedOutChoice = false
+            showKeptPlans = false
+            showKeepPlan = !showKeepPlan
+        }
+        if (keptPlanCount > 0) {
+            LivingButton("Plans ($keptPlanCount)") {
+                showPicker = false
+                showSignedOutChoice = false
+                showKeepPlan = false
+                showKeptPlans = !showKeptPlans
+            }
+        }
         LivingButton("Talk it over with Gemini") {
+            showKeepPlan = false
+            showKeptPlans = false
             if (memorySignedOut) {
                 showPicker = false
                 showSignedOutChoice = true
@@ -149,7 +182,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     // W30 / Fix #9: Show plain launch message / error when no verdict card is currently active.
     val shownNotice = (launchNotice ?: pending.notice)?.takeIf { it.isNotBlank() }
     val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
-    val anyChoiceOpen = showPicker || (showSignedOutChoice && memorySignedOut)
+    val anyChoiceOpen = showPicker || showKeepPlan || showKeptPlans || (showSignedOutChoice && memorySignedOut)
     if (!showVerdictCard && !anyChoiceOpen) {
         Text(shownNotice ?: beforeLeavingNote, style = LivingType.small, color = look.muted)
     }
@@ -166,6 +199,8 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     }
     val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
     val cards = buildList<HomeGeminiCard> {
+        if (showKeepPlan) add(HomeGeminiCard.KeepPlan)
+        if (showKeptPlans) add(HomeGeminiCard.KeptPlans)
         if (showSignedOutChoice && memorySignedOut) add(HomeGeminiCard.SignedOutChoice)
         if (showPicker) add(HomeGeminiCard.Picker)
         if (showVerdictCard) add(HomeGeminiCard.Verdict)
@@ -187,6 +222,20 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         val visible = if (showAllCards) cards else cards.take(1)
         visible.forEach { card ->
             when (card) {
+                HomeGeminiCard.KeepPlan -> LivingCard {
+                    KeepPlanBox(
+                        initialWords = Redraw.draftWords,
+                        onSaved = {
+                            Redraw.draftWords = ""
+                            showKeepPlan = false
+                            showKeptPlans = true
+                        },
+                        onCancel = { showKeepPlan = false },
+                    )
+                }
+                HomeGeminiCard.KeptPlans -> KeptPlansCard(
+                    onClose = { showKeptPlans = false },
+                )
                 HomeGeminiCard.SignedOutChoice -> LivingCard {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Gemini cannot save this yet.", style = LivingType.body, color = look.text)
@@ -217,9 +266,14 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 )
                 HomeGeminiCard.Verdict -> VerdictCard(
                     verdict = verdict,
+                    attemptId = pending.attemptId,
+                    initialWords = if (wordsStillKept) pending.words else "",
+                    pendingKeptId = pending.keptItemId,
                     appInstalled = appInstalled,
                     shownNotice = shownNotice,
                     setupNotice = verdictSetupNotice,
+                    faintRev = faintRev,
+                    talkRev = rev,
                     look = look,
                     onRetry = {
                         GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
@@ -237,9 +291,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                             style = LivingType.body,
                             color = if (card.item.armError != null) look.amber else look.text,
                         )
+                        Text(KeptPlan.NOT_ON_CALENDAR, style = LivingType.small, color = look.muted)
                         LivingButtons {
                             LivingButton("Got it") { GeminiTalkController.dismissReminderNotice(context, card.item.id) }
-                            LivingButton("Undo reminders") { GeminiTalkController.undoReminders(context, card.item.id) }
+                            LivingButton(KeptPlan.STOP_THIS) { GeminiTalkController.stopReminder(context, card.item.id) }
                         }
                     }
                 }
@@ -322,38 +377,105 @@ private fun PickerCard(
 @Composable
 private fun VerdictCard(
     verdict: GeminiTalk.SaveVerdict,
+    attemptId: String,
+    initialWords: String,
+    pendingKeptId: String?,
     appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
+    faintRev: Int,
+    talkRev: Int,
     look: LivingLook,
     onRetry: () -> Unit,
     onSetup: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val context = LocalContext.current
+    var keptItemId by remember(attemptId) { mutableStateOf<String?>(null) }
     val headlineColor = when {
         verdict.status == GeminiTalk.SaveStatus.SAVED && !verdict.unrelatedBumpWarning -> look.go
         verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.unrelatedBumpWarning -> look.amber
         else -> look.text
     }
+    val canKeepHere = verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK
+    val keptItem = remember(keptItemId, faintRev) {
+        keptItemId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id } }
+    }
+    val keptCoach = remember(keptItemId, talkRev) {
+        keptItemId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
+    }
+    // Cheap fix: update the item already kept from this Gemini hand-off instead of creating a second one.
+    val existingPendingFaint = remember(pendingKeptId, faintRev) {
+        pendingKeptId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id && it.state != Faint.State.NOT_DOING } }
+    }
+    val existingPendingCoach = remember(existingPendingFaint, talkRev) {
+        existingPendingFaint?.let { f -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == f.id } }
+    }
+    val now = System.currentTimeMillis()
+    val existingPendingDateMs = existingPendingFaint?.dateMs
+    val existingPendingDateLabel = existingPendingFaint?.dateLabel
+    val existingPendingPreAt = existingPendingCoach?.preNudgeAtMs
+    val existingPendingScheduled = existingPendingCoach != null && KeptPlan.hasScheduledReminder(
+        preNudgeAtMs = existingPendingPreAt,
+        preNudgeSent = existingPendingCoach.preNudgeSent,
+        remindersUndone = existingPendingCoach.remindersUndone,
+        needsConfirm = existingPendingCoach.needsConfirm,
+        answer = existingPendingCoach.answer,
+        nowMs = now,
+    )
+    // W48: Never show "Gemini is open." / "Opening Gemini…" once back in Jarvis.
+    val cleanNotice = remember(shownNotice, verdict.status) {
+        if (verdict.status == GeminiTalk.SaveStatus.WAITING) shownNotice
+        else GeminiTalk.cleanReturnNotice(shownNotice)
+    }
+    val detailText = verdict.detail
+    val whereText = verdict.where
+    val offerOther = verdict.offerOtherChannel
     LivingCard {
         val showSetupNotice = setupNotice != null && verdict.status != GeminiTalk.SaveStatus.SAVED
         val hideDuplicateDetail = showSetupNotice && verdict.signedOutNotice && setupNotice?.route == "memory"
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(verdict.headline, style = LivingType.title, color = headlineColor)
-            if (!hideDuplicateDetail) {
-                verdict.detail?.let { Text(it, style = LivingType.body, color = look.text) }
+            if (!hideDuplicateDetail && detailText != null) {
+                Text(detailText, style = LivingType.body, color = look.text)
             }
-            verdict.where?.let { Text(it, style = LivingType.small, color = look.muted) }
-            if (shownNotice != null) {
-                Text(shownNotice, style = LivingType.small, color = look.muted)
+            if (whereText != null) {
+                Text(whereText, style = LivingType.small, color = look.muted)
+            }
+            if (cleanNotice != null) {
+                Text(cleanNotice, style = LivingType.small, color = look.muted)
             }
             if (showSetupNotice && setupNotice != null) {
                 Text(setupNotice.line, style = LivingType.small, color = look.muted)
             }
+            if (canKeepHere) {
+                if (keptItem != null) {
+                    KeptPlanRow(
+                        item = keptItem,
+                        coach = keptCoach,
+                        onChanged = {
+                            if (PhoneFaint.list(context).none { it.id == keptItem.id }) {
+                                keptItemId = null
+                            }
+                        },
+                    )
+                } else {
+                    KeepPlanBox(
+                        initialWords = existingPendingFaint?.words ?: initialWords,
+                        existingId = existingPendingFaint?.id,
+                        initialDateMs = existingPendingDateMs,
+                        initialDateLabel = existingPendingDateLabel,
+                        initialRemindAtMs = existingPendingPreAt,
+                        initialReminderScheduled = existingPendingScheduled,
+                        heading = "Keep your plan and dates here",
+                        saveLabel = if (existingPendingFaint != null) "Save plan" else "Keep on phone",
+                        onSaved = { saved -> keptItemId = saved.id },
+                    )
+                }
+            }
             LivingButtons {
-                val other = verdict.offerOtherChannel
-                if (other != null && (other != GeminiTalk.Channel.APP || appInstalled)) {
-                    LivingButton("Try ${GeminiTalk.channelLabel(other)}", primary = true) { onRetry() }
+                if (offerOther != null && (offerOther != GeminiTalk.Channel.APP || appInstalled)) {
+                    LivingButton("Try ${GeminiTalk.channelLabel(offerOther)}", primary = true) { onRetry() }
                 }
                 if (showSetupNotice && setupNotice != null) {
                     LivingButton(setupNotice.buttonLabel) { onSetup(setupNotice.route) }
@@ -380,7 +502,7 @@ private fun CoachCard(
         GeminiTalk.CoachDecision.OfferDatePick -> LivingCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("No date found: ${item.title}", style = LivingType.body, color = look.text)
-                Text("Add a date if you want a heads-up before and a check-in after.", style = LivingType.small, color = look.muted)
+                Text("Add a date if you want one reminder for this.", style = LivingType.small, color = look.muted)
                 LivingButtons {
                     LivingButton("Pick a date") { onTogglePick() }
                     LivingButton("No date") { GeminiTalkController.answerItem(context, item.id, happened = false) }
@@ -391,28 +513,36 @@ private fun CoachCard(
             }
         }
         is GeminiTalk.CoachDecision.AskRemind -> {
-            val whenLabel = remember(decision.dueMs) {
-                SimpleDateFormat("EEE d MMM, h:mm a", Locale.getDefault()).format(Date(decision.dueMs))
+            val whenLabel = remember(decision.dueMs) { PhoneFaint.formatDateLabel(decision.dueMs) }
+            val statedRemindMs = decision.remindAtMs
+            val remindLabel = remember(statedRemindMs) {
+                statedRemindMs?.let { PhoneFaint.formatDateLabel(it) }
             }
-            LivingCard {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Remind me?", style = LivingType.title, color = look.text)
-                    Text("${decision.title} ($whenLabel)", style = LivingType.body, color = look.text)
-                    LivingButtons {
-                        LivingButton("Yes, remind me", primary = true) { GeminiTalkController.confirmMemoryRemind(context, decision.itemId) }
-                        LivingButton("No thanks") { GeminiTalkController.declineMemoryRemind(context, decision.itemId) }
+            if (statedRemindMs != null && statedRemindMs > now && remindLabel != null) {
+                LivingCard {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Set a reminder?", style = LivingType.title, color = look.text)
+                        Text("${decision.title} ($whenLabel)", style = LivingType.body, color = look.text)
+                        Text(KeptPlan.NOT_ON_CALENDAR, style = LivingType.small, color = look.muted)
+                        Text("One reminder on $remindLabel.", style = LivingType.small, color = look.muted)
+                        LivingButtons {
+                            LivingButton("Yes, remind me", primary = true) { GeminiTalkController.confirmMemoryRemind(context, decision.itemId) }
+                            LivingButton("No thanks") { GeminiTalkController.declineMemoryRemind(context, decision.itemId) }
+                        }
                     }
                 }
             }
         }
         is GeminiTalk.CoachDecision.ShowPreNudge -> LivingCard {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Coming up: ${decision.title}", style = LivingType.title, color = look.text)
-                Text("Next step: ${decision.nextStep}", style = LivingType.body, color = look.muted)
+                Text("Reminder: ${decision.title}", style = LivingType.title, color = look.text)
+                if (decision.nextStep.isNotBlank() && decision.nextStep != decision.title) {
+                    Text("Next step: ${decision.nextStep}", style = LivingType.body, color = look.muted)
+                }
                 LivingButtons {
                     LivingButton("Got it", primary = true) { GeminiTalkController.dismissPreNudge(context, decision.itemId) }
                     if (!item.remindersUndone) {
-                        LivingButton("Undo reminders") { GeminiTalkController.undoReminders(context, decision.itemId) }
+                        LivingButton(KeptPlan.STOP_THIS) { GeminiTalkController.stopReminder(context, decision.itemId) }
                     }
                 }
             }

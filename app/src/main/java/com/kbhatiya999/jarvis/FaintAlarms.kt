@@ -14,6 +14,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.domain.Faint
+import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 
 /**
@@ -69,7 +70,7 @@ object FaintAlarms {
         val errors = HashMap<String, String?>()
 
         for (item in items) {
-            if (item.source == "gemini") continue // W33: coached and explicitly announced/undoable via GeminiCoachAlarms.
+            if (KeptPlan.isCoachedSource(item.source)) continue // W33/W46: managed via GeminiCoachAlarms.
             val alarmId = PREFIX + item.id
             val at = item.dateMs
             val active = item.state == Faint.State.FAINT || item.state == Faint.State.YES

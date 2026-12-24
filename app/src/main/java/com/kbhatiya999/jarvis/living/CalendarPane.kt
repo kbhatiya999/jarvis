@@ -444,7 +444,7 @@ fun CalendarPane(host: LivingHost, modifier: Modifier = Modifier) {
         // T27 Early warnings for upcoming items within their lead_days window
         if (snapshot.warnings.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Coming up", style = LivingType.small, color = look.muted)
+                Text("Coming up \u00b7 not on your calendar", style = LivingType.small, color = look.muted)
                 snapshot.warnings.forEach { w ->
                     val whenLabel = if (w.daysUntil == 1) "Tomorrow" else "In ${w.daysUntil} days"
                     val meta = listOfNotNull(
@@ -1428,8 +1428,11 @@ private fun CalendarRange(mode: CalMode, today: RoutineSchedule.Day, host: Livin
                 fontFamily = androidx.compose.ui.text.font.FontFamily.Serif,
                 fontSize = androidx.compose.ui.unit.TextUnit(28f, androidx.compose.ui.unit.TextUnitType.Sp),
                 color = look.text,
-                modifier = Modifier.padding(top = 4.dp, bottom = 10.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = if (busy.isNotEmpty()) 2.dp else 10.dp),
             )
+            if (busy.isNotEmpty()) {
+                Text("Not on your calendar.", style = LivingType.small, color = look.muted, modifier = Modifier.padding(bottom = 8.dp))
+            }
             days.forEach { d ->
                 val dayLines = lines[d].orEmpty()
                 Row(
