@@ -49,6 +49,43 @@ import com.kbhatiya999.jarvis.persona.PersonaPacks
  * and Done, Not now, Close under the right thumb. Closing completes nothing. A due one leaves by itself; an asked-for one stays.
  */
 class FullScreenPersonaAlertActivity : ComponentActivity() {
+    private var isLockedNow by mutableStateOf(false)
+    private var activePlanAlarm = false
+    private var activeItemId: String? = null
+    private var activeNotificationId = 0
+
+    private fun readKeyguardLocked(): Boolean =
+        getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+
+    private fun refreshPlanAlarmState() {
+        isLockedNow = readKeyguardLocked()
+        if (activePlanAlarm) {
+            val env = GeminiCoachAlarms.readEnvironment(this)
+            if (KeptPlan.shouldDefer(env) || KeptPlan.shouldStayQuiet(env)) {
+                GeminiCoachAlarms.silenceToQuiet(this, activeItemId, activeNotificationId, KeptPlan.quietReason(env))
+                finish()
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        refreshPlanAlarmState()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshPlanAlarmState()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        activeItemId = intent.getStringExtra(EXTRA_ITEM)
+        activeNotificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
+        refreshPlanAlarmState()
+    }
+
     @OptIn(ExperimentalLayoutApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,12 +100,16 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         val sensitive = intent.getBooleanExtra(EXTRA_SENSITIVE, false)
         val itemId = intent.getStringExtra(EXTRA_ITEM)
         val notificationId = intent.getIntExtra(EXTRA_NOTIFICATION, 0)
+        activePlanAlarm = planAlarm
+        activeItemId = itemId
+        activeNotificationId = notificationId
+        isLockedNow = readKeyguardLocked()
         if (planAlarm) {
             // D-139: Explicitly chosen "Must not miss" alarm — never blocked by Fan extras,
             // but strictly silent during calls, driving/car mode, Do Not Disturb, Payment mode, silence, or quiet hours.
             val env = GeminiCoachAlarms.readEnvironment(this)
             if (KeptPlan.shouldDefer(env) || KeptPlan.shouldStayQuiet(env)) {
-                GeminiCoachAlarms.silenceToQuiet(this, itemId, notificationId)
+                GeminiCoachAlarms.silenceToQuiet(this, itemId, notificationId, KeptPlan.quietReason(env))
                 finish()
                 return
             }
@@ -92,37 +133,10 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
         if (!planAlarm) FanExtras.took(this, kind)
         val jarvis = AndroidPlatform.jarvis(this)
         val plugin = jarvis.memory.settings.activePersonaPlugin()
-        // 145/5.2 asked when the screen is shown, not when the notice was posted.
-        // D-139: Lock screen shows NO plan words even for non-sensitive plan reminders.
-        val isLocked = getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-        val hidden = sensitive && isLocked
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
-        val planPreview = if (planAlarm && isLocked) {
-            PrivacyPolicy.lockScreenPreview(
-                sensitive = sensitive,
-                ordinaryTitle = "Reminder",
-                ordinaryText = "Unlock to see details",
-            )
-        } else {
-            null
-        }
-        val headline = when {
-            planPreview != null -> planPreview.title
-            hidden -> "Important reminder"
-            finishedMode -> "✓ Finished: $title"
-            else -> title
-        }
-        val body = when {
-            planPreview != null -> planPreview.text
-            hidden -> ""
-            else -> intent.getStringExtra(EXTRA_BODY).orEmpty()
-        }
+        val rawBody = intent.getStringExtra(EXTRA_BODY).orEmpty()
         val laterLabel = intent.getStringExtra(EXTRA_LATER_LABEL)?.takeIf { it.isNotBlank() }
-            ?: KeptPlan.laterLabel(
-                PhoneFaint.formatTimeLabel(
-                    VoiceSnapshot.nextQuietEndMs(this, System.currentTimeMillis() + KeptPlan.LATER_MS),
-                ),
-            )
+            ?: KeptPlan.ACTION_LATER_LABEL
         val showArt = !planAlarm || FanExtras.on(this)
         val art = if (showArt) PersonaPacks.art(this, plugin.id, PersonaGifPurpose.fromKey(intent.getStringExtra(EXTRA_PURPOSE)).key) else null
         fun clear() { if (notificationId != 0) getSystemService(NotificationManager::class.java).cancel(notificationId) }
@@ -131,6 +145,29 @@ class FullScreenPersonaAlertActivity : ComponentActivity() {
             MaterialTheme(colorScheme = Ui.palette.colorScheme()) {
                 Surface(Modifier.fillMaxSize(), color = Ui.Background) {
                     var ready by remember { mutableStateOf(false) }
+                    // 145/40.99: Re-read lock state reactively whenever shown or resumed (not only at creation).
+                    val isLocked = isLockedNow
+                    val hidden = sensitive && isLocked
+                    val planPreview = if (planAlarm && isLocked) {
+                        PrivacyPolicy.lockScreenPreview(
+                            sensitive = sensitive,
+                            ordinaryTitle = "Reminder",
+                            ordinaryText = "Unlock to see details",
+                        )
+                    } else {
+                        null
+                    }
+                    val headline = when {
+                        planPreview != null -> planPreview.title
+                        hidden -> "Important reminder"
+                        finishedMode -> "✓ Finished: $title"
+                        else -> title
+                    }
+                    val body = when {
+                        planPreview != null -> planPreview.text
+                        hidden -> ""
+                        else -> rawBody
+                    }
                     if (planAlarm) {
                         BackHandler {
                             GeminiCoachAlarms.silenceToQuiet(this@FullScreenPersonaAlertActivity, itemId, notificationId)

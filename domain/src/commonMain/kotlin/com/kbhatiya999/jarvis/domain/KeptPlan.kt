@@ -14,6 +14,7 @@ object KeptPlan {
     const val STOP_REMINDER = "Stop reminder"
     const val ACTION_DONE = "Done"
     const val ACTION_LATER = "Later"
+    const val ACTION_LATER_LABEL = "Later (30 min)"
     const val DELETE_PLAN = "Delete plan"
     const val KEPT_ON_PHONE = "Kept on this phone"
     const val NO_REMINDER_SET = "No reminder set."
@@ -83,16 +84,32 @@ object KeptPlan {
     /**
      * D-139: Pure delivery choice at ring time.
      * - Deferred or call/car/DND -> [DeliveryMode.QUIET_NOTIFICATION].
-     * - [ReminderLevel.MUST_NOT_MISS] without full-screen permission -> [DeliveryMode.POPUP].
+     * - [ReminderLevel.MUST_NOT_MISS] without full-screen permission or when late after reboot -> [DeliveryMode.POPUP].
      */
     fun deliveryMode(
         level: ReminderLevel,
         env: RingEnvironment,
         fullScreenAllowed: Boolean,
+        isLate: Boolean = false,
     ): DeliveryMode = when {
         shouldDefer(env) || shouldStayQuiet(env) -> DeliveryMode.QUIET_NOTIFICATION
-        level == ReminderLevel.MUST_NOT_MISS && fullScreenAllowed -> DeliveryMode.FULL_SCREEN_ALARM
+        level == ReminderLevel.MUST_NOT_MISS && fullScreenAllowed && !isLate -> DeliveryMode.FULL_SCREEN_ALARM
         else -> DeliveryMode.POPUP
+    }
+
+    /** Plain sentence saying why a reminder was held quietly (call, car/driving, or Do Not Disturb). */
+    fun quietReason(env: RingEnvironment): String? {
+        val reasons = buildList {
+            if (env.inCall) add("a phone call")
+            if (env.carMode) add("driving / car mode")
+            if (env.doNotDisturb) add("Do Not Disturb")
+        }
+        return when (reasons.size) {
+            0 -> null
+            1 -> "Held quietly because of ${reasons[0]}."
+            2 -> "Held quietly because of ${reasons[0]} and ${reasons[1]}."
+            else -> "Held quietly because of ${reasons[0]}, ${reasons[1]} and ${reasons[2]}."
+        }
     }
 
     /** Delay from the first fire for repeat #1 (~10 min) and #2 (~30 min); null past 2. */
@@ -105,17 +122,21 @@ object KeptPlan {
     /**
      * D-139: Next repeat time anchored to [baseFireMs] for [ReminderLevel.KEEP_UNTIL_DONE].
      * Never exceeds [MAX_KEEP_REPEATS] (2) per chosen time.
+     * When [firedAtMs] is supplied (e.g. a late repeat after reboot), keeps at least
+     * [REPEAT_FIRST_DELAY_MS] (10 min) between repeats so they never fire back to back.
      */
     fun nextRepeatAtMs(
         level: ReminderLevel,
         baseFireMs: Long,
         repeatsSent: Int,
+        firedAtMs: Long? = null,
     ): Long? {
         if (level != ReminderLevel.KEEP_UNTIL_DONE) return null
         val nextNum = repeatsSent + 1
         if (nextNum > MAX_KEEP_REPEATS) return null
         val delay = repeatDelayMs(nextNum) ?: return null
-        return baseFireMs + delay
+        val anchored = baseFireMs + delay
+        return if (firedAtMs != null) maxOf(anchored, firedAtMs + REPEAT_FIRST_DELAY_MS) else anchored
     }
 
     fun laterLabel(timeLabel: String): String = "$ACTION_LATER ($timeLabel)"

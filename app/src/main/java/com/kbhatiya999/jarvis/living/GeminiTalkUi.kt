@@ -646,10 +646,6 @@ private fun CoachCard(
                 item.level == KeptPlan.ReminderLevel.KEEP_UNTIL_DONE ||
                     item.level == KeptPlan.ReminderLevel.MUST_NOT_MISS
                 )
-            val laterAt = remember(now / 60_000L) {
-                VoiceSnapshot.nextQuietEndMs(context, now + KeptPlan.LATER_MS)
-            }
-            val laterLabel = remember(laterAt) { KeptPlan.laterLabel(PhoneFaint.formatTimeLabel(laterAt)) }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Reminder: ${decision.title}", style = LivingType.title, color = look.text)
                 if (isPlanItem) {
@@ -664,7 +660,7 @@ private fun CoachCard(
                             GeminiTalkController.doneReminder(context, decision.itemId)
                         }
                         if (offerLater) {
-                            LivingButton(laterLabel) {
+                            LivingButton(KeptPlan.ACTION_LATER_LABEL) {
                                 GeminiTalkController.laterReminder(context, decision.itemId)
                             }
                         }

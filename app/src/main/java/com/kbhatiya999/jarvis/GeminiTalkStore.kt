@@ -1368,6 +1368,14 @@ object GeminiTalkController {
             )
         } ?: return
         GeminiCoachAlarms.arm(app, updated)
+        val label = if (laterAt - now > 12 * 60 * 60_000L) {
+            PhoneFaint.formatDateLabel(laterAt)
+        } else {
+            PhoneFaint.formatTimeLabel(laterAt)
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(app, "Reminder moved to $label.", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 
     /** W44/W50/D-139: One-tap "Stop reminder" — cancels the alarm, repeats, and notification while keeping the plan. */

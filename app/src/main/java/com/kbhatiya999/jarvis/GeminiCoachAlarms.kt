@@ -7,58 +7,52 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.UiModeManager
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.content.res.Configuration
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
-import android.media.MediaPlayer
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
-import android.os.PowerManager
-import android.os.VibrationEffect
-import android.os.Vibrator
 import android.provider.Settings as SystemSettings
 import androidx.core.app.NotificationCompat
-import androidx.core.content.ContextCompat
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.memory.Presence
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.KeptPlan
-import java.lang.ref.WeakReference
 
 /**
- * W33 + W44 + W46 + W55 + W56 (D-139): Exact alarms for single reminders on plans and items kept
- * on this phone or from Gemini, with three person-chosen levels:
+ * W33 + W44 + W46 + W55 + W56 (D-139, 145/40.98–40.99): Exact alarms for single reminders on plans
+ * and items kept on this phone or from Gemini, with three person-chosen levels:
  * - [KeptPlan.ReminderLevel.ONCE] (default): one pop-up, buzz and sound on [PLAN_CHANNEL], then stays
  *   until Done / Stop reminder / swiped.
- * - [KeptPlan.ReminderLevel.KEEP_UNTIL_DONE]: actions Done, Later (30 min, stated time), Stop reminder;
- *   if ignored, at most two more buzzes (~10 and ~30 min after initial fire) via [PREFIX_REPEAT], then quiet.
- *   Repeats persist in `CoachItem` so they survive reboot and never exceed two per chosen time.
+ * - [KeptPlan.ReminderLevel.KEEP_UNTIL_DONE]: actions Done, Later (30 min), Stop reminder;
+ *   if ignored, at most two more buzzes (~10 and ~30 min after initial fire, always at least 10 min
+ *   apart even after reboot) via [PREFIX_REPEAT], then quiet. Repeats persist in `CoachItem`.
  * - [KeptPlan.ReminderLevel.MUST_NOT_MISS]: full-screen alarm via [FullScreenPersonaAlertActivity.planAlarm]
- *   with Done, Later, Stop reminder; rings at most ~1 minute via [PlanAlarmRinger], then stays as a silent
- *   notification on [Notices.QUIET]. Falls back to [PLAN_CHANNEL] pop-up if full-screen intent is not allowed.
+ *   with Done, Later (30 min), Stop reminder; rings at most ~1 minute from [PlanAlarmService] paired with
+ *   a second exact alarm [PREFIX_ALARM_STOP] at +60 s, then stays as a silent notification on [Notices.QUIET].
+ *   Late alarms after reboot drop to a pop-up ([PLAN_CHANNEL]), never full screen.
+ *   Falls back to [PLAN_CHANNEL] pop-up if full-screen intent is not allowed.
  *
  * Safety:
  * - Never rings loud or full-screen during a phone call ([CallPath.otherCall]), car mode/driving
  *   (`UI_MODE_TYPE_CAR` or [Presence.looksLikeCar]), or Do Not Disturb (`currentInterruptionFilter`).
- *   Posts the quiet notification ([Notices.QUIET]) instead; [PLAN_ALARM_CHANNEL] has no sound and never
- *   bypasses Do Not Disturb.
+ *   Posts the quiet notification ([Notices.QUIET]) with a plain reason instead; [PLAN_ALARM_CHANNEL]
+ *   has no sound and never bypasses Do Not Disturb.
+ * - Opening the app from the notification stops any ringing alarm.
  * - Payment-mode, quiet-hours, silence, and containment rules stay strictly deferred.
  * - Lock screen never shows plan words ([GeminiTalk.lockScreenPreview] + `VISIBILITY_PRIVATE`).
- * - Never uses the word "missed" or builds an overdue pile. Zero model calls.
+ * - Zero model calls.
  */
 object GeminiCoachAlarms {
     const val PREFIX_PRE = "gcoach:pre:"
     const val PREFIX_POST = "gcoach:post:"
     const val PREFIX_REPEAT = "gcoach:repeat:"
+    const val PREFIX_ALARM_STOP = "gcoach:astop:"
     const val CHANNEL = "jarvis_gemini_coach"
     const val PLAN_CHANNEL = "jarvis_plan_reminders"
     const val PLAN_ALARM_CHANNEL = "jarvis_plan_alarms"
@@ -69,6 +63,7 @@ object GeminiCoachAlarms {
     const val ACTION_LATER = "com.kbhatiya999.jarvis.action.GCOACH_LATER"
     const val ACTION_STOP = "com.kbhatiya999.jarvis.action.GCOACH_STOP"
     const val ACTION_SWIPE = "com.kbhatiya999.jarvis.action.GCOACH_SWIPE"
+    const val ACTION_OPEN_PLAN = "com.kbhatiya999.jarvis.action.GCOACH_OPEN"
     const val EXTRA_ITEM_ID = "gcoach_id"
 
     private const val PAYMENT_RETRY_MS = 15 * 60_000L
@@ -205,7 +200,7 @@ object GeminiCoachAlarms {
                             scheduleError = "Did not ring: $label."
                         }
                     } else {
-                        // Post the late reminder once instead of dropping it silently (never says "missed").
+                        // Post the late reminder once as a pop-up (never full screen).
                         fire(app, PREFIX_PRE + item.id, isLate = true)
                         return notifWarning
                     }
@@ -253,26 +248,34 @@ object GeminiCoachAlarms {
         return finalError
     }
 
-    /** Cancels pending alarms (initial, post, and repeat) and stops any active alarm ringer for [itemId]. */
+    /** Cancels pending alarms (initial, post, repeat, and +60 s stop) and stops [PlanAlarmService] for [itemId]. */
     fun cancel(context: Context, itemId: String, cancelNotification: Boolean = false) {
         val app = context.applicationContext
-        PlanAlarmRinger.stopIfItem(app, itemId)
+        PlanAlarmService.stopSilent(app, itemId)
         val alarms = app.getSystemService(AlarmManager::class.java)
         if (alarms != null) {
             alarms.cancel(alarmIntent(app, PREFIX_PRE + itemId))
             alarms.cancel(alarmIntent(app, PREFIX_POST + itemId))
             alarms.cancel(alarmIntent(app, PREFIX_REPEAT + itemId))
+            alarms.cancel(alarmIntent(app, PREFIX_ALARM_STOP + itemId))
         }
         if (cancelNotification) {
             app.getSystemService(NotificationManager::class.java)?.cancel(notifIdOf(itemId))
         }
     }
 
-    /** Cancels only pending Keep-until-done repeats and stops any active alarm ringer for [itemId]. */
+    /** Cancels pending Keep-until-done repeats and stops any active alarm service for [itemId]. */
     fun cancelRepeats(context: Context, itemId: String) {
         val app = context.applicationContext
-        PlanAlarmRinger.stopIfItem(app, itemId)
-        app.getSystemService(AlarmManager::class.java)?.cancel(alarmIntent(app, PREFIX_REPEAT + itemId))
+        PlanAlarmService.stopSilent(app, itemId)
+        val alarms = app.getSystemService(AlarmManager::class.java)
+        alarms?.cancel(alarmIntent(app, PREFIX_REPEAT + itemId))
+        alarms?.cancel(alarmIntent(app, PREFIX_ALARM_STOP + itemId))
+    }
+
+    internal fun cancelAlarmStop(context: Context, itemId: String) {
+        val app = context.applicationContext
+        app.getSystemService(AlarmManager::class.java)?.cancel(alarmIntent(app, PREFIX_ALARM_STOP + itemId))
     }
 
     /** Re-arms pending coaching/plan alarms (and Keep-until-done repeats) after reboot, app update, or clock change. */
@@ -283,6 +286,23 @@ object GeminiCoachAlarms {
         }.onFailure {
             JarvisLog.w("GeminiCoachAlarms", "rearm failed", it)
         }
+    }
+
+    /** Called from [MainActivity] when a plan reminder notification is tapped: stops ringing without completing the plan. */
+    fun handleTap(context: Context, intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_PLAN) return
+        val itemId = intent.getStringExtra(EXTRA_ITEM_ID)?.takeIf { it.isNotBlank() } ?: return
+        val app = context.applicationContext
+        cancelAlarmStop(app, itemId)
+        if (PlanAlarmService.isActiveFor(itemId)) {
+            silenceToQuiet(app, itemId, notifIdOf(itemId), quietReason = null)
+        }
+    }
+
+    /** Second exact alarm at +60 s: guarantees the "Must not miss" ring stops and becomes a silent notification. */
+    fun stopAlarmToQuiet(context: Context, alarmId: String) {
+        val itemId = alarmId.removePrefix(PREFIX_ALARM_STOP).takeIf { it.isNotBlank() } ?: return
+        silenceToQuiet(context.applicationContext, itemId, notifIdOf(itemId), quietReason = null)
     }
 
     /** Called when the user swipes away the reminder notification: cancels pending repeats and stops ringing. */
@@ -298,39 +318,84 @@ object GeminiCoachAlarms {
     }
 
     /** Stops the loud ~1 minute alarm ring and replaces the alert with a silent notification carrying Done / Later / Stop. */
-    fun silenceToQuiet(context: Context, itemId: String?, notifId: Int) {
+    fun silenceToQuiet(context: Context, itemId: String?, notifId: Int, quietReason: String? = null) {
         val app = context.applicationContext
         val cleanId = itemId?.takeIf { it.isNotBlank() } ?: return
-        PlanAlarmRinger.stopIfItem(app, cleanId)
-        val item = GeminiTalkStore.coachItems(app).firstOrNull { it.id == cleanId } ?: return
+        cancelAlarmStop(app, cleanId)
+        val useNotifId = if (notifId != 0) notifId else notifIdOf(cleanId)
+        PlanAlarmService.stopToQuiet(app, cleanId, useNotifId, quietReason)
+    }
+
+    /** Posts the silent [Notices.QUIET] notification (with plain reason when held for call/car/DND). */
+    internal fun postQuietNotification(context: Context, itemId: String, notifId: Int, quietReason: String?) {
+        val app = context.applicationContext
+        val item = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId } ?: return
         if (item.answer != null || item.remindersUndone) return
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
         if (!nm.areNotificationsEnabled()) return
         Notices.ensureQuiet(nm)
-        val now = System.currentTimeMillis()
+        val useNotifId = if (notifId != 0) notifId else notifIdOf(itemId)
         val notification = buildNotification(
             app = app,
             item = item,
-            notifId = if (notifId != 0) notifId else notifIdOf(cleanId),
+            notifId = useNotifId,
             channelId = Notices.QUIET,
             isPlan = true,
             delivery = KeptPlan.DeliveryMode.QUIET_NOTIFICATION,
             isAfter = false,
             isLate = false,
             isRepeat = false,
-            nowMs = now,
+            nowMs = System.currentTimeMillis(),
+            quietReason = quietReason,
         )
-        runCatching { nm.notify(if (notifId != 0) notifId else notifIdOf(cleanId), notification) }
-            .onFailure { JarvisLog.w("GeminiCoachAlarms", "quiet repost failed for $cleanId", it) }
+        runCatching { nm.notify(useNotifId, notification) }
+            .onFailure { JarvisLog.w("GeminiCoachAlarms", "quiet repost failed for $itemId", it) }
+    }
+
+    internal fun buildAlarmForegroundNotification(context: Context, itemId: String, notifId: Int): Notification {
+        val app = context.applicationContext
+        val nm = app.getSystemService(NotificationManager::class.java)
+        if (nm != null) ensurePlanAlarmChannel(nm)
+        val item = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
+            ?: return buildFallbackForegroundNotification(app)
+        return buildNotification(
+            app = app,
+            item = item,
+            notifId = notifId,
+            channelId = PLAN_ALARM_CHANNEL,
+            isPlan = true,
+            delivery = KeptPlan.DeliveryMode.FULL_SCREEN_ALARM,
+            isAfter = false,
+            isLate = false,
+            isRepeat = false,
+            nowMs = System.currentTimeMillis(),
+            quietReason = null,
+        )
+    }
+
+    internal fun buildFallbackForegroundNotification(context: Context): Notification {
+        val app = context.applicationContext
+        val nm = app.getSystemService(NotificationManager::class.java)
+        if (nm != null) ensurePlanAlarmChannel(nm)
+        return NotificationCompat.Builder(app, PLAN_ALARM_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Reminder")
+            .setContentText("Unlock to see details")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .build()
     }
 
     internal fun attachAlarmActivity(activity: Activity, itemId: String?) {
-        PlanAlarmRinger.attachActivity(activity, itemId)
+        PlanAlarmService.attachActivity(activity, itemId)
     }
 
     internal fun detachAlarmActivity(activity: Activity) {
-        PlanAlarmRinger.detachActivity(activity)
+        PlanAlarmService.detachActivity(activity)
     }
+
+    internal fun notifIdOf(itemId: String): Int = (PREFIX_PRE + itemId).hashCode()
 
     fun fire(context: Context, alarmId: String, isLate: Boolean = false) {
         val app = context.applicationContext
@@ -428,9 +493,14 @@ object GeminiCoachAlarms {
         val isPlan = isPlanReminder(app, item, isAfter = isAfter)
         val fullAllowed = canUseFullScreenIntent(app)
         val delivery = if (isPlan) {
-            KeptPlan.deliveryMode(item.level, env, fullAllowed)
+            KeptPlan.deliveryMode(item.level, env, fullAllowed, isLate = isLate)
         } else {
             KeptPlan.DeliveryMode.POPUP
+        }
+        val quietReason = if (delivery == KeptPlan.DeliveryMode.QUIET_NOTIFICATION) {
+            KeptPlan.quietReason(env)
+        } else {
+            null
         }
         val channelId = when {
             !isPlan -> CHANNEL
@@ -459,7 +529,7 @@ object GeminiCoachAlarms {
             return
         }
 
-        // Persist fired state & schedule next Keep-until-done repeat (strictly at most 2 per chosen time).
+        // Persist fired state & schedule next Keep-until-done repeat (at most 2, always >= 10 min apart).
         val alarms = app.getSystemService(AlarmManager::class.java)
         val updatedItem: GeminiTalk.CoachItem = when {
             isAfter -> {
@@ -469,7 +539,7 @@ object GeminiCoachAlarms {
             isRepeat -> {
                 val newCount = (item.repeatCount + 1).coerceAtMost(KeptPlan.MAX_KEEP_REPEATS)
                 val baseMs = item.repeatBaseMs ?: now
-                val nextRepeatRaw = KeptPlan.nextRepeatAtMs(item.level, baseMs, newCount)
+                val nextRepeatRaw = KeptPlan.nextRepeatAtMs(item.level, baseMs, newCount, firedAtMs = now)
                 val nextRepeatAt = nextRepeatRaw?.let { VoiceSnapshot.nextQuietEndMs(app, it) }
                 if (nextRepeatAt != null && alarms != null) {
                     scheduleOne(app, alarms, PREFIX_REPEAT + item.id, nextRepeatAt)
@@ -484,7 +554,7 @@ object GeminiCoachAlarms {
             }
             else -> {
                 val nextRepeatRaw = if (isPlan) {
-                    KeptPlan.nextRepeatAtMs(item.level, now, repeatsSent = 0)
+                    KeptPlan.nextRepeatAtMs(item.level, now, repeatsSent = 0, firedAtMs = now)
                 } else {
                     null
                 }
@@ -504,6 +574,41 @@ object GeminiCoachAlarms {
         }
 
         val notifId = if (isPlan) notifIdOf(item.id) else alarmId.hashCode()
+
+        // For on-time "Must not miss" alarms, start the short mediaPlayback foreground service
+        // and pair it with a second exact alarm at +60 s so the one-minute stop is guaranteed.
+        if (delivery == KeptPlan.DeliveryMode.FULL_SCREEN_ALARM) {
+            val freshEnv = readEnvironment(app)
+            if (KeptPlan.shouldDefer(freshEnv) || KeptPlan.shouldStayQuiet(freshEnv)) {
+                postQuietNotification(app, item.id, notifId, KeptPlan.quietReason(freshEnv))
+                return
+            }
+            if (alarms != null) {
+                scheduleOne(app, alarms, PREFIX_ALARM_STOP + item.id, now + KeptPlan.ALARM_RING_DURATION_MS)
+            }
+            val started = PlanAlarmService.start(app, item.id, notifId)
+            if (started) return
+            // Fallback if OS blocked the foreground service: cancel +60 s stop alarm and post pop-up notification.
+            cancelAlarmStop(app, item.id)
+            ensurePlanChannel(nm)
+            val fallback = buildNotification(
+                app = app,
+                item = updatedItem,
+                notifId = notifId,
+                channelId = PLAN_CHANNEL,
+                isPlan = true,
+                delivery = KeptPlan.DeliveryMode.POPUP,
+                isAfter = false,
+                isLate = isLate,
+                isRepeat = false,
+                nowMs = now,
+                quietReason = null,
+            )
+            runCatching { nm.notify(notifId, fallback) }
+                .onFailure { JarvisLog.w("GeminiCoachAlarms", "fallback notify failed for $itemId", it) }
+            return
+        }
+
         val notification = buildNotification(
             app = app,
             item = updatedItem,
@@ -515,21 +620,11 @@ object GeminiCoachAlarms {
             isLate = isLate,
             isRepeat = isRepeat,
             nowMs = now,
+            quietReason = quietReason,
         )
 
-        val notified = runCatching { nm.notify(notifId, notification) }
+        runCatching { nm.notify(notifId, notification) }
             .onFailure { JarvisLog.w("GeminiCoachAlarms", "notify failed for $itemId", it) }
-            .isSuccess
-
-        // Re-check call/car/DND/Payment mode right before starting the ~1 min alarm ring.
-        if (notified && delivery == KeptPlan.DeliveryMode.FULL_SCREEN_ALARM) {
-            val freshEnv = readEnvironment(app)
-            if (KeptPlan.shouldDefer(freshEnv) || KeptPlan.shouldStayQuiet(freshEnv)) {
-                silenceToQuiet(app, item.id, notifId)
-            } else {
-                PlanAlarmRinger.start(app, item.id, notifId)
-            }
-        }
     }
 
     private fun buildNotification(
@@ -543,12 +638,20 @@ object GeminiCoachAlarms {
         isLate: Boolean,
         isRepeat: Boolean,
         nowMs: Long,
+        quietReason: String?,
     ): Notification {
+        val openTarget = Intent(app, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .apply {
+                if (isPlan) {
+                    action = ACTION_OPEN_PLAN
+                    putExtra(EXTRA_ITEM_ID, item.id)
+                }
+            }
         val openIntent = PendingIntent.getActivity(
             app,
             notifId,
-            Intent(app, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            openTarget,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
@@ -570,10 +673,9 @@ object GeminiCoachAlarms {
         } else {
             ""
         }
-        val body = baseBody + lateNote
+        val heldNote = if (!quietReason.isNullOrBlank()) "\n$quietReason" else ""
+        val body = baseBody + lateNote + heldNote
 
-        val laterAt = VoiceSnapshot.nextQuietEndMs(app, nowMs + KeptPlan.LATER_MS)
-        val laterLabel = KeptPlan.laterLabel(PhoneFaint.formatTimeLabel(laterAt))
         val includeLater = isPlan && (
             item.level == KeptPlan.ReminderLevel.KEEP_UNTIL_DONE ||
                 item.level == KeptPlan.ReminderLevel.MUST_NOT_MISS
@@ -582,7 +684,7 @@ object GeminiCoachAlarms {
             buildList {
                 add(action(app, item.id, notifId, ACTION_DONE, KeptPlan.ACTION_DONE, offset = 1))
                 if (includeLater) {
-                    add(action(app, item.id, notifId, ACTION_LATER, laterLabel, offset = 2))
+                    add(action(app, item.id, notifId, ACTION_LATER, KeptPlan.ACTION_LATER_LABEL, offset = 2))
                 }
                 add(action(app, item.id, notifId, ACTION_STOP, KeptPlan.STOP_REMINDER, offset = 3))
             }
@@ -638,7 +740,7 @@ object GeminiCoachAlarms {
                         sensitive = preview.sensitive,
                         itemId = item.id,
                         notificationId = notifId,
-                        laterLabel = laterLabel,
+                        laterLabel = KeptPlan.ACTION_LATER_LABEL,
                     )
                     val fullPi = PendingIntent.getActivity(
                         app,
@@ -689,8 +791,6 @@ object GeminiCoachAlarms {
         silenced -> (AndroidPlatform.jarvis(app).memory.settings.quietUntil + 60_000L).coerceAtLeast(now + 60_000L)
         else -> VoiceSnapshot.nextQuietEndMs(app, now + 60_000L)
     }
-
-    private fun notifIdOf(itemId: String): Int = (PREFIX_PRE + itemId).hashCode()
 
     private fun action(
         context: Context,
@@ -769,7 +869,7 @@ object GeminiCoachAlarms {
     /**
      * D-139: High-importance channel for "Must not miss" full-screen alarms with NO channel sound
      * and `setBypassDnd(false)`, so the alarm stream can never slip through Do Not Disturb.
-     * [PlanAlarmRinger] plays the ~1 minute ring only after checking call, car mode, DND, and Payment mode.
+     * [PlanAlarmService] plays the ~1 minute ring only after checking call, car mode, DND, and Payment mode.
      */
     private fun ensurePlanAlarmChannel(nm: NotificationManager) {
         if (nm.getNotificationChannel(PLAN_ALARM_CHANNEL) != null) return
@@ -791,206 +891,5 @@ object GeminiCoachAlarms {
                 description = "One heads-up before and one check-in after dated items taken to Gemini."
             },
         )
-    }
-
-    /**
-     * D-139: Single in-process alarm ringer for "Must not miss" plan reminders.
-     * Rings for at most [KeptPlan.ALARM_RING_DURATION_MS] (~1 minute), then stops and calls
-     * [silenceToQuiet]. Stops immediately if DND, a call, car mode, or Payment mode starts,
-     * or if the person taps Done, Later, Stop reminder, swipes, deletes, or edits the plan.
-     */
-    private object PlanAlarmRinger {
-        private val main = Handler(Looper.getMainLooper())
-        private val lock = Any()
-        @Volatile private var activeItemId: String? = null
-        private var activeNotifId: Int = 0
-        private var appRef: Context? = null
-        private var player: MediaPlayer? = null
-        private var vibrator: Vibrator? = null
-        private var wakeLock: PowerManager.WakeLock? = null
-        private var dndReceiver: BroadcastReceiver? = null
-        private var activityRef: WeakReference<Activity>? = null
-        private var activityItemId: String? = null
-
-        private val timeoutRunnable = Runnable {
-            val app: Context?
-            val id: String?
-            val notifId: Int
-            synchronized(lock) {
-                app = appRef
-                id = activeItemId
-                notifId = activeNotifId
-            }
-            if (app != null && id != null) silenceToQuiet(app, id, notifId)
-        }
-
-        private val envCheckRunnable = object : Runnable {
-            override fun run() {
-                val app: Context?
-                val id: String?
-                val notifId: Int
-                synchronized(lock) {
-                    app = appRef
-                    id = activeItemId
-                    notifId = activeNotifId
-                }
-                if (app == null || id == null) return
-                val env = readEnvironment(app)
-                if (KeptPlan.shouldDefer(env) || KeptPlan.shouldStayQuiet(env)) {
-                    silenceToQuiet(app, id, notifId)
-                } else {
-                    main.postDelayed(this, 1_000L)
-                }
-            }
-        }
-
-        fun attachActivity(activity: Activity, itemId: String?) {
-            synchronized(lock) {
-                activityRef = WeakReference(activity)
-                activityItemId = itemId
-            }
-        }
-
-        fun detachActivity(activity: Activity) {
-            synchronized(lock) {
-                if (activityRef?.get() === activity) {
-                    activityRef = null
-                    activityItemId = null
-                }
-            }
-        }
-
-        fun start(context: Context, itemId: String, notifId: Int) {
-            val app = context.applicationContext
-            main.post {
-                stopInternal(finishActivity = false)
-                val env = readEnvironment(app)
-                if (KeptPlan.shouldDefer(env) || KeptPlan.shouldStayQuiet(env)) return@post
-
-                synchronized(lock) {
-                    appRef = app
-                    activeItemId = itemId
-                    activeNotifId = notifId
-                }
-
-                // Short partial wakelock so the 60 s timeout fires reliably even with screen off.
-                runCatching {
-                    val pm = app.getSystemService(PowerManager::class.java)
-                    wakeLock = pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:plan_alarm")?.apply {
-                        setReferenceCounted(false)
-                        acquire(KeptPlan.ALARM_RING_DURATION_MS + 5_000L)
-                    }
-                }
-
-                // Register DND change listener so turning on Do Not Disturb silences immediately.
-                runCatching {
-                    val rx = object : BroadcastReceiver() {
-                        override fun onReceive(c: Context, intent: Intent) {
-                            val fresh = readEnvironment(app)
-                            if (KeptPlan.shouldStayQuiet(fresh) || KeptPlan.shouldDefer(fresh)) {
-                                silenceToQuiet(app, itemId, notifId)
-                            }
-                        }
-                    }
-                    ContextCompat.registerReceiver(
-                        app,
-                        rx,
-                        IntentFilter(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED),
-                        ContextCompat.RECEIVER_NOT_EXPORTED,
-                    )
-                    dndReceiver = rx
-                }
-
-                // Play alarm sound (only after confirming call, car, DND, and Payment mode are all clear).
-                val uri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
-                    ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-                if (uri != null) {
-                    runCatching {
-                        player = MediaPlayer().apply {
-                            setAudioAttributes(
-                                AudioAttributes.Builder()
-                                    .setUsage(AudioAttributes.USAGE_ALARM)
-                                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                                    .build(),
-                            )
-                            setDataSource(app, uri)
-                            isLooping = true
-                            setOnErrorListener { _, _, _ -> true }
-                            prepare()
-                            start()
-                        }
-                    }.onFailure {
-                        JarvisLog.w("GeminiCoachAlarms", "plan alarm sound failed for $itemId", it)
-                    }
-                }
-
-                // Start repeating vibration pattern.
-                runCatching {
-                    val vib = app.getSystemService(Vibrator::class.java)
-                    vibrator = vib
-                    if (vib != null) {
-                        val pattern = longArrayOf(0, 500, 300, 500, 600)
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                            vib.vibrate(VibrationEffect.createWaveform(pattern, 0))
-                        } else {
-                            @Suppress("DEPRECATION")
-                            vib.vibrate(pattern, 0)
-                        }
-                    }
-                }
-
-                main.postDelayed(timeoutRunnable, KeptPlan.ALARM_RING_DURATION_MS)
-                main.postDelayed(envCheckRunnable, 1_000L)
-            }
-        }
-
-        fun stopIfItem(context: Context, itemId: String) {
-            val matches = synchronized(lock) {
-                activeItemId == itemId || activityItemId == itemId
-            }
-            if (!matches) return
-            main.post {
-                val stillMatches = synchronized(lock) {
-                    activeItemId == itemId || activityItemId == itemId
-                }
-                if (stillMatches) stopInternal(finishActivity = true)
-            }
-        }
-
-        private fun stopInternal(finishActivity: Boolean) {
-            main.removeCallbacks(timeoutRunnable)
-            main.removeCallbacks(envCheckRunnable)
-            val app: Context?
-            val rx: BroadcastReceiver?
-            val act: Activity?
-            synchronized(lock) {
-                app = appRef
-                rx = dndReceiver
-                dndReceiver = null
-                act = if (finishActivity) activityRef?.get() else null
-                activeItemId = null
-                activeNotifId = 0
-                appRef = null
-            }
-            if (app != null && rx != null) {
-                runCatching { app.unregisterReceiver(rx) }
-            }
-            runCatching {
-                player?.let {
-                    runCatching { if (it.isPlaying) it.stop() }
-                    it.release()
-                }
-            }
-            player = null
-            runCatching { vibrator?.cancel() }
-            vibrator = null
-            runCatching {
-                wakeLock?.let { if (it.isHeld) it.release() }
-            }
-            wakeLock = null
-            if (act != null && !act.isFinishing) {
-                runCatching { act.finish() }
-            }
-        }
     }
 }

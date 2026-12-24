@@ -6,6 +6,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -170,6 +171,12 @@
             android:name=".VoiceChatService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
+
+        <!-- D-139 (145/40.99): Short foreground service that rings a "Must not miss" plan alarm for at most 60 s. -->
+        <service
+            android:name=".PlanAlarmService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
 
         <service
             android:name=".ActiveModeTileService"
