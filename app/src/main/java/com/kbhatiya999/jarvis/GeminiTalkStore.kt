@@ -548,7 +548,9 @@ object GeminiTalkController {
                 var datesKept = reuseKeptItem && existingPending.active && existingPending.datesKept
                 var keptItemId: String? = if (reuseKeptItem && existingPending.active) existingPending.keptItemId else null
                 if (words.isNotBlank() && !reuseKeptItem) {
-                    val existingFaint = PhoneFaint.list(app).firstOrNull {
+                    val allFaint = PhoneFaint.list(app)
+                    val hiddenFaintIds = allFaint.filter { it.state == Faint.State.NOT_DOING }.map { it.id }.toSet()
+                    val existingFaint = allFaint.firstOrNull {
                         KeptPlan.isCoachedSource(it.source) &&
                             it.state != Faint.State.NOT_DOING &&
                             KeptPlan.isDuplicatePlan(it.words, words)
@@ -557,9 +559,11 @@ object GeminiTalkController {
                         GeminiTalkStore.coachItems(app).firstOrNull { it.id == f.id }
                     }
                     val existingCoachFallback = if (existingCoachById == null) {
-                        val keptWords = PhoneFaint.list(app).associate { it.id to it.words }
+                        val keptWords = allFaint.associate { it.id to it.words }
                         GeminiTalkStore.coachItems(app).firstOrNull { item ->
-                            KeptPlan.isDuplicatePlan(keptWords[item.id] ?: item.title, words)
+                            item.id !in hiddenFaintIds &&
+                                item.answer != "not_doing" &&
+                                KeptPlan.isDuplicatePlan(keptWords[item.id] ?: item.title, words)
                         }
                     } else {
                         null
@@ -1086,10 +1090,13 @@ object GeminiTalkController {
         if (clean.isEmpty()) return null
         val now = System.currentTimeMillis()
         val dateLabel = selectedDateMs?.let { PhoneFaint.formatDateLabel(it) }
-        val saved = if (existingId != null) {
-            val wordsOk = PhoneFaint.fixWords(app, existingId, clean)
-            PhoneFaint.fixDate(app, existingId, selectedDateMs, dateLabel, syncAlarms = false)
-            if (wordsOk) PhoneFaint.list(app).firstOrNull { it.id == existingId } else null
+        val activeExistingId = existingId?.takeIf { id ->
+            PhoneFaint.list(app).any { it.id == id && it.state != Faint.State.NOT_DOING }
+        }
+        val saved = if (activeExistingId != null) {
+            val wordsOk = PhoneFaint.fixWords(app, activeExistingId, clean)
+            PhoneFaint.fixDate(app, activeExistingId, selectedDateMs, dateLabel, syncAlarms = false)
+            if (wordsOk) PhoneFaint.list(app).firstOrNull { it.id == activeExistingId } else null
         } else {
             PhoneFaint.keepPlan(
                 app,

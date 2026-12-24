@@ -832,3 +832,10 @@ After the second review: repeat taps compare the full kept words (not the first 
 10. **Cheap fixes:** `onKeptBroughtBack` clears stale `preNudgeAtMs` / `remindersAnnounced` / `needsConfirm` / `armError`; `PendingTalk.keptItemId` ties `VerdictCard`'s `KeepPlanBox` to the existing kept item (updating in place instead of creating a second one); `deleteKeptPlan`, `verdict`, and `verdictSetupNotice` clear `wordsKept`/`datesKept` once deleted so the card never says words are kept after deletion. Also replaced the redundant `updated ?: return` from `81476e5` with a typed `val updated: GeminiTalk.CoachItem`.
 - Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`. Zero model calls; no new tests; `ios/` untouched.
 - Not compiled, not tested.
+
+### 145/40.92 Do not match or save into hidden "Not doing it" items (D-136)
+
+- `GeminiTalkStore.startTalk`: excluded `PhoneFaint` items in `NOT_DOING` (and `answer == "not_doing"` coach entries) from `existingCoachFallback`, so repeated words keep a fresh visible item in **Plans** without reviving the old reminder.
+- `GeminiTalkStore.keepPlan`: when `existingId != null`, verifies the target item is not `NOT_DOING`; otherwise falls through to `PhoneFaint.keepPlan` (which already skips `NOT_DOING`) to create a fresh visible item.
+- `living/GeminiTalkUi.kt`: excluded `NOT_DOING` from `keptStillExists` and `existingPendingFaint` so `VerdictCard` never saves into a hidden item.
+- Not compiled, not tested.

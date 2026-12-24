@@ -105,7 +105,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     }
     val keptStillExists = remember(pending.keptItemId, faintRev) {
         val kid = pending.keptItemId
-        kid == null || PhoneFaint.list(context).any { it.id == kid }
+        kid == null || PhoneFaint.list(context).any { it.id == kid && it.state != Faint.State.NOT_DOING }
     }
     val wordsStillKept = pending.wordsKept && keptStillExists
     val datesStillKept = pending.datesKept && keptStillExists
@@ -406,7 +406,7 @@ private fun VerdictCard(
     }
     // Cheap fix: update the item already kept from this Gemini hand-off instead of creating a second one.
     val existingPendingFaint = remember(pendingKeptId, faintRev) {
-        pendingKeptId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id } }
+        pendingKeptId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id && it.state != Faint.State.NOT_DOING } }
     }
     val existingPendingCoach = remember(existingPendingFaint, talkRev) {
         existingPendingFaint?.let { f -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == f.id } }
