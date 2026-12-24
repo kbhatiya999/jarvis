@@ -38,6 +38,7 @@ internal class SetupUseCase(
     private val settings: MemorySettings,
     private val setupReads: SetupReadPort,
     private val settingsActionGraph: () -> GraphStore,
+    private val graphForConnection: (Neo4jConnection) -> GraphStore = { settingsActionGraph() },
     private val oauth: McpOAuth,
     private val freeTiers: FreeTierKit,
     private val chats: Chats,
@@ -443,6 +444,57 @@ internal class SetupUseCase(
             } catch (e: Exception) {
                 if (e is GraphException) noteGraphError(e)
                 done(null, e.message ?: e::class.simpleName)
+            }
+        }
+    }
+
+    /**
+     * 145/40.102 Tests a candidate password connection without overwriting saved settings on failure.
+     * On success, commits the login (including inferred MCP URL and auto-matched Aura database) and clears any draft.
+     */
+    fun testPasswordConnection(connection: Neo4jConnection, done: (MemorySchema.State?, String?, String?) -> Unit) {
+        launchScope().launch {
+            try {
+                var effectiveDb = connection.database.trim().ifBlank { "neo4j" }
+                val primary = connection.copy(url = connection.url.trim(), user = connection.user.trim(), database = effectiveDb)
+                val state = try {
+                    MemorySchema.state(graphForConnection(primary))
+                } catch (e: GraphException) {
+                    val user = primary.user
+                    val canTryUserDb = effectiveDb == "neo4j" &&
+                        user.isNotBlank() &&
+                        user != "neo4j" &&
+                        (e.message?.contains("Database does not exist", ignoreCase = true) == true || e.message?.contains("HTTP 404") == true)
+                    if (!canTryUserDb) throw e
+                    effectiveDb = user
+                    MemorySchema.state(graphForConnection(primary.copy(database = user)))
+                }
+                settings.neo4jUrl = primary.url
+                settings.neo4jUser = primary.user
+                settings.neo4jDatabase = effectiveDb
+                settings.neo4jPassword = primary.password
+                AuraCredentials.mcpUrlFor(primary.url)?.let { inferred ->
+                    if (settings.mcpUrl != inferred) settings.mcpUrl = inferred
+                }
+                settings.neo4jLoginDraft = null
+                settings.graphConnected = true
+                settings.graphReady = state.ready
+                settings.graphLayout = state.layout.name
+                if (state.layout == MemorySchema.Layout.JARVIS) {
+                    upgradeSchema()
+                    if (state.ready) {
+                        launchScope().launch {
+                            refreshWorkingSet()
+                            refreshCatalogueIfStale()
+                        }
+                    }
+                }
+                done(state, null, effectiveDb)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e is GraphException) noteGraphError(e)
+                done(null, e.message ?: e::class.simpleName, null)
             }
         }
     }

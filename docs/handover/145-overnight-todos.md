@@ -941,3 +941,19 @@ After the second review: repeat taps compare the full kept words (not the first 
   - Payment mode checks on Drive search (`Search Drive for file`, `Drive app`, `Drive web`) unchanged; no network calls added; never logs or displays file contents or the password elsewhere; no tests added, no removals, `ios/` untouched.
 - Updated `docs/ui-design/requirements.md`. Not compiled, not tested, no adb run.
 
+### 145/40.102 Encrypted login draft, real-world credentials parser, plain Save, and reachable Test/Set up
+
+- **Real-world parser (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AuraCredentials.kt`):**
+  - Replaced line-only `parseKeyValue` with a pure Kotlin stdlib scanner (`normalizeForParse`, `matchKeyAt`, `readValue`, `parseKeyValues`, iOS-safe) handling single-line joined pastes, extra spaces/prose around pairs, `export ` prefixes, `KEY: value` and `KEY=value`, Markdown backticks/bold/code fences (`` ``` `` / `~~~`), smart quotes, non-breaking/zero-width spaces, `NEO4J_URL`/`NEO4J_USER` aliases, and `AURA_INSTANCENAME` as a stop boundary.
+  - Quoted values (`"`/`'`) preserve `=`, `#`, `:`, spaces, and key-like substrings verbatim (respecting `\"`/`\'`/`\\` escapes). Unquoted values stop before the next key, `export KEY`, or code fence (including immediately at `valueStart` for empty values like `NEO4J_PASSWORD= NEO4J_DATABASE=x`). Aura header lines starting with `#` joined onto one line are still scanned; `# KEY=...` commented-out lines are skipped.
+  - Expanded `isPlaceholderPassword` for `placeholder`, common placeholder words/phrases (e.g. `your password`, `paste password`, `replace with`), repeated mask chars (`****`/`...`/`xxx`), `<...>`, and `[...]`/`(...)` containing placeholder hint words.
+  - Added `filledFieldNames()`, `missingFieldNames()`, and `fillSummaryMessage(...)` (box names only, never values).
+- **Encrypted draft & non-destructive test path (`MemorySettings.kt`, `AppChoices.kt`, `SetupUseCase.kt`, `Memory.kt`, `ScreenFacades.kt`, `MemoryScreenFacades.kt`):**
+  - Added `Neo4jLoginDraft` and `MemorySettings.neo4jLoginDraft` stored JSON-encoded under `platform.secrets["neo4j_login_draft"]` (same AES-GCM Keystore encryption as `neo4j_password` on Android, Keychain on iOS). Updating the draft never touches the working saved login, never calls `forgetGraphChecks()`, and never bumps `neo4jConfigured`.
+  - Added `testPasswordConnection(connection, done)` to test a candidate `Neo4jConnection` without overwriting saved settings on failure; on success, commits url/user/database/password/inferred MCP URL, clears the draft, and sets `graphConnected`/`graphReady`/`graphLayout` (plus schema upgrade and refresh).
+- **UI (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`):**
+  - Initializes all 4 boxes from `neo4jLoginDraft` (if present) else saved login (removed `remember(settings.neo4jDatabase)` key so `database` cannot reset unexpectedly). Persists the encrypted draft on every edit and fill.
+  - `fill(text)` writes all 4 boxes (clearing stale values from any earlier paste/file for missing keys) and reports filled and missing box names only.
+  - Every box stays editable after filling. Added plain content-sized **Save** (`AppButton`, works with any field filled, commits to `settings`, skips placeholder passwords, clears draft, says `"Saved, not tested yet."`). **Test the connection** and **Set up memory** stay reachable when fields are missing (say which box names are missing without calling `settings` or the network), and test the candidate connection before committing.
+- Updated `docs/ui-design/requirements.md`. Payment mode checks unchanged; no tests added, no removals, `ios/` untouched; not compiled, not tested, no adb run.
+

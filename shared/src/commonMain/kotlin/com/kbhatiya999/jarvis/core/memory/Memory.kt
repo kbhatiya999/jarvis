@@ -2801,6 +2801,8 @@ class Memory internal constructor(
     // ---- what the settings screen calls (each answers on the main thread)
 
     fun checkGraph(done: (MemorySchema.State?, String?) -> Unit): Unit = setupUseCase.checkGraph(done)
+    fun testPasswordConnection(connection: Neo4jConnection, done: (MemorySchema.State?, String?, String?) -> Unit): Unit =
+        setupUseCase.testPasswordConnection(connection, done)
 
     fun setUpGraph(done: (String) -> Unit): Unit = setupUseCase.setUpGraph(done)
 
@@ -3584,6 +3586,7 @@ class Memory internal constructor(
             settings = settings,
             setupReads = setupReads,
             settingsActionGraph = { settingsActionGraph() },
+            graphForConnection = { conn -> graphOverride ?: Neo4jClient(http) { conn } },
             oauth = oauth,
             freeTiers = freeTiers,
             chats = jarvis.chats,

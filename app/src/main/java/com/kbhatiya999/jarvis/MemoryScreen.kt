@@ -507,14 +507,20 @@ private fun writeTextToUri(context: android.content.Context, uri: android.net.Ur
 @Composable
 private fun PasswordBlock(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.choices.live()
-    var url by remember { mutableStateOf(settings.neo4jUrl) }
-    var user by remember { mutableStateOf(settings.neo4jUser) }
-    var password by remember { mutableStateOf(settings.neo4jPassword) }
-    var database by remember(settings.neo4jDatabase) { mutableStateOf(settings.neo4jDatabase) }
+    val setup = vm.jarvis.app.setup
+    val initialDraft = remember { settings.neo4jLoginDraft }
+    var url by remember { mutableStateOf(initialDraft?.url ?: settings.neo4jUrl) }
+    var user by remember { mutableStateOf(initialDraft?.user ?: settings.neo4jUser) }
+    var password by remember { mutableStateOf(initialDraft?.password ?: settings.neo4jPassword) }
+    var database by remember { mutableStateOf(initialDraft?.database ?: settings.neo4jDatabase) }
+    var hasDraft by remember { mutableStateOf(initialDraft != null) }
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var filled by remember { mutableStateOf<String?>(null) }
     var filledTone by remember { mutableStateOf(FilledTone.Muted) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var testResultTone by remember { mutableStateOf(FilledTone.Muted) }
+    var testBusy by remember { mutableStateOf(false) }
     var rememberedUri by remember { mutableStateOf(loadRememberedCredUri(context)) }
     var loadedUri by remember { mutableStateOf<android.net.Uri?>(null) }
     var loadedFileText by remember { mutableStateOf<String?>(null) }
@@ -527,11 +533,20 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var saveFileFailed by remember { mutableStateOf(false) }
     var askSave by remember { mutableStateOf(false) }
 
+    fun persistDraft(u: String = url, usr: String = user, pw: String = password, db: String = database) {
+        val draft = com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft(u, usr, pw, db)
+        settings.neo4jLoginDraft = draft.takeUnless { it.isEmpty }
+        hasDraft = !draft.isEmpty
+    }
+
     LaunchedEffect(focusPasswordTick) {
         if (focusPasswordTick > 0) runCatching { passwordFocus.requestFocus() }
     }
 
-    /** 105/1.1, 145/40.101: fills the form from the text of Aura's credentials file. Values are never shown or logged. */
+    /**
+     * 105/1.1, 145/40.101, 145/40.102: fills all 4 boxes from Aura's credentials file or paste (clearing stale
+     * values from any earlier paste/file), saves the encrypted draft immediately, and reports box names only.
+     */
     fun fill(text: String?): CredFormValues? {
         val c = text?.let { com.kbhatiya999.jarvis.core.memory.AuraCredentials.parse(it) }
         if (text == null || c == null) {
@@ -540,20 +555,26 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             return null
         }
         val placeholderPassword = com.kbhatiya999.jarvis.core.memory.AuraCredentials.hasPlaceholderPassword(text)
-        c.url?.let { url = it }
-        c.user?.let { user = it }
-        c.database?.let { database = it }
-        if (placeholderPassword) {
-            password = ""
-            filled = "The password in your file is a placeholder. Type the real one here."
-            filledTone = FilledTone.Warn
-            focusPasswordTick++
-        } else {
-            c.password?.let { password = it }
-            filled = if (c.usable) "Filled in from the text. Tap Test the connection." else "Only part of the details were there. Fill in the rest."
-            filledTone = if (c.usable) FilledTone.Ok else FilledTone.Muted
+        val newUrl = c.url.orEmpty()
+        val newUser = c.user.orEmpty()
+        val newPassword = if (placeholderPassword) "" else c.password.orEmpty()
+        val newDatabase = c.database.orEmpty()
+        url = newUrl
+        user = newUser
+        password = newPassword
+        database = newDatabase
+        persistDraft(newUrl, newUser, newPassword, newDatabase)
+        val filledNames = c.filledFieldNames()
+        val missingNames = c.missingFieldNames()
+        filled = com.kbhatiya999.jarvis.core.memory.AuraCredentials.fillSummaryMessage(filledNames, missingNames, placeholderPassword)
+        filledTone = when {
+            placeholderPassword -> FilledTone.Warn
+            missingNames.isEmpty() -> FilledTone.Ok
+            else -> FilledTone.Muted
         }
-        return CredFormValues(url, user, password, database)
+        if (placeholderPassword) focusPasswordTick++
+        testResult = null
+        return CredFormValues(newUrl, newUser, newPassword, newDatabase)
     }
 
     fun loadFromUri(uri: android.net.Uri, fromSaved: Boolean, fallbackPicker: () -> Unit) {
@@ -704,14 +725,30 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         AppButton("Save a copy", ButtonKind.Primary, enabled = !savingFile, compact = true) { askSave = true }
     }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
-    OutlinedTextField(url, { url = it }, label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
+    if (hasDraft) {
+        Note("Keeping your draft encrypted on this phone. Your saved login stays unchanged until you tap Save or Test succeeds.", LocalLook.current.amber)
+    }
+    OutlinedTextField(
+        url, { url = it; persistDraft(u = it) },
+        label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") },
+        singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(),
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        OutlinedTextField(user, { user = it }, label = { Text("User") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
-        OutlinedTextField(database, { database = it }, label = { Text("Database") }, singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f))
+        OutlinedTextField(
+            user, { user = it; persistDraft(usr = it) },
+            label = { Text("User") }, singleLine = true,
+            colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f),
+        )
+        OutlinedTextField(
+            database, { database = it; persistDraft(db = it) },
+            label = { Text("Database") }, singleLine = true,
+            colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f),
+        )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
-            password, { password = it }, label = { Text("Password") }, singleLine = true,
+            password, { password = it; persistDraft(pw = it) },
+            label = { Text("Password") }, singleLine = true,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp),
             modifier = Modifier.weight(1f).focusRequester(passwordFocus),
@@ -721,10 +758,127 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     // 105/1.2 The connector address is never asked for: it follows from the database address (same Aura instance id).
     val inferredMcp = com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(url)
     inferredMcp?.let { Note("Gemini connector address, worked out from the database address: $it") }
-    CheckAndSetUp(vm, canRun = url.isNotBlank() && passwordValid) {
-        settings.neo4jUrl = url; settings.neo4jUser = user; settings.neo4jPassword = password; settings.neo4jDatabase = database
-        if (inferredMcp != null && settings.mcpUrl != inferredMcp) settings.mcpUrl = inferredMcp
+    val anyFieldFilled = url.isNotBlank() || user.isNotBlank() || password.isNotEmpty() || database.isNotBlank()
+    fun missingForTest(): List<String> = buildList {
+        if (url.isBlank()) add("Address")
+        if (user.isBlank()) add("User")
+        if (!passwordValid) add("Password")
     }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        AppButton("Save", ButtonKind.Secondary, enabled = !testBusy && anyFieldFilled, compact = true) {
+            val cleanPassword = if (passwordValid) password else ""
+            val trimmedUrl = url.trim()
+            val trimmedUser = user.trim()
+            val trimmedDb = database.trim()
+            settings.neo4jUrl = trimmedUrl
+            settings.neo4jUser = trimmedUser
+            settings.neo4jDatabase = trimmedDb
+            settings.neo4jPassword = cleanPassword
+            if (inferredMcp != null && settings.mcpUrl != inferredMcp) settings.mcpUrl = inferredMcp
+            settings.neo4jLoginDraft = null
+            hasDraft = false
+            val missing = com.kbhatiya999.jarvis.core.memory.AuraCredentials(
+                trimmedUrl.ifBlank { null },
+                trimmedUser.ifBlank { null },
+                cleanPassword.ifEmpty { null },
+                trimmedDb.ifBlank { null },
+            ).missingFieldNames()
+            testResultTone = if (missing.isEmpty()) FilledTone.Ok else FilledTone.Warn
+            testResult = buildString {
+                append("Saved, not tested yet.")
+                if (missing.isNotEmpty()) append(" Still missing: ${missing.joinToString(", ")}.")
+                if (password.isNotEmpty() && !passwordValid) append(" Placeholder password was not saved.")
+            }
+        }
+        AppButton("Test the connection", ButtonKind.Primary, enabled = !testBusy, compact = true) {
+            val missing = missingForTest()
+            if (missing.isNotEmpty()) {
+                testResultTone = FilledTone.Warn
+                testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before testing."
+                if ("Password" in missing) focusPasswordTick++
+                return@AppButton
+            }
+            val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
+                url.trim(),
+                user.trim(),
+                password,
+                database.trim().ifBlank { "neo4j" },
+            )
+            testBusy = true
+            testResultTone = FilledTone.Muted
+            testResult = "Connecting…"
+            setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
+                testBusy = false
+                if (error == null) {
+                    if (effectiveDb != null) database = effectiveDb
+                    hasDraft = false
+                }
+                testResultTone = when {
+                    error != null || state == null -> FilledTone.Error
+                    state.ready -> FilledTone.Ok
+                    state.foreign -> FilledTone.Warn
+                    else -> FilledTone.Muted
+                }
+                testResult = when {
+                    error != null -> "Failed: $error"
+                    state == null -> "Failed."
+                    state.ready -> "Connected. Memory is set up (${state.nodes} nodes)."
+                    state.foreign -> FOREIGN_MESSAGE.format(state.nodes)
+                    else -> "Connected. The database is empty: tap Set up memory."
+                }
+            }
+        }
+        AppButton("Set up memory", ButtonKind.Done, enabled = !testBusy, compact = true) {
+            val missing = missingForTest()
+            if (missing.isNotEmpty()) {
+                testResultTone = FilledTone.Warn
+                testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before setting up."
+                if ("Password" in missing) focusPasswordTick++
+                return@AppButton
+            }
+            val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
+                url.trim(),
+                user.trim(),
+                password,
+                database.trim().ifBlank { "neo4j" },
+            )
+            testBusy = true
+            testResultTone = FilledTone.Muted
+            testResult = "Checking…"
+            setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
+                if (error != null) {
+                    testBusy = false
+                    testResultTone = FilledTone.Error
+                    testResult = "Failed: $error"
+                } else {
+                    if (effectiveDb != null) database = effectiveDb
+                    hasDraft = false
+                    if (state != null && state.foreign) {
+                        testBusy = false
+                        testResultTone = FilledTone.Warn
+                        testResult = FOREIGN_MESSAGE.format(state.nodes)
+                    } else {
+                        setup.setUpGraph { msg ->
+                            testBusy = false
+                            testResultTone = if (msg.startsWith("Failed") || msg.startsWith("Setup stopped")) FilledTone.Error else FilledTone.Ok
+                            testResult = msg
+                        }
+                    }
+                }
+            }
+        }
+    }
+    testResult?.let {
+        val look = LocalLook.current
+        val msgColor = when (testResultTone) {
+            FilledTone.Ok -> look.go
+            FilledTone.Warn -> look.amber
+            FilledTone.Error -> look.red
+            FilledTone.Muted -> look.muted
+        }
+        Text(it, fontSize = 13.sp, color = msgColor)
+    }
+    Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
     // 105/1.2, 145/40.101 Rewrite the remembered file in place when changed, or save a copy (e.g. Google Drive via the system picker).
     val currentSnapshot = CredFormValues(url, user, password, database)
     val fileChanged = loadedUri != null && loadedFileText != null && loadedSnapshot != null && currentSnapshot != loadedSnapshot
