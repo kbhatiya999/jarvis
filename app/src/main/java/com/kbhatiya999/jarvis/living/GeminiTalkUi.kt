@@ -49,10 +49,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     val preferred = remember(rev) { GeminiTalkStore.preferredChannel(context) }
     val pending = remember(rev) { GeminiTalkStore.pending(context) }
     val verdict = remember(rev, pending) { GeminiTalkController.verdict(context) }
+    var showPicker by remember { mutableStateOf(false) }
     val appInstalled = remember(rev, showPicker) { GeminiHandOff.installed(context) }
 
     var showSignedOutChoice by remember { mutableStateOf(false) }
-    var showPicker by remember { mutableStateOf(false) }
     var launchNotice by remember { mutableStateOf<String?>(null) }
     var showAllCards by remember { mutableStateOf(false) }
     var pickingForId by remember { mutableStateOf<String?>(null) }
