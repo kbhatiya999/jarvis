@@ -21,6 +21,9 @@ if [ -z "$serial" ]; then
   avd="${1:-$(cat .tilt-inputs/emu-avd 2>/dev/null || true)}"
   [ -n "$avd" ] || avd="$("$EMULATOR" -list-avds | head -1 || true)"
   [ -n "$avd" ] || { echo "No AVD found. Create one first (e.g. via avdmanager or Android Studio)." >&2; exit 1; }
+  # Use the Mac's own name servers first: some networks block outside ones such as 8.8.8.8.
+  host_dns="$(scutil --dns 2>/dev/null | awk '/nameserver\[[0-9]+\]/ && $3 ~ /^[0-9.]+$/ && !seen[$3]++ {print $3}' | head -2 | paste -sd, - || true)"
+  EMU_DNS="${EMU_DNS:-${host_dns:-8.8.8.8,1.1.1.1}}"
   echo "Booting AVD: $avd (gpu=${EMU_GPU:-swiftshader_indirect}, dns=${EMU_DNS:-8.8.8.8,1.1.1.1})"
   mkdir -p .tilt-inputs/logs
   emu_args=(-avd "$avd" -gpu "${EMU_GPU:-swiftshader_indirect}" -dns-server "${EMU_DNS:-8.8.8.8,1.1.1.1}" -no-snapshot-load -no-snapshot-save)
