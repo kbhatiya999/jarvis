@@ -927,3 +927,54 @@ After the second review: repeat taps compare the full kept words (not the first 
 
 - `FullScreenPersonaAlertActivity` now provides `LocalLook` (`LivingLook.plain()`). Without it the buttons took the dark look, so **Stop reminder** was white on the white screen (seen on the emulator).
 
+### 145/40.101 Remember, edit in place, and unmask Aura credentials file on Memory login
+
+- **Pure helpers (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AuraCredentials.kt`):**
+  - Added `isPlaceholderPassword(raw)` (blank, contains `REDACTED` ignoring case, or wrapped like `<password>`) and `hasPlaceholderPassword(text)`. Pure Kotlin stdlib only (iOS-safe); never logs or echoes values.
+  - Updated `AuraCredentials.parse` and `AuraCredentials.usable` so empty or placeholder passwords become `null` and are never treated as passwords (while still recognizing files that contain a `NEO4J_PASSWORD=` line).
+  - Added `rewriteFileText(original, updated)` to update only `NEO4J_URI`, `NEO4J_USERNAME`, `NEO4J_PASSWORD`, and `NEO4J_DATABASE` in place while preserving comments, blank lines, unknown keys (e.g. `AURA_INSTANCEID`), BOM, spacing around `=`, and `\n`/`\r\n` endings; appends missing non-blank known fields.
+- **UI & SAF persistence (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`):**
+  - Remembers the content URI in private `SharedPreferences` (`jarvis_memory_file` / `credentials_uri`) after **Choose the .txt file** (when parsed as Aura credentials) or **Save a copy** (when written), taking persistable read+write permission with read-only fallback. Shows content-sized **Open my saved file** (`AppButton`) to reload without a picker; if it no longer opens, clears it, says so plainly, and falls back to the picker.
+  - Tracks the loaded file text and form snapshot (up to `MAX_CRED_FILE_CHARS = 20_000` so larger files are never truncated on rewrite). When changed, shows **Save changes to the file**, which after a plain confirm dialog (noting it holds the database password in plain text) rewrites that file in place (`openOutputStream(uri, "wt")`, checking non-null stream). On write failure (read-only provider), says so plainly and shows **Save a copy**. **Save a copy** rewrites against `loadedFileText` when present so extra lines are preserved.
+  - On empty/placeholder password, clears and focuses the Password box (`FocusRequester` + `LaunchedEffect`) and shows `"The password in your file is a placeholder. Type the real one here."`; disables **Test the connection**, **Set up memory**, **Save changes to the file**, and **Save a copy** while the password is empty or a placeholder.
+  - Added a content-sized **Show** / **Hide** `AppButton` beside the Password box (hidden by default).
+  - Payment mode checks on Drive search (`Search Drive for file`, `Drive app`, `Drive web`) unchanged; no network calls added; never logs or displays file contents or the password elsewhere; no tests added, no removals, `ios/` untouched.
+- Updated `docs/ui-design/requirements.md`. Not compiled, not tested, no adb run.
+
+### 145/40.102 Encrypted login draft, real-world credentials parser, plain Save, and reachable Test/Set up
+
+- **Real-world parser (`shared/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory/AuraCredentials.kt`):**
+  - Replaced line-only `parseKeyValue` with a pure Kotlin stdlib scanner (`normalizeForParse`, `matchKeyAt`, `readValue`, `parseKeyValues`, iOS-safe) handling single-line joined pastes, extra spaces/prose around pairs, `export ` prefixes, `KEY: value` and `KEY=value`, Markdown backticks/bold/code fences (`` ``` `` / `~~~`), smart quotes, non-breaking/zero-width spaces, `NEO4J_URL`/`NEO4J_USER` aliases, and `AURA_INSTANCENAME` as a stop boundary.
+  - Quoted values (`"`/`'`) preserve `=`, `#`, `:`, spaces, and key-like substrings verbatim (respecting `\"`/`\'`/`\\` escapes). Unquoted values stop before the next key, `export KEY`, or code fence (including immediately at `valueStart` for empty values like `NEO4J_PASSWORD= NEO4J_DATABASE=x`). Aura header lines starting with `#` joined onto one line are still scanned; `# KEY=...` commented-out lines are skipped.
+  - Expanded `isPlaceholderPassword` for `placeholder`, common placeholder words/phrases (e.g. `your password`, `paste password`, `replace with`), repeated mask chars (`****`/`...`/`xxx`), `<...>`, and `[...]`/`(...)` containing placeholder hint words.
+  - Added `filledFieldNames()`, `missingFieldNames()`, and `fillSummaryMessage(...)` (box names only, never values).
+- **Encrypted draft & non-destructive test path (`MemorySettings.kt`, `AppChoices.kt`, `SetupUseCase.kt`, `Memory.kt`, `ScreenFacades.kt`, `MemoryScreenFacades.kt`):**
+  - Added `Neo4jLoginDraft` and `MemorySettings.neo4jLoginDraft` stored JSON-encoded under `platform.secrets["neo4j_login_draft"]` (same AES-GCM Keystore encryption as `neo4j_password` on Android, Keychain on iOS). Updating the draft never touches the working saved login, never calls `forgetGraphChecks()`, and never bumps `neo4jConfigured`.
+  - Added `testPasswordConnection(connection, done)` to test a candidate `Neo4jConnection` without overwriting saved settings on failure; on success, commits url/user/database/password/inferred MCP URL, clears the draft, and sets `graphConnected`/`graphReady`/`graphLayout` (plus schema upgrade and refresh).
+- **UI (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`):**
+  - Initializes all 4 boxes from `neo4jLoginDraft` (if present) else saved login (removed `remember(settings.neo4jDatabase)` key so `database` cannot reset unexpectedly). Persists the encrypted draft on every edit and fill.
+  - `fill(text)` writes all 4 boxes (clearing stale values from any earlier paste/file for missing keys) and reports filled and missing box names only.
+  - Every box stays editable after filling. Added plain content-sized **Save** (`AppButton`, works with any field filled, commits to `settings`, skips placeholder passwords, clears draft, says `"Saved, not tested yet."`). **Test the connection** and **Set up memory** stay reachable when fields are missing (say which box names are missing without calling `settings` or the network), and test the candidate connection before committing.
+- Updated `docs/ui-design/requirements.md`. Payment mode checks unchanged; no tests added, no removals, `ios/` untouched; not compiled, not tested, no adb run.
+
+### 145/40.103 Review fixes for credentials file editing, draft saving, and parser priority
+
+1. **Non-erasing Save (`MemoryScreen.kt`):** **Save** writes only non-blank fields (and only a non-placeholder password), leaving any previously saved value untouched; reports kept saved names and remaining missing names (never values). Rejects a Save with only a placeholder password.
+2. **Safe in-place rewrite (`AuraCredentials.kt`, `MemoryScreen.kt`):** Added `RewriteResult` (`Safe`/`Unsafe`) and `tryRewriteFileText(original, updated)`. In-place rewrite is allowed only when every editable key sits alone on a clean `KEY=value` line (no duplicates, no prose/markdown/joined lines, no newline injection, no placeholder password), quotes values containing special chars for exact round-tripping, appends missing keys only in that clean case, and verifies that `parse(rewritten)` matches the form values with every other line preserved identically. Otherwise **Save changes to the file** is hidden, **Save a copy** is offered, and the plain reason is shown. `rewriteFileText` now returns `String?` only when safe.
+3. **File link persists across leaving screen + replace confirm (`MemoryScreen.kt`):** Added in-process `CredFileSession` (never logged/displayed) so **Save changes to the file** keeps working after leaving and returning, plus a quiet `LaunchedEffect(rememberedUri)` re-attach after app restart without overwriting the typed draft. **Open my saved file** asks **Replace your draft?** before overwriting a differing typed draft.
+4. **Targeted URI forgetting (`MemoryScreen.kt`):** Added `ReadUriResult` (`Ok`/`Lost`/`Failed`). The remembered URI is cleared and falls back to the picker only on `SecurityException` or `FileNotFoundException`; other read failures keep the saved link and say so plainly.
+5. **Parser priority (`AuraCredentials.kt`):** `parseKeyValues` ranks matches (`TIER_LINE_START = 3` > `TIER_PROSE = 2` > `TIER_COMMENT = 1`) so commented-out or prose mentions never overwrite a real line starting with the key. Still handles single-line joined Aura headers when no real line exists.
+6. **Password keyboard (`MemoryScreen.kt`):** Password field sets `KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false)` in both hidden and shown states.
+7. **Failed `"wt"` write recovery (`MemoryScreen.kt`):** Added `WriteUriResult` (`Ok`/`NotOpened`/`FailedAfterOpen`). On `FailedAfterOpen`, warns plainly that the file may be incomplete; preserves the full original in `loadedFileText` / `CredFileSession` and keeps **Save a copy** available even if a field is incomplete.
+8. **Debounced off-main draft encryption (`MemoryScreen.kt`):** Draft encryption runs on `draftIoScope` (`Dispatchers.IO`) after a 400 ms debounce while typing, guarded by `draftSeq` and `draftWriteLock` so old writes never overwrite newer edits or a Save/Test clear; `DisposableEffect` flushes any dirty draft off-main on leaving the screen, and `fill` flushes off-main right away.
+- Also removed the stale `parseKeyValue` mention from `145/40.101`.
+- Updated `docs/ui-design/requirements.md`. Payment mode checks unchanged; no tests added, no removals, `ios/` untouched; not compiled, not tested, no adb run.
+
+### 145/40.104 Fix RewriteResult nesting, pre-write re-read, blank rewrite guard, and real-password priority
+
+- Moved `RewriteResult` out of `AuraCredentials.Companion` into `AuraCredentials` so `AuraCredentials.RewriteResult` resolves (`AuraCredentials.kt`).
+- **(a)** **Save changes to the file** re-reads `targetUri` on `Dispatchers.IO` before writing and refuses plainly (leaving the file untouched) if the read fails or the text changed since loading (`MemoryScreen.kt`).
+- **(b)** `tryRewriteFileText` and `MemoryScreen.kt` map blank `url`/`user`/`database` (and empty `password`) to `null` so blank boxes never write empty `NEO4J_URI=` / `NEO4J_USERNAME=` / `NEO4J_DATABASE=` lines (`AuraCredentials.kt`, `MemoryScreen.kt`).
+- **(c)** In `parseKeyValues`, a placeholder or blank `NEO4J_PASSWORD` never outranks a real one, regardless of tier (`AuraCredentials.kt`).
+- Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested.
+

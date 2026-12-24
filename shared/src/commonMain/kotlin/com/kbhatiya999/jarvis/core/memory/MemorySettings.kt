@@ -33,6 +33,16 @@ enum class MemoryState { NO_LOGIN, UNTESTED, NOT_SET_UP, READY }
 /** A request that could not run now (offline, no key, quota); retried when the app opens. */
 data class DeferredRequest(val request: String, val source: Source, val at: Long)
 
+/** Unsaved/untested Neo4j login form draft, kept encrypted separately from the working saved login (145/40.102). */
+data class Neo4jLoginDraft(
+    val url: String = "",
+    val user: String = "",
+    val password: String = "",
+    val database: String = "",
+) {
+    val isEmpty: Boolean get() = url.isEmpty() && user.isEmpty() && password.isEmpty() && database.isEmpty()
+}
+
 /**
  * Settings of the memory feature (03-android-thin-client.md 8 and 9). Choices (toggle, ticked models, custom model names) are plain
  * preferences; the Neo4j password and the provider keys are secrets. The Gemini key is the app's existing one.
@@ -116,6 +126,36 @@ class MemorySettings(
     var neo4jPassword: String
         get() = platform.secrets.get("neo4j_password").orEmpty()
         set(v) { platform.secrets.set("neo4j_password", v.ifEmpty { null }); forgetGraphChecks(); bump() }
+
+    /**
+     * 145/40.102 Encrypted form draft for the database password screen. Never touches the working saved login
+     * or calls [forgetGraphChecks], so leaving the screen keeps what was typed/pasted without flipping sign-in state.
+     */
+    var neo4jLoginDraft: Neo4jLoginDraft?
+        get() {
+            val raw = platform.secrets.get("neo4j_login_draft") ?: return null
+            val obj = parseJson(raw) as? JsonObject ?: return null
+            val draft = Neo4jLoginDraft(
+                url = obj.str("url").orEmpty(),
+                user = obj.str("user").orEmpty(),
+                password = obj.str("password").orEmpty(),
+                database = obj.str("database").orEmpty(),
+            )
+            return draft.takeUnless { it.isEmpty }
+        }
+        set(v) {
+            if (v == null || v.isEmpty) {
+                platform.secrets.set("neo4j_login_draft", null)
+            } else {
+                val json = buildJsonObject {
+                    put("url", v.url)
+                    put("user", v.user)
+                    put("password", v.password)
+                    put("database", v.database)
+                }.toString()
+                platform.secrets.set("neo4j_login_draft", json)
+            }
+        }
 
     // What the last check of the database found. A new address or login makes both stale.
     /** The last "Save and test" reached the database with this login. */

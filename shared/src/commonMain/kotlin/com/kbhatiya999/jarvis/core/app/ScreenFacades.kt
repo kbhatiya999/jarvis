@@ -30,6 +30,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.MemoryErase
 import com.kbhatiya999.jarvis.core.memory.OutboxShadow
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
+import com.kbhatiya999.jarvis.core.memory.Neo4jConnection
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.QueueView
 import com.kbhatiya999.jarvis.core.memory.Memory.RantUiState
@@ -251,6 +252,7 @@ interface SetupFacade {
     val workingSet: Watchable<WorkingSet?>
     fun currentWorkingSet(): WorkingSet?
     fun checkGraph(done: (MemorySchema.State?, String?) -> Unit)
+    fun testPasswordConnection(connection: Neo4jConnection, done: (MemorySchema.State?, String?, String?) -> Unit)
     fun setUpGraph(done: (String) -> Unit)
     fun startSignIn(done: (url: String?, error: String?) -> Unit)
     fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit)

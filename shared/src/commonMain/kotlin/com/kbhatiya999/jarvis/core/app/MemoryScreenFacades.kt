@@ -31,6 +31,7 @@ import com.kbhatiya999.jarvis.core.memory.Memory
 import com.kbhatiya999.jarvis.core.memory.OutboxShadow
 import com.kbhatiya999.jarvis.core.memory.MemoryErase
 import com.kbhatiya999.jarvis.core.memory.MemorySchema
+import com.kbhatiya999.jarvis.core.memory.Neo4jConnection
 import com.kbhatiya999.jarvis.core.memory.NowPicker
 import com.kbhatiya999.jarvis.core.memory.QueueView
 import com.kbhatiya999.jarvis.core.memory.Memory.RantUiState
@@ -274,6 +275,8 @@ internal class MemorySetupFacade(private val memory: Memory) : SetupFacade {
     override val workingSet: Watchable<WorkingSet?> get() = memory.workingSet
     override fun currentWorkingSet(): WorkingSet? = memory.currentWorkingSet()
     override fun checkGraph(done: (MemorySchema.State?, String?) -> Unit) = memory.checkGraph(done)
+    override fun testPasswordConnection(connection: Neo4jConnection, done: (MemorySchema.State?, String?, String?) -> Unit) =
+        memory.testPasswordConnection(connection, done)
     override fun setUpGraph(done: (String) -> Unit) = memory.setUpGraph(done)
     override fun startSignIn(done: (url: String?, error: String?) -> Unit) = memory.startSignIn(done)
     override fun verifyMcp(rawUrl: String, done: (ok: String?, error: String?) -> Unit) = memory.verifyMcp(rawUrl, done)
