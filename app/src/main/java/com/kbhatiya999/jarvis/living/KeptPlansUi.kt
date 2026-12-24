@@ -56,12 +56,13 @@ internal fun KeepPlanBox(
     var reminderEdited by remember(existingId) { mutableStateOf(false) }
     var selectedChoice by remember(existingId) { mutableStateOf(KeptPlan.ReminderChoice.NONE) }
     var confirmCancel by remember(existingId) { mutableStateOf(false) }
+    var refreshTick by remember(existingId) { mutableStateOf(0) }
     var error by remember(existingId) { mutableStateOf<String?>(null) }
 
     val now = System.currentTimeMillis()
     val hasWords = words.trim().isNotEmpty()
     val parsedDates = remember(words) { PhoneFaint.parseAllDates(words) }
-    val futureDates = remember(parsedDates, now / 60_000L) { parsedDates.filter { it.first > now } }
+    val futureDates = remember(parsedDates, now / 60_000L, refreshTick) { parsedDates.filter { it.first > now } }
     val keepStoredDate = existingId != null && !dateEdited && initialDateMs != null
     val activeDateMs: Long? = when {
         keepStoredDate -> initialDateMs
@@ -73,11 +74,12 @@ internal fun KeepPlanBox(
         else -> parsedDates.firstOrNull { it.first == activeDateMs }?.second ?: activeDateMs?.let { PhoneFaint.formatDateLabel(it) }
     }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
-    val remindOptions = remember(activeDateMs, now / 60_000L) {
+    val remindOptions = remember(activeDateMs, now / 60_000L, refreshTick) {
         KeptPlan.reminderOptions(activeDateMs, now, adjustQuiet)
     }
     val dayBeforeMs = remindOptions.dayBeforeMs
     val atTimeMs = remindOptions.atTimeMs
+    val atTimeAfterDue = remindOptions.atTimeAfterDue
     val dayBeforeLabel = remember(dayBeforeMs) { dayBeforeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
     val atTimeLabel = remember(atTimeMs) { atTimeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
     val chosenRemindMs: Long? = when (selectedChoice) {
@@ -169,18 +171,24 @@ internal fun KeepPlanBox(
                     LivingButton("Remind me $dayBeforeLabel") {
                         reminderEdited = true
                         selectedChoice = KeptPlan.ReminderChoice.DAY_BEFORE
+                        error = null
                     }
                 }
                 if (atTimeMs != null && atTimeLabel != null && (initialRemindAtMs == null || atTimeMs / 60_000L != initialRemindAtMs / 60_000L)) {
-                    LivingButton("Remind me at $atTimeLabel") {
+                    LivingButton(if (atTimeAfterDue) "Remind $atTimeLabel (after)" else "Remind me at $atTimeLabel") {
                         reminderEdited = true
                         selectedChoice = KeptPlan.ReminderChoice.AT_TIME
+                        error = null
                     }
                 }
                 LivingButton("Turn off reminder") {
                     reminderEdited = true
                     selectedChoice = KeptPlan.ReminderChoice.NONE
+                    error = null
                 }
+            }
+            if (atTimeAfterDue && atTimeLabel != null) {
+                Text("$atTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
             }
         } else if (remindOptions.hasAny) {
             LivingButtons {
@@ -194,20 +202,31 @@ internal fun KeepPlanBox(
                     ) {
                         reminderEdited = true
                         selectedChoice = if (picked) KeptPlan.ReminderChoice.NONE else KeptPlan.ReminderChoice.DAY_BEFORE
+                        error = null
                     }
                 }
                 if (atTimeMs != null && atTimeLabel != null) {
                     val picked = selectedChoice == KeptPlan.ReminderChoice.AT_TIME
+                    val chipText = when {
+                        picked && atTimeAfterDue -> "Will remind $atTimeLabel (after)"
+                        picked -> "Will remind at $atTimeLabel"
+                        atTimeAfterDue -> "Remind $atTimeLabel (after)"
+                        else -> "Remind me at $atTimeLabel"
+                    }
                     LivingButton(
-                        label = if (picked) "Will remind at $atTimeLabel" else "Remind me at $atTimeLabel",
+                        label = chipText,
                         primary = false,
                         tone = if (picked) LivingTone.GO else LivingTone.NEUTRAL,
                         icon = if (picked) "\u2713" else null,
                     ) {
                         reminderEdited = true
                         selectedChoice = if (picked) KeptPlan.ReminderChoice.NONE else KeptPlan.ReminderChoice.AT_TIME
+                        error = null
                     }
                 }
+            }
+            if (atTimeAfterDue && atTimeLabel != null) {
+                Text("$atTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
             }
             Text(
                 if (selectedChoice == KeptPlan.ReminderChoice.NONE) "No reminder unless you tap one."
@@ -239,6 +258,20 @@ internal fun KeepPlanBox(
                         return@LivingButton
                     }
                     val tapNow = System.currentTimeMillis()
+                    if (!preservingStoredReminder && reminderEdited && selectedChoice != KeptPlan.ReminderChoice.NONE) {
+                        val pickedMs = chosenRemindMs
+                        if (pickedMs == null || pickedMs <= tapNow) {
+                            selectedChoice = KeptPlan.ReminderChoice.NONE
+                            if (existingId != null && initialReminderScheduled) {
+                                reminderEdited = false
+                                error = "That time has passed. Your existing reminder is unchanged."
+                            } else {
+                                error = "That time has passed. Pick another option or tap $saveLabel again for no reminder."
+                            }
+                            refreshTick++
+                            return@LivingButton
+                        }
+                    }
                     val freshRemindMs = chosenRemindMs?.takeIf { it > tapNow }
                     val mode = when {
                         preservingStoredReminder -> GeminiTalkController.ReminderMode.KEEP
@@ -297,6 +330,7 @@ internal fun KeptPlanRow(
     var editing by remember(item.id) { mutableStateOf(false) }
     var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var confirmRemind by remember(item.id) { mutableStateOf(false) }
+    var refreshTick by remember(item.id) { mutableStateOf(0) }
 
     val now = System.currentTimeMillis()
     val itemDateMs = item.dateMs
@@ -342,11 +376,12 @@ internal fun KeptPlanRow(
     )
     val futureDateMs = itemDateMs?.takeIf { it > now }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
-    val rowRemindOptions = remember(futureDateMs, now / 60_000L) {
+    val rowRemindOptions = remember(futureDateMs, now / 60_000L, refreshTick) {
         KeptPlan.reminderOptions(futureDateMs, now, adjustQuiet)
     }
     val rowDayBeforeMs = rowRemindOptions.dayBeforeMs
     val rowAtTimeMs = rowRemindOptions.atTimeMs
+    val rowAtTimeAfterDue = rowRemindOptions.atTimeAfterDue
     val rowDayBeforeLabel = remember(rowDayBeforeMs) { rowDayBeforeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
     val rowAtTimeLabel = remember(rowAtTimeMs) { rowAtTimeMs?.let { PhoneFaint.formatChipDateLabel(it) } }
 
@@ -396,18 +431,27 @@ internal fun KeptPlanRow(
             }
         } else if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
             Text("Pick one reminder (neither is on until tapped):", style = LivingType.small, color = look.text)
+            if (rowAtTimeAfterDue && rowAtTimeLabel != null) {
+                Text("$rowAtTimeLabel is after the plan time because of quiet hours.", style = LivingType.small, color = look.muted)
+            }
             LivingButtons {
                 if (rowDayBeforeMs != null && rowDayBeforeLabel != null) {
                     LivingButton("Remind me $rowDayBeforeLabel") {
-                        GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowDayBeforeMs)
+                        if (rowDayBeforeMs > System.currentTimeMillis()) {
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowDayBeforeMs)
+                        }
                         confirmRemind = false
+                        refreshTick++
                         onChanged()
                     }
                 }
                 if (rowAtTimeMs != null && rowAtTimeLabel != null) {
-                    LivingButton("Remind me at $rowAtTimeLabel") {
-                        GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowAtTimeMs)
+                    LivingButton(if (rowAtTimeAfterDue) "Remind $rowAtTimeLabel (after)" else "Remind me at $rowAtTimeLabel") {
+                        if (rowAtTimeMs > System.currentTimeMillis()) {
+                            GeminiTalkController.setPlanReminder(context, item.id, futureDateMs, rowAtTimeMs)
+                        }
                         confirmRemind = false
+                        refreshTick++
                         onChanged()
                     }
                 }

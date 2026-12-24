@@ -26,6 +26,7 @@ object KeptPlan {
     data class ReminderOptions(
         val dayBeforeMs: Long? = null,
         val atTimeMs: Long? = null,
+        val atTimeAfterDue: Boolean = false,
         val datePassed: Boolean = false,
     ) {
         val hasAny: Boolean get() = dayBeforeMs != null || atTimeMs != null
@@ -36,7 +37,8 @@ object KeptPlan {
      * - Day-before: 24 hours before [dueMs] (moved out of quiet hours via [adjustOutOfQuiet]),
      *   offered only when strictly in the future and strictly before [dueMs].
      * - At-the-time: [dueMs] itself (moved out of quiet hours via [adjustOutOfQuiet]),
-     *   offered only when strictly in the future.
+     *   offered only when strictly in the future. If quiet hours push it past [dueMs],
+     *   [ReminderOptions.atTimeAfterDue] is true so the UI says plainly that it rings after.
      * If day-before has passed (or collides with at-the-time), only at-the-time is offered.
      * If both have passed, neither is offered and [ReminderOptions.datePassed] is true.
      */
@@ -57,11 +59,13 @@ object KeptPlan {
         } else {
             null
         }
+        val atTimeAfter = atTime != null && atTime / 60_000L > dueMs / 60_000L
         val distinctDayBefore = dayBefore?.takeIf { atTime == null || it / 60_000L != atTime / 60_000L }
         val bothPassed = distinctDayBefore == null && atTime == null
         return ReminderOptions(
             dayBeforeMs = distinctDayBefore,
             atTimeMs = atTime,
+            atTimeAfterDue = atTimeAfter,
             datePassed = bothPassed,
         )
     }

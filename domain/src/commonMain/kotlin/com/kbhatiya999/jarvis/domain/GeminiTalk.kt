@@ -262,7 +262,7 @@ object GeminiTalk {
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
                         keptMemoryNote = "Not matched in memory. Memory changed ($other).$calendarNote",
-                        failureLine = "Gemini did not save it: memory changed ($other), which may not match.",
+                        failureLine = "Memory changed ($other), but Jarvis cannot tell if it is this plan. Check Coming up or Working on.",
                     )
                 }
                 else -> SaveVerdict(
@@ -649,8 +649,8 @@ object GeminiTalk {
         chosenAtMs: Long? = null,
         adjustOutOfQuiet: (Long) -> Long = { it },
     ): Long? {
-        if (chosenAtMs != null && chosenAtMs > nowMs) {
-            return adjustOutOfQuiet(chosenAtMs).takeIf { it > nowMs }
+        if (chosenAtMs != null) {
+            return if (chosenAtMs > nowMs) adjustOutOfQuiet(chosenAtMs).takeIf { it > nowMs } else null
         }
         return planPreNudgeMs(dueMs, nowMs, adjustOutOfQuiet)
     }

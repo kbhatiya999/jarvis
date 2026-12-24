@@ -151,9 +151,9 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     val showVerdictCard = pending.active && verdict.status != GeminiTalk.SaveStatus.IDLE
     val verdictCanKeepHere = showVerdictCard &&
         (verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK)
-    val verdictKeptItem = remember(pending.keptItemId, pending.keptInCard, faintRev) {
+    val verdictKeptItem = remember(pending.keptItemId, pending.keptInCard, pending.wordsKept, faintRev) {
         val kid = pending.keptItemId
-        if (pending.keptInCard && kid != null) {
+        if ((pending.keptInCard || pending.wordsKept) && kid != null) {
             PhoneFaint.list(context).firstOrNull { it.id == kid && it.state != Faint.State.NOT_DOING }
         } else {
             null
@@ -291,6 +291,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     initialWords = if (wordsStillKept) pending.words else "",
                     pendingKeptId = pending.keptItemId,
                     keptInCard = pending.keptInCard,
+                    wordsKept = pending.wordsKept,
                     appInstalled = appInstalled,
                     shownNotice = shownNotice,
                     setupNotice = verdictSetupNotice,
@@ -404,6 +405,7 @@ private fun VerdictCard(
     initialWords: String,
     pendingKeptId: String?,
     keptInCard: Boolean,
+    wordsKept: Boolean,
     appInstalled: Boolean,
     shownNotice: String?,
     setupNotice: GeminiTalk.SetupNotice?,
@@ -417,8 +419,8 @@ private fun VerdictCard(
 ) {
     val context = LocalContext.current
     val canKeepHere = verdict.status == GeminiTalk.SaveStatus.NOT_SAVED || verdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK
-    val keptItem = remember(pendingKeptId, keptInCard, faintRev) {
-        if (keptInCard && pendingKeptId != null) {
+    val keptItem = remember(pendingKeptId, keptInCard, wordsKept, faintRev) {
+        if ((keptInCard || wordsKept) && pendingKeptId != null) {
             PhoneFaint.list(context).firstOrNull { it.id == pendingKeptId && it.state != Faint.State.NOT_DOING }
         } else {
             null
@@ -486,6 +488,9 @@ private fun VerdictCard(
                         LivingButton("Try ${GeminiTalk.channelLabel(offerOther)}") { onRetry() }
                     }
                 }
+                if (cleanNotice != null) {
+                    Text(cleanNotice, style = LivingType.small, color = look.muted)
+                }
                 if (linkState == GeminiTalk.MemoryLinkState.NOT_SET_UP && setupNotice != null) {
                     Text("Gemini cannot see this plan.", style = LivingType.small, color = look.muted)
                     Text(
@@ -526,7 +531,7 @@ private fun VerdictCard(
                     initialRemindAtMs = existingPendingPreAt,
                     initialReminderScheduled = existingPendingScheduled,
                     heading = headline,
-                    subtitle = failureText ?: detailText ?: cleanNotice,
+                    subtitle = failureText ?: detailText,
                     saveLabel = if (existingPendingFaint != null) "Save plan" else "Keep on phone",
                     cancelLabel = KeptPlan.NO_PLAN_TO_KEEP,
                     confirmCancelWhenTyped = true,
@@ -543,6 +548,22 @@ private fun VerdictCard(
                         null
                     },
                 )
+                if (cleanNotice != null) {
+                    Text(cleanNotice, style = LivingType.small, color = look.muted)
+                }
+                if (showSetupNotice && setupNotice != null && linkState != GeminiTalk.MemoryLinkState.NOT_SET_UP) {
+                    Text(
+                        setupNotice.buttonLabel,
+                        style = LivingType.small.copy(textDecoration = TextDecoration.Underline),
+                        color = look.text,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clickable(role = Role.Button, onClickLabel = setupNotice.buttonLabel) {
+                                onSetup(setupNotice.route)
+                            }
+                            .padding(vertical = 8.dp),
+                    )
+                }
             } else {
                 Text(headline, style = LivingType.title, color = headlineColor)
                 if (detailText != null) {
