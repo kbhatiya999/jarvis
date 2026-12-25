@@ -175,3 +175,5 @@ W58 to check before building: Drive's hidden app-data folder may meet the privac
 Proxy, same day, asked to back up remembering nothing with what exists: cannot. Until W58, wants a line by the login: "Spare copy: saved on <date>" or "none yet" (say "Drive" only if known), and on a new phone "Had a saved copy? Search Drive".
 
 First-time copy, tried from the app with the proxy (2026-12-25, both earlier copies removed): "Save a copy (Google Drive)" then "Choose where" opens Downloads with no mention of Drive. The proxy would press SAVE and believe it went to Drive (not pressed in the trial). The old green line "Saved a copy where you chose." also reads as already done. Under W58: go straight to Drive, clear the old line, and never say Drive unless it went there.
+
+Straight-to-Drive built (145/40.106, proxy said do it first) and tried on the emulator, 2026-12-25: warning, "Open Drive", then the Drive app's own box. It had no Google account, so nothing was saved (cancelled). Back in Jarvis: "Did you press Save in Drive?" with Yes / Try again. Not seen: Drive's upload screen, the file arriving, the "You told us" line.
