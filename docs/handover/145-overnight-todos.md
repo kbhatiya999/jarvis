@@ -1047,3 +1047,7 @@ After the second review: repeat taps compare the full kept words (not the first 
 4. **"Will ring" claimed when it cannot (`GeminiTalkStore.kt`, `domain/ReminderAsk.kt`, `domain/NeedsYou.kt`, `living/NeedsYouCard.kt`, `living/CoachHomePane.kt`, `living/GeminiTalkUi.kt`):** Added `keepPlanWithResult`, `setPlanReminderWithResult`, and `ConfirmResult` (`Armed`, `CannotAlert`, `NeedsTime`) propagating `GeminiCoachAlarms.arm`'s error so `confirmReminderAsk`, `rescheduleCoachItem`, and `NeedsYouCard`'s `SAVE_UNCONFIRMED` picker never claim `"Will ring"` when arming failed (instead showing the calm error + **Fix**). Split `passedCoachItems` (`isPassedCoachReminder`: past un-fired only, **New time / Done / Drop**) from `cantAlertCoachItems` (`isFutureArmError`: future `armError` only, `NeedsYou.Kind.CANT_ALERT` `"Can't alert you"` with **Fix** and **Not now**, never **Done**/**Drop**).
 - **Tests & docs:** Added blocker tests in `ReminderAskTest.kt`, `NeedsYouTest.kt`, and `GeminiTalkTest.kt` (written, not run). Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`, including correcting the lock-screen wording to match `GeminiCoachAlarms.buildNotification` and `FullScreenPersonaAlertActivity`.
 - Not compiled or tested (worktree). `ios/` untouched.
+
+### 145/40.113 The Needs you card sits at the top of home
+
+On the emulator the card was below the fold and only its title showed; the proxy would have missed it. `CoachHomePane` now draws `NeedsYouCard` first, above `RedrawDay`.

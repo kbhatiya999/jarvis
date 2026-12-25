@@ -378,6 +378,33 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
+        // W65: Single calm "Needs you" card on home (replaces the old folded line, separate signed-out row, and door rows).
+        // Silent during an active talk or distress; never rendered when locked or in Payment mode.
+        if (!suppressNeedsYou) {
+            NeedsYouCard(
+                vm = vm,
+                host = host,
+                items = needsItems,
+                pendingTalk = pendingTalk,
+                pendingVerdict = pendingVerdict,
+                pendingAskForTalk = pendingAskForTalk,
+                canReadMemory = canReadMemory,
+                wordsStillKept = wordsStillKept,
+                hasKeptPlanForPending = hasKeptPlanForPending,
+                didNotRingByKey = didNotRingByKey,
+                todayIso = today,
+                nowMs = nowMs,
+                showAll = showRest,
+                onToggleShowAll = { showRest = !showRest },
+                onFixNeedKey = { key ->
+                    SetupGate.Need.entries.firstOrNull { it.name == key }?.let(::fixNeed)
+                },
+                onOpenKeepForPending = { Redraw.openKeepForPending = true },
+                onUndoMemoryIgnore = { GeminiTalkStore.undoIgnoreSignedOutLine(context) },
+                onSnoozeMemoryIgnore = { GeminiTalkStore.ignoreSignedOutLine(context, today) },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {
         // 79: words over the picture always have a backing
@@ -446,34 +473,6 @@ fun CoachHomePane(
         NextStepCard(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
 
         }
-        // W65: Single calm "Needs you" card on home (replaces the old folded line, separate signed-out row, and door rows).
-        // Silent during an active talk or distress; never rendered when locked or in Payment mode.
-        if (!suppressNeedsYou) {
-            Spacer(Modifier.height(8.dp))
-            NeedsYouCard(
-                vm = vm,
-                host = host,
-                items = needsItems,
-                pendingTalk = pendingTalk,
-                pendingVerdict = pendingVerdict,
-                pendingAskForTalk = pendingAskForTalk,
-                canReadMemory = canReadMemory,
-                wordsStillKept = wordsStillKept,
-                hasKeptPlanForPending = hasKeptPlanForPending,
-                didNotRingByKey = didNotRingByKey,
-                todayIso = today,
-                nowMs = nowMs,
-                showAll = showRest,
-                onToggleShowAll = { showRest = !showRest },
-                onFixNeedKey = { key ->
-                    SetupGate.Need.entries.firstOrNull { it.name == key }?.let(::fixNeed)
-                },
-                onOpenKeepForPending = { Redraw.openKeepForPending = true },
-                onUndoMemoryIgnore = { GeminiTalkStore.undoIgnoreSignedOutLine(context) },
-                onSnoozeMemoryIgnore = { GeminiTalkStore.ignoreSignedOutLine(context, today) },
-            )
-        }
-
         // Keep content clear of the floating orb at the bottom right.
         Spacer(Modifier.height(4.dp)) // T76a the shell keeps the room for the circles
     }
