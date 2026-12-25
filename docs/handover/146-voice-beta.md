@@ -84,8 +84,9 @@ Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdow
 - **Not tested live:** switching restarts the Studio and opens it to the Wi-Fi, so it waits for the owner's word. Only `bash -n` and `py_compile` ran.
 ## 1.13 Live link switch on the studio-beta page, cited as 146/1.13
 
-> IN PROGRESS
-
+- On http://localhost:10897/r/studio-beta/overview a dropdown **Live public link** (`off` | `on`) with a **Set** button. `on` restarts the beta workshop with a public `https://<id>.gradio.live` link; `off` restarts it without. Both keep the home-network flag from 1.12 and are refused while a voice training runs. The link is printed in the button's output (and in `mise run tilt:logs studio`).
+- **Where the env var lives:** Gradio's own `GRADIO_SHARE=True` (read by `launch()`), set only by `scripts/studio.sh serve` when the beta profile runs and `.tilt-inputs/studio-live` says `on` (written by the switch). It is **not** in `mise.toml` `[env]` or the Tiltfile: there it would reach every process, including the owner Studio. `serve` unsets any inherited `GRADIO_SHARE`, `app.py` refuses it outside the beta profile, and `owner`, `beta`, `beta-network`, `off` and `restart` clear the flag.
+- **What it means:** the link is public; the beta password and the Review-only page are the protection; it lasts about a week; Gradio downloads its tunnel helper (`frpc`) the first time. Nothing was started during this change; only `bash -n` and `py_compile` ran, and the dropdown shows on the page's button list.
 ## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
 
 - **Removed with the owner's word (2026-12-26, "yes, delete both"):** the whole `features/voice/` page (the older voice-cloning lab: references, engine, trials, recording, dataset), its six test files `test_voice.py` and `test_voicelab_*.py`, the Bruno folder `bruno/api/voice/`, and the old local `reference/audition_settings.json` with the one-time migration (`recipes.migrate_legacy_settings`, `paths.LEGACY_AUDITION_SETTINGS_FILE`, its call in `run_startup_migrations`). `recipes/first.json` already existed, so nothing is lost.

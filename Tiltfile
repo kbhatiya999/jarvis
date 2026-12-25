@@ -151,6 +151,15 @@ local_resource(
     auto_init=True,
 )
 task_step('studio-beta', 'studio:beta', ['persona'])
+# 146/1.13 live link switch on the studio-beta page (http://localhost:10897/r/studio-beta/overview): pick on or off, press Set
+cmd_button(
+    name='studio-live',
+    resource='studio-beta',
+    icon_name='public',
+    text='Set',
+    argv=['sh', '-c', 'scripts/service-set.sh live "${LIVE:-}"'],
+    inputs=[choice_input('LIVE', label='Live public link (restarts the beta workshop)', choices=['off', 'on'])],
+)
 
 # 147/1.6 on/off dropdown beside each service (pick a value, press the button)
 cmd_button(
