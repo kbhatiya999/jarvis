@@ -246,3 +246,14 @@ Not seen: the reminder ringing, the passed-time card, the signed-out flow.
 - "Not now": returns once tomorrow, home only, no sound or notification.
 - "1 other thing needs you" / "N other things need you".
 - "Set up saving" opens today's setup steps for now, returns to this notice, survives stopping halfway, says "Working" only after a real save, keeps the words and sends them once saving works. Fewer steps and no pasting are later goals.
+
+### W72 trial on the emulator (2026-12-25)
+
+Built, reviewed, merged (145/40.114). Ask typed at 10:20 for 10:27; "Remind me"; the app left; notification posted at 10:27 with "Done" and "Stop reminder" (high importance, default sound; nobody heard it).
+
+Proxy: "much better, I'd use this".
+- **Satisfied:** the card, the box emptying, "Will ring" with Undo, the notification arriving.
+- **Left:** time written twice; should read "Drink water"; wants "Later"; "Done" and "Stop reminder" sound the same on a one-off.
+- **Accessibility card:** not understood, "Turn on" sounds like handing over the phone (W62).
+- The memory note two screens down will not be seen; accepted.
+- **Not proven:** heard from the next room or a pocket; on silent; after swiping it away. Needs the real phone.
