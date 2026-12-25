@@ -18,6 +18,7 @@ object NeedsYou {
         REMINDER_AHEAD,
         SAVE_UNCONFIRMED,
         REMINDER_PASSED,
+        CANT_ALERT,
         PERMISSION_OFF,
         MODEL_LIMIT,
         QUESTION_WAITING,
@@ -47,6 +48,7 @@ object NeedsYou {
         val remindersAhead: List<StepRef> = emptyList(),
         val saveUnconfirmed: StepRef? = null,
         val remindersPassed: List<StepRef> = emptyList(),
+        val cantAlert: List<StepRef> = emptyList(),
         val memoryNotice: StepRef? = null,
     )
 
@@ -108,6 +110,20 @@ object NeedsYou {
                     secondaryActions = r.secondaryActions,
                     canNotNow = false, // W65 Agreed: "Not now" never hides a reminder past its time.
                     extraNote = r.extraNote,
+                ),
+            )
+        }
+        signals.cantAlert.forEach { c ->
+            add(
+                Item(
+                    kind = Kind.CANT_ALERT,
+                    key = c.key,
+                    title = c.title,
+                    detail = c.why,
+                    actionLabel = c.actionLabel,
+                    route = c.route,
+                    canNotNow = c.canNotNow,
+                    extraNote = c.extraNote,
                 ),
             )
         }

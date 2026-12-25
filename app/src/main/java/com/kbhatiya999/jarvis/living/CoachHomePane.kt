@@ -212,7 +212,7 @@ fun CoachHomePane(
         (reminderOffers.ahead.mapNotNull { it.keptItemId } + reminderOffers.passed.mapNotNull { it.keptItemId }).toSet()
     }
     val didNotRingItems = remember(talkRev, nowMs / 60_000L, askKeptIds) {
-        GeminiTalkController.didNotRingCoachItems(context, nowMs, excludeIds = askKeptIds)
+        GeminiTalkController.passedCoachItems(context, nowMs, excludeIds = askKeptIds)
     }
     val didNotRingByKey = remember(didNotRingItems) {
         didNotRingItems.associateBy { "coach_missed:${it.id}" }
@@ -237,6 +237,21 @@ fun CoachHomePane(
             secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
             canNotNow = false,
         )
+    }
+
+    // Blocker 4: Future items with armError show as plain "Can't alert you" with Fix, never Done/Drop.
+    val cantAlertRefs = remember(talkRev, nowMs / 60_000L, today) {
+        GeminiTalkController.cantAlertCoachItems(context, nowMs)
+            .filterNot { GeminiTalkStore.isNeedsYouSnoozed(context, "cant_alert:${it.id}", today) }
+            .map { item ->
+                NeedsYou.StepRef(
+                    key = "cant_alert:${item.id}",
+                    title = "Can't alert you",
+                    why = "${item.title} \u00b7 ${calmCoachError(item.armError)}",
+                    actionLabel = "Fix",
+                    canNotNow = true,
+                )
+            }
     }
 
     val showMemoryNotice = remember(talkRev, memoryNotReady, settings.paymentMode, today, saveUnconfirmedRef, pendingVerdict) {
@@ -290,6 +305,7 @@ fun CoachHomePane(
             remindersAhead = aheadRefs,
             saveUnconfirmed = saveUnconfirmedRef,
             remindersPassed = passedRefs,
+            cantAlert = cantAlertRefs,
             permissionsOff = unsnoozedPermissions,
             setupUnfinished = unsnoozedSetup,
             queueWaitingCount = handoverNow,

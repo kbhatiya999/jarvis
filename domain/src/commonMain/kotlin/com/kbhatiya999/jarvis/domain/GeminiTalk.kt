@@ -620,6 +620,8 @@ object GeminiTalk {
         val repeatBaseMs: Long? = null,
         /** D-139: Persisted epoch ms of the next pending repeat alarm so repeats survive reboot. */
         val pendingRepeatAtMs: Long? = null,
+        /** W57 (Blocker 3): When this item was answered, stopped, refused, done, or closed. Null on older records. */
+        val answeredAtMs: Long? = null,
     )
 
     data class CoachContext(
@@ -829,6 +831,7 @@ object GeminiTalk {
             item.repeatCount.coerceIn(0, KeptPlan.MAX_KEEP_REPEATS).toString(),
             item.repeatBaseMs?.toString().orEmpty(),
             item.pendingRepeatAtMs?.toString().orEmpty(),
+            item.answeredAtMs?.toString().orEmpty(),
         ).joinToString("\t")
     }
 
@@ -864,6 +867,7 @@ object GeminiTalk {
                 repeatCount = p.getOrNull(20)?.toIntOrNull()?.coerceIn(0, KeptPlan.MAX_KEEP_REPEATS) ?: 0,
                 repeatBaseMs = p.getOrNull(21)?.toLongOrNull(),
                 pendingRepeatAtMs = p.getOrNull(22)?.toLongOrNull(),
+                answeredAtMs = p.getOrNull(23)?.toLongOrNull(),
             )
         }.toList()
     }

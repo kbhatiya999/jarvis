@@ -251,11 +251,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         )
     }
     val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
-    val pendingAskWords = remember(rev) {
-        GeminiTalkStore.reminderAsks(context)
-            .filter { it.status == ReminderAsk.Status.PENDING }
-            .map { it.words }
-    }
+    val allAsks = remember(rev) { GeminiTalkStore.reminderAsks(context) }
     val cards = buildList<HomeGeminiCard> {
         if (showKeepPlan) add(HomeGeminiCard.KeepPlan)
         if (showKeptPlans) add(HomeGeminiCard.KeptPlans)
@@ -263,22 +259,43 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         if (showPicker) add(HomeGeminiCard.Picker)
         if (showVerdictCard) add(HomeGeminiCard.Verdict)
         coachItems.forEach { item ->
-            val shownInNeedsYouAsMissed = item.armError != null ||
-                (!item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs?.let { it <= now } == true)
-            if (!shownInNeedsYouAsMissed && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
+            val isPassed = ReminderAsk.isPassedCoachReminder(
+                preNudgeAtMs = item.preNudgeAtMs,
+                preNudgeSent = item.preNudgeSent,
+                preNudgeDismissed = item.preNudgeDismissed,
+                remindersUndone = item.remindersUndone,
+                needsConfirm = item.needsConfirm,
+                answer = item.answer,
+                nowMs = now,
+            )
+            val isFutureErr = ReminderAsk.isFutureArmError(
+                hasArmError = !item.armError.isNullOrBlank(),
+                preNudgeAtMs = item.preNudgeAtMs,
+                dueMs = item.dueMs,
+                preNudgeSent = item.preNudgeSent,
+                preNudgeDismissed = item.preNudgeDismissed,
+                remindersUndone = item.remindersUndone,
+                needsConfirm = item.needsConfirm,
+                answer = item.answer,
+                nowMs = now,
+            )
+            val shownInNeedsYou = isPassed || isFutureErr
+            if (!shownInNeedsYou && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
                 GeminiTalkController.formatRemindersSummary(item)?.let { summary ->
                     add(HomeGeminiCard.Reminders(item, summary))
                 }
             }
             val contained = GeminiTalkController.isContainedNow(context, item)
             val decision = GeminiTalk.decideCoach(item.copy(contained = contained), ctx)
-            val coveredByW57 = decision is GeminiTalk.CoachDecision.AskRemind && pendingAskWords.any { w ->
-                KeptPlan.isDuplicatePlan(w, decision.title) ||
-                    GeminiTalk.strongMatchArrived(
-                        w,
-                        listOf(GeminiTalk.ArrivedItem(decision.itemId, decision.title, "plan", "")),
-                    ).isNotEmpty()
-            }
+            // Blocker 2: Suppress duplicate AskRemind against ALL ReminderAsk statuses (PENDING, SET, REFUSED, DONE, DROPPED).
+            val coveredByW57 = decision is GeminiTalk.CoachDecision.AskRemind &&
+                ReminderAsk.coversCoachOffer(
+                    asks = allAsks,
+                    itemId = decision.itemId,
+                    itemAboutId = item.aboutId,
+                    itemTitle = decision.title,
+                    itemCreatedMs = item.createdMs,
+                )
             if (decision != GeminiTalk.CoachDecision.Silent && !coveredByW57) {
                 add(HomeGeminiCard.Coach(item, decision))
             }

@@ -25,6 +25,7 @@ import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.ReminderAsk
+import com.kbhatiya999.jarvis.openNotificationSettings
 
 internal sealed interface UndoTarget {
     data class Ask(val askId: String) : UndoTarget
@@ -66,7 +67,52 @@ internal fun NeedsYouCard(
     val look = LocalLook.current
     var pickingForKey by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
+    var statusIsWarning by remember { mutableStateOf(false) }
+    var statusOffersFix by remember { mutableStateOf(false) }
     var undoTarget by remember { mutableStateOf<UndoTarget?>(null) }
+
+    fun openAlertFix(errorText: String?) {
+        val lower = errorText.orEmpty().lowercase()
+        if ("exact alarm" in lower || "alarm" in lower) {
+            runCatching {
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+                    val i = android.content.Intent(
+                        android.provider.Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                        android.net.Uri.parse("package:${context.packageName}"),
+                    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    context.startActivity(i)
+                } else {
+                    openNotificationSettings(context)
+                }
+            }.onFailure { openNotificationSettings(context) }
+        } else {
+            openNotificationSettings(context)
+        }
+    }
+
+    fun applyConfirmResult(res: GeminiTalkController.ConfirmResult, fallbackPickKey: String) {
+        when (res) {
+            is GeminiTalkController.ConfirmResult.Armed -> {
+                pickingForKey = null
+                undoTarget = null
+                statusIsWarning = false
+                statusOffersFix = false
+                statusMessage = "${res.message} (Once)"
+            }
+            is GeminiTalkController.ConfirmResult.CannotAlert -> {
+                pickingForKey = null
+                undoTarget = null
+                statusIsWarning = true
+                statusOffersFix = true
+                statusMessage = calmCoachError(res.error)
+            }
+            GeminiTalkController.ConfirmResult.NeedsTime -> {
+                pickingForKey = fallbackPickKey
+                statusIsWarning = false
+                statusOffersFix = false
+            }
+        }
+    }
 
     val statusLine = statusMessage
     val undo = undoTarget
@@ -81,7 +127,7 @@ internal fun NeedsYouCard(
                     Text(
                         statusLine ?: "Hidden for now.",
                         style = LivingType.small,
-                        color = look.muted,
+                        color = if (statusIsWarning) look.amber else look.muted,
                         modifier = Modifier.weight(1f),
                     )
                     if (undo != null) {
@@ -93,9 +139,22 @@ internal fun NeedsYouCard(
                             }
                             undoTarget = null
                             statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
+                        }
+                    } else if (statusOffersFix) {
+                        LivingButton("Fix") {
+                            openAlertFix(statusLine)
+                            statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
                         }
                     } else {
-                        LivingButton("Got it") { statusMessage = null }
+                        LivingButton("Got it") {
+                            statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
+                        }
                     }
                 }
             }
@@ -112,7 +171,12 @@ internal fun NeedsYouCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(statusLine, style = LivingType.small, color = look.go, modifier = Modifier.weight(1f))
+                    Text(
+                        statusLine,
+                        style = LivingType.small,
+                        color = if (statusIsWarning) look.amber else look.go,
+                        modifier = Modifier.weight(1f),
+                    )
                     if (undo != null) {
                         LivingButton(ReminderAsk.ACTION_UNDO) {
                             when (undo) {
@@ -122,9 +186,22 @@ internal fun NeedsYouCard(
                             }
                             undoTarget = null
                             statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
+                        }
+                    } else if (statusOffersFix) {
+                        LivingButton("Fix") {
+                            openAlertFix(statusLine)
+                            statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
                         }
                     } else {
-                        LivingButton("Got it") { statusMessage = null }
+                        LivingButton("Got it") {
+                            statusMessage = null
+                            statusIsWarning = false
+                            statusOffersFix = false
+                        }
                     }
                 }
             }
@@ -157,20 +234,18 @@ internal fun NeedsYouCard(
                                     if (isPickTime) {
                                         pickingForKey = if (isPickingHere) null else item.key
                                     } else {
-                                        val confirmed = GeminiTalkController.confirmReminderAsk(context, askId)
-                                        if (confirmed != null) {
-                                            pickingForKey = null
-                                            undoTarget = null
-                                            statusMessage = "$confirmed (Once)"
-                                        } else {
-                                            pickingForKey = item.key
-                                        }
+                                        applyConfirmResult(
+                                            GeminiTalkController.confirmReminderAsk(context, askId),
+                                            fallbackPickKey = item.key,
+                                        )
                                     }
                                 }
                                 LivingButton(ReminderAsk.ACTION_NO) {
                                     pickingForKey = null
                                     undoTarget = null
                                     statusMessage = null
+                                    statusIsWarning = false
+                                    statusOffersFix = false
                                     GeminiTalkController.refuseReminderAsk(context, askId)
                                 }
                                 if (item.canNotNow) {
@@ -178,6 +253,8 @@ internal fun NeedsYouCard(
                                         pickingForKey = null
                                         if (GeminiTalkController.snoozeReminderAsk(context, askId, nowMs, todayIso)) {
                                             undoTarget = UndoTarget.Ask(askId)
+                                            statusIsWarning = false
+                                            statusOffersFix = false
                                             statusMessage = "Hidden for now."
                                         }
                                     }
@@ -205,13 +282,10 @@ internal fun NeedsYouCard(
                                         GeminiTalk.CantTellAction.REMIND_ANYWAY -> {
                                             val ask = pendingAskForTalk
                                             if (ask != null && ask.dueMs?.let { it > System.currentTimeMillis() } == true) {
-                                                val confirmed = GeminiTalkController.confirmReminderAsk(context, ask.id)
-                                                if (confirmed != null) {
-                                                    undoTarget = null
-                                                    statusMessage = "$confirmed (Once)"
-                                                } else {
-                                                    pickingForKey = item.key
-                                                }
+                                                applyConfirmResult(
+                                                    GeminiTalkController.confirmReminderAsk(context, ask.id),
+                                                    fallbackPickKey = item.key,
+                                                )
                                             } else {
                                                 pickingForKey = if (isPickingHere) null else item.key
                                             }
@@ -266,6 +340,8 @@ internal fun NeedsYouCard(
                                     pickingForKey = null
                                     undoTarget = null
                                     statusMessage = null
+                                    statusIsWarning = false
+                                    statusOffersFix = false
                                     if (isAsk) GeminiTalkController.doneReminderAsk(context, rawId)
                                     else GeminiTalkController.doneReminder(context, rawId)
                                 }
@@ -273,8 +349,25 @@ internal fun NeedsYouCard(
                                     pickingForKey = null
                                     undoTarget = null
                                     statusMessage = null
+                                    statusIsWarning = false
+                                    statusOffersFix = false
                                     if (isAsk) GeminiTalkController.dropReminderAsk(context, rawId)
                                     else GeminiTalkController.stopReminder(context, rawId)
+                                }
+                            }
+                            NeedsYou.Kind.CANT_ALERT -> {
+                                // Blocker 4: Future reminder with arm error — plain "can't alert you" + Fix, never Done/Drop.
+                                LivingButton(item.actionLabel, primary = true, tone = LivingTone.GO) {
+                                    openAlertFix(item.detail)
+                                }
+                                if (item.canNotNow) {
+                                    LivingButton(ReminderAsk.ACTION_NOT_NOW) {
+                                        GeminiTalkStore.snoozeNeedsYou(context, item.key, todayIso)
+                                        undoTarget = UndoTarget.CardKey(item.key)
+                                        statusIsWarning = false
+                                        statusOffersFix = false
+                                        statusMessage = "Hidden for now."
+                                    }
                                 }
                             }
                             NeedsYou.Kind.PERMISSION_OFF, NeedsYou.Kind.SETUP_UNFINISHED -> {
@@ -334,7 +427,7 @@ internal fun NeedsYouCard(
 
                     if (isPickingHere) {
                         DateWordsField(baseMs = System.currentTimeMillis(), defaultMinute = 9 * 60) { pickedMs ->
-                            val confirmed: String? = when (item.kind) {
+                            val result: GeminiTalkController.ConfirmResult = when (item.kind) {
                                 NeedsYou.Kind.REMINDER_AHEAD -> {
                                     val askId = item.key.removePrefix("ask:")
                                     GeminiTalkController.confirmReminderAsk(context, askId, remindAtMsOverride = pickedMs)
@@ -345,7 +438,7 @@ internal fun NeedsYouCard(
                                         GeminiTalkController.confirmReminderAsk(context, ask.id, remindAtMsOverride = pickedMs)
                                     } else if (pendingTalk.words.isNotBlank()) {
                                         val safePicked = VoiceSnapshot.nextQuietEndMs(context, pickedMs)
-                                        val saved = GeminiTalkController.keepPlan(
+                                        val (saved, armErr) = GeminiTalkController.keepPlanWithResult(
                                             context = context,
                                             rawWords = pendingTalk.words,
                                             selectedDateMs = pickedMs,
@@ -358,9 +451,17 @@ internal fun NeedsYouCard(
                                         )
                                         if (saved != null) {
                                             GeminiTalkController.markPendingKept(context, pendingTalk.attemptId, saved)
-                                            "Will ring: ${PhoneFaint.formatDateLabel(safePicked)}"
-                                        } else null
-                                    } else null
+                                            if (!armErr.isNullOrBlank()) {
+                                                GeminiTalkController.ConfirmResult.CannotAlert(armErr)
+                                            } else {
+                                                GeminiTalkController.ConfirmResult.Armed("Will ring: ${PhoneFaint.formatDateLabel(safePicked)}")
+                                            }
+                                        } else {
+                                            GeminiTalkController.ConfirmResult.CannotAlert("Could not keep this on your phone.")
+                                        }
+                                    } else {
+                                        GeminiTalkController.ConfirmResult.NeedsTime
+                                    }
                                 }
                                 NeedsYou.Kind.REMINDER_PASSED -> {
                                     if (item.key.startsWith("ask_passed:")) {
@@ -370,18 +471,21 @@ internal fun NeedsYouCard(
                                         val cid = item.key.removePrefix("coach_missed:")
                                         if (didNotRingByKey.containsKey(item.key)) {
                                             GeminiTalkController.rescheduleCoachItem(context, cid, pickedMs)
-                                        } else null
+                                        } else {
+                                            GeminiTalkController.ConfirmResult.NeedsTime
+                                        }
                                     }
                                 }
-                                else -> null
+                                else -> GeminiTalkController.ConfirmResult.NeedsTime
                             }
-                            pickingForKey = null
-                            if (confirmed != null) {
+                            if (result is GeminiTalkController.ConfirmResult.NeedsTime) {
+                                pickingForKey = null
                                 undoTarget = null
-                                statusMessage = "$confirmed (Once)"
-                            } else {
-                                undoTarget = null
+                                statusIsWarning = false
+                                statusOffersFix = false
                                 statusMessage = "Pick a coming time."
+                            } else {
+                                applyConfirmResult(result, fallbackPickKey = item.key)
                             }
                         }
                     }

@@ -147,4 +147,18 @@ class GeminiTalkTest {
         assertFalse(FreeWords.asksForReminder("dentist Friday 5pm"))
         assertFalse(FreeWords.asksForReminder(""))
     }
+
+    @Test fun coachItemAnsweredAtMsRoundTrips() {
+        val item = GeminiTalk.CoachItem(
+            id = "c1",
+            title = "Dentist",
+            dueMs = 100_000L,
+            answer = "no_remind",
+            createdMs = 50_000L,
+            answeredAtMs = 75_000L,
+        )
+        val decoded = GeminiTalk.decodeCoachItems(GeminiTalk.encodeCoachItems(listOf(item))).single()
+        assertEquals(75_000L, decoded.answeredAtMs)
+        assertEquals("no_remind", decoded.answer)
+    }
 }

@@ -25,29 +25,39 @@ class ReminderAskTest {
                 snoozedDayIso = today,
                 snoozeReturnAtMs = now + 3 * hour,
                 snoozeReturned = false,
+                explicitAsk = true,
+                answeredAtMs = null,
             ),
             ReminderAsk.Ask(
                 id = "rask-2",
-                words = "remind me to call Sam",
-                dueMs = null,
+                words = "dentist Friday 5pm",
+                dueMs = now + 6 * hour,
                 createdMs = now,
                 status = ReminderAsk.Status.REFUSED,
+                explicitAsk = false,
+                answeredAtMs = now + 5_000L,
             ),
         )
         assertEquals(asks, ReminderAsk.decode(ReminderAsk.encode(asks)))
+        // Legacy 11-field line decodes with explicitAsk = true and answeredAtMs = null.
+        val legacy = "rask-old\tgt-1\tf-1\tremind me milk\t\t\t1000\tpending\t\t\t0"
+        val decodedLegacy = ReminderAsk.decode(legacy).single()
+        assertTrue(decodedLegacy.explicitAsk)
+        assertEquals(null, decodedLegacy.answeredAtMs)
     }
 
     @Test fun eligibleOffersExcludesAlreadySetRefusedAndTimedReminders() {
         val asks = listOf(
-            ReminderAsk.Ask(id = "a1", keptItemId = "p1", words = "remind me dentist", dueMs = now + 2 * hour, createdMs = 1L),
-            ReminderAsk.Ask(id = "a2", keptItemId = "p2", words = "remind me rent", dueMs = now + 3 * hour, createdMs = 2L),
-            ReminderAsk.Ask(id = "a3", words = "remind me call mom", dueMs = now + 4 * hour, createdMs = 3L),
-            ReminderAsk.Ask(id = "a4", words = "remind me buy milk", dueMs = now + 5 * hour, createdMs = 4L),
-            ReminderAsk.Ask(id = "a5", words = "remind me pay water bill", dueMs = now + 6 * hour, createdMs = 5L),
+            ReminderAsk.Ask(id = "a1", keptItemId = "p1", words = "remind me dentist", dueMs = now + 2 * hour, createdMs = 100L),
+            ReminderAsk.Ask(id = "a2", keptItemId = "p2", words = "remind me rent", dueMs = now + 3 * hour, createdMs = 200L),
+            ReminderAsk.Ask(id = "a3", words = "remind me call mom", dueMs = now + 4 * hour, createdMs = 300L),
+            ReminderAsk.Ask(id = "a4", words = "remind me buy milk", dueMs = now + 5 * hour, createdMs = 400L),
+            ReminderAsk.Ask(id = "a5", words = "remind me pay water bill", dueMs = now + 6 * hour, createdMs = 500L),
+            ReminderAsk.Ask(id = "a6", words = "dentist Friday 5pm", dueMs = now + 7 * hour, createdMs = 600L, explicitAsk = false),
         )
         val plans = listOf(
             ReminderAsk.ExistingPlanRef("p1", "remind me dentist", hasActiveOrScheduledReminder = true, refusedOrStopped = false, deletedOrNotDoing = false),
-            ReminderAsk.ExistingPlanRef("p2", "remind me rent", hasActiveOrScheduledReminder = false, refusedOrStopped = true, deletedOrNotDoing = false),
+            ReminderAsk.ExistingPlanRef("p2", "remind me rent", hasActiveOrScheduledReminder = false, refusedOrStopped = true, deletedOrNotDoing = false, answeredAtMs = 250L),
         )
         val memory = listOf(
             ReminderAsk.ExistingMemoryRef("m1", "call mom", hasReminder = true, closedOrRefused = false),
@@ -55,8 +65,126 @@ class ReminderAskTest {
         val timed = listOf("buy milk")
 
         val offers = ReminderAsk.eligibleOffers(asks, plans, memory, timed, now, today)
-        assertEquals(listOf("a5"), offers.ahead.map { it.id })
+        assertEquals(listOf("a5", "a6"), offers.ahead.map { it.id })
         assertTrue(offers.passed.isEmpty())
+    }
+
+    @Test fun blocker1ImplicitDatedAskIsStillOfferedAndNotClaimedExplicit() {
+        val implicit = ReminderAsk.Ask(
+            id = "imp-1",
+            words = "dentist Friday 5pm",
+            dueMs = now + 3 * hour,
+            createdMs = now,
+            explicitAsk = false,
+        )
+        assertFalse(implicit.explicitAsk)
+        val offers = ReminderAsk.eligibleOffers(listOf(implicit), emptyList(), emptyList(), emptyList(), now, today)
+        assertEquals(listOf("imp-1"), offers.ahead.map { it.id })
+    }
+
+    @Test fun blocker2CoversCoachOfferSuppressesAcrossAllStatuses() {
+        val asks = listOf(
+            ReminderAsk.Ask(id = "s", keptItemId = "k1", words = "dentist Friday 5pm", createdMs = 1_000L, status = ReminderAsk.Status.SET, answeredAtMs = 2_000L),
+            ReminderAsk.Ask(id = "r", words = "pay water bill", createdMs = 1_000L, status = ReminderAsk.Status.REFUSED, answeredAtMs = 2_000L),
+            ReminderAsk.Ask(id = "d", words = "call Sam tomorrow", createdMs = 1_000L, status = ReminderAsk.Status.DONE, answeredAtMs = 2_000L),
+            ReminderAsk.Ask(id = "x", words = "renew passport", createdMs = 1_000L, status = ReminderAsk.Status.DROPPED, answeredAtMs = 2_000L),
+        )
+        assertTrue(ReminderAsk.coversCoachOffer(asks, "k1", null, "different title", 5_000L))
+        assertTrue(ReminderAsk.coversCoachOffer(asks, "mem-1", "m1", "dentist Friday 5pm", 5_000L))
+        assertTrue(ReminderAsk.coversCoachOffer(asks, "mem-2", "m2", "pay water bill", 1_500L))
+        assertTrue(ReminderAsk.coversCoachOffer(asks, "mem-3", "m3", "call Sam tomorrow", 1_500L))
+        assertTrue(ReminderAsk.coversCoachOffer(asks, "mem-4", "m4", "renew passport", 1_500L))
+        // Unrelated memory item or much newer memory item after an old refusal is NOT suppressed.
+        assertFalse(ReminderAsk.coversCoachOffer(asks, "mem-5", "m5", "book flight tickets", 1_500L))
+        assertFalse(ReminderAsk.coversCoachOffer(asks, "mem-6", "m6", "pay water bill", 120_000L))
+    }
+
+    @Test fun blocker3OlderAnswerDoesNotSwallowNewAskWithSameWords() {
+        val oldPlan = ReminderAsk.ExistingPlanRef(
+            id = "p-old",
+            words = "dentist Friday 5pm",
+            hasActiveOrScheduledReminder = false,
+            refusedOrStopped = true,
+            deletedOrNotDoing = false,
+            answeredAtMs = 200L,
+        )
+        val oldMem = ReminderAsk.ExistingMemoryRef(
+            id = "m-old",
+            title = "call mom",
+            hasReminder = false,
+            closedOrRefused = true,
+            answeredAtMs = 200L,
+        )
+        val deletedPlan = ReminderAsk.ExistingPlanRef(
+            id = "p-del",
+            words = "buy glue",
+            hasActiveOrScheduledReminder = false,
+            refusedOrStopped = false,
+            deletedOrNotDoing = true,
+            answeredAtMs = 200L,
+        )
+
+        val newAskForPlan = ReminderAsk.Ask(id = "n1", keptItemId = "p-old", words = "dentist Friday 5pm", dueMs = now + 2 * hour, createdMs = 500L)
+        val oldAskForPlan = ReminderAsk.Ask(id = "o1", keptItemId = "p-old", words = "dentist Friday 5pm", dueMs = now + 2 * hour, createdMs = 100L)
+        val newAskForMem = ReminderAsk.Ask(id = "n2", words = "call mom", dueMs = now + 3 * hour, createdMs = 500L)
+        val newAskForDeletedWords = ReminderAsk.Ask(id = "n3", keptItemId = "p-new", words = "buy glue", dueMs = now + 4 * hour, createdMs = 500L)
+        val sameAskForDeleted = ReminderAsk.Ask(id = "o3", keptItemId = "p-del", words = "buy glue", dueMs = now + 4 * hour, createdMs = 500L)
+
+        assertFalse(ReminderAsk.isSuppressedByExisting(newAskForPlan, listOf(oldPlan), emptyList()))
+        assertTrue(ReminderAsk.isSuppressedByExisting(oldAskForPlan, listOf(oldPlan), emptyList()))
+        assertFalse(ReminderAsk.isSuppressedByExisting(newAskForMem, emptyList(), listOf(oldMem)))
+        assertFalse(ReminderAsk.isSuppressedByExisting(newAskForDeletedWords, listOf(deletedPlan), emptyList()))
+        assertTrue(ReminderAsk.isSuppressedByExisting(sameAskForDeleted, listOf(deletedPlan), emptyList()))
+    }
+
+    @Test fun blocker4SplitsFutureArmErrorFromPassedReminders() {
+        val futureErr = ReminderAsk.isFutureArmError(
+            hasArmError = true,
+            preNudgeAtMs = now + hour,
+            dueMs = now + 2 * hour,
+            preNudgeSent = false,
+            preNudgeDismissed = false,
+            remindersUndone = false,
+            needsConfirm = false,
+            answer = null,
+            nowMs = now,
+        )
+        assertTrue(futureErr)
+        assertFalse(
+            ReminderAsk.isPassedCoachReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                preNudgeDismissed = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                nowMs = now,
+            ),
+        )
+
+        val pastErr = ReminderAsk.isFutureArmError(
+            hasArmError = true,
+            preNudgeAtMs = now - hour,
+            dueMs = now - 30 * 60_000L,
+            preNudgeSent = false,
+            preNudgeDismissed = false,
+            remindersUndone = false,
+            needsConfirm = false,
+            answer = null,
+            nowMs = now,
+        )
+        assertFalse(pastErr)
+        assertTrue(
+            ReminderAsk.isPassedCoachReminder(
+                preNudgeAtMs = now - hour,
+                preNudgeSent = false,
+                preNudgeDismissed = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                nowMs = now,
+            ),
+        )
     }
 
     @Test fun eligibleOffersOrdersSoonestFirstAndKeepsUndatedAndPassed() {

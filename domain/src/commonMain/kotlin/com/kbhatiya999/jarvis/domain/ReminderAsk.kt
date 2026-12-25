@@ -53,6 +53,13 @@ object ReminderAsk {
         val snoozeReturnAtMs: Long? = null,
         /** True once a snoozed ahead ask has already returned quietly (never hides a second time). */
         val snoozeReturned: Boolean = false,
+        /**
+         * True when the typed words explicitly asked for a reminder (W60).
+         * False for dated words with no explicit "remind me" (Blocker 1: still offered once, never claimed "You asked").
+         */
+        val explicitAsk: Boolean = true,
+        /** Epoch ms when the ask was answered (set, refused, done, or dropped). */
+        val answeredAtMs: Long? = null,
     )
 
     data class ExistingPlanRef(
@@ -61,6 +68,8 @@ object ReminderAsk {
         val hasActiveOrScheduledReminder: Boolean,
         val refusedOrStopped: Boolean,
         val deletedOrNotDoing: Boolean,
+        /** Blocker 3: Only answers given at or after `ask.createdMs` may suppress a newer ask. */
+        val answeredAtMs: Long? = null,
     )
 
     data class ExistingMemoryRef(
@@ -68,6 +77,8 @@ object ReminderAsk {
         val title: String,
         val hasReminder: Boolean,
         val closedOrRefused: Boolean,
+        /** Blocker 3: Only answers given at or after `ask.createdMs` may suppress a newer ask. */
+        val answeredAtMs: Long? = null,
     )
 
     data class Offers(
@@ -77,7 +88,12 @@ object ReminderAsk {
         val isEmpty: Boolean get() = ahead.isEmpty() && passed.isEmpty()
     }
 
-    /** True if the ask is already set, stopped, refused, done, or deleted in any known store. */
+    /**
+     * True if the ask is already set, stopped, refused, done, or deleted in any known store.
+     * Blocker 3: An earlier answered/stopped/refused record suppresses an ask ONLY when the answer
+     * happened at or after `ask.createdMs` (a newer ask with the same words is never swallowed).
+     * A deleted/not-doing plan suppresses only the exact same record (`ask.keptItemId == p.id`).
+     */
     fun isSuppressedByExisting(
         ask: Ask,
         plans: List<ExistingPlanRef>,
@@ -88,13 +104,15 @@ object ReminderAsk {
             (ask.keptItemId != null && p.id == ask.keptItemId) ||
                 KeptPlan.isDuplicatePlan(p.words, ask.words)
         }
-        if (matchedPlan != null && (
-                matchedPlan.hasActiveOrScheduledReminder ||
-                    matchedPlan.refusedOrStopped ||
-                    matchedPlan.deletedOrNotDoing
-                )
-        ) {
-            return true
+        if (matchedPlan != null) {
+            if (matchedPlan.hasActiveOrScheduledReminder) return true
+            if (matchedPlan.deletedOrNotDoing && ask.keptItemId != null && matchedPlan.id == ask.keptItemId) {
+                return true
+            }
+            val answeredAt = matchedPlan.answeredAtMs
+            if (matchedPlan.refusedOrStopped && answeredAt != null && answeredAt >= ask.createdMs) {
+                return true
+            }
         }
 
         val askAsArrived = listOf(
@@ -109,8 +127,12 @@ object ReminderAsk {
             KeptPlan.isDuplicatePlan(m.title, ask.words) ||
                 GeminiTalk.strongMatchArrived(m.title, askAsArrived).isNotEmpty()
         }
-        if (matchedMemory != null && (matchedMemory.hasReminder || matchedMemory.closedOrRefused)) {
-            return true
+        if (matchedMemory != null) {
+            if (matchedMemory.hasReminder) return true
+            val answeredAt = matchedMemory.answeredAtMs
+            if (matchedMemory.closedOrRefused && answeredAt != null && answeredAt >= ask.createdMs) {
+                return true
+            }
         }
 
         if (timedReminderTexts.any { tr ->
@@ -122,6 +144,85 @@ object ReminderAsk {
         }
 
         return false
+    }
+
+    /**
+     * Blocker 2: True when any [Ask] (PENDING, SET, REFUSED, DONE, or DROPPED) already owns the
+     * offer for a `CoachItem`, so `AskRemind` never reappears after "Remind me" or "No" and never
+     * arms a second alarm.
+     */
+    fun coversCoachOffer(
+        asks: List<Ask>,
+        itemId: String,
+        itemAboutId: String?,
+        itemTitle: String,
+        itemCreatedMs: Long,
+    ): Boolean {
+        val candidate = listOf(
+            GeminiTalk.ArrivedItem(
+                id = itemAboutId ?: itemId,
+                title = itemTitle,
+                kindLabel = "plan",
+                where = "",
+            ),
+        )
+        return asks.any { ask ->
+            val samePlan = ask.keptItemId != null && ask.keptItemId == itemId
+            val wordsMatch = samePlan ||
+                KeptPlan.isDuplicatePlan(ask.words, itemTitle) ||
+                GeminiTalk.strongMatchArrived(ask.words, candidate).isNotEmpty()
+            if (!wordsMatch) return@any false
+            val answeredAt = ask.answeredAtMs
+            when (ask.status) {
+                Status.PENDING, Status.SET -> true
+                Status.REFUSED, Status.DONE, Status.DROPPED ->
+                    samePlan ||
+                        (answeredAt != null && answeredAt >= itemCreatedMs) ||
+                        ask.createdMs >= itemCreatedMs - 60_000L
+            }
+        }
+    }
+
+    /**
+     * Blocker 4: True when a coach reminder has an active arm error on a FUTURE reminder
+     * (so it shows as "Can't alert you" with Fix, never in the passed "Still need it?" list).
+     */
+    fun isFutureArmError(
+        hasArmError: Boolean,
+        preNudgeAtMs: Long?,
+        dueMs: Long?,
+        preNudgeSent: Boolean,
+        preNudgeDismissed: Boolean,
+        remindersUndone: Boolean,
+        needsConfirm: Boolean,
+        answer: String?,
+        nowMs: Long,
+    ): Boolean {
+        if (!hasArmError || preNudgeSent || preNudgeDismissed || remindersUndone || needsConfirm || answer != null) {
+            return false
+        }
+        val targetMs = preNudgeAtMs ?: dueMs ?: return false
+        return targetMs > nowMs
+    }
+
+    /**
+     * Blocker 4: True only when a coach reminder's scheduled time actually passed without firing
+     * (goes in "Still need it?" with New time / Done / Drop).
+     */
+    fun isPassedCoachReminder(
+        preNudgeAtMs: Long?,
+        preNudgeSent: Boolean,
+        preNudgeDismissed: Boolean,
+        remindersUndone: Boolean,
+        needsConfirm: Boolean,
+        answer: String?,
+        nowMs: Long,
+    ): Boolean {
+        if (preNudgeSent || preNudgeDismissed || remindersUndone || needsConfirm || answer != null) {
+            return false
+        }
+        val preAt = preNudgeAtMs ?: return false
+        return preAt <= nowMs
     }
 
     /**
@@ -252,6 +353,8 @@ object ReminderAsk {
             esc(a.snoozedDayIso.orEmpty()),
             a.snoozeReturnAtMs?.toString().orEmpty(),
             if (a.snoozeReturned) "1" else "0",
+            if (a.explicitAsk) "1" else "0",
+            a.answeredAtMs?.toString().orEmpty(),
         ).joinToString("\t")
     }
 
@@ -276,6 +379,8 @@ object ReminderAsk {
                 snoozedDayIso = p.getOrNull(8)?.let(::unesc)?.takeIf { it.isNotEmpty() },
                 snoozeReturnAtMs = p.getOrNull(9)?.toLongOrNull(),
                 snoozeReturned = p.getOrNull(10) == "1",
+                explicitAsk = p.getOrNull(11)?.let { it != "0" } ?: true,
+                answeredAtMs = p.getOrNull(12)?.toLongOrNull(),
             )
         }.toList()
     }
