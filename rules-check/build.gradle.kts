@@ -31,6 +31,11 @@ android {
     }
 }
 
+// 145/40.119: debug only, so release assembly and lint never touch this module or its database library
+androidComponents {
+    beforeVariants(selector().withBuildType("release")) { it.enable = false }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
