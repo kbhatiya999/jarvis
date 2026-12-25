@@ -13,7 +13,7 @@ from studio.shell import build_app
 
 EXPECTED = [("audio_reference", "Reference"), ("audio", "Audition"), ("audio_rounds", "Rounds"), ("audio_review", "Review"), ("audio_models", "Models"), ("audio_small_voice", "Small voice"),
             ("sources", "Sources"), ("media", "Media"), ("fit_loop", "Fit and Loop"),
-            ("contents", "Pack contents"), ("manifest", "Manifest"), ("export", "Export"), ("voice", "Voice"), ("distill", "Distill"), ("processes", "Processes"), ("activity", "Activity")]
+            ("contents", "Pack contents"), ("manifest", "Manifest"), ("export", "Export"), ("distill", "Distill"), ("processes", "Processes"), ("activity", "Activity")]
 
 
 def tab_labels(demo) -> list[str]:
@@ -22,10 +22,10 @@ def tab_labels(demo) -> list[str]:
     return [c["props"]["value"] for c in demo.config["components"] if c["type"] == "button" and c["props"].get("value") in nav]
 
 
-def test_discover_returns_the_sixteen_features_in_order():
+def test_discover_returns_the_fifteen_features_in_order():
     found = registry.discover()
     assert [(f.id, f.title) for f in found] == EXPECTED
-    assert [f.order for f in found] == [0, 1, 2, 3, 4, 5, 10, 20, 30, 35, 40, 50, 60, 65, 68, 70]
+    assert [f.order for f in found] == [0, 1, 2, 3, 4, 5, 10, 20, 30, 35, 40, 50, 65, 68, 70]
 
 
 def test_build_app_has_one_nav_button_per_feature_in_group_order():
@@ -67,8 +67,8 @@ def extra_path(tmp_path):
 
 def test_a_new_feature_folder_shows_up_without_editing_shared_files(extra_path):
     write_feature(extra_path, "zz_extra", 15)
-    assert [f.id for f in registry.discover()] == ["audio_reference", "audio", "audio_rounds", "audio_review", "audio_models", "audio_small_voice", "sources", "zz_extra", "media", "fit_loop", "contents", "manifest", "export", "voice", "distill", "processes", "activity"]
-    assert tab_labels(build_app()) == ["Reference", "Audition", "Rounds", "Review", "Models", "Small voice", "Sources", "Media", "Fit and Loop", "Pack contents", "Manifest", "Export", "Voice", "Distill", "Processes", "Activity", "Extra zz_extra"]  # an ungrouped feature goes under "Other", last
+    assert [f.id for f in registry.discover()] == ["audio_reference", "audio", "audio_rounds", "audio_review", "audio_models", "audio_small_voice", "sources", "zz_extra", "media", "fit_loop", "contents", "manifest", "export", "distill", "processes", "activity"]
+    assert tab_labels(build_app()) == ["Reference", "Audition", "Rounds", "Review", "Models", "Small voice", "Sources", "Media", "Fit and Loop", "Pack contents", "Manifest", "Export", "Distill", "Processes", "Activity", "Extra zz_extra"]  # an ungrouped feature goes under "Other", last
 
 
 def test_duplicate_ids_are_refused(extra_path):

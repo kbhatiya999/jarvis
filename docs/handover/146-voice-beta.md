@@ -69,6 +69,13 @@ One question per clip (see the decisions above), a progress count, autosave and 
 
 Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdown for engineers.
 
+## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
+
+- **Removed with the owner's word (2026-12-26, "yes, delete both"):** the whole `features/voice/` page (the older voice-cloning lab: references, engine, trials, recording, dataset), its six test files `test_voice.py` and `test_voicelab_*.py`, the Bruno folder `bruno/api/voice/`, and the old local `reference/audition_settings.json` with the one-time migration (`recipes.migrate_legacy_settings`, `paths.LEGACY_AUDITION_SETTINGS_FILE`, its call in `run_startup_migrations`). `recipes/first.json` already existed, so nothing is lost.
+- **Kept:** `core/voice.py` and the top-level `voice/` pipeline scripts (used by Audition, Rounds and Small voice), the Distill page (its "My own voice" path still reads `work/voice/recordings`, but nothing in the studio records there any more), and all data under `work/voice/` (about 3.5 GB, git-ignored, not touched).
+- **Test:** `tests/test_registry.py` now expects 15 features. The test suite was not run (owner rule: build only). Test helpers in `tests/conftest.py` that only the removed tests used were left in place.
+- **Docs:** `docs/handover/99-voice-lab.md` describes a page that no longer exists; it is history.
+
 ## 9.1F Assets: a folder-backed library with provenance, cited as 146/9.1F
 
 > FUTURE DRAFT

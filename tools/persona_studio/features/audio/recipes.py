@@ -129,43 +129,6 @@ def build_recipe_dict(
     }
 
 
-def migrate_legacy_settings(
-    legacy_file: Path = ap.LEGACY_AUDITION_SETTINGS_FILE,
-    recipes_dir: Path = ap.RECIPES_DIR,
-) -> str | None:
-    """One-time migration: if reference/audition_settings.json exists and recipes/first.json does not, create it."""
-    target = recipes_dir / "first.json"
-    if target.is_file() or not legacy_file.is_file():
-        return None
-    try:
-        raw = json.loads(legacy_file.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict):
-            return None
-    except (OSError, ValueError):
-        return None
-    expr_model = str(raw.get("expressive_model") or "qwen3-tts-1.7b-customvoice-8bit").strip()
-    small_export = str(raw.get("small_export") or "").strip() or "none"
-    recipe = build_recipe_dict(
-        name="first",
-        plain_option="mac_say",
-        mac_voice="",
-        expressive_option=expr_model or "none",
-        expressive_voice=str(raw.get("expressive_voice") or "Aiden"),
-        expressive_style=str(raw.get("expressive_style") or ""),
-        expressive_speed=float(raw.get("expressive_speed", 1.0) or 1.0),
-        voice_model_option="rvc",
-        model=str(raw.get("model") or ""),
-        pitch=int(raw.get("pitch", 0) or 0),
-        index_rate=float(raw.get("index_rate", 0.5) if raw.get("index_rate") is not None else 0.5),
-        f0_method=str(raw.get("f0_method") or "rmvpe"),
-        small_voice_option=small_export,
-    )
-    try:
-        return save_recipe("first", recipe, recipes_dir)
-    except (OSError, ValueError):
-        return None
-
-
 _CLARITY_DEFAULTS = {
     "protect": 0.33,
     "treble_db": 0.0,

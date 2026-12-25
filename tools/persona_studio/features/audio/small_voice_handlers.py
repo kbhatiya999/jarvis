@@ -68,7 +68,7 @@ DEFAULT_EPOCHS = SIZES["Large"]["epochs"]
 DEFAULT_BATCH = 16
 DEFAULT_ACCELERATOR = "mps"
 
-# Hidden fallback expression label (actual values come from reference/audition_settings.json).
+# Hidden fallback expression label (actual values come from the saved recipe).
 JOB_SCRIPT = ah.STUDIO_ROOT / "voice" / "small_voice_job.py"
 EST_EXPR_SEC = 10.0
 EST_CONV_SEC = 8.0

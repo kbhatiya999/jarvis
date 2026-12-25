@@ -65,7 +65,6 @@ RATINGS_DIR = STUDIO_ROOT / "work" / "ratings"
 SMALL_VOICE_GENERATED_DIR = GENERATED_DIR / "small-voice"
 SMALL_VOICE_PREVIEW_DIR = SMALL_VOICE_GENERATED_DIR / "preview"
 
-LEGACY_AUDITION_SETTINGS_FILE = REFERENCE_DIR / "audition_settings.json"
 SMALL_VOICE_TUNE_FILE = REFERENCE_DIR / "small_voice_tune.json"
 
 _LEGACY_REF_CACHES = ("whisper-cache", "separator-cache", "separated", "qwen")

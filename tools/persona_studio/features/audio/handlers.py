@@ -79,9 +79,8 @@ def root() -> Path:
 
 
 def run_startup_migrations() -> None:
-    """Idempotent one-time migrations: move reference caches into _cache/ and legacy settings into recipes/first.json."""
+    """Idempotent one-time migration: move reference caches into _cache/."""
     ap.migrate_reference_caches()
-    recipes.migrate_legacy_settings()
 
 
 # ---- catalogue / dropdown choices
