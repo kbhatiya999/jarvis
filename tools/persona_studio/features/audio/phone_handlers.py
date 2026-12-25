@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import os
 import shutil
 from pathlib import Path
@@ -26,6 +27,12 @@ def _pick_export_for_size(r: Path, size: str | None) -> tuple[str | None, str, s
     slug = sz.lower()
     target_name = svh.size_run_name(sz)
     available = distill.names(r, "export")
+    # 111/1.46 A finished round is what the owner is improving: Small prefers the highest-numbered round export.
+    rounds = sorted(
+        (int(m.group(1)), n) for n in available if (m := re.fullmatch(r"small_voice_round_(\d+)", n))
+    )
+    if sz == "Small" and rounds:
+        return rounds[-1][1], slug, f"(used round export `{rounds[-1][1]}`)"
     if target_name in available:
         return target_name, slug, ""
     latest = ah.newest_export(r)
