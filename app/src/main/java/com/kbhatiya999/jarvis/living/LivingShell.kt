@@ -591,7 +591,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 }
                 var typing by remember(c) { mutableStateOf(false) }
                 var typed by remember(c) { mutableStateOf("") }
-                val sendAnswer: (String) -> Unit = { answer ->
+                val sendAnswer: (String) -> Unit = send@{ answer ->
                     val clean = answer.trim()
                     if (clean.isNotEmpty()) {
                         // 145/40.116 Heavy-moment safeguard on typed choice answer.
@@ -606,7 +606,7 @@ fun LivingShell(vm: JarvisViewModel) {
                                 },
                             )
                         ) {
-                            return@sendAnswer
+                            return@send
                         }
                         shell.clearChoiceTray(c)
                         shell.choices.value = null
