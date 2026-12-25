@@ -501,3 +501,9 @@ Success test for each round: pitch within 1 st, range within 2 st, pause share w
 - **On the phone now:** round 5 epoch 227, `length_scale` 1.08 (first 1.16) and `noise_scale_w` 0.5 (set in the saved Small voice tune `reference/small_voice_tune.json` and the export's inference block; the tune file used to hold 1.31), and `DirectVoice.kt` now leaves 250 ms of silence after a sentence that ends in a full stop, `!` or `?` (180 ms after a chunk cut mid-sentence). First tried 600 ms with `length_scale` 1.16: on the phone the dead air between sentences was over a second (600 ms plus the 0.25 s tail the voice learned plus 0.3 to 0.9 s to start the next sentence), so it was cut to 250 ms and the pace to 1.08.
 - **Studio:** `tools/persona_studio/features/audio/phone_handlers.py` now makes Small prefer the highest-numbered `small_voice_round_N` export, so "Prepare for the phone" ships the latest round and not the old `small_voice_run_small` run.
 - **Not verified:** the owner has not yet heard it on the phone; no release was published (CI releases do not contain the voice).
+
+## 1.47 Review page: rate each round's clips in the studio, cited as 111/1.47
+
+> IN PROGRESS
+
+- Plan: a **Review** page in the Persona Studio sidebar (under Rounds). Pick a round, listen to its sample clips one at a time, mark each usable or garbage with a reason, give a clarity score, see the result per type of line, and press Approve. A round marked `review_required` cannot run until it is approved. Ratings are kept per round under `tools/persona_studio/work/ratings/<round>/` (git-ignored). Round 6 is the first round to use it.
