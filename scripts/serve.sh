@@ -7,11 +7,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p .tilt-inputs/logs
 if tilt get uiresource '(Tiltfile)' >/dev/null 2>&1; then
-  echo "Tilt is already running (http://localhost:10350). Starting what is not up yet."
+  echo "Tilt is already running (http://localhost:10897). Starting what is not up yet."
   curl -fsS http://localhost:4567 >/dev/null 2>&1 || scripts/tilt-serve.sh gollum "curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum: http://localhost:4567'"
   curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio: http://127.0.0.1:7860'"
   exit 0
 fi
 rm -f .tilt-inputs/studio-profile   # a fresh serve is always the owner profile (tilt:studio-beta changes it on purpose)
-echo "Tilt dashboard: http://localhost:10350   Gollum: http://localhost:4567   Persona Studio: http://127.0.0.1:7860"
+echo "Tilt dashboard: http://localhost:10897   Gollum: http://localhost:4567   Persona Studio: http://127.0.0.1:7860"
 JARVIS_SERVE=1 exec tilt up --stream=true

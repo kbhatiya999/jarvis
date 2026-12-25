@@ -22,4 +22,6 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 ## 1.4 Always-on Tilt on the contract port, cited as 147/1.4
 
-> IN PROGRESS
+- Jarvis's Tilt moves from 10350 (Tilt's default, which belongs to no project) to **10897** = 10400 + sha256("jarvis")[:8] % 500. `mise.toml` `[env]` sets `TILT_PORT` (overridable from the shell); `tilt up` and every `tilt get/trigger/logs` read it, so no script needed a flag (checked: `tilt get` against another `TILT_PORT` fails to find the server). URLs in `README.md`, `scripts/serve.sh`, `scripts/tilt-serve.sh`, `Tiltfile` and the `serve` description follow.
+- **Cutover:** a Tilt started before this change still listens on 10350, and a `tilt:*` task would then not see it and start a second one on 10897. Restart Tilt once (stop it, then `mise run serve`); the Studio restarts with it.
+- The login services that start this Tilt at boot (opsdash on 7777, the hub on 10349, this Tilt on 10897) live in the owner's dotfiles repo, branch `kbhatiya999/services-login`: nothing is applied to the Mac yet.

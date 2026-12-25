@@ -2,6 +2,8 @@ min_version = "2026.1.0"
 
 # Flags. Set one for a single run (JARVIS_SKIP_TESTS=1 mise run tilt:android-dev) or change the default here.
 [env]
+# 147/1.4 Tilt's own port. 10350 is Tilt's default and belongs to nobody; this repo's port is 10400 + sha256("jarvis")[:8] % 500. Every tilt command and `tilt up` read TILT_PORT.
+TILT_PORT = "{{ get_env(name='TILT_PORT', default='10897') }}"
 # 1: the unit-test task also runs the live mind eval on a real model (slow, uses the key and read-only Neo4j access from fnox). Off: only tilt:eval runs it.
 JARVIS_LIVE_EVAL = "{{ get_env(name='JARVIS_LIVE_EVAL', default='0') }}"
 # 1: the phone and emulator dev pipelines skip the unit tests, for a faster direct build. Verify and release pipelines never skip them.
@@ -31,7 +33,7 @@ cmake = "latest" # gollum: builds rugged (libgit2)
 #   mise tasks              lists the commands to use: all tilt:*
 #   mise run tilt:<name>    presses that button in Tilt (starting Tilt if needed), streams
 #                           its log here and waits for the result, so every run is visible
-#                           in the dashboard at http://localhost:10350
+#                           in the dashboard at http://localhost:10897
 #
 # The hidden tasks below the line are the individual steps Tilt runs. Use the tilt:* tasks
 # instead of calling them directly. Nothing runs automatically (not on save, commit or push).
@@ -533,7 +535,7 @@ run = "scripts/setup.sh"
 
 # 147/1.2 start Tilt; Tilt then serves Gollum (notes) and the Persona Studio (Gradio)
 [tasks.serve]
-description = "Start Tilt, which serves Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10350"
+description = "Start Tilt, which serves Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10897"
 run = "scripts/serve.sh"
 raw = true # tilt up owns the terminal: no output capture, Ctrl-C reaches Tilt
 
