@@ -56,3 +56,19 @@ Read from the code by agy, main points re-checked by hand. Nothing was run, buil
 
 **Care before fixing row 2:** asking for a tap would stop a reminder set through Gemini from ringing until the app is opened, which the
 proxy's condition rules out. It is a choice, not a plain bug.
+
+## Built and tried (145/40.116-118, 2026-12-25)
+
+The proxy chose all three fixes; wellbeing, designer and methods agreed them. Quiet hours follows the proxy: an item whose author is
+unknown is asked about earlier in the day. Built by agy, rejected twice in review, passed the third time, merged. Android and iOS compile;
+tests written, not run.
+
+Tried on the emulator with the network off: the heavy-moment screen appeared on a typed phrase, "Not now" kept the words, the call button
+filled the dialler without calling, and "Help now" is in Settings. Not tried: voice, notification reply, the other entry points, a trusted
+person, "I didn't mean that", quiet hours, the speak-up card buttons, a real phone.
+
+**Proxy's verdict:** mostly satisfied. Wants: the words hidden from view after "Not now"; the trusted-person and speak-up cards not shown
+right after; a way to text as well as call; other cards back afterwards; clearer button names on the speak-up card.
+
+**Open:** the owner has not approved the help-line numbers. Reviewer follow-ups: an open sheet or dialog may sit above the screen; after
+"I didn't mean that" the line may still be left out of what is saved.
