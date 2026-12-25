@@ -167,7 +167,7 @@ cmd_button(
     icon_name='power_settings_new',
     text='Set',
     argv=['sh', '-c', 'scripts/service-set.sh studio "${STATE:-}"'],
-    inputs=[choice_input('STATE', label='Studio', choices=['owner', 'beta', 'off'])],
+    inputs=[choice_input('STATE', label='Studio (beta-network = on your Wi-Fi, password)', choices=['owner', 'beta', 'beta-network', 'off'])],
 )
 task_step('studio-test', 'studio:test', ['persona'])
 task_step('studio-validate', 'studio:validate', ['persona'])

@@ -5,6 +5,7 @@
 #   scripts/studio.sh stop    stop the Tilt studio service and every process a Studio left
 #   scripts/studio.sh restart stop, then start again (owner profile)
 #   scripts/studio.sh beta    stop, then start again in the beta profile (Review page only)
+#   scripts/studio.sh beta network   the same, visible to other devices on your Wi-Fi (146/1.12); `beta` alone is this Mac only
 #   scripts/studio.sh test    run the pytest suite
 #   scripts/studio.sh validate check one pack zip
 #   scripts/studio.sh distill add a voice model zip to a running Studio (bruno/distill)
@@ -26,9 +27,11 @@ case "${1:-}" in
       [ "${#pw}" -ge 8 ] || { echo "Beta password in .tilt-inputs/beta-password must be at least 8 characters." >&2; exit 1; }
       export STUDIO_PROFILE=beta STUDIO_BETA_PASSWORD="$pw"
       unset pw
+      # 146/1.12 `studio.sh beta network` wrote this flag: listen on the home network (Gradio server_name 0.0.0.0), never for the owner profile
+      [ "$(cat ../../.tilt-inputs/studio-bind 2>/dev/null || true)" = network ] && export GRADIO_SERVER_NAME=0.0.0.0
     else
       unset STUDIO_BETA_PASSWORD
-      export STUDIO_PROFILE=owner
+      export GRADIO_SERVER_NAME=127.0.0.1 STUDIO_PROFILE=owner
     fi
     sweep() { uv run python -m core.processes; }
     sweep
@@ -40,7 +43,7 @@ case "${1:-}" in
     ( cd ../.. && scripts/tilt-ensure.sh && tilt disable studio >/dev/null )
     for _ in $(seq 1 15); do curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || break; sleep 1; done
     uv run python -m core.processes
-    rm -f ../../.tilt-inputs/studio-profile
+    rm -f ../../.tilt-inputs/studio-profile ../../.tilt-inputs/studio-bind
     unset STUDIO_PROFILE STUDIO_BETA_PASSWORD
     [ "$1" = stop ] && exit 0
     cd ../.. && exec scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio restarted: http://127.0.0.1:7860'" ;;
@@ -56,6 +59,7 @@ case "${1:-}" in
     uv run python -m core.processes
     mkdir -p ../../.tilt-inputs
     printf 'beta\n' > ../../.tilt-inputs/studio-profile
+    if [ "${2:-}" = network ]; then printf 'network\n' > ../../.tilt-inputs/studio-bind; else rm -f ../../.tilt-inputs/studio-bind; fi
     cd ../.. && exec scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio (beta) restarted: http://127.0.0.1:7860'" ;;
   test) exec uv run pytest -q ;;
   validate)

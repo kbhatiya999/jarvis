@@ -25,5 +25,8 @@ if __name__ == "__main__":
                 "(put it in .tilt-inputs/beta-password and run: mise run tilt:studio-beta)."
             )
         launch_kwargs.update(auth=("beta", password), footer_links=[], show_error=False)  # Gradio 6 has no show_api in launch(); no footer means no API docs link
+    if launch_kwargs["server_name"] not in ("127.0.0.1", "localhost", "::1") and not is_beta():
+        # 146/1.12 only the password-protected beta workshop may listen beyond this Mac
+        raise SystemExit("The owner Studio listens on this Mac only; use the beta profile to share on the network.")
     os.environ["PERSONA_STUDIO_OWNER"] = str(os.getpid())  # everything it starts inherits this (core/processes.py)
     build_app().launch(**launch_kwargs)

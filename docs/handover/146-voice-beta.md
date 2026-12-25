@@ -78,8 +78,10 @@ Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdow
 
 ## 1.12 Beta on the home network (shareable, not public), cited as 146/1.12
 
-> IN PROGRESS
-
+- The Studio dropdown in Tilt (on the `studio` resource, label `services`) now has four values: `owner`, `beta`, `beta-network`, `off`. `beta-network` is the beta workshop (Review page only, password from `.tilt-inputs/beta-password`) listening on the home network: `scripts/studio.sh beta network` writes `.tilt-inputs/studio-bind` (`network`), the `serve` step then sets `GRADIO_SERVER_NAME=0.0.0.0` (Gradio's "access over the network" way of sharing, from the sharing guide), and `scripts/service-set.sh` prints `http://<this Mac's Wi-Fi address>:7860`. Listeners must be on the same Wi-Fi. No Gradio share link, nothing leaves the home network; the earlier public-link task and code are gone (147/1.6).
+- **Owner never on the network:** `app.py` refuses a non-loopback address unless the beta profile is on; the owner branch pins 127.0.0.1; `owner`, `beta` and `off` remove the flag.
+- Like every Studio change from the dropdown, it is refused while a voice training runs. macOS may ask once to allow incoming connections for Python; the Mac's firewall setting is the owner's.
+- **Not tested live:** switching restarts the Studio and opens it to the Wi-Fi, so it waits for the owner's word. Only `bash -n` and `py_compile` ran.
 ## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
 
 - **Removed with the owner's word (2026-12-26, "yes, delete both"):** the whole `features/voice/` page (the older voice-cloning lab: references, engine, trials, recording, dataset), its six test files `test_voice.py` and `test_voicelab_*.py`, the Bruno folder `bruno/api/voice/`, and the old local `reference/audition_settings.json` with the one-time migration (`recipes.migrate_legacy_settings`, `paths.LEGACY_AUDITION_SETTINGS_FILE`, its call in `run_startup_migrations`). `recipes/first.json` already existed, so nothing is lost.
