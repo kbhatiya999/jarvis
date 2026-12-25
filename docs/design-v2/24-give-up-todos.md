@@ -238,3 +238,11 @@ Not seen: the reminder ringing, the passed-time card, the signed-out flow.
 - "N more" reads "N other things need you" and tapping shows them all.
 - "Set up saving": one step at a time in plain words, no pasting or hunting where avoidable, brings them back, can stop halfway, says "Working" only after a real save, and the note goes in without retyping.
 - Also: check that a reminder really rings, a few minutes ahead.
+
+**W72 agreed** (methods, wellbeing, design, proxy; wins over the bullets above):
+- "Will ring: <name>, <time> (Once)" only once the phone accepted the alarm; "Got it" (main, closes quietly), small "Undo". If blocked, say it is not set, with "Allow".
+- After "Got it" the reminder stays reachable on home (change, stop, delete).
+- Save unknown: "Your reminder is set. Jarvis can't tell if a note of it was saved to your memory." "Couldn't save" only when known. No second primary-looking button.
+- "Not now": returns once tomorrow, home only, no sound or notification.
+- "1 other thing needs you" / "N other things need you".
+- "Set up saving" opens today's setup steps for now, returns to this notice, survives stopping halfway, says "Working" only after a real save, keeps the words and sends them once saving works. Fewer steps and no pasting are later goals.
