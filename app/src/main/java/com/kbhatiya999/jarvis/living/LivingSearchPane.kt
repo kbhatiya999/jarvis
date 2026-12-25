@@ -145,7 +145,7 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                                     context = searchContext,
                                     rawWords = trimmed,
                                     onContinue = { continued ->
-                                        host.note(host.actions.capture(continued))
+                                        host.note(host.actions.capture(continued, bypassHeavy = true))
                                         capturedQuery = continued
                                         focusManager.clearFocus()
                                     },

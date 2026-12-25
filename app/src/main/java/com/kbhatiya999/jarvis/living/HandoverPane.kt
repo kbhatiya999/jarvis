@@ -140,7 +140,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 q.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
                 asked?.let { Text(it, style = LivingType.small, color = look.muted) }
                 // T108, ADR-031: answered right here; the answer goes to Gemini with the next hand-over
-                var answer by remember(q.id) { mutableStateOf("") }
+                var answer by androidx.compose.runtime.saveable.rememberSaveable(q.id) { mutableStateOf("") }
                 val qContext = androidx.compose.ui.platform.LocalContext.current
                 LivingField(answer, { answer = it }, "Say it in a few words")
                 LivingButtons {
@@ -150,7 +150,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                                 context = qContext,
                                 rawWords = trimmedAns,
                                 onContinue = { continued ->
-                                    val outcome = host.actions.capture("Answer to \"${q.title}\": ${continued.trim()}")
+                                    val outcome = host.actions.capture("Answer to \"${q.title}\": ${continued.trim()}", bypassHeavy = true)
                                     host.note(outcome)
                                     if (outcome != Outcome.NOT_SAVED) { asked = "Kept. It goes to Gemini with the next hand-over."; answer = ""; skipped++ }
                                 },
@@ -361,7 +361,7 @@ private fun SyncCards(vm: JarvisViewModel, more: Boolean) {
     var sessionError by remember { mutableStateOf<String?>(null) }
     var sessionNotice by remember { mutableStateOf<String?>(null) }
     var filterNote by remember { mutableStateOf<String?>(null) }
-    var replyDraft by remember { mutableStateOf("") }
+    var replyDraft by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var noSpeech by remember { mutableStateOf(false) }
     var turnCounter by remember { mutableStateOf(0) }
     val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -444,44 +444,56 @@ private fun SyncCards(vm: JarvisViewModel, more: Boolean) {
                 }
             }
         }
+        fun dispatchReply(text: String, bypassHeavy: Boolean) {
+            val ref = sessionRef ?: return
+            if (settings.paymentMode) {
+                sessionError = GeminiHandoverSession.PAYMENT_MODE_BLOCK
+            } else {
+                sessionBusy = true
+                sessionError = null
+                replyDraft = ""
+                scope.launch {
+                    try {
+                        val preview = GeminiHandoverSession.filterForHandover(text).text
+                        sessionLines = sessionLines + (true to preview.ifBlank { "[filtered]" })
+                        val turn = handoverSession.send(
+                            ref,
+                            HandoverTurn(
+                                id = "t-${++turnCounter}",
+                                text = text,
+                                createdAtMs = clock.now(),
+                                bypassHeavy = bypassHeavy,
+                            ),
+                        )
+                        filterNote = handoverSession.filterSummary(ref.id)
+                        if (turn.state == HandoverState.FAILED) {
+                            sessionError = turn.failureReason ?: "Could not send reply."
+                        } else {
+                            val latest = handoverSession.replies(ref).lastOrNull()
+                            if (latest != null) sessionLines = sessionLines + (false to latest.text)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        sessionError = e.message ?: "Could not send reply."
+                    }
+                    sessionBusy = false
+                }
+            }
+        }
         val sendReply = {
             val ref = sessionRef
             val text = replyDraft.trim()
             if (ref != null && text.isNotEmpty() && !sessionBusy) {
-                if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(context, text)) {
+                if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                        context = context,
+                        rawWords = text,
+                        onContinue = { continued -> dispatchReply(continued, bypassHeavy = true) },
+                    )
+                ) {
                     // Words stay in replyDraft; screen opens.
-                } else if (settings.paymentMode) {
-                    sessionError = GeminiHandoverSession.PAYMENT_MODE_BLOCK
                 } else {
-                    sessionBusy = true
-                    sessionError = null
-                    replyDraft = ""
-                    scope.launch {
-                        try {
-                            val preview = GeminiHandoverSession.filterForHandover(text).text
-                            sessionLines = sessionLines + (true to preview.ifBlank { "[filtered]" })
-                            val turn = handoverSession.send(
-                                ref,
-                                HandoverTurn(
-                                    id = "t-${++turnCounter}",
-                                    text = text,
-                                    createdAtMs = clock.now(),
-                                ),
-                            )
-                            filterNote = handoverSession.filterSummary(ref.id)
-                            if (turn.state == HandoverState.FAILED) {
-                                sessionError = turn.failureReason ?: "Could not send reply."
-                            } else {
-                                val latest = handoverSession.replies(ref).lastOrNull()
-                                if (latest != null) sessionLines = sessionLines + (false to latest.text)
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            sessionError = e.message ?: "Could not send reply."
-                        }
-                        sessionBusy = false
-                    }
+                    dispatchReply(text, bypassHeavy = false)
                 }
             }
         }

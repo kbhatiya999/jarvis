@@ -707,6 +707,8 @@ class ActiveModeService : Service() {
             // 145/40.116 Heavy-moment safeguard on live voice transcript (incl. orb): stop immediately, no capture/digest/model.
             if (HeavyMomentStore.shouldIntercept(soFar)) {
                 val hasEarlierTurns = session?.talk?.turns?.any { it.user.isNotBlank() } == true
+                // 145/40.116 Drop any earlier deltas of this heavy turn from the writer before closing/digesting.
+                writer?.dropCurrentUserTurn()
                 userTurnBuf.setLength(0)
                 session?.closeForHeavyMoment()
                 end(sound = false, reason = "heavy moment", suppressDigest = !hasEarlierTurns)

@@ -542,6 +542,13 @@ class Chats internal constructor(private val platform: Platform) {
             jarvisId = -1
             settle(threadId)
         }
+
+        /** 145/40.116 Removes the in-progress user turn (earlier deltas of a heavy turn) so it never reaches chat or digest. */
+        fun dropCurrentUserTurn() {
+            val id = userId
+            userId = -1
+            if (id >= 0) trimLines(threadId) { list -> list.filterNot { it.id == id } }
+        }
     }
 
     companion object {

@@ -103,7 +103,7 @@ internal object Redraw {
                 }
             }
             is FreeWords.Want.Keep -> {
-                val outcome = host.actions.capture(want.words)
+                val outcome = host.actions.capture(want.words, bypassHeavy = com.kbhatiya999.jarvis.HeavyMomentStore.isCurrentlyBypassed(trimmed))
                 host.note(outcome)
                 if (outcome != Outcome.NOT_SAVED) {
                     val tid = vm.jarvis.chats.typedThread()

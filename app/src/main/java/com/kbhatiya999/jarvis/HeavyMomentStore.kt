@@ -142,12 +142,12 @@ object HeavyMomentStore {
         revision++
     }
 
-    /** True while synchronously re-running [rawWords] after the person tapped "I didn't mean that". */
+    /** True ONLY while synchronously re-running [rawWords] after tapping "I didn't mean that". */
     fun isCurrentlyBypassed(rawWords: String): Boolean {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return false
         synchronized(bypassLock) {
-            return activeBypassWords == clean || HeavyGate.isAllowed(clean)
+            return activeBypassWords == clean
         }
     }
 
@@ -278,9 +278,7 @@ object HeavyMomentStore {
             requestClearDraft(clean)
             synchronized(bypassLock) { activeBypassWords = clean }
             try {
-                HeavyGate.withBypass(clean) {
-                    next?.invoke(words)
-                }
+                next?.invoke(words)
             } finally {
                 synchronized(bypassLock) { activeBypassWords = null }
             }

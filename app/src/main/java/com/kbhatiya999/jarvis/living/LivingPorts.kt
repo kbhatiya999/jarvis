@@ -328,7 +328,7 @@ interface LivingActions {
     fun snooze(id: String, minutes: Int): Outcome
     fun pickDate(id: String, dayMs: Long): Outcome
     fun drop(id: String): Outcome
-    fun capture(text: String): Outcome
+    fun capture(text: String, bypassHeavy: Boolean = false): Outcome
     fun makeSmaller(id: String, title: String): Outcome
     fun swapForToday(id: String): Outcome
     /** T77: undoes [swapForToday]. */
@@ -474,7 +474,7 @@ object StandIn : LivingReads, LivingActions {
     override fun snooze(id: String, minutes: Int) = Outcome.APPLIED
     override fun pickDate(id: String, dayMs: Long) = Outcome.APPLIED
     override fun drop(id: String) = Outcome.QUEUED_FOR_GEMINI
-    override fun capture(text: String) = Outcome.SAVED_WILL_SYNC
+    override fun capture(text: String, bypassHeavy: Boolean) = Outcome.SAVED_WILL_SYNC
     override fun makeSmaller(id: String, title: String) = Outcome.SAVED_WILL_SYNC
     override fun swapForToday(id: String) = Outcome.APPLIED
     override fun block(id: String, title: String, reason: String) = Outcome.SAVED_WILL_SYNC

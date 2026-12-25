@@ -71,7 +71,7 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
     val step = shell.working.observe()
     val rant = shell.rantState.observe()
 
-    var input by remember { mutableStateOf("") }
+    var input by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf<String?>(null) }
     var waited by remember { mutableIntStateOf(0) }
 

@@ -69,7 +69,6 @@ class HeavyMomentCaptureTest {
     }
 
     @Test fun captureTalkStripsHeavyTurnWhilePreservingEarlierNormalTurn() {
-        HeavyGate.clearForTest()
         val (_, mem, _) = setup()
         val talk = Talk(1_000_000_000_000L).apply {
             endTurn(1_000_000_000_000L, "Buy milk tomorrow", "Okay.")
@@ -80,17 +79,30 @@ class HeavyMomentCaptureTest {
         assertFalse(HeavyGate.isBlocked("I can't go on Friday"))
     }
 
-    @Test fun didntMeanThatBypassAllowsExactWordsThroughSharedGate() = runBlocking {
-        HeavyGate.clearForTest()
+    @Test fun singleUseBypassDoesNotPersistForSecondAttempt() = runBlocking {
         val (_, mem, _) = setup()
         val words = "I can't go on"
         assertTrue(HeavyGate.isBlocked(words))
         assertFalse(mem.livingCapture(words))
-        HeavyGate.withBypass(words) {
-            assertFalse(HeavyGate.isBlocked(words))
-        }
-        // Allowed once after explicit bypass.
-        assertFalse(HeavyGate.isBlocked(words))
-        HeavyGate.clearForTest()
+        assertFalse(HeavyGate.isBlocked(words, bypassHeavy = true))
+        // Second attempt with the exact same words must be blocked again (no global bypass set).
+        assertTrue(HeavyGate.isBlocked(words))
+        assertFalse(mem.livingCapture(words))
+        assertEquals(Answer.Replied("", wrote = false), mem.askNow(words, Source.TEXT))
+    }
+
+    @Test fun writerDropCurrentUserTurnRemovesHeavyDeltasWithoutTouchingEarlierTurns() {
+        val (jarvis, _, _) = setup()
+        val tid = jarvis.chats.typedThread()
+        val writer = jarvis.chats.Writer(tid)
+        writer.userDelta("Buy milk tomorrow")
+        writer.closeTurn()
+        writer.userDelta("I can't ")
+        writer.userDelta("go on")
+        writer.dropCurrentUserTurn()
+        writer.closeTurn()
+        val lines = jarvis.chats.messagesOf(tid).value
+        assertEquals(1, lines.size)
+        assertEquals("Buy milk tomorrow", lines.first().text)
     }
 }

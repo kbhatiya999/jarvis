@@ -160,9 +160,8 @@ internal class CaptureUseCase(
     suspend fun askNow(request: String, source: Source, bypassHeavy: Boolean = false): Answer {
         val text = request.trim()
         if (text.isEmpty()) return Answer.UseVoice("empty request")
-        // 145/40.116 Heavy-moment safeguard: stop before any model, memory, chat, task, reminder, or remark call.
-        if (bypassHeavy) HeavyGate.allowAfterDidntMeanThat(text)
-        if (HeavyGate.isBlocked(text)) {
+        // 145/40.116 Heavy-moment safeguard: single-request bypass only (no global set).
+        if (HeavyGate.isBlocked(text, bypassHeavy)) {
             return Answer.Replied("", wrote = false)
         }
         PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
@@ -240,7 +239,7 @@ internal class CaptureUseCase(
         // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".
         // 21/3.4 + 119/1.1: the inbox wall is fixed on; the edit lane records entries in the phone's change log (when "Offload to Gemini first" says so), never writes.
         val before = changes.all().map { it.id }.toSet()
-        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost() != null)) editFirst(text, source) else askOnPhone(text, source)
+        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost() != null)) editFirst(text, source) else askOnPhone(text, source, bypassHeavy = bypassHeavy)
         if (source == Source.TEXT || source == Source.NOTIFICATION) {
             // 22/3.6: a typed exchange is not a Capture of its own: its thread is one Capture, written once the chat has been quiet ([captureTypedThreads]).
             val made = changes.all().filter { it.id !in before }.map { it.id }
@@ -311,8 +310,8 @@ internal class CaptureUseCase(
     }
 
     /** The quick side on the phone: reads the graph with the skill (14/2.4: the planned list is not the truth), and escalates to the deep side when it is big. */
-    suspend fun askOnPhone(text: String, source: Source): Answer {
-        val eventId = capture(text, source)
+    suspend fun askOnPhone(text: String, source: Source, bypassHeavy: Boolean = false): Answer {
+        val eventId = capture(text, source, bypassHeavy = bypassHeavy)
         return when (val quick = attempt(text, source, TaskClass.LIGHT, RunKind.QUICK, emptyList(), null, eventId)) {
             is Attempt.Done -> quick.answer
             is Attempt.Escalated -> escalate(text, source, quick.reason, quick.saved, eventId)
@@ -324,9 +323,9 @@ internal class CaptureUseCase(
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
+    suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false, bypassHeavy: Boolean = false): String? {
         if (source == Source.WAKE || !isGraphReady()) return null
-        if (HeavyGate.isBlocked(text)) return null
+        if (HeavyGate.isBlocked(text, bypassHeavy)) return null
         // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
         if (wall()) return null
         val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text

@@ -797,6 +797,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             userTurnBuf.append(delta)
             val soFar = userTurnBuf.toString()
             if (HeavyMomentStore.shouldIntercept(soFar)) {
+                writer?.dropCurrentUserTurn()
                 userTurnBuf.setLength(0)
                 endSessionForHeavyMoment()
                 HeavyMomentStore.triggerIfHeavy(

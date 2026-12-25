@@ -458,7 +458,7 @@ class Memory internal constructor(
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? = captureUseCase.capture(text, source, idWhenQueued, verbatim)
+    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false, bypassHeavy: Boolean = false): String? = captureUseCase.capture(text, source, idWhenQueued, verbatim, bypassHeavy)
 
     /**
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
@@ -2920,7 +2920,7 @@ class Memory internal constructor(
 
     fun livingDrop(id: String): Boolean = livingWorldUseCase.livingDrop(id)
 
-    fun livingCapture(text: String): Boolean = livingWorldUseCase.livingCapture(text)
+    fun livingCapture(text: String, bypassHeavy: Boolean = false): Boolean = livingWorldUseCase.livingCapture(text, bypassHeavy)
 
     fun livingCreateAppointment(
         title: String,

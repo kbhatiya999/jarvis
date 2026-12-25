@@ -739,7 +739,12 @@ object GeminiTalkController {
     ) {
         val app = context.applicationContext
         // 145/40.116 Never launch Gemini or save pending words for a heavy moment.
-        if (HeavyMomentStore.triggerIfHeavy(app, rawWords)) {
+        if (HeavyMomentStore.triggerIfHeavy(
+                context = app,
+                rawWords = rawWords,
+                onContinue = { continued -> startTalk(app, continued, preferred, rememberChoice, reuseKeptItem, onResult) },
+            )
+        ) {
             onResult(LaunchResult(ok = false, message = ""))
             return
         }

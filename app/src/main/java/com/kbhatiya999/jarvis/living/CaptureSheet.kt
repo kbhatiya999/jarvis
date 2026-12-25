@@ -55,7 +55,7 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
                     context = context,
                     rawWords = trimmed,
                     onContinue = { continued ->
-                        val outcome = host.actions.capture(continued)
+                        val outcome = host.actions.capture(continued, bypassHeavy = true)
                         host.note(outcome)
                         if (outcome != Outcome.NOT_SAVED) {
                             closed = true
