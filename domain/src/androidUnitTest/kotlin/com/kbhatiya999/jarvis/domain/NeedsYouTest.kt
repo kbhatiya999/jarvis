@@ -57,4 +57,29 @@ class NeedsYouTest {
             assertEquals(c.expectedKeys, NeedsYou.decide(c.signals).map { it.key }, c.name)
         }
     }
+
+    @Test fun w65OrdersAheadSaveUnconfirmedPassedThenExisting() {
+        val ahead1 = NeedsYou.StepRef("ask:1", "No reminder is set for this", "dentist", "Remind me", canNotNow = true)
+        val ahead2 = NeedsYou.StepRef("ask:2", "No reminder is set for this", "rent", "Pick time", canNotNow = true)
+        val unconf = NeedsYou.StepRef("save_unconfirmed", "Can't tell", "I can't check.", "Open Gemini", canNotNow = true)
+        val passed = NeedsYou.StepRef("ask_passed:3", "Still need it?", "milk", "New time", canNotNow = true)
+        val mem = NeedsYou.StepRef("memory_signed_out", "Memory is signed out.", "Plans stay here.", "Sign in", "memory", canNotNow = true)
+
+        val decided = NeedsYou.decide(
+            NeedsYou.Signals(
+                remindersAhead = listOf(ahead1, ahead2),
+                saveUnconfirmed = unconf,
+                remindersPassed = listOf(passed),
+                permissionsOff = listOf(mic),
+                memoryNotice = mem,
+                setupUnfinished = listOf(home),
+            ),
+        )
+        assertEquals(
+            listOf("ask:1", "ask:2", "save_unconfirmed", "ask_passed:3", "MICROPHONE", "memory_signed_out", "GOOGLE_HOME"),
+            decided.map { it.key },
+        )
+        // W65 Agreed: "Not now" never hides a reminder past its time.
+        assertEquals(false, decided.first { it.key == "ask_passed:3" }.canNotNow)
+    }
 }

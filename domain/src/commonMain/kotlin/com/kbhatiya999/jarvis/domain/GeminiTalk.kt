@@ -15,6 +15,13 @@ object GeminiTalk {
 
     const val WEB_NOTE = "The web page cannot speak out loud."
     const val APP_NOTE = "The Gemini app cannot connect to Jarvis memory."
+    /** W57/W60: Brief one-time hint before leaving for Gemini. */
+    const val TYPE_FOR_REMINDER_HINT = "Type it here if you want a reminder."
+    /** W60: Shown under typed words before Gemini opens once the words and ask are saved on this phone. */
+    const val ASK_SAVED_LINE = "Saved on this phone. You asked for a reminder."
+    const val VERDICT_SAVED = "Saved"
+    const val VERDICT_NOT_SAVED = "Not saved"
+    const val VERDICT_CANT_TELL = "Can't tell"
     const val WAIT_WINDOW_MS = 120_000L
     const val PENDING_EXPIRY_MS = 6 * 60 * 60_000L
     const val UNDATED_OFFER_MS = 24 * 60 * 60_000L
@@ -133,70 +140,69 @@ object GeminiTalk {
         startedAtMs > 0L && nowMs - startedAtMs >= PENDING_EXPIRY_MS
 
     /**
-     * W31 + W47: Honest verdict after returning from Gemini.
-     * - Says **"Not saved"** plainly whenever it could not save (signed out / not set up, skill missing,
-     *   Gemini app which cannot connect to memory) or did not arrive after waiting / mismatched bump.
-     * - Says **"Cannot check if it saved"** ONLY where it genuinely might have saved (offline on web
-     *   with memory signed in and skill set up, or no starting memory version to compare).
-     * - Never claims **"Saved"** without a live version bump, non-blank words, non-empty baseline, and
-     *   strong word/title match.
+     * W31 + W47 + W59 (Agreed 2026-12-25): Honest verdict after returning from Gemini.
+     * - Says **"Saved"** ONLY for a live version bump, non-blank words, non-empty baseline, and
+     *   strong word/title match (`Found: <name>.`).
+     * - Says **"Not saved"** ONLY when the app knows it could not save (`Channel.APP`, which cannot
+     *   connect to Jarvis memory).
+     * - Says **"Can't tell"** whenever Jarvis cannot know: signed out / not set up, saving setup
+     *   unverified (`!skillAdded`), offline, blank words or empty baseline on bump, unrelated/non-matching
+     *   change, no starting version, or timed out with nothing new arrived yet.
+     * - Mentions **"Your words are saved on this phone."** ONLY when `wordsKept` is true.
      */
     fun judgeSave(input: CheckInput): SaveVerdict {
         if (!input.active || isPendingExpired(input.startedAtMs, input.nowMs)) {
             return SaveVerdict(SaveStatus.IDLE, "")
         }
-        val keptSuffix = if (input.wordsKept) " Your words are kept on this phone." else ""
+        val keptSuffix = if (input.wordsKept) " Your words are saved on this phone." else ""
         if (input.checkAbility == CheckAbility.SIGNED_OUT) {
             val why = if (input.hasSavedMemoryConfig) {
-                "Memory is not signed in, so Gemini could not save this."
+                "I can't check whether Gemini saved it. Memory is not signed in."
             } else {
-                "Memory is not set up yet, so Gemini could not save this."
+                "I can't check whether Gemini saved it. Memory is not set up yet."
             }
             val shortMemory = if (input.hasSavedMemoryConfig) {
-                "Not in memory. Memory is not signed in."
+                "I can't check memory. Memory is not signed in."
             } else {
-                "Not in memory. Memory is not set up yet."
-            }
-            val failLine = if (input.hasSavedMemoryConfig) {
-                "Gemini did not save it: memory is not signed in."
-            } else {
-                "Gemini did not save it: Jarvis has no memory database yet."
+                "I can't check memory. Memory is not set up yet."
             }
             return SaveVerdict(
-                status = SaveStatus.NOT_SAVED,
-                headline = "Not saved",
+                status = SaveStatus.CANNOT_CHECK,
+                headline = VERDICT_CANT_TELL,
                 detail = why + keptSuffix,
                 signedOutNotice = true,
                 keptMemoryNote = shortMemory,
-                failureLine = failLine,
+                failureLine = why + keptSuffix,
             )
         }
         if (!input.skillAdded) {
+            val why = "I can't check whether Gemini saved it. Saving to memory may not be set up."
             return SaveVerdict(
-                status = SaveStatus.NOT_SAVED,
-                headline = "Not saved",
-                detail = "The Gemini skill is not set up yet, so Gemini could not save this.$keptSuffix",
-                keptMemoryNote = "Not in memory. The Gemini skill is not set up yet.",
-                failureLine = "Gemini did not save it: the Gemini skill is not set up yet.",
+                status = SaveStatus.CANNOT_CHECK,
+                headline = VERDICT_CANT_TELL,
+                detail = why + keptSuffix,
+                keptMemoryNote = "I can't check memory. Saving to memory may not be set up.",
+                failureLine = why + keptSuffix,
             )
         }
         if (input.channel == Channel.APP) {
             return SaveVerdict(
                 status = SaveStatus.NOT_SAVED,
-                headline = "Not saved",
+                headline = VERDICT_NOT_SAVED,
                 detail = "The Gemini app cannot connect to Jarvis memory.$keptSuffix",
                 offerOtherChannel = Channel.WEB,
                 keptMemoryNote = "Not in memory. The Gemini app cannot connect to Jarvis memory.",
-                failureLine = "Gemini did not save it: the Gemini app cannot connect to Jarvis memory.",
+                failureLine = "The Gemini app cannot connect to Jarvis memory.$keptSuffix",
             )
         }
         if (input.checkAbility == CheckAbility.OFFLINE) {
+            val why = "I can't check whether Gemini saved it while you are offline."
             return SaveVerdict(
                 status = SaveStatus.CANNOT_CHECK,
-                headline = "Cannot check if it saved",
-                detail = "You are offline. Come back to Jarvis once online to check.$keptSuffix",
-                keptMemoryNote = "Could not check memory. You are offline.",
-                failureLine = "Gemini may have saved it. Jarvis could not check: you are offline.",
+                headline = VERDICT_CANT_TELL,
+                detail = why + keptSuffix,
+                keptMemoryNote = "I can't check memory while offline.",
+                failureLine = why + keptSuffix,
             )
         }
 
@@ -219,20 +225,24 @@ object GeminiTalk {
                     ""
                 }
                 return SaveVerdict(
-                    status = SaveStatus.SAVED,
-                    headline = "Memory updated",
-                    detail = "I cannot tell whether this talk caused the change.$changedNote",
+                    status = SaveStatus.CANNOT_CHECK,
+                    headline = VERDICT_CANT_TELL,
+                    detail = "I can't check whether Gemini saved it. Memory changed, with nothing typed to match.$changedNote",
                     where = "Check Coming up or Working on.",
                     unrelatedBumpWarning = true,
+                    keptMemoryNote = "I can't tell if this talk saved. Memory changed.",
+                    failureLine = "I can't check whether Gemini saved it. Memory changed, with nothing typed to match.",
                 )
             }
             if (input.baselineCatalogueEmpty) {
                 return SaveVerdict(
-                    status = SaveStatus.SAVED,
-                    headline = "Memory updated",
-                    detail = "I had no earlier list to compare against, so I cannot tell whether this talk was saved.",
+                    status = SaveStatus.CANNOT_CHECK,
+                    headline = VERDICT_CANT_TELL,
+                    detail = "I can't check whether Gemini saved it. There was no earlier list to compare.$keptSuffix",
                     where = "Check Coming up or Working on.",
                     unrelatedBumpWarning = true,
+                    keptMemoryNote = "I can't tell if this talk saved. No earlier list to compare.",
+                    failureLine = "I can't check whether Gemini saved it. No earlier list to compare.$keptSuffix",
                 )
             }
             val matched = strongMatchArrived(input.words, arrived)
@@ -245,7 +255,7 @@ object GeminiTalk {
                     val calendarNote = if (matched.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
                         status = SaveStatus.SAVED,
-                        headline = "Saved",
+                        headline = VERDICT_SAVED,
                         detail = "Found: $names$more.$reminderNote$calendarNote",
                         where = if (places.isNotEmpty()) "See it in $places." else "See it in Coming up or Working on.",
                     )
@@ -255,22 +265,24 @@ object GeminiTalk {
                     val other = shown.joinToString(", ") { formatFoundItem(it) }
                     val calendarNote = if (shown.any { !it.dateLabel.isNullOrBlank() }) " ${KeptPlan.NOT_ON_CALENDAR}" else ""
                     SaveVerdict(
-                        status = SaveStatus.NOT_SAVED,
-                        headline = "Not saved",
-                        detail = "Memory changed ($other), but I cannot tell if it matches this talk.$keptSuffix$calendarNote",
+                        status = SaveStatus.CANNOT_CHECK,
+                        headline = VERDICT_CANT_TELL,
+                        detail = "I can't check whether Gemini saved it. Memory changed ($other), but it didn't match this talk.$keptSuffix$calendarNote",
                         where = "Check Coming up or Working on.",
                         offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
                         unrelatedBumpWarning = true,
-                        keptMemoryNote = "Not matched in memory. Memory changed ($other).$calendarNote",
-                        failureLine = "Memory changed ($other), but Jarvis cannot tell if it is this plan. Check Coming up or Working on.",
+                        keptMemoryNote = "I can't tell if this talk saved. Memory changed ($other).$calendarNote",
+                        failureLine = "I can't check whether Gemini saved it. Memory changed ($other), but it didn't match.$keptSuffix",
                     )
                 }
                 else -> SaveVerdict(
-                    status = SaveStatus.SAVED,
-                    headline = "Memory updated",
-                    detail = "Memory changed, but I cannot tell for sure if this talk caused it.",
+                    status = SaveStatus.CANNOT_CHECK,
+                    headline = VERDICT_CANT_TELL,
+                    detail = "I can't check whether Gemini saved it. Memory changed, but nothing matched.$keptSuffix",
                     where = "Check Coming up or Working on.",
                     unrelatedBumpWarning = true,
+                    keptMemoryNote = "I can't tell if this talk saved. Memory changed.",
+                    failureLine = "I can't check whether Gemini saved it. Memory changed, but nothing matched.$keptSuffix",
                 )
             }
         }
@@ -279,20 +291,20 @@ object GeminiTalk {
             if (input.baselineVersion == null) {
                 return SaveVerdict(
                     status = SaveStatus.CANNOT_CHECK,
-                    headline = "Cannot check if it saved",
-                    detail = "No starting memory version was available to compare.$keptSuffix",
+                    headline = VERDICT_CANT_TELL,
+                    detail = "I can't check whether Gemini saved it. No starting version to compare.$keptSuffix",
                     offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
-                    keptMemoryNote = "Could not check memory. No starting version to compare.",
-                    failureLine = "Gemini may have saved it. Jarvis could not check: no starting memory version.",
+                    keptMemoryNote = "I can't check memory. No starting version to compare.",
+                    failureLine = "I can't check whether Gemini saved it. No starting version to compare.$keptSuffix",
                 )
             }
             return SaveVerdict(
-                status = SaveStatus.NOT_SAVED,
-                headline = "Not saved",
-                detail = "Nothing arrived in memory.$keptSuffix",
+                status = SaveStatus.CANNOT_CHECK,
+                headline = VERDICT_CANT_TELL,
+                detail = "I can't check whether Gemini saved it. Nothing new arrived yet.$keptSuffix",
                 offerOtherChannel = fallbackChannel(input.channel, input.appInstalled),
-                keptMemoryNote = "Not in memory. Nothing arrived.",
-                failureLine = "Gemini did not save it: nothing arrived in memory.",
+                keptMemoryNote = "I can't tell if it saved. Nothing new arrived yet.",
+                failureLine = "I can't check whether Gemini saved it. Nothing new arrived yet.$keptSuffix",
             )
         }
 
@@ -301,6 +313,36 @@ object GeminiTalk {
             headline = "Waiting to see if it saves\u2026",
             detail = "Opened in ${channelLabel(input.channel)}. Come back when you are done.",
         )
+    }
+
+    /** W59 (Agreed 2026-12-25): The one next-step button on a "Can't tell" result. */
+    enum class CantTellAction { CHECK_NOW, REMIND_ANYWAY, OPEN_GEMINI }
+
+    fun cantTellAction(
+        status: SaveStatus,
+        canReadMemory: Boolean,
+        reminderAsked: Boolean,
+    ): CantTellAction? = when {
+        status != SaveStatus.CANNOT_CHECK -> null
+        canReadMemory -> CantTellAction.CHECK_NOW
+        reminderAsked -> CantTellAction.REMIND_ANYWAY
+        else -> CantTellAction.OPEN_GEMINI
+    }
+
+    fun cantTellActionLabel(action: CantTellAction): String = when (action) {
+        CantTellAction.CHECK_NOW -> "Check now"
+        CantTellAction.REMIND_ANYWAY -> "Remind me anyway"
+        CantTellAction.OPEN_GEMINI -> "Open Gemini"
+    }
+
+    /** W59 (Agreed 2026-12-25): Plain guidance for what to look for when opening Gemini from "Can't tell". */
+    fun cantTellLookForLine(words: String): String {
+        val clean = KeptPlan.shortTitle(words, 60)
+        return if (clean.isNotEmpty()) {
+            "Look in your Gemini chat for: \"$clean\"."
+        } else {
+            "Look in your recent Gemini chat to see if it saved."
+        }
     }
 
     private fun formatFoundItem(item: ArrivedItem): String {
@@ -405,14 +447,14 @@ object GeminiTalk {
     )
 
     /**
-     * W52 (D-138): Heading names the job when saving/copying on the phone; switches to
-     * "Kept on this phone" once a plan from this card is genuinely kept.
-     * "Cannot check" never says "not saved".
+     * W49 + W59: Heading is strictly "Saved", "Not saved", or "Can't tell" when not kept on phone;
+     * switches to "Kept on this phone" once a plan from this card is genuinely kept.
      */
     fun verdictHeadline(verdict: SaveVerdict, keptOnPhone: Boolean): String = when {
         keptOnPhone -> KeptPlan.KEPT_ON_PHONE
-        verdict.status == SaveStatus.NOT_SAVED -> "Keep your plan on this phone"
-        verdict.status == SaveStatus.CANNOT_CHECK -> "Keep a copy on this phone"
+        verdict.status == SaveStatus.NOT_SAVED -> VERDICT_NOT_SAVED
+        verdict.status == SaveStatus.CANNOT_CHECK -> VERDICT_CANT_TELL
+        verdict.status == SaveStatus.SAVED -> VERDICT_SAVED
         else -> verdict.headline
     }
 

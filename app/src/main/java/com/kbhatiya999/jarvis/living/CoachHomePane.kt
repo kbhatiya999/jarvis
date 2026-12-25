@@ -51,14 +51,24 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
+import com.kbhatiya999.jarvis.GeminiTalkController
+import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.core.ConversationFeed
 import com.kbhatiya999.jarvis.core.ConversationState
 import com.kbhatiya999.jarvis.core.SetupGate
 import com.kbhatiya999.jarvis.core.SpeakerWho
+import com.kbhatiya999.jarvis.domain.DistressCheck
+import com.kbhatiya999.jarvis.domain.Faint
+import com.kbhatiya999.jarvis.domain.GeminiTalk
+import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
+import com.kbhatiya999.jarvis.domain.ReminderAsk
 import com.kbhatiya999.jarvis.granted
 import com.kbhatiya999.jarvis.live
+import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.openAccessibilitySettings
 import com.kbhatiya999.jarvis.openBatterySettings
 import com.kbhatiya999.jarvis.openNotificationAccess
@@ -108,23 +118,191 @@ fun CoachHomePane(
     )
     val queueView = vm.jarvis.app.queue.queueView()
     val (permissionNeeds, setupNeeds) = missingNeeds.partition { it.isPermissionNeed() }
+    val talkRev = GeminiTalkStore.revision.observe()
+    val faintRev = PhoneFaint.revision.observe()
+    val nowMs = System.currentTimeMillis()
+    val today = java.time.LocalDate.now().toString()
+    val asked = remember { context.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE) }
+    var later by remember { mutableStateOf(asked.getString("later_fix", null) == today) }
+    val blocking = permissionNeeds.firstOrNull { it == SetupGate.Need.NOTIFICATIONS }.takeUnless { later }
+
+    val memoryLinkState = GeminiTalk.memoryLinkState(
+        hasSavedConfig = settings.hasSavedMemoryConfig,
+        configured = settings.neo4jConfigured,
+    )
+    val memoryNotReady = memoryLinkState != GeminiTalk.MemoryLinkState.SIGNED_IN
+    LaunchedEffect(memoryNotReady) {
+        GeminiTalkStore.onMemorySignedOutObserved(context, memoryNotReady)
+    }
+
+    val pendingTalk = remember(talkRev) { GeminiTalkStore.pending(context) }
+    val pendingVerdict = remember(talkRev, faintRev, pendingTalk) { GeminiTalkController.verdict(context) }
+    val canReadMemory = remember(settings.neo4jConfigured, talkRev) {
+        GeminiTalkController.checkAbility(context) == GeminiTalk.CheckAbility.CAN_CHECK
+    }
+    val dataStamp = LocalDataStamp.current
+    val timedReminderTexts = remember(dataStamp, talkRev, faintRev, pendingTalk.attemptId) {
+        vm.jarvis.agent.timedReminders.pending().map { it.text }
+    }
+    val reminderOffers = remember(talkRev, faintRev, nowMs / 60_000L, today, timedReminderTexts) {
+        GeminiTalkController.eligibleReminderOffers(context, timedReminderTexts, nowMs, today)
+    }
+    val pendingAskForTalk = remember(talkRev, faintRev, pendingTalk.attemptId, timedReminderTexts) {
+        GeminiTalkController.pendingAskForCurrentTalk(context, timedReminderTexts, nowMs)
+    }
+    val keptStillExists = remember(pendingTalk.keptItemId, faintRev) {
+        val kid = pendingTalk.keptItemId
+        kid == null || PhoneFaint.list(context).any { it.id == kid && it.state != Faint.State.NOT_DOING }
+    }
+    val wordsStillKept = pendingTalk.wordsKept && keptStillExists
+    val hasKeptPlanForPending = pendingTalk.keptItemId != null && pendingTalk.keptInCard && keptStillExists
+
+    val aheadRefs = reminderOffers.ahead.map { ask ->
+        val isFuture = ask.dueMs != null && ask.dueMs > nowMs
+        NeedsYou.StepRef(
+            key = "ask:${ask.id}",
+            title = ReminderAsk.TITLE_AHEAD,
+            why = ask.words,
+            actionLabel = if (isFuture) ReminderAsk.ACTION_REMIND else ReminderAsk.ACTION_PICK_TIME,
+            secondaryActions = listOf(ReminderAsk.ACTION_NO),
+            canNotNow = ReminderAsk.canSnoozeNow(ask, nowMs),
+            extraNote = listOfNotNull(
+                ask.dateLabel,
+                if (ask.dueMs != null) KeptPlan.NOT_ON_CALENDAR else null,
+            ).joinToString(" \u00b7 ").ifBlank { null },
+        )
+    }
+
+    val saveUnconfirmedRef = remember(pendingTalk, pendingVerdict, pendingAskForTalk, canReadMemory, wordsStillKept, hasKeptPlanForPending, Redraw.openKeepForPending, talkRev, today) {
+        val showInCard = pendingTalk.active &&
+            (pendingVerdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK || pendingVerdict.status == GeminiTalk.SaveStatus.NOT_SAVED) &&
+            !hasKeptPlanForPending &&
+            !Redraw.openKeepForPending &&
+            !GeminiTalkStore.isNeedsYouSnoozed(context, "save_unconfirmed", today)
+        if (!showInCard) {
+            null
+        } else {
+            val cantTellAct = GeminiTalk.cantTellAction(
+                status = pendingVerdict.status,
+                canReadMemory = canReadMemory,
+                reminderAsked = pendingAskForTalk != null,
+            )
+            val actionLabel = when {
+                cantTellAct != null -> GeminiTalk.cantTellActionLabel(cantTellAct)
+                pendingVerdict.offerOtherChannel == GeminiTalk.Channel.WEB -> "Try Gemini web"
+                else -> "Keep on phone"
+            }
+            val extra = when (cantTellAct) {
+                GeminiTalk.CantTellAction.OPEN_GEMINI -> GeminiTalk.cantTellLookForLine(pendingTalk.words)
+                GeminiTalk.CantTellAction.REMIND_ANYWAY -> pendingAskForTalk?.dateLabel?.let { "Ask time: $it" }
+                else -> null
+            }
+            NeedsYou.StepRef(
+                key = "save_unconfirmed",
+                title = pendingVerdict.headline.ifBlank { GeminiTalk.VERDICT_CANT_TELL },
+                why = pendingVerdict.detail.orEmpty(),
+                actionLabel = actionLabel,
+                canNotNow = true,
+                extraNote = extra,
+            )
+        }
+    }
+
+    val askKeptIds = remember(reminderOffers) {
+        (reminderOffers.ahead.mapNotNull { it.keptItemId } + reminderOffers.passed.mapNotNull { it.keptItemId }).toSet()
+    }
+    val didNotRingItems = remember(talkRev, nowMs / 60_000L, askKeptIds) {
+        GeminiTalkController.didNotRingCoachItems(context, nowMs, excludeIds = askKeptIds)
+    }
+    val didNotRingByKey = remember(didNotRingItems) {
+        didNotRingItems.associateBy { "coach_missed:${it.id}" }
+    }
+    val passedRefs = reminderOffers.passed.map { ask ->
+        NeedsYou.StepRef(
+            key = "ask_passed:${ask.id}",
+            title = ReminderAsk.TITLE_PASSED,
+            why = listOfNotNull(ask.words, ask.dateLabel).joinToString(" \u00b7 "),
+            actionLabel = ReminderAsk.ACTION_NEW_TIME,
+            secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
+            canNotNow = false,
+        )
+    } + didNotRingItems.map { item ->
+        val whenText = item.armError?.let { calmCoachError(it) }
+            ?: "Did not ring (${PhoneFaint.formatDateLabel(item.preNudgeAtMs ?: item.dueMs ?: nowMs)})"
+        NeedsYou.StepRef(
+            key = "coach_missed:${item.id}",
+            title = ReminderAsk.TITLE_PASSED,
+            why = "${item.title} \u00b7 $whenText",
+            actionLabel = ReminderAsk.ACTION_NEW_TIME,
+            secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
+            canNotNow = false,
+        )
+    }
+
+    val showMemoryNotice = remember(talkRev, memoryNotReady, settings.paymentMode, today, saveUnconfirmedRef, pendingVerdict) {
+        GeminiTalkStore.shouldShowSignedOutLine(context, memoryNotReady, settings.paymentMode, today) &&
+            !(saveUnconfirmedRef != null && pendingVerdict.signedOutNotice) &&
+            !(pendingTalk.active && pendingVerdict.status != GeminiTalk.SaveStatus.IDLE && pendingVerdict.signedOutNotice)
+    }
+    LaunchedEffect(showMemoryNotice, today) {
+        if (showMemoryNotice) GeminiTalkStore.markSignedOutLineShown(context, today)
+    }
+    val memoryNoticeRef = if (showMemoryNotice) {
+        val notSetUp = memoryLinkState == GeminiTalk.MemoryLinkState.NOT_SET_UP
+        NeedsYou.StepRef(
+            key = "memory_signed_out",
+            title = if (notSetUp) "Memory is not set up." else "Memory is signed out.",
+            why = "Plans still stay on this phone.",
+            actionLabel = if (notSetUp) "Set up" else "Sign in",
+            route = "memory",
+            canNotNow = true,
+        )
+    } else null
+
+    val unsnoozedPermissions = permissionNeeds
+        .filter { it != blocking }
+        .map { it.toStepRef().copy(canNotNow = true) }
+        .filterNot { GeminiTalkStore.isNeedsYouSnoozed(context, it.key, today) }
+    val unsnoozedSetup = (
+        setupNeeds.map { it.toStepRef().copy(canNotNow = true) } + queueView.authIssues.map {
+            NeedsYou.StepRef(
+                key = "auth:${it.stepId}",
+                title = it.line,
+                why = "Setup step needs attention again.",
+                actionLabel = "Fix",
+                route = it.route ?: "settings",
+                canNotNow = true,
+            )
+        }
+        ).filterNot { GeminiTalkStore.isNeedsYouSnoozed(context, it.key, today) }
+
+    val modelLimitNow = System.currentTimeMillis() < settings.geminiQuotaUntil &&
+        !GeminiTalkStore.isNeedsYouSnoozed(context, "model_limit", today)
+    val questionsNow = if (REDRAW && !GeminiTalkStore.isNeedsYouSnoozed(context, "question_waiting", today)) {
+        queueView.needsAskingCount
+    } else 0
+    val handoverNow = if (!GeminiTalkStore.isNeedsYouSnoozed(context, "handover_waiting", today)) {
+        queueView.count
+    } else 0
+
     val needsItems = NeedsYou.decide(
         NeedsYou.Signals(
-            permissionsOff = permissionNeeds.map { it.toStepRef() },
-            setupUnfinished = setupNeeds.map { it.toStepRef() } + queueView.authIssues.map {
-                NeedsYou.StepRef(
-                    key = "auth:${it.stepId}",
-                    title = it.line,
-                    why = "Setup step needs attention again.",
-                    actionLabel = "Fix",
-                    route = it.route ?: "settings",
-                )
-            },
-            queueWaitingCount = queueView.count,
-            needsAskingCount = queueView.needsAskingCount,
-            modelLimitReached = System.currentTimeMillis() < settings.geminiQuotaUntil,
+            remindersAhead = aheadRefs,
+            saveUnconfirmed = saveUnconfirmedRef,
+            remindersPassed = passedRefs,
+            permissionsOff = unsnoozedPermissions,
+            setupUnfinished = unsnoozedSetup,
+            queueWaitingCount = handoverNow,
+            needsAskingCount = questionsNow,
+            modelLimitReached = modelLimitNow,
+            memoryNotice = memoryNoticeRef,
         ),
     )
+
+    // W65: Silent during an active talk or distress.
+    val inDistress = snapshot.lines.takeLast(3).any { DistressCheck.isHeavy(it.text) } ||
+        DistressCheck.isHeavy(Redraw.draftWords)
+    val suppressNeedsYou = snapshot.active || inDistress
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
@@ -150,13 +328,9 @@ fun CoachHomePane(
         }
     }
 
-    // T77 only a missing notification permission stops your own things from reaching you; the rest waits under "more"
-    // T87 "Later" puts it off until tomorrow, never an hour
-    val asked = remember { context.getSharedPreferences("screens", android.content.Context.MODE_PRIVATE) }
-    val today = java.time.LocalDate.now().toString()
-    var later by remember { mutableStateOf(asked.getString("later_fix", null) == today) }
-    val blocking = permissionNeeds.firstOrNull { it == SetupGate.Need.NOTIFICATIONS }.takeUnless { later }
-    val rest = needsItems.filter { it.kind != NeedsYou.Kind.QUESTION_WAITING && it.key != blocking?.name }
+    // T77 only a missing notification permission stops your own things from reaching you; the rest waits in NeedsYouCard.
+    // T87 "Later" puts it off until tomorrow, never an hour.
+    val blockingTitle = blocking?.title
     var showRest by rememberSaveable { mutableStateOf(false) }
 
     // an upward drag that the page has no room to scroll opens the whole talk
@@ -188,7 +362,7 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
-        if (REDRAW) RedrawDay(vm, host, fix = blocking?.let { n -> needsItems.firstOrNull { it.key == n.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
+        if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {
         // 79: words over the picture always have a backing
         LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
@@ -253,68 +427,35 @@ fun CoachHomePane(
         }
 
         Spacer(Modifier.height(8.dp))
-        NextStepCard(vm, host, fix = blocking?.let { b -> needsItems.firstOrNull { it.key == b.name }?.title }, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
+        NextStepCard(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
 
         }
-        // the other things that need you, folded into one quiet line
-        if (rest.isNotEmpty()) Text(
-            if (showRest) "Hide" else rest.first().title + if (rest.size > 1) " and ${rest.size - 1} more" else "",
-            style = LivingType.small,
-            color = look.text,
-            modifier = Modifier.padding(top = 8.dp).clip(RoundedCornerShape(12.dp)).background(look.card)
-                .clickable(role = Role.Button) { showRest = !showRest }.padding(horizontal = 12.dp, vertical = 8.dp),
-        )
-        if (rest.isNotEmpty() && showRest) {
-            Spacer(Modifier.height(10.dp))
-            LivingCard(
-                modifier = Modifier.widthIn(max = 520.dp),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = if (rest.size == 1) "Needs you" else "Needs you · ${rest.size}",
-                        style = LivingType.small.copy(fontWeight = FontWeight.Medium),
-                        color = look.amber,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    rest.forEach { item ->
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                Text(
-                                    text = item.title,
-                                    style = LivingType.small.copy(fontWeight = FontWeight.Medium),
-                                    color = look.text,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = item.detail,
-                                    style = LivingType.small,
-                                    color = look.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            LivingButton(item.actionLabel) {
-                                when (item.kind) {
-                                    NeedsYou.Kind.PERMISSION_OFF, NeedsYou.Kind.SETUP_UNFINISHED -> {
-                                        val need = SetupGate.Need.entries.firstOrNull { it.name == item.key }
-                                        if (need != null) fixNeed(need)
-                                        else vm.open(item.route ?: "settings", "settings")
-                                    }
-                                    NeedsYou.Kind.MODEL_LIMIT -> vm.open("accounts", vm.screen)
-                                    NeedsYou.Kind.QUESTION_WAITING, NeedsYou.Kind.HANDOVER_WAITING ->
-                                        host.open(LivingRoute.Handover)
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        // W65: Single calm "Needs you" card on home (replaces the old folded line, separate signed-out row, and door rows).
+        // Silent during an active talk or distress; never rendered when locked or in Payment mode.
+        if (!suppressNeedsYou) {
+            Spacer(Modifier.height(8.dp))
+            NeedsYouCard(
+                vm = vm,
+                host = host,
+                items = needsItems,
+                pendingTalk = pendingTalk,
+                pendingVerdict = pendingVerdict,
+                pendingAskForTalk = pendingAskForTalk,
+                canReadMemory = canReadMemory,
+                wordsStillKept = wordsStillKept,
+                hasKeptPlanForPending = hasKeptPlanForPending,
+                didNotRingByKey = didNotRingByKey,
+                todayIso = today,
+                nowMs = nowMs,
+                showAll = showRest,
+                onToggleShowAll = { showRest = !showRest },
+                onFixNeedKey = { key ->
+                    SetupGate.Need.entries.firstOrNull { it.name == key }?.let(::fixNeed)
+                },
+                onOpenKeepForPending = { Redraw.openKeepForPending = true },
+                onUndoMemoryIgnore = { GeminiTalkStore.undoIgnoreSignedOutLine(context) },
+                onSnoozeMemoryIgnore = { GeminiTalkStore.ignoreSignedOutLine(context, today) },
+            )
         }
 
         // Keep content clear of the floating orb at the bottom right.
