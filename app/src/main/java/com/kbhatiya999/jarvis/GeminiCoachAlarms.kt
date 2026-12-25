@@ -848,16 +848,15 @@ object GeminiCoachAlarms {
     private fun isPlanReminder(app: Context, item: GeminiTalk.CoachItem, isAfter: Boolean = false): Boolean =
         !isAfter && (!item.fromMemory || PhoneFaint.list(app).any { it.id == item.id && KeptPlan.isCoachedSource(it.source) })
 
-    private fun ensurePlanChannel(nm: NotificationManager) {
-        if (nm.getNotificationChannel(PLAN_CHANNEL) != null) return
+    internal fun ensurePlanChannel(nm: NotificationManager) {
         val soundUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
         val attrs = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_NOTIFICATION)
             .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
             .build()
         nm.createNotificationChannel(
-            NotificationChannel(PLAN_CHANNEL, "Plan reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Reminders you chose for plans kept on this phone."
+            NotificationChannel(PLAN_CHANNEL, "Reminders", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Reminders you set and reminders for plans kept on this phone."
                 setSound(soundUri, attrs)
                 enableVibration(true)
                 setBypassDnd(false)

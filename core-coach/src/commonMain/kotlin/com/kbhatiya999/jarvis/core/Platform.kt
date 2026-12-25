@@ -30,6 +30,10 @@ interface Platform {
     fun notifyReminder(title: String, text: String, sensitive: Boolean = false) =
         if (sensitive) notifyPrivate(title, text) else notify(title, text)
 
+    /** 145/40.123 [notifyReminder] for a typed reminder (`aboutId == null`): carries its stable [id] and posts with Done / Later actions. */
+    fun notifyTypedReminder(id: String, text: String, sensitive: Boolean = false) =
+        notifyReminder("Reminder", text, sensitive)
+
     /** A fresh audio device for one voice session. */
     /** Audio for one session. [speakOnly]: no mic, and mix with (duck) other audio, e.g. an iPhone check-in from the background. */
     fun createAudio(speakOnly: Boolean): AudioIO

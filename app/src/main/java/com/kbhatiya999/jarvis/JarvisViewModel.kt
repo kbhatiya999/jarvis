@@ -535,9 +535,18 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 is RemindParse.At -> {
                     when (val res = jarvis.agent.timedReminders.addAt(title, parsed.ms)) {
                         is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
+                            val app = getApplication<Application>()
+                            val nm = app.getSystemService(android.app.NotificationManager::class.java)
+                            val planChannelOff = nm?.getNotificationChannel(GeminiCoachAlarms.PLAN_CHANNEL)?.importance == android.app.NotificationManager.IMPORTANCE_NONE
+                            val notificationsOff = !androidx.core.app.NotificationManagerCompat.from(app).areNotificationsEnabled() || planChannelOff
                             val whenText = java.text.SimpleDateFormat("EEEE d MMMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(res.reminder.at))
-                            val quietNote = QuietHoursApprovals.pickedTimeNote(getApplication(), res.reminder.at)?.let { " $it" }.orEmpty()
-                            jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).$quietNote")
+                            val reminderNote = when {
+                                notificationsOff -> " Notifications are off. This won't ring. Turn them on in your phone's settings."
+                                VoiceSnapshot.isQuietHourAt(app, res.reminder.at) ->
+                                    QuietHoursApprovals.pickedTimeNote(app, res.reminder.at)?.let { " $it" }.orEmpty()
+                                else -> ""
+                            }
+                            jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).$reminderNote")
                             TextOutcome.Reminded(res.reminder.id, res.reminder.text, res.reminder.at)
                         }
                         is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> {

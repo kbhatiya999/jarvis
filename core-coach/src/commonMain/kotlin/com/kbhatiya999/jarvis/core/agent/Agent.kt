@@ -149,8 +149,18 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                 decision("Sent a notification: ${outcome.text} (${outcome.why})")
             }
             is Outcome.Speak -> {
+                val typedReminderId = if (outcome.source == TimedReminders.SOURCE && outcome.aboutId == null) {
+                    outcome.tag?.takeIf { it.startsWith(TimedReminders.TAG_PREFIX) }
+                        ?.removePrefix(TimedReminders.TAG_PREFIX)
+                        ?.takeIf { it.isNotEmpty() }
+                } else {
+                    null
+                }
                 val spoke = output?.speak(outcome) ?: false
                 if (spoke) {
+                    if (typedReminderId != null) {
+                        platform.notifyTypedReminder(typedReminderId, outcome.fallbackText, outcome.sensitive)
+                    }
                     journal("${trigger.key}: spoke (${outcome.why})")
                     onDecision?.invoke("Spoke up (${outcome.source}): ${outcome.why}")
                     if (outcome.proactive) onProactiveDelivered?.invoke(outcome)
@@ -159,7 +169,9 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                     journal("${trigger.key}: couldn't speak, offered as a notification (${outcome.why})")
                 } else {
                     // Active mode off, a call, Do Not Disturb...: the reminder still reaches the user.
-                    if (outcome.source == TimedReminders.SOURCE) {
+                    if (typedReminderId != null) {
+                        platform.notifyTypedReminder(typedReminderId, outcome.fallbackText, outcome.sensitive)
+                    } else if (outcome.source == TimedReminders.SOURCE) {
                         platform.notifyReminder(outcome.fallbackTitle, outcome.fallbackText, outcome.sensitive)
                     } else if (outcome.sensitive) {
                         platform.notifyPrivate(outcome.fallbackTitle, outcome.fallbackText)

@@ -149,6 +149,40 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
     }
 
+    /** 145/40.123 Typed reminder (`aboutId == null`): high-importance notification with Done and Later actions, masked on the lock screen. */
+    override fun notifyTypedReminder(id: String, text: String, sensitive: Boolean) {
+        if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        GeminiCoachAlarms.ensurePlanChannel(nm)
+        val notifId = TypedReminderActions.notificationId(id)
+        val isSensitive = sensitive || PrivacyPolicy.isSensitive(null, text)
+        val open = PendingIntent.getActivity(
+            context,
+            notifId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val actions = TypedReminderActions.build(context, id, notifId)
+        val builder = NotificationCompat.Builder(context, GeminiCoachAlarms.PLAN_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(text)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        LockScreenNotifications.apply(
+            context = context,
+            builder = builder,
+            channelId = GeminiCoachAlarms.PLAN_CHANNEL,
+            sensitive = isSensitive,
+            ordinaryTitle = TypedReminderActions.LOCK_TITLE,
+            ordinaryText = "",
+            actions = actions,
+        )
+        nm.notify(notifId, builder.build())
+    }
+
     private fun post(title: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
