@@ -519,6 +519,8 @@ fun LivingShell(vm: JarvisViewModel) {
                             onCapture = { host.capture() },
                             onEverything = { panelOpen = true },
                             onDraftChanged = { Redraw.draftWords = it },
+                            clearSignal = Redraw.clearDraftSignal,
+                            clearMatch = Redraw.clearDraftMatch,
                         )
                     }
                     if (!BARE) {

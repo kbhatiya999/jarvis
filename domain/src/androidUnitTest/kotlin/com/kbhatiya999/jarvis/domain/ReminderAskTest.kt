@@ -220,4 +220,93 @@ class ReminderAskTest {
         assertTrue(settled.single().snoozeReturned)
         assertFalse(ReminderAsk.canSnoozeNow(settled.single(), ahead.dueMs!! - hour))
     }
+
+    @Test fun w72DisplayNameStripsLeadingRemindPrefixWithoutLosingWords() {
+        assertEquals("the dentist Friday 5pm", ReminderAsk.displayName("remind me about the dentist Friday 5pm"))
+        assertEquals("call mom", ReminderAsk.displayName("remind me to call mom"))
+        assertEquals("rent", ReminderAsk.displayName("Please set a reminder for rent"))
+        assertEquals("dentist Friday 5pm", ReminderAsk.displayName("dentist Friday 5pm"))
+        assertEquals("remind me", ReminderAsk.displayName("remind me"))
+        assertEquals(
+            "Will ring: the dentist Friday 5pm, Sun 27 Dec, 5:00 PM (Once)",
+            ReminderAsk.willRingLine("remind me about the dentist Friday 5pm", "Sun 27 Dec, 5:00 PM"),
+        )
+        val longMultiline = "remind me about booking the dentist appointment for next Friday afternoon\nbring the old scan and insurance card so the clinic can update the file"
+        val strippedFull = ReminderAsk.stripRemindPrefix(longMultiline)
+        assertTrue(strippedFull.startsWith("booking the dentist"))
+        assertTrue(strippedFull.contains("\nbring the old scan"))
+        assertTrue(strippedFull.length > 80)
+        assertEquals("remind me", ReminderAsk.stripRemindPrefix("remind me"))
+    }
+
+    @Test fun w72HasActiveReminderExcludesArmErrorStoppedAndDone() {
+        assertTrue(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                armError = null,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                armError = "Notifications are off.",
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = true,
+                needsConfirm = false,
+                answer = null,
+                armError = null,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = "yes",
+                armError = null,
+                nowMs = now,
+            ),
+        )
+    }
+
+    @Test fun w72MemorySaveNoticeAndNotNowRules() {
+        assertEquals(
+            "Your reminder is set. Jarvis can't tell if a note of it was saved to your memory.",
+            ReminderAsk.memorySaveNotice(GeminiTalk.SaveStatus.CANNOT_CHECK, reminderSet = true),
+        )
+        assertEquals(
+            "Jarvis can't tell if a note of this was saved to your memory.",
+            ReminderAsk.memorySaveNotice(GeminiTalk.SaveStatus.CANNOT_CHECK, reminderSet = false),
+        )
+        assertEquals(
+            "Your reminder is set. Jarvis couldn't save a note of this to your memory.",
+            ReminderAsk.memorySaveNotice(GeminiTalk.SaveStatus.NOT_SAVED, reminderSet = true),
+        )
+        assertEquals(null, ReminderAsk.memorySaveNotice(GeminiTalk.SaveStatus.SAVED, reminderSet = true))
+
+        // "Not now" returns once tomorrow, then stays quietly off home.
+        assertTrue(ReminderAsk.showSaveNoticeToday("2026-12-25", null, 0, null))
+        assertFalse(ReminderAsk.showSaveNoticeToday("2026-12-25", "2026-12-25", 1, null))
+        assertTrue(ReminderAsk.showSaveNoticeToday("2026-12-26", "2026-12-25", 1, null))
+        assertTrue(ReminderAsk.showSaveNoticeToday("2026-12-26", "2026-12-25", 1, "2026-12-26"))
+        assertFalse(ReminderAsk.showSaveNoticeToday("2026-12-27", "2026-12-25", 1, "2026-12-26"))
+        assertFalse(ReminderAsk.showSaveNoticeToday("2026-12-27", "2026-12-26", 2, null))
+    }
 }

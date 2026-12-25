@@ -77,12 +77,20 @@ internal fun RedrawBar(
     onCapture: () -> Unit,
     onEverything: () -> Unit,
     onDraftChanged: (String) -> Unit = {},
+    clearSignal: Int = 0,
+    clearMatch: String = "",
 ) {
     val look = LocalLook.current
     val context = LocalContext.current
     val view = LocalView.current
     var words by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(words) { onDraftChanged(words) }
+    LaunchedEffect(clearSignal) {
+        if (clearSignal > 0 && clearMatch.isNotBlank() && words.trim() == clearMatch.trim()) {
+            words = ""
+            onDraftChanged("")
+        }
+    }
     fun send() {
         val said = words.trim()
         if (said.isNotEmpty()) { words = ""; onDraftChanged(""); onTold(said) }

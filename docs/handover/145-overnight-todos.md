@@ -1051,3 +1051,21 @@ After the second review: repeat taps compare the full kept words (not the first 
 ### 145/40.113 The Needs you card sits at the top of home
 
 On the emulator the card was below the fold and only its title showed; the proxy would have missed it. `CoachHomePane` now draws `NeedsYouCard` first, above `RedrawDay`.
+
+### 145/40.114 W72: Separate confirmation and memory-save notice after "Remind me"
+
+- **Pure rules (`domain/ReminderAsk.kt`, `domain/NeedsYou.kt`):** Added `displayName` (strips leading `"remind me (to|about|for|that) "` / `"set a reminder ..."` for display only, keeping stored words untouched), `willRingLine` (`"Will ring: <name>, <time> (Once)"`), `memorySaveNotice` (`"Your reminder is set. Jarvis can't tell if a note of it was saved to your memory."` / `"couldn't save"` only for `NOT_SAVED`), `showSaveNoticeToday` (reuses `GeminiTalk.showSignedOutHomeLine`: returns once tomorrow, home only, no sound/notification), W72 action/text constants, and `NeedsYou.moreLabel` (`"1 other thing needs you"` / `"N other things need you"`).
+- **Android (`GeminiTalkStore.kt`, `living/NeedsYouCard.kt`, `living/CoachHomePane.kt`, `living/GeminiTalkUi.kt`, `living/RedrawBar.kt`, `living/RedrawDay.kt`, `living/LivingShell.kt`, `living/KeptPlansUi.kt`):**
+  - `ConfirmResult.Armed` carries an undo snapshot and uses `ReminderAsk.willRingLine`. Added `undoConfirmReminderAsk` (cancels the alarm and restores the ask to `PENDING`) and `hasReminderSetForPending`.
+  - Added standalone `ReminderConfirmCard` at the top of home above `NeedsYouCard` (`"Will ring: ..."` with **Got it** main + **Undo** small; if blocked: `"Reminder is not set."` + **Allow**).
+  - Added separate lower `MemorySaveNoticeCard` below `RedrawDay` when a reminder is set for the pending talk (or **Set up saving** was started): secondary **Set up saving** and **Not now** only (no **Check now**, **Keep on phone**, or **Dismiss**). Persists `save_notice_setup_attempt` so returning halfway preserves the notice, offers **Send saved words** once ready, and shows **"Working"** only on `SaveStatus.SAVED`. Resets on new `startTalk`.
+  - Suppressed duplicate lower `HomeGeminiCard.Reminders` for kept-plan items (still reachable via **See kept plans (N)**). Used `ReminderAsk.displayName` in `NeedsYouCard` items, `formatRemindersSummary`, and `KeptPlanRow` display (keeping `item.words` intact in storage and editor).
+  - Added `Redraw.clearDraftIfSaved` + `clearSignal`/`clearMatch` on `RedrawBar` so the bottom box empties only after those exact words are saved on the phone (including after `"Go anyway"` launch or `KeepPlanBox` save, never wiping different text).
+- **Tests & docs:** Added W72 tests in `ReminderAskTest.kt` and `NeedsYouTest.kt` (written, not run). Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- **Review fixes (same item):**
+  1. `UndoSnapshot` + `undoConfirmReminderAsk` / `confirmReminderAsk` / `rescheduleCoachItem` / `NeedsYouCard` fallback: snapshot the exact previous `CoachItem`, faint date, `ReminderAsk.Ask`, and whether an alarm/repeat was scheduled before; Undo cancels the new alarm, restores all previous records (`restoreReminderAsk` replaces by exact `id` unconditionally), and re-arms only what was armed before. `ReminderConfirmCard` also offers **Undo** on `CannotAlert` when `undo != null`.
+  2. `hasReminderSetForPending` now uses `KeptPlan.hasActiveReminder` (checking `armError == null`, not stopped/done) and drops the `Status.SET` fallback; card routing uses separate `shouldRouteSaveNoticeForPending`.
+  3. `startTalk` with `reuseKeptItem = true` carries `saveNoticeSetupAttempt` onto the new `attemptId` so **"Working"** shows after **Send saved words**.
+  4. Added `ReminderAsk.stripRemindPrefix` (full text, all lines, no 80-char cut) and used it in `KeptPlanRow` (`KeptPlansUi.kt`).
+  5. `RedrawBar` clears by exact trimmed `ask.words` match (via `askWordsByKey`), never display-name matching.
+- Not compiled or tested (worktree). `ios/` untouched.

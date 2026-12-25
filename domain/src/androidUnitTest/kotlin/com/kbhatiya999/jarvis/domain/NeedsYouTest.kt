@@ -88,4 +88,10 @@ class NeedsYouTest {
         assertEquals(NeedsYou.Kind.CANT_ALERT, alertItem.kind)
         assertEquals(emptyList(), alertItem.secondaryActions)
     }
+
+    @Test fun w72MoreLabelUsesPlainSingularAndPlural() {
+        assertEquals("", NeedsYou.moreLabel(0))
+        assertEquals("1 other thing needs you", NeedsYou.moreLabel(1))
+        assertEquals("3 other things need you", NeedsYou.moreLabel(3))
+    }
 }

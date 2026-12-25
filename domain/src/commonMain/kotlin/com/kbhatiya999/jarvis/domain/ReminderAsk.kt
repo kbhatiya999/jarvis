@@ -24,6 +24,81 @@ object ReminderAsk {
     const val ACTION_DROP = "Drop"
     const val ACTION_NOT_NOW = "Not now"
     const val ACTION_UNDO = "Undo"
+    const val ACTION_GOT_IT = "Got it"
+    const val ACTION_ALLOW = "Allow"
+    const val ACTION_SET_UP_SAVING = "Set up saving"
+    const val ACTION_SEND_SAVED_WORDS = "Send saved words"
+    const val NOT_SET_TITLE = "Reminder is not set."
+    const val WORKING_LINE = "Working"
+
+    private val LEADING_REMIND_RE = Regex(
+        """^(?:please\s+)?(?:remind\s+me|set\s+(?:a\s+)?reminder)(?:\s+(?:to|about|for|that))?\s+""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * W72: Strips only a leading `"remind me (to|about|for|that) "` (or `"set a reminder ..."`)
+     * while preserving ALL lines and full length (no first-line or 80-char cut).
+     * Falls back to the trimmed words if stripping would leave blank text.
+     */
+    fun stripRemindPrefix(words: String): String {
+        val clean = words.trim()
+        val stripped = clean.replace(LEADING_REMIND_RE, "").trimStart()
+        return if (stripped.isNotEmpty()) stripped else clean
+    }
+
+    /**
+     * W72: Compact display name for single-line headings/confirmations.
+     * Strips a leading `"remind me (to|about|for|that) "` after taking the short title.
+     * Falls back to the short title if stripping would leave blank text.
+     */
+    fun displayName(words: String, maxChars: Int = 80): String {
+        val short = KeptPlan.shortTitle(words, maxChars)
+        val stripped = short.replace(LEADING_REMIND_RE, "").trim()
+        return if (stripped.isNotEmpty()) stripped else short
+    }
+
+    /** W72 agreed: Exact confirmation shown only once the phone accepted the alarm. */
+    fun willRingLine(words: String, timeLabel: String, levelLabel: String = KeptPlan.ReminderLevel.ONCE.label): String =
+        "Will ring: ${displayName(words)}, $timeLabel ($levelLabel)"
+
+    /**
+     * W72 agreed: Calm separate notice for memory save state.
+     * - Says `"Couldn't save"` ONLY when the app knows ([GeminiTalk.SaveStatus.NOT_SAVED]).
+     * - Says `"can't tell if a note of it was saved"` when unknown ([GeminiTalk.SaveStatus.CANNOT_CHECK]).
+     * - Says `"Your reminder is set."` ONLY when [reminderSet] is true.
+     */
+    fun memorySaveNotice(status: GeminiTalk.SaveStatus, reminderSet: Boolean): String? = when (status) {
+        GeminiTalk.SaveStatus.CANNOT_CHECK -> if (reminderSet) {
+            "Your reminder is set. Jarvis can't tell if a note of it was saved to your memory."
+        } else {
+            "Jarvis can't tell if a note of this was saved to your memory."
+        }
+        GeminiTalk.SaveStatus.NOT_SAVED -> if (reminderSet) {
+            "Your reminder is set. Jarvis couldn't save a note of this to your memory."
+        } else {
+            "Jarvis couldn't save a note of this to your memory."
+        }
+        else -> null
+    }
+
+    /**
+     * W72 agreed: "Not now" on the save notice returns once tomorrow (home only, no sound/notification),
+     * then stays quietly off home until a new talk starts.
+     */
+    fun showSaveNoticeToday(
+        todayIso: String,
+        ignoredDayIso: String?,
+        ignoreCount: Int,
+        returnedDayIso: String?,
+    ): Boolean = GeminiTalk.showSignedOutHomeLine(
+        signedOut = true,
+        paymentMode = false,
+        todayIso = todayIso,
+        ignoredDayIso = ignoredDayIso,
+        ignoreCount = ignoreCount,
+        returnedDayIso = returnedDayIso,
+    )
 
     enum class Status(val key: String) {
         PENDING("pending"),

@@ -140,13 +140,20 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     fun launchWith(channel: GeminiTalk.Channel, rememberChoice: Boolean) {
         showPicker = false
         Redraw.openKeepForPending = false
+        val draftAtLaunch = Redraw.draftWords
         launchNotice = "Opening ${GeminiTalk.channelLabel(channel)}\u2026"
         GeminiTalkController.startTalk(
             context = context,
-            rawWords = Redraw.draftWords,
+            rawWords = draftAtLaunch,
             preferred = channel,
             rememberChoice = rememberChoice,
-            onResult = { res -> launchNotice = res.message },
+            onResult = { res ->
+                launchNotice = res.message
+                // W72: Empty the bottom box ONLY after those exact words are saved on the phone.
+                if (res.ok && draftAtLaunch.isNotBlank() && GeminiTalkStore.pending(context).wordsKept) {
+                    Redraw.clearDraftIfSaved(draftAtLaunch)
+                }
+            },
         )
     }
 
@@ -252,6 +259,12 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     }
     val coachItems = remember(rev) { GeminiTalkStore.coachItems(context) }
     val allAsks = remember(rev) { GeminiTalkStore.reminderAsks(context) }
+    val keptPlanIds = remember(faintRev) {
+        PhoneFaint.list(context)
+            .filter { KeptPlan.isCoachedSource(it.source) && it.state != Faint.State.NOT_DOING }
+            .map { it.id }
+            .toSet()
+    }
     val cards = buildList<HomeGeminiCard> {
         if (showKeepPlan) add(HomeGeminiCard.KeepPlan)
         if (showKeptPlans) add(HomeGeminiCard.KeptPlans)
@@ -279,8 +292,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 answer = item.answer,
                 nowMs = now,
             )
+            // W72: Kept-plan reminders stay reachable via "See kept plans (N)" and never show as a second card lower down.
+            val isKeptPlanItem = item.id in keptPlanIds
             val shownInNeedsYou = isPassed || isFutureErr
-            if (!shownInNeedsYou && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
+            if (!shownInNeedsYou && !isKeptPlanItem && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
                 GeminiTalkController.formatRemindersSummary(item)?.let { summary ->
                     add(HomeGeminiCard.Reminders(item, summary))
                 }
@@ -309,7 +324,8 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 HomeGeminiCard.KeepPlan -> LivingCard {
                     KeepPlanBox(
                         initialWords = Redraw.draftWords,
-                        onSaved = {
+                        onSaved = { saved ->
+                            Redraw.clearDraftIfSaved(saved.words)
                             Redraw.draftWords = ""
                             showKeepPlan = false
                             showKeptPlans = true
