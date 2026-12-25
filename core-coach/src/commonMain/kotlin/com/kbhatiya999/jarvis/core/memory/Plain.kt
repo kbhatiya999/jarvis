@@ -18,9 +18,9 @@ object Plain {
         return head + if (noStep) ", and nothing is planned to move it forward before then" else ""
     }
 
-    /** A project with nothing to do next: "Nothing to do next: no open task and no step planned, due Fri 6 Dec" (or "and no date"). */
+    /** A project with nothing to do next: "Nothing to do next: no next action, nothing waited for, nothing on the calendar" (with ", due Fri 6 Dec" when [dueMs] is set). */
     fun noStepProject(dueMs: Long?, describe: (Long) -> String): String =
-        "Nothing to do next: no open task and no step planned, " + (dueMs?.let { "due ${describe(it)}" } ?: "and no date")
+        "Nothing to do next: no next action, nothing waited for, nothing on the calendar" + (dueMs?.let { ", due ${describe(it)}" } ?: "")
 
     /** What a day over its cap says: "12 points planned in a day that usually holds 8; Fri has only 3". [cap] is the person's own setting. */
     fun overload(load: Int, cap: Int, lighterDay: String?, lighterLoad: Int?): String =

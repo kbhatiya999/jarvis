@@ -44,7 +44,7 @@ class SuggestTest {
         assertEquals(15, all.size, "of the 17 projects of this graph only 2 have a task")
         assertTrue(all.none { it.itemId == "p1" || it.itemId == "p2" })
         assertEquals(listOf("Break Project 3 into steps", "Schedule Project 3 for next month", "Drop Project 3"), all.first { it.itemId == "p3" }.sayPhrases)
-        assertEquals("Nothing to do next: no open task and no step planned, and no date", all.first().evidence)
+        assertEquals("Nothing to do next: no next action, nothing waited for, nothing on the calendar", all.first().evidence)
         val withStep = Horizon(steps = listOf(k.step("m", 1, about = "p3")))
         assertTrue(Suggest.all(input(horizon = withStep)).none { it.rule == Suggest.Rule.NO_STEP && it.itemId == "p3" }, "a planned step is a step")
     }

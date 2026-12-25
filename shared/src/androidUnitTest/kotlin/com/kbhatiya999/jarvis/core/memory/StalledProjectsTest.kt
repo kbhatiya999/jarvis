@@ -1,5 +1,6 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -53,7 +54,7 @@ class StalledProjectsTest {
             Reviews.Due("week:test", Reviews.Kind.WEEK, "Weekly", "test"),
             Reviews.PackInput(now, { "later" }, cat, emptyList(), null, stuck = 0),
         )
-        assertTrue(pack.none { "Projects with no open task" in it })
+        assertTrue(pack.none { "Projects with no next step" in it })
     }
 
     @Test fun pastAppointmentDoesNotClearStalled() {
@@ -106,5 +107,75 @@ class StalledProjectsTest {
         val cat = listOf(p, appt)
 
         assertFalse(StalledProjects.isStalled(p, cat, now))
+    }
+
+    /** 145/40.115: An active project is stalled only when it has no next action, no waiting-for, and no upcoming appointment. */
+    @Test fun stalledRule145_40_115_requiresNoneOfNextActionWaitingOrAppointment() {
+        val bare = project("p-bare", "Empty project", openTasks = 0, nextActions = 0)
+        assertTrue(StalledProjects.isStalled(bare, listOf(bare), now))
+
+        val task = CatalogueEntry("t-next", listOf("Task"), "Call plumber", "Empty project", "active", homeId = "p-bare")
+        assertFalse(StalledProjects.isStalled(bare, listOf(bare, task), now))
+
+        val waiting = project("p-bare", "Empty project", openTasks = 0, nextActions = 0, waitingOn = "Supplier")
+        assertFalse(StalledProjects.isStalled(waiting, listOf(waiting), now))
+
+        val appt = CatalogueEntry(
+            id = "a-next",
+            kinds = listOf("Appointment"),
+            title = "Site visit",
+            home = "Empty project",
+            status = "active",
+            homeId = "p-bare",
+            startsMs = now + dayMs,
+        )
+        assertFalse(StalledProjects.isStalled(bare, listOf(bare, appt), now))
+
+        val pausedChild = CatalogueEntry(
+            id = "t-paused",
+            kinds = listOf("Task"),
+            title = "Resume later",
+            home = "Empty project",
+            status = "waiting",
+            homeId = "p-bare",
+            waitingOn = "paused",
+            wakeAtMs = now + dayMs,
+        )
+        assertTrue(StalledProjects.isStalled(bare, listOf(bare, pausedChild), now))
+
+        val waitingChildWithWake = CatalogueEntry(
+            id = "t-wait-wake",
+            kinds = listOf("Task"),
+            title = "Vendor quote",
+            home = "Empty project",
+            status = "waiting",
+            homeId = "p-bare",
+            waitingOn = "Vendor",
+            wakeAtMs = now + dayMs,
+        )
+        assertFalse(StalledProjects.isStalled(bare, listOf(bare, waitingChildWithWake), now))
+
+        val waitingChildNoWake = CatalogueEntry(
+            id = "t-wait-nowake",
+            kinds = listOf("Task"),
+            title = "Bank reply",
+            home = "Empty project",
+            status = "waiting",
+            homeId = "p-bare",
+            waitingOn = "Bank",
+        )
+        assertFalse(StalledProjects.isStalled(bare, listOf(bare, waitingChildNoWake), now))
+
+        val pauseClause = "AND NOT (t.status = 'waiting' AND coalesce(t.waiting_on, '') = 'paused' AND coalesce(t.wake_at > datetime(), false))"
+        val spec = ContractCheck.specs.first { it.key == ContractCheck.PROJECT_NO_TASK }
+        assertTrue("waiting_on" in spec.match, spec.match)
+        assertTrue("Appointment" in spec.match, spec.match)
+        assertTrue(spec.match.startsWith("MATCH (n:Project) WHERE "), spec.match)
+        assertTrue(pauseClause in spec.match, spec.match)
+        assertFalse("wake_at IS ::" in spec.match, spec.match)
+        assertEquals("projects with no next step", spec.phrase)
+
+        val nextActionsLine = Catalogue.QUERY.lineSequence().single { "END AS next_actions" in it }
+        assertTrue(pauseClause in nextActionsLine, nextActionsLine)
     }
 }

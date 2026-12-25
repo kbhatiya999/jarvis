@@ -19,7 +19,7 @@ object ParaTree {
         REMINDER_AS_DEADLINE(ContractCheck.REMINDER_AS_DEADLINE, "a reminder written as a hard deadline"),
         FORMING_NO_SCHEDULE(ContractCheck.FORMING_NO_SCHEDULE, "an aim with no rhythm"),
         KIND_HOME_WRONG(ContractCheck.KIND_HOME_WRONG, "not in an Area, Project or Resource"),
-        PROJECT_NO_TASK(ContractCheck.PROJECT_NO_TASK, "no open task"),
+        PROJECT_NO_TASK(ContractCheck.PROJECT_NO_TASK, "no next step"),
         PROJECT_NO_DATE(ContractCheck.PROJECT_NO_DATE, "no date"),
         STUCK_HARD(ContractCheck.STUCK_HARD, "a deadline that keeps coming back"),
         ARCHIVED_STILL_ACTIVE(ContractCheck.ARCHIVED_STILL_ACTIVE, "archived but still active"),
