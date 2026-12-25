@@ -159,3 +159,9 @@ Gemini round trip on the emulator (2026-12-24): from the app, "Talk it over with
 Round trip, continued (2026-12-25): after the person connected Jarvis Memory in Gemini, Gemini saved the test reminder. It was answered after midnight, so "tomorrow" became the 26th, and Gemini said so. Back in Jarvis, whose own memory is still not signed in, the card said "Gemini did not save it". That is false: the app cannot know. Open: say it cannot check, not that Gemini failed.
 
 Memory login form (145/40.101-40.104), seen on the emulator with a made-up file: a placeholder password is left empty with the cursor there; typed values survive leaving the screen; "Save changes to the file" rewrote only the password line. Not tried: paste, a Drive file, Test the connection with a real login, restart. Small: the save dialog names jarvis-neo4j-credentials.txt whatever the file is called.
+
+Login buttons (145/40.105), proxy answer 2026-12-25: one main button at a time; after a good test say done; Set up memory only for an empty store; Google Drive stays a manual button for now (automatic is later, not dropped). Built and installed on the emulator. Seen there: an untested screen shows only "Test the connection". Not seen: the done, empty, failed and other-layout states.
+
+| W57 (to build) | A reminder asked for must never vanish unseen. After sign-in or a late sync, one quiet card "These didn't get a reminder": still ahead "Remind me / No"; time passed "Done / New time / Drop"; three at most, then "N more". Never ring or set anything without a tap, never offer one already set or refused. Say at talk time when a reminder cannot be offered yet | Silent miss would break trust |
+
+W57 cause, read from the code (2026-12-25): a talk started while the app's memory was signed out has no starting version, so it is marked timed out and no "Remind me?" is made from it. Open: the app may not know which saved items the person asked to be reminded of.
