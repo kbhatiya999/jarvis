@@ -10,6 +10,17 @@ Plan written 2026-12-26 from the owner's request: one studio, trimmed to the voi
 - Nothing is deleted. Non-voice pages are hidden in beta and parked.
 - Handover 112 was taken, so this page is 146.
 
+## Decisions from the ordinary-person check (2026-12-26)
+
+An agent playing a busy non-technical person read the planned screens in plain words. Decided from it (wording and flow only):
+
+- **Simple view shows only the steps a listener does**: 4 Review clips, 6 Pick the best, 7 Hear it. Steps 1, 2, 3, 5 and 8 are for the owner and engineers (Advanced view); the others appear greyed or hidden, never as a wall of eight steps.
+- **One question per clip**: "Could you understand every word?" with Clear, Mostly, Not clear. The Usable/Not usable choice is dropped as a second question: Clear and Mostly keep the clip, Not clear drops it. The reason tick-list is optional and appears only after Not clear.
+- **No jargon in the listener view**: "Approve for training" becomes the owner's own button; a listener sees "Done, send my ratings". "Teacher voice" and "train" stay out of the listener screens. "Send to phone" says whose phone ("the owner's phone build").
+- **Looked after**: a progress count ("5 of 12"), autosave and resume ("come back any time"), replay, "I couldn't hear it", Skip, a one-line "about 10 minutes" at the start, a short note on headphones and a quiet room, a thank-you at the end, and "your 12 ratings led to ..." afterwards.
+- **Trust**: say plainly that there are no right answers, that nobody is checking the listener, that ratings change what the voice learns, and who sees the answers (the owner only).
+- **Advanced stays closed** for normal users and is never mixed into the steps they use; "I'm an engineer" is a small line under Begin.
+
 ## 1.1 Placeholders for 146/1.2 to 1.9, cited as 146/1.1
 
 - This page.
@@ -42,7 +53,7 @@ Plan written 2026-12-26 from the owner's request: one studio, trimmed to the voi
 
 > IN PROGRESS
 
-Stored clarity stays 0 to 10 so older ratings still read; owner approval needed because it changes what a rating means.
+One question per clip (see the decisions above), a progress count, autosave and resume, replay, "I couldn't hear it" and Skip, and a rater name per row. Stored clarity stays 0 to 10 (10, 5, 0) so older ratings still read; owner approval needed because it changes what a rating means.
 
 ## 1.8 Step 1 Teacher voice with aliases, cited as 146/1.8
 
