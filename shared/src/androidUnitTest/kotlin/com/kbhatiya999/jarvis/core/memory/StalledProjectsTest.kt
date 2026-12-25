@@ -51,7 +51,7 @@ class StalledProjectsTest {
         assertEquals(0, AreaHealth.scan(cat, null, now) { "2026-12-01" }.totalStalledProjects)
         assertEquals(0, AreaHealth.evaluateStatuses(cat, null, now, now).single().stalledProjects)
         val pack = Reviews.pack(
-            Reviews.Due("week:test", Reviews.Kind.WEEK, "Weekly", "test"),
+            Reviews.Due(Reviews.Kind.WEEK, "week:test", "Weekly", "test"),
             Reviews.PackInput(now, { "later" }, cat, emptyList(), null, stuck = 0),
         )
         assertTrue(pack.none { "Projects with no next step" in it })

@@ -5,4 +5,4 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 targets=(:app:compileDebugKotlin)
 if [ "${1:-}" = "tests" ]; then targets+=(compileDebugUnitTestKotlin compileDebugUnitTestKotlinAndroid); fi
-scripts/run.sh ./gradlew "${targets[@]}"
+scripts/run.sh ./gradlew --continue "${targets[@]}"
