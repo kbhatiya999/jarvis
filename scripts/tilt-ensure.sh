@@ -11,7 +11,7 @@ if tilt get uiresource '(Tiltfile)' >/dev/null 2>&1; then
   exit 0
 fi
 mkdir -p .tilt-inputs
-echo "Starting Tilt in the background (dashboard: http://localhost:10350, log: .tilt-inputs/tilt.log)"
+echo "Starting Tilt in the background (dashboard: http://localhost:10897, log: .tilt-inputs/tilt.log)"
 nohup tilt up --stream=true >.tilt-inputs/tilt.log 2>&1 &
 for _ in $(seq 1 60); do
   sleep 1
