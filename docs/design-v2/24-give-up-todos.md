@@ -268,3 +268,21 @@ reminder, changing or deleting saved things (not checked whether the app has it)
 Typing "remind me ..." with a time and pressing Send sets the reminder on the phone with no model or Gemini (read in
 `JarvisViewModel.sendText`), but a search of the screens found no line that says so. The proxy would not find it and would go through
 Gemini.
+
+### W73 where lead and proxy agree (2026-12-25)
+
+Each ranked the candidates without seeing the other's answer. Lead read the code; nothing run. **A ranking, not a go-ahead to build.**
+
+| | Proxy | Lead |
+|---|---|---|
+| 1 | Reminder heard | Reminder heard, with "Later" |
+| 2 | Memory login on a new phone | Memory login on a new phone |
+| 3 | Say why nothing came back | Say on screen that "remind me" can be typed |
+
+- **Agreed:** reminder heard first, memory login second. Settings tidy is not next. The heavy-screen text option stays on the list.
+- **Differs:** third place. The proxy puts "Later" next, then the hint.
+- **Lead's code findings:** "Later" exists on coached reminders but not on typed ones (`notifyReminder` in `AndroidPlatform.kt`: no buttons,
+  ordinary sound). Changing and deleting largely exist (typed reminders not checked). A one-time "Type it here if you want a reminder."
+  exists (`GeminiTalk.kt`), so the line above saying no screen mentions it is wrong; it gives no example. A save-to-Drive path for the
+  login exists; lead believes nothing prompts for it.
+
