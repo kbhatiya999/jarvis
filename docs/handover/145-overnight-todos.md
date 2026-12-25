@@ -1126,3 +1126,15 @@ On the emulator the card was below the fold and only its title showed; the proxy
 - **Removed forced re-enable (`shared/.../MemorySettings.kt`):** Deleted `if (store.get("proactive") == "false") store.set("proactive", "true")` from `dropRemovedChoicesOnce()`. Added `proactive_reset_card_done` set to `"1"` when the fixed `dropRemovedChoicesOnce()` runs so installs that never ran the old reset never see the card.
 - **One-time notice (`MemorySettings.showProactiveResetCard` / `answerProactiveResetCard`, `app/.../living/CoachHomePane.kt`):** Shown once only to existing installs (`MergedChoices.existingInstall(store)`) where `removed_choices_reset == "1"`, `proactive_reset_card_done != "1"`, and `proactive` is currently `true` (suppressed in Payment mode, locked screen, active talk, distress, or heavy-moment pause): `"Jarvis can speak on its own. An earlier update may have switched this back on."` with primary **Turn off** (sets `proactive = false` and calls `shell.planNextWake()`) and secondary **Keep on**.
 - **Tests (written, not run):** `shared/.../ProactiveStaysOffTest.kt`. Not compiled or tested (worktree). `ios/` untouched.
+
+### 145/40.120 Skill text reads active-project cap and repeat list from HardRules
+
+Step 2 of [25-one-rulebook.md](../design-v2/25-one-rulebook.md). No version bump; no skill text change.
+
+- **`core-coach/.../SkillParts.kt`:** Imported `com.kbhatiya999.jarvis.domain.HardRules` (already in `:domain` `commonMain`, iOS-safe; `:core-coach` already depends on `api(project(":domain"))`) and added private helpers `REPEAT_PIPE`, `REPEAT_LIST_SPACED` (`Contract.cypherList(HardRules.REPEAT_VALUES)`), and `REPEAT_LIST_COMPACT`.
+  - Replaced all 5 active-project-cap literals (`8`) in `SHAPE_FILE_PROJECT`, `CHARTER_CLEANSE` (x2), `ASK_AUDIT`, and `Q_AUDIT` with `${HardRules.ACTIVE_PROJECT_CAP}`.
+  - Replaced all 6 repeat-list literals in `GRAPH_WANT`, `SHAPE_REPEAT`, `SHAPE_RESULT` (x2 compact), `SHAPE_APPLY_RESULT` (x2 compact), and `CHARTER_KINDS` with `$REPEAT_PIPE`, `$REPEAT_LIST_SPACED`, or `$REPEAT_LIST_COMPACT` to preserve exact spacing byte-for-byte.
+  - Left `CASE w.repeat WHEN ...` duration branches, `repeat_times (up to 8)` (`MAX_REPEAT_TIMES`), and `GeminiSkill.kt` untouched.
+- **Test (`shared/src/androidUnitTest/.../SkillTextHashTest.kt`):** Compares `SHA-256(GeminiSkill.document())` against the previously committed `docs/archive/2026-12-05/v3/gemini-skill.md` (prints SHA-256 digests for `document`, `instructions`, `convertInstructions`, all 6 `GeminiSkill.registry()` specs, and all `Lane` compositions), and asserts every changed `SkillParts` expression renders the exact pre-change literal. Note: the archived doc is still at `SKILL_VERSION = 26` while `SkillText.SKILL_VERSION` is `28`, so the committed-doc hash assertion will fail on pre-existing v26→v28 diffs until regenerated or replaced with pinned v28 digests.
+- **Not compiled, not tested** (no builds, gradle, tilt, adb, or tests run per owner instruction). `ios/` untouched.
+
