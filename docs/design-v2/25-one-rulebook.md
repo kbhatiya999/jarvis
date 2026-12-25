@@ -1,0 +1,44 @@
+# 25 · One rulebook for the app and Gemini (all-agent review, 2026-12-25)
+
+**Status: Open. Nothing here is decided or built.**
+
+The question: should each skill rule be written once in the app's core code, with Gemini's skill text and the app's checks built from it?
+
+## The proposal (lead's combination)
+
+**Partly.** The app owns yes/no rules, numbers and word lists. Judgement stays prose. The whole skill is not generated. Gemini writes
+straight to memory, so generated text is only advice.
+
+Smallest first, each reversible:
+
+0. (wellbeing) Confirm the offline crisis path works without Gemini; only the app schedules or rings, after a tap; the app never surfaces
+   feelings, people or health as tasks; skill and app take crisis and consent text from one source.
+1. One table of invented cases with the right answer (stalled project; crisis, private and refused-nudge cases), run against Kotlin and
+   each query on a throwaway local database, never the owner's. Needs a new `tilt:*` task.
+2. Build the project cap and the repeat list from code, skill text byte-identical.
+3. Give "paused" one meaning across screens.
+4. Trial on invented data: Gemini proposes, the app checks and files, only odd ones ask. Count how often they ask (designer).
+
+The proxy's conditions for step 4: show "Got it from Gemini, checking" at once, in the person's words; say so if checking waits for the app
+to open; never lose a timed reminder that way; one odd item at a time; never change or drop without a tap.
+
+## Views
+
+| Who | View |
+|---|---|
+| lead, a second architect, methods, wellbeing, reviewer, AI expert | Partly |
+| designer | Yes: rules loaded from memory. Overruled (Gemini could alter rules it reads; stretches "nothing core in the database"); accepts |
+| human proxy | One master list if pasting is rare. Deferred, as the skill changes too often; accepts the plan with the conditions above |
+| web research | Partly; real enforcement needs checked save tools in place of raw writes |
+
+## Unchecked
+
+- Google's help page says custom Gemini connectors need: 18+, US, personal account, English, history on
+  ([help](https://support.google.com/gemini/answer/17209137)). Whether this covers the owner's setup is not checked.
+- A tiny skill that fetches rules on each chat, and a free hosted checking server, are both untried.
+- What Gemini says in a chat stays outside the app's control in every option.
+
+## For the owner
+
+- May Gemini stop writing to memory directly, if step 4 works?
+- Is the limit of 8 active projects advice you can change (methods and lead: yes)?

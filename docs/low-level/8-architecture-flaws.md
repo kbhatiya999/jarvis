@@ -62,6 +62,7 @@ compiler keeps the boundary. Moving it first would drag JSON and the store along
    - **Advice, 2026-12-25** (two read-only architecture reviews): only partly. Write numbers and word lists once and feed them into the text;
      decide yes/no rules once in `:domain`; keep judgement and database queries hand-written. Gemini writes straight to memory, so text is
      advice and the app can only check afterwards. First step: settle A15 (its app side is done for stalled projects). Not decided.
+   - All agents reviewed it the same day: [the combined proposal](../design-v2/25-one-rulebook.md). Open.
 
 ## Reviews
 
