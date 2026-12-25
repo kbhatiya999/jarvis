@@ -19,3 +19,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 - Already the setup: plain flags live in `mise.toml` `[env]` (`JARVIS_LIVE_EVAL`, `JARVIS_SKIP_TESTS`, with `get_env` defaults), and secrets live in `fnox.toml` / `fnox.local.toml`, which the scripts read through `fnox exec`. `fnox` is already a mise tool; mise is 2026.12.7.
 - The mise-native `[secrets.fnox]` block and per-task `secrets = [...]` (from the owner's pasted note) are valid and available here (they need mise 2026.10.4 or later and `experimental = true`), but `serve` needs no secrets (Gollum and the Studio use none), and the scripts already get theirs through `fnox exec`, so it is not added now. Add it per task only when a task needs one secret and nothing else; mise does not redact output for `raw` or `interactive` tasks, and `tilt up` is one.
+
+## 1.4 Always-on Tilt on the contract port, cited as 147/1.4
+
+> IN PROGRESS
