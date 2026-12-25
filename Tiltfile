@@ -129,13 +129,17 @@ task_step('phone-pair', 'phone:pair', ['phone'])
 task_step('build-ci', 'build:ci', ['ci'])
 task_step('release-ci', 'release:ci', ['ci'])
 
+# 147/1.2 `mise run serve` starts Tilt with JARVIS_SERVE=1: Gollum and the Studio then start by themselves.
+# Started any other way (tilt:* tasks) they stay off until pressed.
+serve_all = os.getenv('JARVIS_SERVE', '') == '1'
+
 local_resource(
     'gollum',
     serve_cmd=logged('gollum', 'mise run -q gollum:serve'),
     labels=['notes'],
     links=[link('http://localhost:4567', 'Gollum')],
     trigger_mode=TRIGGER_MODE_MANUAL,
-    auto_init=False,
+    auto_init=serve_all,
 )
 
 local_resource(
@@ -145,7 +149,7 @@ local_resource(
     labels=['persona'],
     links=[link('http://127.0.0.1:7860', 'Persona Studio')],
     trigger_mode=TRIGGER_MODE_MANUAL,
-    auto_init=False,
+    auto_init=serve_all,
 )
 task_step('studio-beta', 'studio:beta', ['persona'])
 task_step('studio-test', 'studio:test', ['persona'])

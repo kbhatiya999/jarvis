@@ -4,12 +4,17 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 ## 1.1 `mise run setup`: one idempotent first-time setup, cited as 147/1.1
 
-> IN PROGRESS
+- The old hidden Android task `setup` is now `setup:android` (all 17 `depends` follow). The public `setup` runs it first, then `scripts/setup.sh`: `mise install`, the `.tilt-inputs/logs` folder, the Gollum gem into `.tilt-inputs/gems`, `uv sync --frozen` for the Persona Studio virtualenv, and `fnox check` (it only says whether the config resolves and whether `fnox.local.toml` exists; it never prints secret values).
+- **Not run yet:** it installs and downloads packages (tools, the gem, Python packages), so it waits for the owner's word. Syntax checked with `bash -n` only.
 
 ## 1.2 `mise run serve`: start Tilt, Tilt serves Gollum and the Studio, cited as 147/1.2
 
-> IN PROGRESS
+- `scripts/serve.sh` runs `JARVIS_SERVE=1 tilt up --stream=true` in the terminal (Ctrl-C stops Tilt and what it serves). The Tiltfile reads `JARVIS_SERVE`: with it, the `gollum` and `studio` resources start by themselves (`auto_init`); started by any `tilt:*` task they stay off until pressed, as before. A fresh `serve` also removes `.tilt-inputs/studio-profile`, so it is always the owner profile.
+- **If Tilt is already running** (a `tilt:*` task started it in the background), `serve` restarts nothing, because a restart would kill a Studio that may be training; it only starts Gollum and the Studio if they are not up. Tested on that path: both answered, nothing was restarted.
+- **Not tested:** the fresh start path (`tilt up` with `JARVIS_SERVE=1`), because Tilt is running with the Studio on this Mac.
+- `CLAUDE.md` now names `setup` and `serve`. The word "gallium" in the owner's request was read as Gollum, the notes wiki that Tilt already serves; correct me if it meant something else.
 
 ## 1.3 Environment: mise `[env]` plus fnox, cited as 147/1.3
 
-> IN PROGRESS
+- Already the setup: plain flags live in `mise.toml` `[env]` (`JARVIS_LIVE_EVAL`, `JARVIS_SKIP_TESTS`, with `get_env` defaults), and secrets live in `fnox.toml` / `fnox.local.toml`, which the scripts read through `fnox exec`. `fnox` is already a mise tool; mise is 2026.12.7.
+- The mise-native `[secrets.fnox]` block and per-task `secrets = [...]` (from the owner's pasted note) are valid and available here (they need mise 2026.10.4 or later and `experimental = true`), but `serve` needs no secrets (Gollum and the Studio use none), and the scripts already get theirs through `fnox exec`, so it is not added now. Add it per task only when a task needs one secret and nothing else; mise does not redact output for `raw` or `interactive` tasks, and `tilt up` is one.
