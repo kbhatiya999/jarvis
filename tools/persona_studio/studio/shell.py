@@ -33,7 +33,7 @@ def build_app() -> gr.Blocks:
                 gr.Markdown("### What the studio just did\nNewest first. Hover for the full path.")
                 recent = gr.HTML(value=lambda: ledger.recent_html(12), max_height=520)
                 gr.Timer(5).tick(lambda: ledger.recent_html(12), None, recent, api_name=False, show_progress="hidden")
-        gr.Markdown("# Jarvis Persona Studio\nOpenly licensed media only; credit, licence and source URL are required for every asset.")
+        gr.Markdown("# Jarvis voice workshop\nHelp train a small voice by listening." if is_beta() else "# Jarvis Persona Studio\nOpenly licensed media only; credit, licence and source URL are required for every asset.")  # 146/1.3
         bench_item = gr.Dropdown([], type="index", label="Workbench asset", render=False)
         ctx = Context(demo=demo, persona=persona, first_persona=first, bench=bench, bench_item=bench_item)
         sections = [Section(f.id, f.title, f.group, (lambda f=f: f.build(ctx)), f.hint) for f in all_features]

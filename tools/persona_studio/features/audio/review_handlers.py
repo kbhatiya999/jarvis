@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import threading
 import time
 from pathlib import Path
 
@@ -22,6 +23,40 @@ TYPE_ORDER: list[str] = ["short", "question", "names_times", "long"]
 GARBAGE_WARN_SHARE = 0.25
 DEFAULT_CLARITY = 5
 _SAFE_ROUND_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{0,60}$")
+RATER_PATTERN = re.compile(r"^[a-z0-9]{2,20}$")
+_LISTENER_FILE_RE = re.compile(r"^ratings_([a-z0-9]{2,20})\.jsonl$")
+_LOCKS_GUARD = threading.Lock()
+_FILE_LOCKS: dict[Path, threading.Lock] = {}
+
+
+def _path_lock(path: Path) -> threading.Lock:
+    """Per-path lock guarding read-append-replace updates to ratings files (146/1.3)."""
+    key = path.resolve()
+    with _LOCKS_GUARD:
+        lock = _FILE_LOCKS.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _FILE_LOCKS[key] = lock
+        return lock
+
+
+def normalize_rater(name: str | None) -> str | None:
+    """Lowercase and validate a beta listener name against ^[a-z0-9]{2,20}$ (146/1.3)."""
+    clean = str(name or "").strip().lower()
+    return clean if RATER_PATTERN.fullmatch(clean) else None
+
+
+def ratings_file(round_id: str | None, rater: str | None = None, base: Path | None = None) -> Path | None:
+    """Return ratings.jsonl for owner (rater=None) or ratings_<name>.jsonl for a validated listener."""
+    d = _round_dir(round_id, base)
+    if d is None:
+        return None
+    if rater is None:
+        return d / "ratings.jsonl"
+    norm = normalize_rater(rater)
+    if norm is None:
+        return None
+    return d / f"ratings_{norm}.jsonl"
 
 
 def ratings_root(base: Path | None = None) -> Path:
@@ -142,10 +177,8 @@ def clip_audio_path(round_id: str | None, clip: dict | None, base: Path | None =
     return str(target) if target.is_file() else None
 
 
-def load_ratings(round_id: str | None, base: Path | None = None) -> dict[str, dict]:
-    """Read ratings.jsonl; the last row per clip id wins."""
-    d = _round_dir(round_id, base)
-    p = (d / "ratings.jsonl") if d is not None else None
+def _read_ratings_path(p: Path | None) -> dict[str, dict]:
+    """Read a JSONL ratings file; the last row per clip id wins."""
     if p is None or not p.is_file():
         return {}
     try:
@@ -165,7 +198,7 @@ def load_ratings(round_id: str | None, base: Path | None = None) -> dict[str, di
             continue
         cid = str(row.get("id") or "").strip()
         if cid:
-            ratings[cid] = {
+            entry = {
                 "id": cid,
                 "clarity": normalize_clarity(row.get("clarity")),
                 "verdict": normalize_verdict(row.get("verdict")),
@@ -173,7 +206,15 @@ def load_ratings(round_id: str | None, base: Path | None = None) -> dict[str, di
                 "note": " ".join(str(row.get("note") or "").split()),
                 "saved_at": str(row.get("saved_at") or ""),
             }
+            if row.get("rater"):
+                entry["rater"] = str(row["rater"])
+            ratings[cid] = entry
     return ratings
+
+
+def load_ratings(round_id: str | None, base: Path | None = None, rater: str | None = None) -> dict[str, dict]:
+    """Read ratings.jsonl (owner) or ratings_<rater>.jsonl (beta listener); last row per clip id wins."""
+    return _read_ratings_path(ratings_file(round_id, rater=rater, base=base))
 
 
 def save_rating(
@@ -184,15 +225,16 @@ def save_rating(
     reasons: list[str] | tuple[str, ...] | None,
     note: str | None,
     base: Path | None = None,
+    rater: str | None = None,
 ) -> dict:
-    """Append one rating row to ratings.jsonl atomically (.part then os.replace)."""
-    d = _round_dir(round_id, base)
+    """Append one rating row atomically (.part then os.replace) under a per-path lock (146/1.3)."""
+    p = ratings_file(round_id, rater=rater, base=base)
     cid = str(clip_id or "").strip()
-    if d is None:
-        raise ValueError("Invalid round id.")
+    if p is None:
+        raise ValueError("Invalid round id or listener name.")
     if not cid:
         raise ValueError("Missing clip id.")
-    row = {
+    row: dict = {
         "id": cid,
         "clarity": normalize_clarity(clarity),
         "verdict": normalize_verdict(verdict),
@@ -200,15 +242,57 @@ def save_rating(
         "note": " ".join(str(note or "").split()),
         "saved_at": _now_iso(),
     }
-    p = d / "ratings.jsonl"
-    try:
-        existing = p.read_text(encoding="utf-8") if p.is_file() else ""
-    except OSError:
-        existing = ""
-    if existing and not existing.endswith("\n"):
-        existing += "\n"
-    _atomic_write_text(p, existing + json.dumps(row, ensure_ascii=True) + "\n")
+    if rater is not None:
+        row["rater"] = normalize_rater(rater)
+    line = json.dumps(row, ensure_ascii=True) + "\n"
+    with _path_lock(p):
+        try:
+            existing = p.read_text(encoding="utf-8") if p.is_file() else ""
+        except OSError:
+            existing = ""
+        if existing and not existing.endswith("\n"):
+            existing += "\n"
+        _atomic_write_text(p, existing + line)
     return row
+
+
+def load_listener_summaries(round_id: str | None, base: Path | None = None) -> list[dict]:
+    """Read all ratings_<name>.jsonl files for a round (owner view, 146/1.3)."""
+    d = _round_dir(round_id, base)
+    if d is None or not d.is_dir():
+        return []
+    out: list[dict] = []
+    try:
+        entries = sorted(d.iterdir(), key=lambda item: item.name)
+    except OSError:
+        return []
+    for entry in entries:
+        if not entry.is_file():
+            continue
+        m = _LISTENER_FILE_RE.fullmatch(entry.name)
+        if not m:
+            continue
+        name = m.group(1)
+        data = _read_ratings_path(entry)
+        garbage = sum(1 for r in data.values() if r.get("verdict") == VERDICT_GARBAGE)
+        out.append({"name": name, "rated": len(data), "garbage": garbage})
+    return out
+
+
+def listeners_markdown(round_id: str | None, base: Path | None = None) -> str:
+    """Small owner-only table showing each listener's rated and garbage counts (146/1.3)."""
+    items = load_listener_summaries(round_id, base)
+    lines = ["#### Listeners", ""]
+    if not items:
+        lines.append("No listener ratings yet.")
+        return "\n".join(lines)
+    lines.extend([
+        "| Listener | Rated | Garbage |",
+        "| --- | ---: | ---: |",
+    ])
+    for item in items:
+        lines.append(f"| {item['name']} | {item['rated']} | {item['garbage']} |")
+    return "\n".join(lines)
 
 
 def format_earlier_rating(rating: dict | None) -> str:
@@ -269,6 +353,8 @@ def summary_markdown(
     clips: list[dict] | None = None,
     ratings: dict[str, dict] | None = None,
     base: Path | None = None,
+    *,
+    include_listeners: bool = False,
 ) -> str:
     if not round_id:
         return "No review rounds found yet."
@@ -299,6 +385,8 @@ def summary_markdown(
         if s["unrated_ids"]
         else f"All {s['total_clips']} clips rated."
     )
+    if include_listeners:
+        lines.extend(["", listeners_markdown(round_id, base)])
     return "\n".join(lines)
 
 

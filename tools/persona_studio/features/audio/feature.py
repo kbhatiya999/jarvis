@@ -66,7 +66,7 @@ EXTRA_FEATURES = (
         order=3,
         build=_build_review,
         group="Audio",
-        hint="Listen to a round's sample clips one by one, rate them, and approve training.",
+        hint="Listen to a round's sample clips one by one, rate them. Training starts only after the owner approves the clips.",
         beta="show",
     ),
     Feature(

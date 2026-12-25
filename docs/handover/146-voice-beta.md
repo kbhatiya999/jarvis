@@ -37,9 +37,12 @@ An agent playing a busy non-technical person read the planned screens in plain w
 
 ## 1.3 Redaction and protected actions, cited as 146/1.3
 
-> IN PROGRESS
-
-`redact`, no downloads in beta, Stop training behind a confirm tick, a redacted "Recent" list.
+- **`studio/profile.py` `redact`/`redact_any`:** replaces the studio folder with `<studio>`, the repo with `<repo>`, the home folder with `~`, and anything under `models` with `<hidden>`. Every string the beta Review page returns goes through it, and each beta handler catches exceptions and returns a short redacted message.
+- **Beta Review is a listener view** (the owner profile is unchanged except a new "Listeners" table): a welcome and a name box first (2 to 20 letters or numbers, kept in the session only); no round picker, no Refresh, no per-type summary, no Approve or Withdraw buttons and no approval line; audio has no download or share buttons (`gr.Audio(buttons=[])`); a thank-you when all clips are rated or skipped. Beta header reads "Jarvis voice workshop".
+- **Per listener files:** a listener's ratings go to `work/ratings/<round>/ratings_<name>.jsonl` (row has `rater`), guarded by a lock per file, and a listener only reads their own file; the owner keeps `ratings.jsonl`. The owner view adds a "Listeners" table (name, clips rated, garbage count). `approve_round` still uses the owner's own ratings only.
+- **Checked** in a browser on a running beta studio: login, welcome and name box, a bad name refused, a valid name opens "Clip 1 of 12" with no Approve, summary or download controls. No rating was saved.
+- **Not reachable in beta, so not built:** the Stop-training confirm tick and the redacted "Recent" list (their pages and the right sidebar are not built in beta).
+- **Open:** the listener still sees the 0 to 10 slider and the Usable/Garbage pair (146/1.7 simplifies them); skipped clips are remembered per session only.
 
 ## 1.4 Step strip, sidebar order and names, cited as 146/1.4
 
