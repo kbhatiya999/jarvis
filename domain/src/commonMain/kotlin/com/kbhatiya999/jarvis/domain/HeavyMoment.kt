@@ -4,7 +4,7 @@ package com.kbhatiya999.jarvis.domain
  * 145/40.116 Offline heavy-moment safeguard rules (pure KMP, no Android APIs, no network).
  *
  * Numbers below are 24/7 crisis/help lines and emergency numbers.
- * NOTE: Owner has not yet approved these numbers; see docs/handover/145-overnight-todos.md (145/40.116).
+ * The owner approved these numbers on 2026-12-25; see docs/handover/145-overnight-todos.md (145/40.116).
  */
 object HeavyMoment {
     const val MESSAGE = "That sounds heavy. You don't have to carry it alone."

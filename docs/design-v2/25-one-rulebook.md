@@ -70,5 +70,5 @@ person, "I didn't mean that", quiet hours, the speak-up card buttons, a real pho
 **Proxy's verdict:** mostly satisfied. Wants: the words hidden from view after "Not now"; the trusted-person and speak-up cards not shown
 right after; a way to text as well as call; other cards back afterwards; clearer button names on the speak-up card.
 
-**Open:** the owner has not approved the help-line numbers. Reviewer follow-ups: an open sheet or dialog may sit above the screen; after
+The owner approved the help-line numbers on 2026-12-25. **Open:** Reviewer follow-ups: an open sheet or dialog may sit above the screen; after
 "I didn't mean that" the line may still be left out of what is saved.
