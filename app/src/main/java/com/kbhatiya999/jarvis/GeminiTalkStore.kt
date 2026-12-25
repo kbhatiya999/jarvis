@@ -1996,7 +1996,7 @@ object GeminiTalkController {
     private fun clearMatchingCoachOffers(
         context: Context,
         ask: ReminderAsk.Ask,
-        answer: String?,
+        answer: String,
         nowMs: Long,
         excludeId: String? = null,
     ) {
@@ -2015,16 +2015,14 @@ object GeminiTalkController {
                 KeptPlan.isDuplicatePlan(c.title, ask.words) ||
                 GeminiTalk.strongMatchArrived(c.title, askAsArrived).isNotEmpty()
             if (!wordsMatch) return@forEach
-            if (!c.needsConfirm && !(samePlan && answer != null)) return@forEach
-            if (answer != null) {
-                GeminiCoachAlarms.cancel(context, c.id, cancelNotification = true)
-            }
+            if (!c.needsConfirm && !samePlan) return@forEach
+            GeminiCoachAlarms.cancel(context, c.id, cancelNotification = true)
             GeminiTalkStore.updateCoachItem(context, c.id) { cur ->
                 cur.copy(
                     needsConfirm = false,
-                    answer = answer ?: cur.answer,
-                    remindersAnnounced = if (answer != null) false else cur.remindersAnnounced,
-                    answeredAtMs = if (answer != null) nowMs else cur.answeredAtMs,
+                    answer = answer,
+                    remindersAnnounced = false,
+                    answeredAtMs = nowMs,
                 )
             }
         }
@@ -2109,7 +2107,7 @@ object GeminiTalkController {
             )
         } ?: ask
         // Blocker 2: Clear any matching mem- CoachItem still awaiting confirmation.
-        clearMatchingCoachOffers(app, updatedAsk, answer = null, nowMs = now, excludeId = saved.id)
+        // Other waiting offers stay unconfirmed: they can never ring, and the answered ask hides them.
 
         if (!armError.isNullOrBlank()) {
             return ConfirmResult.CannotAlert(armError)
