@@ -473,6 +473,54 @@ private sealed class WriteUriResult {
     object FailedAfterOpen : WriteUriResult()
 }
 
+private sealed class PasswordStep {
+    /** Not tested yet, or any login box changed since the last result. */
+    object Untested : PasswordStep()
+
+    /** Connected and memory is set up. */
+    data class Ready(val nodes: Long? = null) : PasswordStep()
+
+    /** Connected and saved, but the database is brand new and empty. */
+    data class NeedsSetup(val setupError: String? = null) : PasswordStep()
+
+    /** Test failed; nothing was saved and what the user typed is kept. */
+    data class Failed(val cause: String, val rawError: String?) : PasswordStep()
+
+    /** Connected, but the database holds a foreign layout. */
+    data class Foreign(val nodes: Long) : PasswordStep()
+}
+
+private fun plainTestErrorCause(error: String?): String {
+    if (error.isNullOrBlank()) return "Could not connect."
+    val lower = error.lowercase()
+    return when {
+        "refused the login" in lower ||
+            "wrong user or password" in lower ||
+            "unauthorized" in lower ||
+            "http 401" in lower ||
+            "authentication" in lower ||
+            "invalid credentials" in lower -> "The user or password was not accepted."
+        "can't reach" in lower ||
+            "unable to resolve host" in lower ||
+            "unknownhost" in lower ||
+            "failed to connect" in lower ||
+            "connectexception" in lower ||
+            "timeout" in lower ||
+            "timed out" in lower ||
+            "http 502" in lower ||
+            "http 503" in lower ||
+            "http 504" in lower ||
+            "network" in lower ||
+            "unreachable" in lower ||
+            "connection reset" in lower -> "Can't reach the database. Check your internet and the address."
+        "no such database" in lower ||
+            "database does not exist" in lower ||
+            "http 404" in lower -> "No database was found at that address or name."
+        "http 403" in lower || "forbidden" in lower -> "Access was refused for this login."
+        else -> "Could not connect."
+    }
+}
+
 /**
  * In-process session cache for the loaded credentials file and off-main draft queue (145/40.103).
  * Never logged, displayed, or synced. Keeps "Save changes to the file" working after leaving the screen
@@ -620,6 +668,9 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var testResult by remember { mutableStateOf<String?>(null) }
     var testResultTone by remember { mutableStateOf(FilledTone.Muted) }
     var testBusy by remember { mutableStateOf(false) }
+    var step by remember { mutableStateOf<PasswordStep>(PasswordStep.Untested) }
+    var activeTestId by remember { mutableStateOf(0) }
+    var editVersion by remember { mutableStateOf(0) }
     var rememberedUri by remember { mutableStateOf(loadRememberedCredUri(context)) }
     var loadedUri by remember { mutableStateOf(CredFileSession.uri) }
     var loadedFileText by remember { mutableStateOf(CredFileSession.originalText) }
@@ -653,6 +704,10 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     fun markDraftChanged(u: String = url, usr: String = user, pw: String = password, db: String = database, flushNow: Boolean = false) {
         val draft = com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft(u, usr, pw, db).takeUnless { it.isEmpty }
         hasDraft = draft != null
+        editVersion++
+        step = PasswordStep.Untested
+        testResult = null
+        testResultTone = FilledTone.Muted
         pendingDraftRef.set(draft)
         if (flushNow) {
             dirtyDraft.set(false)
@@ -915,28 +970,28 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     if (hasDraft) {
-        Note("Keeping your draft encrypted on this phone. Your saved login stays unchanged until you tap Save or Test succeeds.", LocalLook.current.amber)
+        Note("Keeping your draft encrypted on this phone. Your saved login stays unchanged until Test succeeds or you choose Save without testing.", LocalLook.current.amber)
     }
     OutlinedTextField(
-        url, { url = it; markDraftChanged(u = it) },
+        url, { if (it != url) { url = it; markDraftChanged(u = it) } },
         label = { Text("Address") }, placeholder = { Text("neo4j+s://xxxx.databases.neo4j.io") },
         singleLine = true, colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth(),
     )
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            user, { user = it; markDraftChanged(usr = it) },
+            user, { if (it != user) { user = it; markDraftChanged(usr = it) } },
             label = { Text("User") }, singleLine = true,
             colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f),
         )
         OutlinedTextField(
-            database, { database = it; markDraftChanged(db = it) },
+            database, { if (it != database) { database = it; markDraftChanged(db = it) } },
             label = { Text("Database") }, singleLine = true,
             colors = monolithFieldColors(), shape = RoundedCornerShape(8.dp), modifier = Modifier.weight(1f),
         )
     }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         OutlinedTextField(
-            password, { password = it; markDraftChanged(pw = it) },
+            password, { if (it != password) { password = it; markDraftChanged(pw = it) } },
             label = { Text("Password") }, singleLine = true,
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
@@ -954,142 +1009,193 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         if (user.isBlank()) add("User")
         if (!passwordValid) add("Password")
     }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        AppButton("Save", ButtonKind.Secondary, enabled = !testBusy && anyFieldFilled, compact = true) {
-            val trimmedUrl = url.trim()
-            val trimmedUser = user.trim()
-            val trimmedDb = database.trim()
-            val savePassword = password.takeIf { passwordValid }
-            val savedAny = trimmedUrl.isNotBlank() || trimmedUser.isNotBlank() || trimmedDb.isNotBlank() || savePassword != null
-            if (!savedAny) {
-                testResultTone = FilledTone.Warn
-                testResult = "Placeholder password was not saved. Fill in a real value first."
-                focusPasswordTick++
-                return@AppButton
+    fun saveWithoutTesting() {
+        val trimmedUrl = url.trim()
+        val trimmedUser = user.trim()
+        val trimmedDb = database.trim()
+        val savePassword = password.takeIf { passwordValid }
+        val savedAny = trimmedUrl.isNotBlank() || trimmedUser.isNotBlank() || trimmedDb.isNotBlank() || savePassword != null
+        if (!savedAny) {
+            step = PasswordStep.Untested
+            testResultTone = FilledTone.Warn
+            testResult = "Placeholder password was not saved. Fill in a real value first."
+            focusPasswordTick++
+            return
+        }
+        val hadPassword = !com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(settings.neo4jPassword)
+        val keptNames = mutableListOf<String>()
+        if (trimmedUrl.isNotBlank()) settings.neo4jUrl = trimmedUrl else if (settings.neo4jUrl.isNotBlank()) keptNames.add("Address")
+        if (trimmedUser.isNotBlank()) settings.neo4jUser = trimmedUser
+        if (trimmedDb.isNotBlank()) settings.neo4jDatabase = trimmedDb
+        if (savePassword != null) settings.neo4jPassword = savePassword else if (hadPassword) keptNames.add("Password")
+        val saveInferredMcp = if (trimmedUrl.isNotBlank()) com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(trimmedUrl) else null
+        if (saveInferredMcp != null && settings.mcpUrl != saveInferredMcp) settings.mcpUrl = saveInferredMcp
+        dirtyDraft.set(false)
+        pendingDraftRef.set(null)
+        cancelAndClearDraftAsync(settings)
+        hasDraft = false
+        val missing = buildList {
+            if (settings.neo4jUrl.isBlank()) add("Address")
+            if (settings.neo4jUser.isBlank()) add("User")
+            if (com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(settings.neo4jPassword)) add("Password")
+            if (settings.neo4jDatabase.isBlank()) add("Database")
+        }
+        step = PasswordStep.Untested
+        testResultTone = if (missing.isEmpty()) FilledTone.Ok else FilledTone.Warn
+        testResult = buildString {
+            append("Saved, not tested yet.")
+            if (keptNames.isNotEmpty()) append(" Kept saved: ${keptNames.joinToString(", ")}.")
+            if (missing.isNotEmpty()) append(" Still missing: ${missing.joinToString(", ")}.")
+            if (password.isNotEmpty() && !passwordValid) append(" Placeholder password was not saved.")
+        }
+    }
+    fun runTest() {
+        val missing = missingForTest()
+        if (missing.isNotEmpty()) {
+            step = PasswordStep.Untested
+            testResultTone = FilledTone.Warn
+            testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before testing."
+            if ("Password" in missing) focusPasswordTick++
+            return
+        }
+        val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
+            url.trim(),
+            user.trim(),
+            password,
+            database.trim().ifBlank { "neo4j" },
+        )
+        val startedAtEdit = editVersion
+        val thisTest = ++activeTestId
+        testBusy = true
+        testResultTone = FilledTone.Muted
+        testResult = null
+        setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
+            if (thisTest == activeTestId) testBusy = false
+            if (editVersion != startedAtEdit) return@testPasswordConnection
+            if (error == null) {
+                if (effectiveDb != null) database = effectiveDb
+                dirtyDraft.set(false)
+                pendingDraftRef.set(null)
+                draftSeq.incrementAndGet()
+                CredFileSession.clearPendingDraft()
+                hasDraft = false
             }
-            val hadPassword = !com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(settings.neo4jPassword)
-            val keptNames = mutableListOf<String>()
-            if (trimmedUrl.isNotBlank()) settings.neo4jUrl = trimmedUrl else if (settings.neo4jUrl.isNotBlank()) keptNames.add("Address")
-            if (trimmedUser.isNotBlank()) settings.neo4jUser = trimmedUser
-            if (trimmedDb.isNotBlank()) settings.neo4jDatabase = trimmedDb
-            if (savePassword != null) settings.neo4jPassword = savePassword else if (hadPassword) keptNames.add("Password")
-            val saveInferredMcp = if (trimmedUrl.isNotBlank()) com.kbhatiya999.jarvis.core.memory.AuraCredentials.mcpUrlFor(trimmedUrl) else null
-            if (saveInferredMcp != null && settings.mcpUrl != saveInferredMcp) settings.mcpUrl = saveInferredMcp
-            dirtyDraft.set(false)
-            pendingDraftRef.set(null)
-            cancelAndClearDraftAsync(settings)
-            hasDraft = false
-            val missing = buildList {
-                if (settings.neo4jUrl.isBlank()) add("Address")
-                if (settings.neo4jUser.isBlank()) add("User")
-                if (com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(settings.neo4jPassword)) add("Password")
-                if (settings.neo4jDatabase.isBlank()) add("Database")
-            }
-            testResultTone = if (missing.isEmpty()) FilledTone.Ok else FilledTone.Warn
-            testResult = buildString {
-                append("Saved, not tested yet.")
-                if (keptNames.isNotEmpty()) append(" Kept saved: ${keptNames.joinToString(", ")}.")
-                if (missing.isNotEmpty()) append(" Still missing: ${missing.joinToString(", ")}.")
-                if (password.isNotEmpty() && !passwordValid) append(" Placeholder password was not saved.")
+            testResult = null
+            testResultTone = FilledTone.Muted
+            step = when {
+                error != null -> PasswordStep.Failed(plainTestErrorCause(error), error)
+                state == null -> PasswordStep.Failed(plainTestErrorCause(null), null)
+                state.ready -> PasswordStep.Ready(state.nodes)
+                state.foreign -> PasswordStep.Foreign(state.nodes)
+                else -> PasswordStep.NeedsSetup()
             }
         }
-        AppButton("Test the connection", ButtonKind.Primary, enabled = !testBusy, compact = true) {
-            val missing = missingForTest()
-            if (missing.isNotEmpty()) {
-                testResultTone = FilledTone.Warn
-                testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before testing."
-                if ("Password" in missing) focusPasswordTick++
-                return@AppButton
-            }
-            val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
-                url.trim(),
-                user.trim(),
-                password,
-                database.trim().ifBlank { "neo4j" },
-            )
-            testBusy = true
-            testResultTone = FilledTone.Muted
-            testResult = "Connecting…"
-            setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
-                testBusy = false
-                if (error == null) {
-                    if (effectiveDb != null) database = effectiveDb
-                    dirtyDraft.set(false)
-                    pendingDraftRef.set(null)
-                    draftSeq.incrementAndGet()
-                    CredFileSession.clearPendingDraft()
-                    hasDraft = false
-                }
-                testResultTone = when {
-                    error != null || state == null -> FilledTone.Error
-                    state.ready -> FilledTone.Ok
-                    state.foreign -> FilledTone.Warn
-                    else -> FilledTone.Muted
-                }
-                testResult = when {
-                    error != null -> "Failed: $error"
-                    state == null -> "Failed."
-                    state.ready -> "Connected. Memory is set up (${state.nodes} nodes)."
-                    state.foreign -> FOREIGN_MESSAGE.format(state.nodes)
-                    else -> "Connected. The database is empty: tap Set up memory."
-                }
-            }
+    }
+    fun runSetUp() {
+        val missing = missingForTest()
+        if (missing.isNotEmpty()) {
+            step = PasswordStep.Untested
+            testResultTone = FilledTone.Warn
+            testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before setting up."
+            if ("Password" in missing) focusPasswordTick++
+            return
         }
-        AppButton("Set up memory", ButtonKind.Done, enabled = !testBusy, compact = true) {
-            val missing = missingForTest()
-            if (missing.isNotEmpty()) {
-                testResultTone = FilledTone.Warn
-                testResult = "Missing: ${missing.joinToString(", ")}. Fill ${if (missing.size == 1) "it" else "them"} in before setting up."
-                if ("Password" in missing) focusPasswordTick++
-                return@AppButton
+        val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
+            url.trim(),
+            user.trim(),
+            password,
+            database.trim().ifBlank { "neo4j" },
+        )
+        val startedAtEdit = editVersion
+        val thisTest = ++activeTestId
+        testBusy = true
+        testResult = null
+        testResultTone = FilledTone.Muted
+        step = PasswordStep.NeedsSetup(setupError = null)
+        setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
+            if (editVersion != startedAtEdit) {
+                if (thisTest == activeTestId) testBusy = false
+                return@testPasswordConnection
             }
-            val candidate = com.kbhatiya999.jarvis.core.memory.Neo4jConnection(
-                url.trim(),
-                user.trim(),
-                password,
-                database.trim().ifBlank { "neo4j" },
-            )
-            testBusy = true
-            testResultTone = FilledTone.Muted
-            testResult = "Checking…"
-            setup.testPasswordConnection(candidate) { state, error, effectiveDb ->
-                if (error != null) {
-                    testBusy = false
-                    testResultTone = FilledTone.Error
-                    testResult = "Failed: $error"
+            if (error != null) {
+                if (thisTest == activeTestId) testBusy = false
+                step = PasswordStep.NeedsSetup(setupError = "Failed: $error")
+            } else {
+                if (effectiveDb != null) database = effectiveDb
+                dirtyDraft.set(false)
+                pendingDraftRef.set(null)
+                draftSeq.incrementAndGet()
+                CredFileSession.clearPendingDraft()
+                hasDraft = false
+                if (state != null && state.foreign) {
+                    if (thisTest == activeTestId) testBusy = false
+                    step = PasswordStep.Foreign(state.nodes)
                 } else {
-                    if (effectiveDb != null) database = effectiveDb
-                    dirtyDraft.set(false)
-                    pendingDraftRef.set(null)
-                    draftSeq.incrementAndGet()
-                    CredFileSession.clearPendingDraft()
-                    hasDraft = false
-                    if (state != null && state.foreign) {
-                        testBusy = false
-                        testResultTone = FilledTone.Warn
-                        testResult = FOREIGN_MESSAGE.format(state.nodes)
-                    } else {
-                        setup.setUpGraph { msg ->
-                            testBusy = false
-                            testResultTone = if (msg.startsWith("Failed") || msg.startsWith("Setup stopped")) FilledTone.Error else FilledTone.Ok
-                            testResult = msg
+                    setup.setUpGraph { msg ->
+                        if (thisTest == activeTestId) testBusy = false
+                        if (editVersion != startedAtEdit) return@setUpGraph
+                        if (msg.startsWith("Failed") || msg.startsWith("Setup stopped") || msg.startsWith("Setup refused")) {
+                            step = PasswordStep.NeedsSetup(setupError = msg)
+                        } else {
+                            step = PasswordStep.Ready(nodes = null)
                         }
                     }
                 }
             }
         }
     }
-    testResult?.let {
-        val look = LocalLook.current
-        val msgColor = when (testResultTone) {
-            FilledTone.Ok -> look.go
-            FilledTone.Warn -> look.amber
-            FilledTone.Error -> look.red
-            FilledTone.Muted -> look.muted
+    val look = LocalLook.current
+    when (val current = step) {
+        PasswordStep.Untested -> {
+            AppButton("Test the connection", ButtonKind.Primary, enabled = !testBusy, compact = true) { runTest() }
+            if (testBusy) {
+                Note("Connecting…")
+            } else if (testResult == null) {
+                Note("If it works, it's saved.")
+            }
+            testResult?.let {
+                val msgColor = when (testResultTone) {
+                    FilledTone.Ok -> look.go
+                    FilledTone.Warn -> look.amber
+                    FilledTone.Error -> look.red
+                    FilledTone.Muted -> look.muted
+                }
+                Text(it, fontSize = 13.sp, color = msgColor)
+            }
         }
-        Text(it, fontSize = 13.sp, color = msgColor)
+        is PasswordStep.Ready -> {
+            val doneText = if (current.nodes != null) {
+                "Connected and saved. You're done. (${current.nodes} nodes)"
+            } else {
+                "Connected and saved. You're done."
+            }
+            Text(doneText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = look.go)
+            AppButton("Done", ButtonKind.Done, enabled = !testBusy, compact = true) { vm.closeScreen() }
+        }
+        is PasswordStep.NeedsSetup -> {
+            Text("Connected and saved. This store is brand new and empty.", fontSize = 14.sp, color = look.text)
+            if (testBusy) Note("Setting up memory…")
+            current.setupError?.let { err -> Text(err, fontSize = 13.sp, color = look.red) }
+            AppButton("Set up memory", ButtonKind.Done, enabled = !testBusy, compact = true) { runSetUp() }
+            Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
+        }
+        is PasswordStep.Failed -> {
+            Text(current.cause, fontSize = 14.sp, fontWeight = FontWeight.Medium, color = look.red)
+            current.rawError?.takeIf { it.isNotBlank() }?.let { raw ->
+                Text(raw, fontSize = 13.sp, color = look.muted)
+            }
+            Note("Nothing was saved. What you typed is kept.")
+            if (testBusy) Note("Connecting…")
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppButton("Try again", ButtonKind.Primary, enabled = !testBusy, compact = true) { runTest() }
+                AppButton("Save without testing", ButtonKind.Text, enabled = !testBusy && anyFieldFilled, compact = true) { saveWithoutTesting() }
+            }
+        }
+        is PasswordStep.Foreign -> {
+            Text(FOREIGN_MESSAGE.format(current.nodes), fontSize = 13.sp, color = look.amber)
+            AppButton("Done", ButtonKind.Done, enabled = !testBusy, compact = true) { vm.closeScreen() }
+        }
     }
-    Note("Set up memory adds the labels, indexes, Archive, moment slots and your profile node. It is safe to run twice and never deletes or changes anything else.")
     // 105/1.2, 145/40.101–40.103 Safe in-place rewrite (only when clean KEY=value and verified) or save a copy.
     val currentSnapshot = CredFormValues(url, user, password, database)
     val fileChanged = loadedUri != null && loadedFileText != null && loadedSnapshot != null && currentSnapshot != loadedSnapshot
@@ -1147,6 +1253,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     if (fileChanged && rewriteCheck is com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Unsafe) {
         Note(rewriteCheck.reason, LocalLook.current.amber)
     }
+    val showSaveCopy = !saveFileFailed && ((url.isNotBlank() && passwordValid) || (fileChanged && rewriteCheck is com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Unsafe && loadedFileText != null))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (canRewriteInPlace) {
             AppButton(
@@ -1156,9 +1263,12 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 compact = true,
             ) { askOverwrite = true }
         }
-        if (!saveFileFailed && ((url.isNotBlank() && passwordValid) || (fileChanged && rewriteCheck is com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Unsafe && loadedFileText != null))) {
+        if (showSaveCopy) {
             AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, enabled = !savingFile, compact = true) { askSave = true }
         }
+    }
+    if (showSaveCopy) {
+        Note("Nothing is copied unless you press this. Pick Drive to keep it there.")
     }
     if (askOverwrite) {
         val look = LocalLook.current
