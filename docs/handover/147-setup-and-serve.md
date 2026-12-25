@@ -31,3 +31,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - `gollum` and `studio` (the long-running services) sit under the Tilt label `services` and start with Tilt (`auto_init`); the `JARVIS_SERVE` switch from 1.2 is gone, since they always start. Turn one off or on live with the toggle beside its name in the Tilt sidebar, or `tilt disable <name>` / `tilt enable <name>`. Disabling the Studio stops it and anything it started, so not during training. The `studio-*` buttons stay under `persona`.
 - A Tiltfile change reloads every running Tilt; here it also restarted the Studio once. Stop the old Tilt on 10350 first when changing port.
 
+## 1.6 On/off dropdown for the services in Tilt, cited as 147/1.6
+
+> IN PROGRESS
+
