@@ -95,6 +95,7 @@ internal class WakeLifecycleUseCase(
     private val proactiveHost: () -> ProactiveHost?,
     private val notify: (title: String, text: String) -> Unit,
     private val notifyReminder: (title: String, text: String, sensitive: Boolean) -> Unit = { t, x, _ -> notify(t, x) },
+    private val notifyTypedReminder: (id: String, text: String, sensitive: Boolean) -> Unit = { _, x, s -> notifyReminder("Reminder", x, s) },
     private val eveningLookBack: () -> Boolean,
     private val privateAloud: () -> String,
     private val ifCannotSpeak: () -> String,
@@ -787,7 +788,17 @@ internal class WakeLifecycleUseCase(
      */
     fun talkInterrupted(o: Outcome.Speak) {
         if (o.source == TimedReminders.SOURCE) {
-            val timerId = o.tag?.removePrefix(TimedReminders.TAG_PREFIX)
+            val timerId = o.tag?.takeIf { it.startsWith(TimedReminders.TAG_PREFIX) }
+                ?.removePrefix(TimedReminders.TAG_PREFIX)
+                ?.takeIf { it.isNotEmpty() }
+            // 145/40.123 If the person already tapped Done or Later (CANCELLED), never bring it back or re-post it.
+            if (timerId != null) {
+                val existing = agent.timedReminders.items.value.firstOrNull { it.id == timerId }
+                if (existing != null && existing.status == TimedReminders.Status.CANCELLED) {
+                    JarvisLog.i("Wake", "timed reminder $timerId already dismissed/cancelled: skipping interrupted fallback")
+                    return
+                }
+            }
             val reverted = timerId?.let { agent.timedReminders.revertInterrupted(it) }
             if (reverted != null) {
                 val item = reverted.aboutId ?: "timer:${reverted.id}"
@@ -805,7 +816,18 @@ internal class WakeLifecycleUseCase(
                     chats.note(Message.JARVIS, o.fallbackText)
                     val shown = o.notifyText ?: o.fallbackText
                     // 145/40.116 + 145/40.117 Never route a person-set timed reminder through proactiveHost (24 h heavy pause / quiet hours).
-                    notifyReminder(o.fallbackTitle, shown, o.sensitive)
+                    val typedId = if (o.aboutId == null) {
+                        o.tag?.takeIf { it.startsWith(TimedReminders.TAG_PREFIX) }
+                            ?.removePrefix(TimedReminders.TAG_PREFIX)
+                            ?.takeIf { it.isNotEmpty() }
+                    } else {
+                        null
+                    }
+                    if (typedId != null) {
+                        notifyTypedReminder(typedId, shown, o.sensitive)
+                    } else {
+                        notifyReminder(o.fallbackTitle, shown, o.sensitive)
+                    }
                 }
             }
             JarvisLog.i("Wake", "timed reminder interrupted by audio focus: reverted SAID and fell back (${ifCannotSpeak()})")

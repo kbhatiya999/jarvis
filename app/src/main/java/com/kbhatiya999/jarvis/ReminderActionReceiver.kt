@@ -7,7 +7,11 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.RemoteInput
+import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.domain.KeptPlan
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,12 +66,285 @@ internal object ReminderActions {
     }
 }
 
+/**
+ * 145/40.123 "Done" and "Later" actions for typed reminders (`TimedReminders` with `aboutId == null`).
+ * Extras carry only the reminder id and notification id (never the reminder words).
+ */
+internal object TypedReminderActions {
+    const val ACTION_DONE = "com.kbhatiya999.jarvis.action.TYPED_REMINDER_DONE"
+    const val ACTION_LATER = "com.kbhatiya999.jarvis.action.TYPED_REMINDER_LATER"
+    const val EXTRA_REMINDER_ID = "typed_reminder_id"
+    const val LOCK_TITLE = "Jarvis reminder"
+    private const val NOTIF_ID_BASE = 200_000
+    private const val NOTIF_ID_SPAN = 100_000
+
+    fun notificationId(reminderId: String): Int =
+        NOTIF_ID_BASE + (reminderId.hashCode() and 0x7FFFFFFF) % NOTIF_ID_SPAN
+
+    fun build(context: Context, reminderId: String, notificationId: Int): List<NotificationCompat.Action> = listOf(
+        action(context, reminderId, notificationId, ACTION_DONE, "Done", requestOffset = 1),
+        action(context, reminderId, notificationId, ACTION_LATER, "Later", requestOffset = 2),
+    )
+
+    fun activeNotificationTitle(context: Context, notifId: Int): String? {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return null
+        return runCatching {
+            nm.activeNotifications
+                .firstOrNull { it.id == notifId }
+                ?.notification?.extras
+                ?.getCharSequence(NotificationCompat.EXTRA_TITLE)
+                ?.toString()
+                ?.takeIf { it.isNotBlank() && it != LOCK_TITLE && it != PrivacyPolicy.LOCK_IMPORTANT_TITLE }
+        }.getOrNull()
+    }
+
+    /** Re-posts the original typed reminder silently with its words, Done/Later actions, lock-screen rule, and [error] as body. */
+    fun postKeptNotice(
+        context: Context,
+        reminderId: String,
+        notifId: Int,
+        words: String,
+        error: String,
+        sensitive: Boolean,
+    ) {
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        Notices.ensureQuiet(nm)
+        val open = PendingIntent.getActivity(
+            context,
+            notifId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val actions = build(context, reminderId, notifId)
+        val builder = NotificationCompat.Builder(context, Notices.QUIET)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(words)
+            .setContentText(error)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(error))
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+        LockScreenNotifications.apply(
+            context = context,
+            builder = builder,
+            channelId = Notices.QUIET,
+            sensitive = sensitive,
+            ordinaryTitle = LOCK_TITLE,
+            ordinaryText = "",
+            actions = actions,
+        )
+        // LockScreenNotifications raises priority for sensitive notices; keep this re-post silent and low priority.
+        builder
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setSound(null)
+            .setVibrate(null)
+        nm.notify(notifId, builder.build())
+    }
+
+    fun postLaterReplacement(
+        context: Context,
+        notifId: Int,
+        title: String,
+        body: String?,
+        sensitive: Boolean,
+    ) {
+        if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        Notices.ensureQuiet(nm)
+        val open = PendingIntent.getActivity(
+            context,
+            notifId,
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val builder = NotificationCompat.Builder(context, Notices.QUIET)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .apply { if (!body.isNullOrBlank()) setContentText(body) }
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
+        LockScreenNotifications.apply(
+            context = context,
+            builder = builder,
+            channelId = Notices.QUIET,
+            sensitive = sensitive,
+            ordinaryTitle = LOCK_TITLE,
+            ordinaryText = "",
+        )
+        // LockScreenNotifications raises priority for sensitive notices; keep this replacement silent and low priority.
+        builder
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setSilent(true)
+            .setSound(null)
+            .setVibrate(null)
+        nm.notify(notifId, builder.build())
+    }
+
+    private fun action(
+        context: Context,
+        reminderId: String,
+        notificationId: Int,
+        action: String,
+        label: String,
+        requestOffset: Int,
+    ): NotificationCompat.Action {
+        val intent = Intent(context, ReminderActionReceiver::class.java)
+            .setAction(action)
+            .putExtra(EXTRA_REMINDER_ID, reminderId)
+            .putExtra(ReminderActions.EXTRA_NOTIFICATION_ID, notificationId)
+        val reqCode = notificationId * 4 + requestOffset
+        val pi = PendingIntent.getBroadcast(
+            context,
+            reqCode,
+            intent,
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        return NotificationCompat.Action.Builder(0, label, pi)
+            .setShowsUserInterface(false)
+            .build()
+    }
+}
+
 /** Handles silent "Done" and "Not now" taps from reminder notifications (including on the lock screen). */
 class ReminderActionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action ?: return
         val app = context.applicationContext
         val notificationId = intent.getIntExtra(ReminderActions.EXTRA_NOTIFICATION_ID, 0)
+        // 145/40.123 Typed reminder notification actions (Done / Later; extras carry only ids).
+        if (action == TypedReminderActions.ACTION_DONE) {
+            val reminderId = intent.getStringExtra(TypedReminderActions.EXTRA_REMINDER_ID)?.trim().orEmpty()
+            val cancelId = when {
+                notificationId != 0 -> notificationId
+                reminderId.isNotEmpty() -> TypedReminderActions.notificationId(reminderId)
+                else -> 0
+            }
+            if (cancelId != 0) {
+                context.getSystemService(NotificationManager::class.java)?.cancel(cancelId)
+            }
+            if (reminderId.isEmpty()) return
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                try {
+                    val jarvis = AndroidPlatform.jarvis(app)
+                    jarvis.agent.timedReminders.dismiss(reminderId)
+                } catch (e: Exception) {
+                    JarvisLog.w("ReminderAction", "typed done failed for $reminderId", e)
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
+        if (action == TypedReminderActions.ACTION_LATER) {
+            val reminderId = intent.getStringExtra(TypedReminderActions.EXTRA_REMINDER_ID)?.trim().orEmpty()
+            if (reminderId.isEmpty()) return
+            val useNotifId = if (notificationId != 0) notificationId else TypedReminderActions.notificationId(reminderId)
+            val pending = goAsync()
+            CoroutineScope(Dispatchers.Main).launch {
+                var lastWords: String? = null
+                var lastSensitive = false
+                try {
+                    val jarvis = AndroidPlatform.jarvis(app)
+                    val reminder = jarvis.agent.timedReminders.items.value.firstOrNull { it.id == reminderId }
+                    if (reminder == null) {
+                        val keptWords = TypedReminderActions.activeNotificationTitle(app, useNotifId)
+                        val errText = "Could not move reminder: the original reminder was not found."
+                        if (keptWords != null) {
+                            TypedReminderActions.postKeptNotice(
+                                context = app,
+                                reminderId = reminderId,
+                                notifId = useNotifId,
+                                words = keptWords,
+                                error = errText,
+                                sensitive = PrivacyPolicy.isSensitive(null, keptWords),
+                            )
+                        } else {
+                            TypedReminderActions.postLaterReplacement(
+                                context = app,
+                                notifId = useNotifId,
+                                title = "Could not move reminder",
+                                body = "The original reminder could not be found.",
+                                sensitive = false,
+                            )
+                        }
+                        return@launch
+                    }
+                    if (reminder.status != TimedReminders.Status.PENDING && reminder.status != TimedReminders.Status.SAID) {
+                        return@launch
+                    }
+                    lastWords = reminder.text
+                    lastSensitive = PrivacyPolicy.isSensitive(null, reminder.text)
+                    val now = System.currentTimeMillis()
+                    val laterAt = VoiceSnapshot.nextQuietEndMs(app, now + KeptPlan.LATER_MS)
+                    when (val res = jarvis.agent.timedReminders.addAt(reminder.text, laterAt)) {
+                        is TimedReminders.Result.Ok -> {
+                            if (res.reminder.id != reminderId) {
+                                jarvis.agent.timedReminders.dismiss(reminderId)
+                            }
+                            val label = if (res.reminder.at - now > 12 * 60 * 60_000L) {
+                                PhoneFaint.formatDateLabel(res.reminder.at)
+                            } else {
+                                PhoneFaint.formatTimeLabel(res.reminder.at)
+                            }
+                            TypedReminderActions.postLaterReplacement(
+                                context = app,
+                                notifId = useNotifId,
+                                title = "Will remind you at $label.",
+                                body = null,
+                                sensitive = lastSensitive,
+                            )
+                        }
+                        is TimedReminders.Result.Error -> {
+                            TypedReminderActions.postKeptNotice(
+                                context = app,
+                                reminderId = reminderId,
+                                notifId = useNotifId,
+                                words = reminder.text,
+                                error = res.message,
+                                sensitive = lastSensitive,
+                            )
+                        }
+                    }
+                } catch (e: Exception) {
+                    JarvisLog.w("ReminderAction", "typed later failed for $reminderId", e)
+                    val words = lastWords ?: TypedReminderActions.activeNotificationTitle(app, useNotifId)
+                    val errText = "Could not move reminder. Please try again."
+                    if (words != null) {
+                        runCatching {
+                            TypedReminderActions.postKeptNotice(
+                                context = app,
+                                reminderId = reminderId,
+                                notifId = useNotifId,
+                                words = words,
+                                error = errText,
+                                sensitive = if (lastWords != null) lastSensitive else PrivacyPolicy.isSensitive(null, words),
+                            )
+                        }
+                    } else {
+                        runCatching {
+                            TypedReminderActions.postLaterReplacement(
+                                context = app,
+                                notifId = useNotifId,
+                                title = "Could not move reminder",
+                                body = errText,
+                                sensitive = false,
+                            )
+                        }
+                    }
+                } finally {
+                    pending.finish()
+                }
+            }
+            return
+        }
         // 145/40.117 "Ring it" approval for an unknown-author memory item scheduled inside quiet hours.
         if (action == QuietHoursApprovals.ACTION_RING_IT) {
             val qhItemId = intent.getStringExtra(QuietHoursApprovals.EXTRA_ITEM_ID)?.trim().orEmpty()

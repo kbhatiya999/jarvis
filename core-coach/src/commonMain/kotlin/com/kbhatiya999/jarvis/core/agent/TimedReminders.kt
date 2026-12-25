@@ -135,6 +135,16 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return true
     }
 
+    /** 145/40.123 Ends a [Status.PENDING] or [Status.SAID] reminder as [Status.CANCELLED] and cancels its timer. Returns false otherwise. */
+    fun dismiss(id: String): Boolean {
+        val r = items.value.firstOrNull {
+            it.id == id && (it.status == Status.PENDING || it.status == Status.SAID)
+        } ?: return false
+        save(items.value.map { if (it.id == id) it.copy(status = Status.CANCELLED, heldUntil = null) else it })
+        agent.cancel(timerId(r.id))
+        return true
+    }
+
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
         val r = find(what) ?: return notFound(what)
