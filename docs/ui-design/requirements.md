@@ -559,3 +559,5 @@ capture, search and going anywhere.
   - Inside the app's quiet hours, other app notices stay silent (no sound, vibration, full screen, or overlay).
   - A dated item the person set themself (**Remind me** / picked time) still rings and shows `"That's in your quiet hours. It will still ring."` (adding `"Do Not Disturb may silence it."` when Do Not Disturb is on).
   - Unknown-author items from memory (`CalendarAlarms`, `FaintAlarms`, `LeaveAlarms`) with a time inside quiet hours post one silent notification earlier in the day (outside quiet hours, or immediately if too late): `"<title> is in your quiet hours. Should it ring?"` with **Ring it** (records yes on the phone). Without a yes, at its time show a silent notification only; if the time changes, ask again. Private items keep lock-screen masking. Outside quiet hours behaviour is unchanged.
+- **Speak up stays off (`145/40.118`):**
+  - Stored `"speak up: off"` is never flipped back on by updates. Existing installs that ran the earlier reset and currently have it on see one home card once: `"Jarvis can speak on its own. An earlier update may have switched this back on."` with **Turn off** and **Keep on**.

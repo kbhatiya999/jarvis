@@ -998,12 +998,29 @@ class MemorySettings(
         store.set("limits_reset", "1") // 110/1.2 the limits are one choice now (Pace); nothing is reset to none any more
     }
 
-    /** 128/1.2 "Reach me" and "Run on this phone" have no switch any more: a stored non-default choice goes back to the default, once, so nobody is stuck with it. */
+    /** 128/1.2 "Run on this phone" has no switch any more. 145/40.118 Never flip a stored "proactive = false" back to "true". */
     private fun dropRemovedChoicesOnce() {
         if (store.get("removed_choices_reset") == "1") return
         store.set("removed_choices_reset", "1")
-        if (store.get("proactive") == "false") store.set("proactive", "true")
+        // This install did NOT run the old reset that turned proactive back on, so never show the one-time card.
+        store.set("proactive_reset_card_done", "1")
         if (store.get("powerful") == "true") store.set("powerful", "false")
+        bump()
+    }
+
+    /**
+     * 145/40.118 True once only for existing installs that already ran the old [dropRemovedChoicesOnce]
+     * (which may have turned `proactive` from `"false"` back to `"true"`) and currently have `proactive` true.
+     */
+    val showProactiveResetCard: Boolean
+        get() = store.get("removed_choices_reset") == "1" &&
+            store.get("proactive_reset_card_done") != "1" &&
+            proactive &&
+            com.kbhatiya999.jarvis.core.MergedChoices.existingInstall(store)
+
+    fun answerProactiveResetCard(keepOn: Boolean) {
+        if (!keepOn) proactive = false
+        store.set("proactive_reset_card_done", "1")
         bump()
     }
 

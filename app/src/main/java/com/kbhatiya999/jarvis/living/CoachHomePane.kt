@@ -108,6 +108,7 @@ fun CoachHomePane(
     val context = LocalContext.current
     val look = LocalLook.current
     val settings = vm.jarvis.app.choices.live()
+    val memSettings = vm.jarvis.memory.settings.live()
     val snapshot by ConversationFeed.snapshot.collectAsState()
     val (gateStatus, gateRefresh) = rememberPermissionStatus()
     val missingNeeds = setupGateMissing(
@@ -478,6 +479,28 @@ fun CoachHomePane(
                     }
                 },
             )
+            Spacer(Modifier.height(8.dp))
+        }
+        // 145/40.118 One-time home card for existing installs that ran the old proactive reset.
+        if (!suppressNeedsYou && memSettings.showProactiveResetCard) {
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Jarvis can speak on its own. An earlier update may have switched this back on.",
+                        style = LivingType.body,
+                        color = look.text,
+                    )
+                    LivingButtons {
+                        LivingButton("Turn off", primary = true) {
+                            memSettings.answerProactiveResetCard(keepOn = false)
+                            vm.jarvis.app.shell.planNextWake()
+                        }
+                        LivingButton("Keep on") {
+                            memSettings.answerProactiveResetCard(keepOn = true)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
         // 145/40.116 One quiet card asked once on a calm day to pick a trusted person (no contacts permission).

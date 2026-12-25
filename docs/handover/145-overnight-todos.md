@@ -1113,3 +1113,9 @@ On the emulator the card was below the fold and only its title showed; the proxy
   - Shows `"That's in your quiet hours. It will still ring."` (plus `"Do Not Disturb may silence it."` when DND is on) when `"Remind me ..."` or a picked time in `ReviewEditDialog` falls inside quiet hours.
   - Note: `KeepPlanBox` / `GeminiCoachAlarms` continues to move plan reminders past quiet hours and truthfully states that; we did not add `"It will still ring."` there.
 - **Tests (written, not run):** `domain/.../QuietHoursRuleTest.kt`. Not compiled or tested (worktree). `ios/` untouched.
+
+### 145/40.118 Speak up stays off
+
+- **Removed forced re-enable (`shared/.../MemorySettings.kt`):** Deleted `if (store.get("proactive") == "false") store.set("proactive", "true")` from `dropRemovedChoicesOnce()`. Added `proactive_reset_card_done` set to `"1"` when the fixed `dropRemovedChoicesOnce()` runs so installs that never ran the old reset never see the card.
+- **One-time notice (`MemorySettings.showProactiveResetCard` / `answerProactiveResetCard`, `app/.../living/CoachHomePane.kt`):** Shown once only to existing installs (`MergedChoices.existingInstall(store)`) where `removed_choices_reset == "1"`, `proactive_reset_card_done != "1"`, and `proactive` is currently `true` (suppressed in Payment mode, locked screen, active talk, distress, or heavy-moment pause): `"Jarvis can speak on its own. An earlier update may have switched this back on."` with primary **Turn off** (sets `proactive = false` and calls `shell.planNextWake()`) and secondary **Keep on**.
+- **Tests (written, not run):** `shared/.../ProactiveStaysOffTest.kt`. Not compiled or tested (worktree). `ios/` untouched.

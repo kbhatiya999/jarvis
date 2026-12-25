@@ -259,7 +259,7 @@ settled `filed` with `forgotten`, stays searchable and ranks after other talks. 
 - **No guilt (145/37.1, T15):** late items read "Still open", never "overdue".
 - **Ending takes a tap (145/37.1, T21):** ending or retiring by voice shows "Yes, end it" and changes nothing until tapped.
 - **Spoken reminder moves (145/38.1, decided by proxy):** nothing moves until "Yes, move it" is tapped.
-- **Starting talks (145/38.2, decided by proxy):** off on a new install.
+- **Starting talks (145/38.2, decided by proxy; 145/40.118):** off on a new install. `MemorySettings.dropRemovedChoicesOnce` no longer turns a stored `proactive = false` back to `true`. Existing installs that already ran the old reset and currently have `proactive = true` see one home card once: `"Jarvis can speak on its own. An earlier update may have switched this back on."` with **Turn off** / **Keep on**.
 
 **Typed recall (`145/40.3`).** A typed "what did I say about X?" is answered from the talk log in one line with its date, or "Nothing found."; a notification reply is not. A typed line that made a change is followed by "Saved: … · where it is".
 
