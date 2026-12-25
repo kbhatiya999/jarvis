@@ -257,3 +257,14 @@ Proxy: "much better, I'd use this".
 - **Accessibility card:** not understood, "Turn on" sounds like handing over the phone (W62).
 - The memory note two screens down will not be seen; accepted.
 - **Not proven:** heard from the next room or a pocket; on silent; after swiping it away. Needs the real phone.
+
+## W73 · Proxy's verdict on every flow (2026-12-25)
+
+From a plain description, not tried. **Not satisfied.** Would give up, worst first: (1) new phone and memory login; (2) a reminder not
+heard; (3) asking about a project and getting nothing back with no reason; (4) Settings and Advanced, mildly. Also missing: **Later** on a
+reminder, changing or deleting saved things (not checked whether the app has it), a text option on the heavy screen. Confusing words:
+"Talk it over with Gemini", "kept plans", "hand over", "To sort", "Working on", Accessibility "Turn on".
+
+Typing "remind me ..." with a time and pressing Send sets the reminder on the phone with no model or Gemini (read in
+`JarvisViewModel.sendText`), but a search of the screens found no line that says so. The proxy would not find it and would go through
+Gemini.
