@@ -75,7 +75,8 @@ The owner approved the help-line numbers on 2026-12-25. **Open:** Reviewer follo
 
 ## Plan
 
-Planned 2026-12-25 for the "partly" route. Nothing below is started. agy builds each step in its own worktree; `reviewer` checks the diff.
+Planned 2026-12-25 for the "partly" route. Steps 1, 2 and 4 are built and merged (145/40.119-121): they compile, and **no test has been run**,
+so step 1's table has never executed and nothing is proved yet. Steps 3 and 5 are not started. agy builds each step in its own worktree; `reviewer` checks the diff.
 Every step is one commit, undone by reverting it. Every code step must pass `tilt:build` and `tilt:ios-kmp`, and gets a handover number
 before code.
 
