@@ -5,13 +5,15 @@ import importlib
 import pkgutil
 
 from studio.feature import Feature
+from studio.profile import profile
 
 
 class RegistryError(RuntimeError):
     pass
 
 
-def discover() -> list[Feature]:
+def discover(active_profile: str | None = None) -> list[Feature]:
+    """Discover features in features/. In the beta profile (plan 146/1.2), drop every feature unless beta == "show"."""
     package = importlib.import_module("features")  # by name: the kit never imports a feature at module level
     found: list[Feature] = []
     for info in pkgutil.iter_modules(package.__path__):
@@ -36,4 +38,7 @@ def discover() -> list[Feature]:
     dupes = sorted({i for i in ids if ids.count(i) > 1})
     if dupes:
         raise RegistryError(f"Duplicate feature ids: {dupes}")
+    active = active_profile if active_profile is not None else profile()
+    if active == "beta":
+        found = [f for f in found if f.beta == "show"]
     return sorted(found, key=lambda f: (f.order, f.id))

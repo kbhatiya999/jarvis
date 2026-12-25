@@ -27,9 +27,13 @@ An agent playing a busy non-technical person read the planned screens in plain w
 
 ## 1.2 Profile switch and hide pages, cited as 146/1.2
 
-> IN PROGRESS
+- **Switch:** `STUDIO_PROFILE=beta` (`studio/profile.py`, `is_beta()`); default is the owner profile. `mise run tilt:studio-beta` restarts the studio in beta (it writes `.tilt-inputs/studio-profile`, which `scripts/studio.sh serve` reads); `mise run tilt:studio-restart` always starts the owner profile again.
+- **Password:** beta refuses to start unless `.tilt-inputs/beta-password` (git-ignored, at least 8 characters) holds a password; the login user is `beta`. The password is never printed. Gradio 6.33 `launch()` has no `show_api`, so beta uses `footer_links=[]` and `show_error=False`.
+- **Hidden means not built:** `Feature.beta` defaults to `"hide"`; `registry.discover("beta")` drops every feature but `audio_review` before any UI or handler module is imported (every `features/*/feature.py` imports lazily), so the routes of hidden pages do not exist. The persona picker and "What the studio just did" panel are not built in beta.
+- **Checked** on the running beta studio: no login 401 on `/config`, bad password refused, 9 handlers (all Review, none named), buttons only Review, Refresh, Save and next, Back, Skip, Approve for training, Withdraw approval; calls to `ui_distill_delete_models`, `ui_distill_start_train` and `ui_audio_prepare_phone` fail; `/gradio_api/file=` for `work/distill/models`, `work/ratings/...` and `rounds/` returned 403.
+- **Test:** the stale `tests/test_registry.py` expected list now has the 16 features, and a new test checks that beta returns only `audio_review`. The test suite was not run (owner rule: build only).
+- **Still open:** redaction of paths and the confirm-before-stop control (146/1.3), a rater name per rating row, and the Start page and step strip.
 
-`Feature.beta` (`show`, `readonly`, `hide`), `registry.discover(profile)`, `studio/profile.py`, flags on every feature, a `tilt:studio-beta` task, a password gate, and the stale `EXPECTED` list in `tests/test_registry.py` (owner approval needed to edit a test).
 
 ## 1.3 Redaction and protected actions, cited as 146/1.3
 

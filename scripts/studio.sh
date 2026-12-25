@@ -3,7 +3,8 @@
 #   scripts/studio.sh serve   run the Gradio app on http://127.0.0.1:7860
 #   scripts/studio.sh api     run the Bruno API checks (bruno/api) against a running Studio; STUDIO_URL picks the server
 #   scripts/studio.sh stop    stop the Tilt studio service and every process a Studio left
-#   scripts/studio.sh restart stop, then start again
+#   scripts/studio.sh restart stop, then start again (owner profile)
+#   scripts/studio.sh beta    stop, then start again in the beta profile (Review page only)
 #   scripts/studio.sh test    run the pytest suite
 #   scripts/studio.sh validate check one pack zip
 #   scripts/studio.sh distill add a voice model zip to a running Studio (bruno/distill)
@@ -15,7 +16,20 @@ case "${1:-}" in
   serve)
     # 102/1.7 only Tilt runs the Studio; nothing it started outlives it
     [ -n "${STUDIO_VIA_TILT:-}" ] || { echo "Start the Studio with: mise run tilt:studio" >&2; exit 1; }
-    export GRADIO_SERVER_NAME=127.0.0.1 GRADIO_SERVER_PORT=7860
+    export GRADIO_SERVER_NAME="${GRADIO_SERVER_NAME:-127.0.0.1}" GRADIO_SERVER_PORT="${GRADIO_SERVER_PORT:-7860}"
+    profile="$(cat ../../.tilt-inputs/studio-profile 2>/dev/null || true)"
+    if [ "$profile" = "beta" ]; then
+      # 146/1.2 beta profile: password comes from .tilt-inputs/beta-password (never printed)
+      pw_file="../../.tilt-inputs/beta-password"
+      [ -f "$pw_file" ] || { echo "Missing .tilt-inputs/beta-password (at least 8 characters)." >&2; exit 1; }
+      pw="$(tr -d '\r\n' < "$pw_file")"
+      [ "${#pw}" -ge 8 ] || { echo "Beta password in .tilt-inputs/beta-password must be at least 8 characters." >&2; exit 1; }
+      export STUDIO_PROFILE=beta STUDIO_BETA_PASSWORD="$pw"
+      unset pw
+    else
+      unset STUDIO_BETA_PASSWORD
+      export STUDIO_PROFILE=owner
+    fi
     sweep() { uv run python -m core.processes; }
     sweep
     trap 'trap - EXIT INT TERM HUP; sweep' EXIT INT TERM HUP
@@ -26,8 +40,23 @@ case "${1:-}" in
     ( cd ../.. && scripts/tilt-ensure.sh && tilt disable studio >/dev/null )
     for _ in $(seq 1 15); do curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || break; sleep 1; done
     uv run python -m core.processes
+    rm -f ../../.tilt-inputs/studio-profile
+    unset STUDIO_PROFILE STUDIO_BETA_PASSWORD
     [ "$1" = stop ] && exit 0
     cd ../.. && exec scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio restarted: http://127.0.0.1:7860'" ;;
+  beta)
+    # 146/1.2 restart the Studio in the beta profile (only the Review page; password never printed)
+    pw_file="../../.tilt-inputs/beta-password"
+    [ -f "$pw_file" ] || { echo "Missing .tilt-inputs/beta-password (put a password of at least 8 characters there)." >&2; exit 1; }
+    pw="$(tr -d '\r\n' < "$pw_file")"
+    [ "${#pw}" -ge 8 ] || { echo "Beta password in .tilt-inputs/beta-password must be at least 8 characters." >&2; exit 1; }
+    unset pw
+    ( cd ../.. && scripts/tilt-ensure.sh && tilt disable studio >/dev/null )
+    for _ in $(seq 1 15); do curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || break; sleep 1; done
+    uv run python -m core.processes
+    mkdir -p ../../.tilt-inputs
+    printf 'beta\n' > ../../.tilt-inputs/studio-profile
+    cd ../.. && exec scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio (beta) restarted: http://127.0.0.1:7860'" ;;
   test) exec uv run pytest -q ;;
   validate)
     # 97/1.7 check one pack zip (the path and mode come from tilt:studio-validate)
@@ -155,5 +184,5 @@ case "${1:-}" in
     phone="$("$adb" devices | awk 'NR>1 && $2=="device" && $1 !~ /^emulator-/ {print $1; exit}')"
     if [ -n "$phone" ]; then "$adb" -s "$phone" push "$zip" /sdcard/Download/mj.zip
     else echo "No phone connected, so nothing was pushed (mise run tilt:phone-connect)." >&2; exit 1; fi ;;
-  *) echo "usage: scripts/studio.sh serve|stop|restart|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|audio-prepare-phone|voice-phone-push|tts-say|tts-fetch|clean-reference|dereverb-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
+  *) echo "usage: scripts/studio.sh serve|stop|restart|beta|test|api|validate|distill|audio-audition|audio-small-status|reference-build|audio-autotune|audio-prepare-phone|voice-phone-push|tts-say|tts-fetch|clean-reference|dereverb-reference|transcribe-reference|voice-dataset|voice-base|voice-train|voice-export|voice-phone|voice-rvc|voice-rvc-push|pack" >&2; exit 2 ;;
 esac

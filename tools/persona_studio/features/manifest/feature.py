@@ -1,4 +1,10 @@
-from features.manifest.ui import build
 from studio.feature import Feature
 
-FEATURE = Feature(id="manifest", title="Manifest", order=40, build=build, group="Pack", hint="Describe the persona pack: stills, clips, sounds.")
+
+def _build(ctx) -> None:
+    from features.manifest.ui import build
+    build(ctx)
+
+
+FEATURE = Feature(id="manifest", title="Manifest", order=40, build=_build, group="Pack",
+                  hint="Describe the persona pack: stills, clips, sounds.", beta="hide")

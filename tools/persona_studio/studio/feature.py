@@ -16,3 +16,4 @@ class Feature:
     api: Callable[[], None] | None = None  # called inside the Blocks to register script endpoints (gr.api)
     group: str = "Other"  # the heading it sits under in the navigation (studio/layout.py)
     hint: str = ""  # one line under the page title
+    beta: str = "hide"  # "show" or "hide" in the beta profile (plan 146/1.2)

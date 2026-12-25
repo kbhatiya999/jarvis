@@ -147,6 +147,7 @@ local_resource(
     trigger_mode=TRIGGER_MODE_MANUAL,
     auto_init=False,
 )
+task_step('studio-beta', 'studio:beta', ['persona'])
 task_step('studio-test', 'studio:test', ['persona'])
 task_step('studio-validate', 'studio:validate', ['persona'])
 task_step('studio-distill', 'studio:distill', ['persona'])

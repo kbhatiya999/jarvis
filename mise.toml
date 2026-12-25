@@ -264,6 +264,10 @@ run = "scripts/studio.sh stop"
 description = "Stop the Persona Studio and its leftovers, then start it with the current code"
 run = "scripts/studio.sh restart"
 
+[tasks."tilt:studio-beta"]
+description = "Restart the Studio in the beta profile: only the Review page, password from .tilt-inputs/beta-password (never printed)"
+run = "scripts/studio.sh beta"
+
 [tasks."tilt:studio-test"]
 description = "Run the Persona Studio pytest suite"
 run = "scripts/tilt-run.sh studio-test"
@@ -378,6 +382,11 @@ run = "scripts/tilt-run.sh studio-pack"
 hide = true
 description = "Persona Studio on 127.0.0.1:7860 (uv environment in tools/persona_studio/.venv)"
 run = "scripts/studio.sh serve"
+
+[tasks."studio:beta"]
+hide = true
+description = "Restart Persona Studio in the beta profile (only the Review page; password never printed)"
+run = "scripts/studio.sh beta"
 
 
 [tasks."studio:api-test"]

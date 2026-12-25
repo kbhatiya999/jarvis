@@ -7,6 +7,7 @@ from studio import ledger
 from studio.context import Context
 from studio.layout import Section, sectioned
 from studio.personas import persona_ids
+from studio.profile import is_beta
 from studio.registry import discover
 
 GROUP_ORDER = ["Audio", "Assets", "Pack", "Voice Lab", "System"]
@@ -17,17 +18,21 @@ CSS = """
 
 
 def build_app() -> gr.Blocks:
-    ids = persona_ids()
+    beta = is_beta()  # plan 146/1.2: beta omits the persona picker, Recent panel, and hidden features
+    ids = [] if beta else persona_ids()
     first = "mj" if "mj" in ids else (ids[0] if ids else None)
     all_features = discover()
     with gr.Blocks(title="Jarvis Persona Studio") as demo:
         bench = gr.State([])
-        with gr.Sidebar(label="Context", position="right", open=True, width=320):
-            gr.Markdown("### Persona")
-            persona = gr.Dropdown(ids, value=first, label="Working on")
-            gr.Markdown("### What the studio just did\nNewest first. Hover for the full path.")
-            recent = gr.HTML(value=lambda: ledger.recent_html(12), max_height=520)
-            gr.Timer(5).tick(lambda: ledger.recent_html(12), None, recent, api_name=False, show_progress="hidden")
+        if beta:
+            persona = gr.Dropdown([], value=None, label="Working on", render=False)
+        else:
+            with gr.Sidebar(label="Context", position="right", open=True, width=320):
+                gr.Markdown("### Persona")
+                persona = gr.Dropdown(ids, value=first, label="Working on")
+                gr.Markdown("### What the studio just did\nNewest first. Hover for the full path.")
+                recent = gr.HTML(value=lambda: ledger.recent_html(12), max_height=520)
+                gr.Timer(5).tick(lambda: ledger.recent_html(12), None, recent, api_name=False, show_progress="hidden")
         gr.Markdown("# Jarvis Persona Studio\nOpenly licensed media only; credit, licence and source URL are required for every asset.")
         bench_item = gr.Dropdown([], type="index", label="Workbench asset", render=False)
         ctx = Context(demo=demo, persona=persona, first_persona=first, bench=bench, bench_item=bench_item)
