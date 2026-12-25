@@ -1,6 +1,6 @@
 # 25 · One rulebook for the app and Gemini (all-agent review, 2026-12-25)
 
-**Status: Open. Nothing here is decided or built.**
+**Status: Leaning "partly", planned; the owner has not decided it. Step 0 (safeguards) is built; nothing else in the plan is.**
 
 The question: should each skill rule be written once in the app's core code, with Gemini's skill text and the app's checks built from it?
 
@@ -72,3 +72,47 @@ right after; a way to text as well as call; other cards back afterwards; clearer
 
 The owner approved the help-line numbers on 2026-12-25. **Open:** Reviewer follow-ups: an open sheet or dialog may sit above the screen; after
 "I didn't mean that" the line may still be left out of what is saved.
+
+## Plan
+
+Planned 2026-12-25 for the "partly" route. Nothing below is started. agy builds each step in its own worktree; `reviewer` checks the diff.
+Every step is one commit, undone by reverting it. Every code step must pass `tilt:build` and `tilt:ios-kmp`, and gets a handover number
+before code.
+
+### Ask first
+
+- **May tests be run?** Steps 1 to 3 are proved by `tilt:test`. Without a yes they are only "compiles and reviewed", not done.
+- Step 5b only: may Gemini stop writing to memory directly, and where can it be tried without touching your memory?
+
+### Steps
+
+1. **Shared cases for "stalled project".** One table of invented projects with the right answer, run against the Kotlin rule, the health
+   check query, the cached next-action count and the skill's audit query, on a throwaway local database.
+   - Area: a JVM-only test source set, a new `tilt:rules-check` task (Tilt resource, hidden step task), tools through `mise`. Free, open
+     source, never shipped, never given the real database's address or password.
+   - Done: the task shows in Tilt and names each case and copy. The audit query's known differences are listed as expected, so any new one
+     fails. Breaking a clause by hand turns it red.
+   - Depends on: nothing. Undo: delete the task and the test.
+2. **Project cap and repeat list from code.** `SkillParts.kt` takes both from `HardRules.kt`.
+   - Done: a test pins the hash of every generated skill text before the change, and it is unchanged after. No version bump, nothing to
+     paste.
+   - Depends on: nothing. Yearly and every-N repeats, and a cap you can change, stay separate choices because both change the text.
+3. **One meaning for "paused".** Paused is `waiting` on `'paused'` until a later time. A waiting-for with a follow-up time is not paused.
+   - Area: `Pause.kt` and its callers (`AreaHealth`, `AttentionDetector`, `AttentionUseCase`, `FractalAlignment`, the `Pause.active` query).
+   - Done: every caller says which it means; cases added to step 1's table. A waiting-for still stays out of Now until its follow-up time.
+     Where a screen would change, `methods` and the human proxy agree first and the screen requirements are updated.
+   - Depends on: step 1.
+4. **One source for crisis and consent wording (A16), app side.** The words live in `:domain`; screens and the app's own prompts read them.
+   - Done: a search finds each sentence once; the offline screen and the cards read the same as before. `wellbeing` checks the words.
+   - Depends on: nothing. Gemini's skill text has no crisis wording; adding it means a new skill version and a paste, so it waits for the
+     next skill change and your yes.
+5. **Propose-only trial**, invented data.
+   - **5a, app side:** invented proposals go through `TypedChangeValidator` and the existing review cards. Nothing is written to real
+     memory. Done: ordinary ones file, only odd ones ask, and the count of asks is recorded. The proxy's conditions above are the pass mark.
+   - **5b, Gemini side:** not planned in detail until you answer. The connector writes to memory directly, so this needs a separate
+     throwaway memory and account.
+   - Depends on: steps 1 and 3.
+
+### In parallel
+
+Steps 1, 2 and 4 can run together (different files). Then 3, then 5a. The decision stays **Leaning** until the owner says otherwise.
