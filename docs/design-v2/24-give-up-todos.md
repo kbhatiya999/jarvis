@@ -1,0 +1,185 @@
+# To-dos that stop the proxy giving up (2026-12-25)
+
+Follows the fifteen tasks at the end of [21-proxy-todos.md](21-proxy-todos.md): 1 finish, 5 unsure, 9 give up. The proxy is the `human` agent, an imagined person, and judged from labels only. Nothing here is built or tried. Code was read, not run.
+
+## In build order
+
+- **W59** Say only Saved, Not saved or Can't tell. Stops a false claim. Small.
+- **W60** Note on the phone what was asked, before Gemini opens. Small.
+- **W57** Offer the reminder that never got set (already written in 21). Medium.
+- **W61** On each saved thing: change time, ring like an alarm, delete with Undo. Medium.
+- **W62** Plain words instead of "skill", "hand over", "Accessibility and 2 more". Small.
+- **W63** Stop two different buttons both saying "Save a copy". Small.
+- **W64** Say whether there is a spare copy of the login, and where to look on a new phone. Small.
+- **W58** Automatic spare copy in Drive (already written in 21). Large, needs the owner.
+- **W65** One "Needs you" card, most urgent only. Medium.
+- **W66** When talking stops, say what still works. Small.
+- **W67** "Stop while I pay" on home. Small.
+- **W68** "Change memory password" where it can be found. Small.
+- **W69** Type a plain request in the bottom box, get one button. Medium.
+- **W70** Load memory back from a download. Large, owner decides first.
+
+`designer` ordered it: row actions, then the card with W57, then words, then typed requests. This list moves the false "not saved" claim to the front.
+
+## The fifteen tasks
+
+| Task | What | Proxy | To-dos |
+|---|---|---|---|
+| T1 | Login back on a new phone | give up | W64, W58 |
+| T2 | Reminder told to Gemini before sign-in | give up | W60, W57 |
+| T3 | Did Gemini save it | give up | W59 |
+| T4 | The "Gemini skill" note | give up | W62 |
+| T5 | One reminder impossible to miss | give up | W61 |
+| T6 | "Accessibility and 2 more" | give up | W62, W65 |
+| T7 | Memory back from an export | give up | W63 (honest words only), W70 |
+| T8 | Delete one mistaken item | give up | W61, W69 |
+| T9 | Voice stops or key runs out | give up | W66 |
+| T10 | "4 to hand over to Gemini" | unsure | W62 |
+| T11 | "3 more from Gemini" | unsure | W62 |
+| T12 | Change or stop a reminder | unsure | W61 |
+| T13 | Change the memory password | unsure | W68 |
+| T14 | Stop before a banking app | unsure | W67 |
+| T15 | Silence for a meeting | finish | none |
+
+## Rules for every to-do
+
+- My words: saved, not saved, password, reminder. No "hand over", "skill", "keys".
+- One problem, one main button, there and back. "Done" only when the app knows.
+- Nothing happens untapped. No nagging, no blame, no "missed", "overdue", "failed", "you forgot", no red.
+- Nothing personal on the lock screen or a widget. Nothing raised during a talk or distress.
+- Done means merged, `tilt:build` passed and the check below done. Each needs the owner's yes to merge, and its own handover number (AGENTS.md).
+
+Paths below: `app/.../` is `app/src/main/java/com/kbhatiya999/jarvis/`, `domain/.../` is `domain/src/commonMain/kotlin/com/kbhatiya999/jarvis/domain/`.
+
+## The to-dos
+
+### W59. Say only what is known (T3)
+
+- **Sees:** after Gemini, one of three headings.
+  - "Saved" with "Found: <name>."
+  - "Not saved" with "Nothing new arrived. Your words are saved on this phone."
+  - "Can't tell" with "I can't check whether Gemini saved it. Your words are saved on this phone." One button: "Open Gemini".
+- With no words typed, leave out the "Your words" sentence.
+- **Change from today** (`domain/.../GeminiTalk.kt`, `judgeSave`): when only Jarvis is signed out or not set up, it says "Gemini did not save it" (about lines 149-171). An unrelated memory change is counted as saved, headed "Memory updated" (about lines 217-277). A change that does not match says "Not saved". All of these become "Can't tell". So does the unverified "skill not set up" case. "Saved" stays only for a real match.
+- **Files:** `domain/.../GeminiTalk.kt`, `app/.../living/GeminiTalkUi.kt`, `app/.../GeminiTalkStore.kt`, `docs/BEHAVIOR_SPEC.md`.
+- **Done when:** signed out, the card never says Gemini did or did not save; an unrelated change never reads "Saved".
+- **Owner:** merge.
+
+### W60. Note the ask before leaving (T2, needed by W57)
+
+- **Sees:** under the typed words, before Gemini opens: "Saved on this phone. You asked for a reminder." Nothing when no reminder was asked for.
+- **Why:** today "Remind me?" is made only after a memory change, with typed words, a match, a future date and a non-empty earlier list (`GeminiTalkStore.kt`, `handleBump`, about lines 885-905). A new or signed-out person gets no offer.
+- **Files:** `app/.../GeminiTalkStore.kt`, `domain/.../GeminiTalk.kt`, using the reminder-word rules already in `FreeWords`.
+- **Done when:** signed out, type "remind me about the dentist Friday 5pm", go to Gemini, close the app, reopen: the words and the ask are still there. No alarm was set by itself.
+- **Owner:** merge.
+
+### W57. Offer the reminder (T2)
+
+As written in 21. Add three points: show "These didn't get a reminder" only for asks noted by W60; it must work with an empty or signed-out memory; it sits in the W65 card once that exists. Buttons stay as W57 says. Check: the dentist words from W60 bring the card, and nothing rings until a tap.
+
+### W61. Act on the thing itself (T5, T8, T12)
+
+- **Sees:** tap a saved thing: "Saved on this phone", then "Change time", "Ring like an alarm", "Stop reminder", "Delete". After Delete or Stop: "Deleted. Undo" or "Reminder stopped. Undo". "Ring like an alarm" asks once to confirm, then says "Will ring like an alarm: <day, time>". If the phone blocks it, say so with one button "Allow".
+- **Today:** a kept plan has "Change", "Set reminder", "Stop reminder" and "Delete" with a confirm. It has no Undo, and changing how loud means stopping and setting again. "Must not miss" shows only while picking a reminder.
+- **Do not** head a phone-only plan "Not saved": the proxy read that as lost (W49). `designer` asked for Saved or NOT saved on each row; "Saved on this phone" meets it without that trap.
+- **Files:** `app/.../living/KeptPlansUi.kt`, `app/.../GeminiTalkStore.kt`, `app/.../GeminiCoachAlarms.kt`, `domain/.../KeptPlan.kt`.
+- **Done when:** on the emulator the proxy changes a time, makes one ring like an alarm, deletes one and brings it back with its reminder.
+- **Not covered:** items that live only in memory or reminders set from the bottom box. The builder lists what delete exists for those before adding any.
+- **Owner:** merge.
+
+### W62. Plain words (T4, T6, T10, T11)
+
+| Today | Becomes |
+|---|---|
+| "The Gemini skill is not set up yet…" on home | removed from home; the setup page keeps its own steps |
+| "4 to hand over to Gemini", "4 items to hand over" | "4 not sent to Gemini yet", button "Send" |
+| "3 more from Gemini" | "Show 3 more" |
+| "Accessibility and 2 more" | "A phone setting is off", button "Turn on"; other items under "2 more, when you like" |
+
+- **Files:** `domain/.../GeminiTalk.kt` (notices near lines 176-180, 389, 531), `domain/.../NeedsYou.kt`, `domain/.../MorningScreen.kt`, `app/.../living/GeminiTalkUi.kt`, `app/.../living/CoachHomePane.kt`.
+- **Done when:** no "skill" or "hand over" on home; the proxy can say what each line is for.
+- **Owner:** merge; yes before any unused skill-warning code is removed.
+
+### W63. Two copies, two names (T7, and the wrong turn on T1)
+
+- **Sees:** in Your data: "Download all my memory", under it "A file of what Jarvis remembers. Jarvis cannot load it back yet. It is not your login." By the login: "Spare copy of my login".
+- **Files:** `app/.../SettingsScreen.kt`, `app/.../MemoryPageScreen.kt`, `app/.../MemoryScreen.kt` (including the messages that say "Use Save a copy"), `shared/.../core/memory/AuraCredentials.kt` for the same messages.
+- **Done when:** the proxy, asked to back up the login, does not pick the memory download.
+- **Owner:** merge.
+
+### W64. Is there a spare copy (T1)
+
+- **Sees:** by the login, "Spare copy: none yet" or "Spare copy: you said you saved one on 25 Dec". On a phone with no login, "Had a saved copy?" and one button "Search Drive".
+- "Drive" and "you said" stay honest: the app cannot see the file.
+- **Files:** `app/.../MemoryScreen.kt`, `app/.../living/RedrawDay.kt` (the "Memory is not set up." line).
+- **Done when:** the proxy finds the line from home, and on a fresh install reaches Drive's search and comes back.
+- **Owner:** merge. A real try needs the owner's Google account on the phone.
+- **Limit:** a stopgap. The person still has to have saved it.
+
+### W58. Automatic spare copy (T1)
+
+As written in 21. It replaces W64's lines when built. Why it is needed: the app's backup rules leave out all settings, so a new phone gets no login.
+**Owner:** a free Google client, and a yes to Drive's hidden app folder if it meets the privacy points (not verified).
+
+### W65. One "Needs you" card (T6)
+
+- **Sees:** one card on home with one thing, one main button, a quiet "Not now" with Undo, and "2 more, when you like".
+- **Order:** reminder ahead, save unconfirmed, time passed, spare copy, setup.
+- Replaces the folded line and the separate signed-out and door lines. Silent during a talk or distress. Nothing when locked.
+- **Files:** `domain/.../NeedsYou.kt`, `app/.../living/RedrawDay.kt`, `app/.../living/CoachHomePane.kt`.
+- **Done when:** with three things waiting, only the most urgent shows, and "Not now" stays put until the next day.
+- **Owner:** merge.
+
+### W66. When talking stops (T9)
+
+- **Sees:** "I can't talk right now. Typing and your reminders still work." Button "Type instead". The setup route for the password-like code sits under "More". Today: "Free limit reached… check your key in API keys" with a button "API keys".
+- **Files:** `domain/.../NeedsYou.kt`, `app/.../living/RedrawDay.kt`, `domain/.../KeyError` wording.
+- **Done when:** with no network or a used-up limit, the line shows and "remind me at 5pm" typed still sets a reminder. Check that before saying it.
+- **Owner:** merge.
+
+### W67. Stop before paying (T14)
+
+- **Sees:** on home's menu, "Stop while I pay". Then "Stopped. I'm not listening or reading the screen." One button "Start again".
+- **Files:** `app/.../living/RedrawDay.kt` or `CoachHomePane.kt`, reusing Payment mode (`app/.../PaymentDialog.kt`).
+- **Done when:** two taps from home, and listening really stops.
+- **Owner:** merge. Some banking apps object to the accessibility setting itself; this does not turn that off (not verified).
+
+### W68. Find the password (T13)
+
+- **Sees:** in Memory, "Change memory password". Then: "Change it on the database website first, then put the new one here." Button "Open the website", then the password box and "Save".
+- **Files:** `app/.../MemoryPageScreen.kt`, `app/.../MemoryScreen.kt`.
+- **Done when:** the proxy reaches the box, and a good test says "Done".
+- **Owner:** merge; a real try needs the owner's sign-in.
+
+### W69. Ask in plain words (T8, T12, T13, T14)
+
+- **Sees:** typing "stop the dentist reminder", "delete that", "did it save", "change my password" or "stop while I pay" shows one button that does it. Nothing runs until tapped. Works with no network. If two things match, "Which one?"
+- **Files:** `domain/.../FreeWords`, `app/.../living/RedrawDay.kt`.
+- **Done when:** those five sentences each work in flight mode, with Undo after a delete or stop.
+- **Owner:** merge. The spoken voice helper stays parked.
+
+### W70. Load memory back (T7)
+
+- **Sees:** "Load my memory from a file", what it will add, then one button.
+- No import was found in the app or shared code. This writes to the database, so it needs a design: what happens to what is already there, and private items.
+- **Owner:** whether to build it at all. Until then W63 says it cannot.
+
+## Stays unfixed
+
+- A talk where nothing was typed: Jarvis does not know a reminder was asked for, so W57 cannot offer it.
+- "Can't tell" is honest but does not tell the person whether it saved. Knowing needs a confirmation tied to the talk, which nothing here provides.
+- A new phone with no spare copy saved: no way back to the login.
+- Memory cannot be loaded from a download (until W70).
+- Free talking limits still run out.
+- Reminders are unproven on a real phone, after a restart and under Do Not Disturb.
+- The app cannot see whether a file reached Drive (until W58).
+- All verdicts are the proxy's from labels; after W59-W64 it should try the fifteen tasks again on the emulator.
+
+## Proxy verdict on this list (2026-12-25, from the words only, nothing tried)
+
+- Stops them giving up mostly, not completely. Top three: W57 (offer the missed reminder), W65 ("Needs you" card), W58 (automatic copy).
+- **Their order replaces the one above:** W57 with W65 first (W60 is needed for W57), then W59 and W62, then W58. W64 is cheap, so early. W61 before W68.
+- "Can't tell" is acceptable only with the next step ("Check now" or "Remind me anyway"); alone they would give up.
+- Would not notice W63; hardly W60 or W66 until something goes wrong.
+- Still missing: one button to fix "cannot save until the skill is set up"; what the "hand over" and "from Gemini" items are, in their words; getting back to the password without hunting.
+- Not satisfied until reminders ring on their real phone and they have got the login back on a new one.
