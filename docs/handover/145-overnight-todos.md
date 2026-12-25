@@ -1154,3 +1154,17 @@ Step 2 of [25-one-rulebook.md](../design-v2/25-one-rulebook.md). No version bump
   4. Four differing `hand_to_gemini` consent phrasings across `Prompts.kt` and `Tools.kt`.
 - **Left for later:** Gemini's skill text still has no crisis wording (needs a new skill version, paste, and owner's yes). `wellbeing` check of the words not run here.
 - **Not compiled or tested** (owner asked for no tests/builds/gradle/tilt/adb in this run). `ios/` untouched; `domain`/`core-coach`/`shared` changes are pure `commonMain`.
+
+### 145/40.119 Shared stalled-project rule cases (25-one-rulebook step 1)
+
+- **New test-only module (`:rules-check`):** `rules-check/build.gradle.kts` (added to `settings.gradle.kts`; `com.android.library` + `org.jetbrains.kotlin.android` so it can depend on KMP Android variants of `:core-coach` and `:domain` without touching existing modules, zero `src/main` sources, never depended on by `:app`, `:shared` or `ios/`, excluded from `tilt:test` and `tilt:ios-kmp`). Uses `org.neo4j:neo4j:5.26.4` (Community Edition, GPLv3, Java 17 compatible) as `testImplementation` only for a throwaway local embedded DB in a temp directory deleted after each run.
+- **Cases table (`rules-check/src/test/kotlin/com/kbhatiya999/jarvis/rulescheck/StalledProjectCasesTest.kt`):** 21 invented projects (zero personal data) checked directly against `StalledProjects.isStalled`, `ContractCheck.PROJECT_NO_TASK` (`idCypher`), `Catalogue.QUERY` (`next_actions`), and `SkillParts.Q_AUDIT` (`stalled_projects`). Prints every case and copy; fails on any new mismatch or any stale `knownDiff`.
+- **Known diffs listed explicitly:** `Q_AUDIT` ignores paused children, `project.waiting_on`, upcoming appointments, and archived children, and excludes `visibility = 'vault'`; `ContractCheck.PROJECT_NO_TASK` matches `Appointment-[:IN]` only (not `[:SERVES]`); `Catalogue.QUERY` `next_actions` counts child `Task`/`Routine` only, does not exclude archived children, and omits `visibility = 'vault'` (while returning `0` for `archived_project` and `paused_project`).
+- **Task chain:** `mise run tilt:rules-check` → `scripts/tilt-run.sh rules-check` → Tilt resource `rules-check` (`verify` tab, standalone, excluded from `00-run-verify`) → hidden mise task `rules-check` → `scripts/rules-check.sh`. Never invokes `fnox`/`scripts/run.sh`; strips `JARVIS_EVAL_NEO4J_*` and `NEO4J_*` env vars in the script, Gradle test options, and a test guard.
+- **Never compiled or run.** Not tested, built, or run against Gradle, Tilt, or Neo4j; dependency resolution, embedded Neo4j startup on Java 17, Cypher execution against 5.26.4, and `:rules-check:lintRelease` with no `src/main` sources are unverified. `ios/` untouched.
+
+### 145/40.122 A compile-only check
+
+`mise run tilt:compile` compiles the app's Kotlin (debug, no signing, shrinking, lint or APK) with a warm Gradle daemon.
+`mise run tilt:compile-tests` also compiles every module's unit-test sources. It runs no tests. `tilt:build` is still the only build that
+makes an APK, and the gate before a merge. Wiring: hidden `compile` task, `scripts/compile.sh`, Tilt resources `compile` and `compile-tests`.

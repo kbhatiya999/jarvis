@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "jarvis"
-include(":app", ":shared", ":freellm", ":domain", ":core-persona", ":core-memory", ":core-coach", ":core-voice", ":adapter-neo4j")
+include(":app", ":shared", ":freellm", ":domain", ":core-persona", ":core-memory", ":core-coach", ":core-voice", ":adapter-neo4j", ":rules-check")

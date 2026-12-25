@@ -117,7 +117,10 @@ task_step('env-check', 'env:check', ['setup'])
 task_step('keystore-gen', 'keystore:gen', ['setup'])
 task_step('secrets-push', 'secrets:push', ['setup'])
 
+task_step('compile', 'compile', ['android-dev'])  # 145/40.122 quick compile, no APK
+task_step('compile-tests', 'compile:tests', ['verify'])  # compiles test sources, runs none
 task_step('eval', 'eval', ['verify'])  # live mind eval (standalone; excluded from 00-run-verify)
+task_step('rules-check', 'rules-check', ['verify'], deps=['rules-check/src', 'core-coach/src/commonMain/kotlin/com/kbhatiya999/jarvis/core/memory', 'domain/src/commonMain/kotlin/com/kbhatiya999/jarvis/domain/HardRules.kt'])  # throwaway local Neo4j rule cases (standalone)
 task_step('voice-trial', 'voice-trial', ['verify'])  # design trial on free models (standalone)
 
 task_step('devices', 'devices', ['phone'])

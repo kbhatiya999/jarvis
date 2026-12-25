@@ -122,9 +122,21 @@ run = "scripts/tilt-run.sh 02-lint"
 description = "Run the unit tests (shared Kotlin code)"
 run = "scripts/tilt-run.sh 03-test"
 
+[tasks."tilt:rules-check"]
+description = "Run shared rule cases on a throwaway local embedded Neo4j database (no real DB)"
+run = "scripts/tilt-run.sh rules-check"
+
 [tasks."tilt:ios-kmp"]
 description = "Verify :shared:compileKotlinIosArm64 compiles"
 run = "scripts/tilt-run.sh 04-ios-kmp-compile"
+
+[tasks."tilt:compile"]
+description = "Quick compile check of the app's Kotlin: no APK, no signing, no lint"
+run = "scripts/tilt-run.sh compile"
+
+[tasks."tilt:compile-tests"]
+description = "Compile the app and every unit-test source without running any test"
+run = "scripts/tilt-run.sh compile-tests"
 
 [tasks."tilt:build"]
 description = "Build the signed APK (the only build; release and install use it too)"
@@ -556,6 +568,12 @@ if [ -n "$m" ]; then export JARVIS_EVAL_MODEL="$m"; fi
 scripts/run.sh ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
 '''
 
+[tasks."rules-check"]
+hide = true
+description = "Shared rule cases on a throwaway local embedded Neo4j Community database (no fnox, no real DB)"
+depends = ["setup"]
+run = "scripts/rules-check.sh"
+
 [tasks.voice-trial]
 hide = true
 description = "Family-doors trial (docs/design-v2/5-voice.md); key from fnox"
@@ -563,6 +581,18 @@ run = '''
 m="$(cat .tilt-inputs/voice-trial-mode 2>/dev/null || true)"
 scripts/run.sh uv run --with websockets python tools/voice_trial/run.py "${m:-probe}"
 '''
+
+[tasks.compile]
+hide = true
+description = "Compile the app's Kotlin only"
+depends = ["setup"]
+run = "scripts/compile.sh"
+
+[tasks."compile:tests"]
+hide = true
+description = "Compile app and unit-test sources, run nothing"
+depends = ["setup"]
+run = "scripts/compile.sh tests"
 
 [tasks.build]
 hide = true
