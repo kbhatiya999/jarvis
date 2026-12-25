@@ -29,7 +29,7 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 | A13 | **Choices, state and constants share a class** | 132 stored properties in `MemorySettings` and `ActiveMode`; most are not choices ([page 15](15-settings-diet.md)) | Levers nobody needs, and every new one makes it worse | Open, to discuss |
 | A14 | **A talk has no single feed** | Both sides are written to a chat thread only one page shows; `Speaker.say` writes nothing ([page 14](14-coach-screen.md)) | No subtitles, and screens cannot follow the coach | Open, to discuss |
 | A15 | **One rule, two answers** | Stalled project: the app now uses one rule everywhere, `ContractCheck.PROJECT_NO_TASK` included (145/40.115). Left: the audit query in `SkillParts` still counts only tasks and routines, paused ones included (next skill version); `Pause.paused` elsewhere in the app still treats a waiting-for with a later follow-up as paused. Repeats: the skill text lists four, `TieredWall` also takes `yearly` and `every:N` (may be deliberate) | Gemini can still call a project stalled when the app does not, and the agreement test still passes | Partly fixed |
-| A16 | **Safeguards have no single home** | No offline crisis response; calendar alarms skip the app's quiet hours; crisis and consent wording is in several copies ([results](../design-v2/25-one-rulebook.md)) | A safeguard holds on one path and not another | Open, to discuss |
+| A16 | **Safeguards have no single home** | Heavy-moment screen, quiet hours and speak-up are built (145/40.116-118); crisis and consent wording is still in several copies, and Gemini's skill text has none ([results](../design-v2/25-one-rulebook.md)) | A safeguard holds on one path and not another | Partly fixed |
 
 ## What counts as the domain
 
