@@ -25,3 +25,9 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - Jarvis's Tilt moves from 10350 (Tilt's default, which belongs to no project) to **10897** = 10400 + sha256("jarvis")[:8] % 500. `mise.toml` `[env]` sets `TILT_PORT` (overridable from the shell); `tilt up` and every `tilt get/trigger/logs` read it, so no script needed a flag (checked: `tilt get` against another `TILT_PORT` fails to find the server). URLs in `README.md`, `scripts/serve.sh`, `scripts/tilt-serve.sh`, `Tiltfile` and the `serve` description follow.
 - **Cutover:** a Tilt started before this change still listens on 10350, and a `tilt:*` task would then not see it and start a second one on 10897. Restart Tilt once (stop it, then `mise run serve`); the Studio restarts with it.
 - The login services that start this Tilt at boot (opsdash on 7777, the hub on 10349, this Tilt on 10897) live in the owner's dotfiles repo, branch `kbhatiya999/services-login`: nothing is applied to the Mac yet.
+
+## 1.5 Services label, cited as 147/1.5
+
+- `gollum` and `studio` (the long-running services) sit under the Tilt label `services` and start with Tilt (`auto_init`); the `JARVIS_SERVE` switch from 1.2 is gone, since they always start. Turn one off or on live with the toggle beside its name in the Tilt sidebar, or `tilt disable <name>` / `tilt enable <name>`. Disabling the Studio stops it and anything it started, so not during training. The `studio-*` buttons stay under `persona`.
+- A Tiltfile change reloads every running Tilt; here it also restarted the Studio once. Stop the old Tilt on 10350 first when changing port.
+

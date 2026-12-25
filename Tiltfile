@@ -129,29 +129,29 @@ task_step('phone-pair', 'phone:pair', ['phone'])
 task_step('build-ci', 'build:ci', ['ci'])
 task_step('release-ci', 'release:ci', ['ci'])
 
-# 147/1.2 `mise run serve` starts Tilt with JARVIS_SERVE=1: Gollum and the Studio then start by themselves.
-# Started any other way (tilt:* tasks) they stay off until pressed.
-serve_all = os.getenv('JARVIS_SERVE', '') == '1'
+# 147/1.5 Long-running services sit under the label `services` and start with Tilt. Turn one off or on live with the toggle
+# next to its name in the Tilt sidebar (Tilt's own enable/disable), or `tilt disable <name>` / `tilt enable <name>`.
 
 local_resource(
     'gollum',
     serve_cmd=logged('gollum', 'mise run -q gollum:serve'),
-    labels=['notes'],
+    labels=['services'],
     links=[link('http://localhost:4567', 'Gollum')],
     trigger_mode=TRIGGER_MODE_MANUAL,
-    auto_init=serve_all,
+    auto_init=True,
 )
 
 local_resource(
     'studio',
     serve_cmd=logged('studio', 'mise run -q studio:serve'),
     serve_env={'STUDIO_VIA_TILT': '1'},
-    labels=['persona'],
+    labels=['services'],
     links=[link('http://127.0.0.1:7860', 'Persona Studio')],
     trigger_mode=TRIGGER_MODE_MANUAL,
-    auto_init=serve_all,
+    auto_init=True,
 )
 task_step('studio-beta', 'studio:beta', ['persona'])
+task_step('studio-beta-public', 'studio:beta-public', ['persona'])
 task_step('studio-test', 'studio:test', ['persona'])
 task_step('studio-validate', 'studio:validate', ['persona'])
 task_step('studio-distill', 'studio:distill', ['persona'])
