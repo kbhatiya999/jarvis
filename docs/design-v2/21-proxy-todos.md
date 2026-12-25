@@ -173,3 +173,5 @@ Drive upload tried on the emulator in Drive web, 2026-12-25. The phone view has 
 W58 to check before building: Drive's hidden app-data folder may meet the privacy points; needs a free Google client set up by the owner. Not verified.
 
 Proxy, same day, asked to back up remembering nothing with what exists: cannot. Until W58, wants a line by the login: "Spare copy: saved on <date>" or "none yet" (say "Drive" only if known), and on a new phone "Had a saved copy? Search Drive".
+
+First-time copy, tried from the app with the proxy (2026-12-25, both earlier copies removed): "Save a copy (Google Drive)" then "Choose where" opens Downloads with no mention of Drive. The proxy would press SAVE and believe it went to Drive (not pressed in the trial). The old green line "Saved a copy where you chose." also reads as already done. Under W58: go straight to Drive, clear the old line, and never say Drive unless it went there.
