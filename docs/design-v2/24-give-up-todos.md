@@ -195,3 +195,23 @@ Proxy judged the six Settings pages from their on-screen text (read on the emula
 - "3 of 6 done" is hidden under "Something is not working".
 
 **Done when:** Settings is visible from home; one short page (Quiet, Voice, Reminders, My memory and password, Looks, Help); each thing in one place in plain words; unfinished or broken shown at the top with one "Fix"; technical rows out of sight (moved, not removed); nothing sounds like deleting without saying what and asking first.
+
+## Agreed (2026-12-25): methods, wellbeing, design and the proxy
+
+This section wins over anything above that differs.
+
+**Batch 1:** W59, W60, W57, W65 together.
+
+- **W59:** only "Saved", "Not saved" (when the app knows) or "Can't tell". "Nothing new arrived" alone is "Can't tell". "Can't tell" always has a button: "Check now" only when Jarvis can read memory, else "Remind me anyway" if a reminder was asked for, else "Open Gemini" with what to look for. "Your words are saved" only if they were kept.
+- **W57/W60:** an ask with no readable time is kept and offers "Pick time". Before leaving for Gemini, once and briefly: "Type it here if you want a reminder."
+- **W65:** title "No reminder is set for this". Ahead: main "Remind me", small "No". Passed: "Still need it?", main "New time", small "Done", "Drop". One item; "2 more" opens them all, soonest first; none vanish. "Not now" never hides a reminder past its time: it returns once, quietly, an hour before (at once if less than that is left).
+
+**Later changes**
+- **W62:** the setup warning is not dropped: if saving cannot work, the card says so with one button "Set up saving", which goes through and back and claims nothing until a save works. "Not sent" and "from Gemini" items open to show what they are.
+- **W61:** also "Done" with Undo; Delete stops its reminder.
+- **W69:** the button names the item.
+- **W71:** a visible "Settings" on home; one page (Quiet, Voice, Reminders, My memory and password, Looks, Help); a Fix line only when something is broken; technical rows under Help, nothing removed; choices left off never count as unfinished.
+
+**Order:** batch 1, W62, W64 with W63, W71, W61, W68, W66, W67, W69. W58 when the owner supplies the Google client. W70 waits for the owner.
+
+**Not solved:** asks made only by voice inside Gemini. Not done until a reminder rings on the real phone.
