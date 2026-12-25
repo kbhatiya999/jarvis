@@ -72,6 +72,10 @@ One question per clip (see the decisions above), a progress count, autosave and 
 
 Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdown for engineers.
 
+## 1.11 Public beta link (Gradio share), cited as 146/1.11
+
+> IN PROGRESS
+
 ## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
 
 - **Removed with the owner's word (2026-12-26, "yes, delete both"):** the whole `features/voice/` page (the older voice-cloning lab: references, engine, trials, recording, dataset), its six test files `test_voice.py` and `test_voicelab_*.py`, the Bruno folder `bruno/api/voice/`, and the old local `reference/audition_settings.json` with the one-time migration (`recipes.migrate_legacy_settings`, `paths.LEGACY_AUDITION_SETTINGS_FILE`, its call in `run_startup_migrations`). `recipes/first.json` already existed, so nothing is lost.
