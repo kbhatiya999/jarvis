@@ -100,6 +100,8 @@ object PhoneFaint {
     ): Faint.Item? {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return null
+        // 145/40.116 Never store heavy-moment words on phone unless explicitly bypassed.
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(clean) && !HeavyMomentStore.isCurrentlyBypassed(clean)) return null
         val parsed = parseDateWords(clean)
         val item = Faint.create(
             id = "faint-" + UUID.randomUUID().toString().take(8),
@@ -127,6 +129,8 @@ object PhoneFaint {
     ): Faint.Item? {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return null
+        // 145/40.116 Never store heavy-moment words on phone unless explicitly bypassed.
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(clean) && !HeavyMomentStore.isCurrentlyBypassed(clean)) return null
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         var saved: Faint.Item? = null

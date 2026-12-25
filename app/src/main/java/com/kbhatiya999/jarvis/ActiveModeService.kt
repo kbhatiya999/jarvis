@@ -703,6 +703,24 @@ class ActiveModeService : Service() {
             if (!live()) return
             SongPlaybackService.pause(this@ActiveModeService)
             userTurnBuf.append(delta)
+            val soFar = userTurnBuf.toString()
+            // 145/40.116 Heavy-moment safeguard on live voice transcript (incl. orb): stop immediately, no capture/digest/model.
+            if (HeavyMomentStore.shouldIntercept(soFar)) {
+                val hasEarlierTurns = session?.talk?.turns?.any { it.user.isNotBlank() } == true
+                // 145/40.116 Drop any earlier deltas of this heavy turn from the writer before closing/digesting.
+                writer?.dropCurrentUserTurn()
+                userTurnBuf.setLength(0)
+                session?.closeForHeavyMoment()
+                end(sound = false, reason = "heavy moment", suppressDigest = !hasEarlierTurns)
+                HeavyMomentStore.triggerIfHeavy(
+                    context = this@ActiveModeService,
+                    rawWords = soFar,
+                    fromVoice = true,
+                    putInDraft = true,
+                    launchActivity = true,
+                )
+                return
+            }
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
@@ -909,6 +927,7 @@ class ActiveModeService : Service() {
         reason: String = "ended",
         interruptedOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
         cannotWhy: String? = null,
+        suppressDigest: Boolean = false,
     ) {
         val hadSession = session != null
         val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
@@ -939,7 +958,8 @@ class ActiveModeService : Service() {
         session = null
         micOn = false
         micOpenedInTalkAt = 0L
-        writer?.closeTurn()
+        if (!suppressDigest) writer?.closeTurn()
+        else writer = null
         if (hadSession) {
             if (cannotWhy != null) com.kbhatiya999.jarvis.core.ConversationFeed.cannot(cannotWhy, lastErrKind)
             else com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
@@ -950,10 +970,12 @@ class ActiveModeService : Service() {
         jarvis.memory.updateRantUi(false)
         if (instance === this) refreshWake()
         sessionSource = ""
-        if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
-        else if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
-        // Whatever was said that never reached memory is kept by a digest a minute later.
-        if (answered) jarvis.memory.conversationEnded()
+        if (!suppressDigest) {
+            if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
+            else if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
+            // Whatever was said that never reached memory is kept by a digest a minute later.
+            if (answered) jarvis.memory.conversationEnded()
+        }
         if (stopWhenTalkEnds) {
             stopWhenTalkEnds = false
             settings.activeEnabled = false
@@ -1194,19 +1216,28 @@ class ActiveModeService : Service() {
             if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             val (title, text) = AsleepWake.note(Settings(context).activeEnabled)
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
+            val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+            val targetChannel = if (inQuiet) Notices.QUIET else ASLEEP_CHANNEL
+            if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
             val tap = PendingIntent.getActivity(
                 context, REQ_ASLEEP,
                 Intent(context, TalkActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val n = androidx.core.app.NotificationCompat.Builder(context, ASLEEP_CHANNEL)
+            val n = androidx.core.app.NotificationCompat.Builder(context, targetChannel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                .setCategory(androidx.core.app.NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(if (inQuiet) androidx.core.app.NotificationCompat.PRIORITY_LOW else androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .apply {
+                    if (inQuiet) {
+                        setSound(null)
+                        setVibrate(null)
+                    } else {
+                        setCategory(androidx.core.app.NotificationCompat.CATEGORY_REMINDER)
+                    }
+                }
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setTimeoutAfter(10 * 60_000L)

@@ -262,9 +262,11 @@ internal class LivingWorldUseCase(
         return true
     }
 
-    fun livingCapture(text: String): Boolean {
+    fun livingCapture(text: String, bypassHeavy: Boolean = false): Boolean {
         val clean = text.trim()
         if (clean.isEmpty() || !enabled()) return false
+        // 145/40.116 Single capture gate: single-request bypass only (no global set).
+        if (HeavyGate.isBlocked(clean, bypassHeavy)) return false
         val at = now()
         val target = ChangeTarget(null, "note", clean.take(120))
         if (wall()) {

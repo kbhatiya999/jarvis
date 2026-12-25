@@ -81,6 +81,15 @@ internal object Redraw {
     /** T105/T109 Typed words from the bar. Rules first; the rest is the normal talk. */
     fun told(vm: JarvisViewModel, host: LivingHost, words: String) {
         val trimmed = words.trim()
+        // 145/40.116 Heavy-moment safeguard runs BEFORE any rule, chat, reminder, memory, or model call.
+        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                context = vm.getApplication(),
+                rawWords = trimmed,
+                onContinue = { continued -> told(vm, host, continued) },
+            )
+        ) {
+            return
+        }
         when (val want = FreeWords.of(trimmed)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
             FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())
@@ -94,7 +103,7 @@ internal object Redraw {
                 }
             }
             is FreeWords.Want.Keep -> {
-                val outcome = host.actions.capture(want.words)
+                val outcome = host.actions.capture(want.words, bypassHeavy = com.kbhatiya999.jarvis.HeavyMomentStore.isCurrentlyBypassed(trimmed))
                 host.note(outcome)
                 if (outcome != Outcome.NOT_SAVED) {
                     val tid = vm.jarvis.chats.typedThread()
@@ -322,6 +331,9 @@ private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape
             style = LivingType.small,
             color = look.muted,
         )
+        com.kbhatiya999.jarvis.QuietHoursApprovals.pickedTimeNote(context, s.atMs)?.let { note ->
+            Text(note, style = LivingType.small, color = look.text)
+        }
         if (notifsOff) {
             Text(
                 "Notifications are off, so this won't alert you until you turn them on.",

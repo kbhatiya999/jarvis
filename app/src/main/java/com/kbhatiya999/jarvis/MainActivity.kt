@@ -118,7 +118,9 @@ class MainActivity : ComponentActivity() {
                     SelectionContainer {
                     // T79a the shell keeps its place (screen, Back history, scroll) while a settings or setup form stands over it
                     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-                    // 84/9.1 one shell: the living UI, with the settings and setup forms over it
+                    // 84/9.1 one shell: the living UI, with the settings and setup forms over it.
+                    // 145/40.116 Render HeavyMomentScreen ON TOP inside a Box so underlying input boxes keep all state on "Not now".
+                    Box(Modifier.fillMaxSize()) {
                     when {
                         keyScreen -> KeyScreen(vm) {
                             skippedKey = true
@@ -162,6 +164,14 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "setup" -> SetupScreen(vm)
                         else -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
                     }
+                    if (HeavyMomentStore.isOpen) {
+                        HeavyMomentScreen(
+                            openedFromButton = HeavyMomentStore.openedFromButton,
+                            onNotNow = { HeavyMomentStore.dismissNotNow(this@MainActivity) },
+                            onDidntMeanThat = { HeavyMomentStore.proceedNormally(this@MainActivity) },
+                        )
+                    }
+                    }
                     }
                     }
                 }
@@ -179,6 +189,10 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         LeaveAlarms.handleTap(this, intent)
         GeminiCoachAlarms.handleTap(this, intent)
+        if (intent.getBooleanExtra(EXTRA_HEAVY_MOMENT, false)) {
+            intent.removeExtra(EXTRA_HEAVY_MOMENT)
+            HeavyMomentStore.openFromNotification(this)
+        }
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
         if (intent.getBooleanExtra("test_rant", false)) rantOnResume = true
         if (intent.getBooleanExtra("test_attention", false)) {
@@ -296,6 +310,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TALK = "talk"
         const val EXTRA_OPEN = "open"
+        const val EXTRA_HEAVY_MOMENT = "heavy_moment"
         const val ACTION_START_ACTIVE_MODE = "com.kbhatiya999.jarvis.ACTION_START_ACTIVE_MODE"
         const val ACTION_START_HYPER_MODE = "com.kbhatiya999.jarvis.ACTION_START_HYPER_MODE"
         @Volatile var inForeground: Boolean = false

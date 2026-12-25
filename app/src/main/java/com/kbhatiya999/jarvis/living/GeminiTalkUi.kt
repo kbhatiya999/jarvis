@@ -201,6 +201,31 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
             }
         }
         LivingButton("Talk it over with Gemini") {
+            // 145/40.116 Heavy-moment safeguard on the Gemini hand-over box: stop before saving or opening Gemini.
+            val draftCheck = Redraw.draftWords
+            if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                    context = context,
+                    rawWords = draftCheck,
+                    onContinue = { _ ->
+                        showKeepPlan = false
+                        showKeptPlans = false
+                        if (draftCheck.isNotBlank()) {
+                            val noted = GeminiTalkController.noteWordsBeforeLeaving(context, draftCheck)
+                            notedReminderAsk = noted.askedReminder
+                            notedWords = draftCheck.trim()
+                        }
+                        if (memorySignedOut) {
+                            showPicker = false
+                            showSignedOutChoice = true
+                        } else {
+                            showSignedOutChoice = false
+                            proceedToGemini()
+                        }
+                    },
+                )
+            ) {
+                return@LivingButton
+            }
             showKeepPlan = false
             showKeptPlans = false
             // W60: Persist typed words and any reminder ask BEFORE Gemini opens (even when signed out).
@@ -311,7 +336,8 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     itemTitle = decision.title,
                     itemCreatedMs = item.createdMs,
                 )
-            if (decision != GeminiTalk.CoachDecision.Silent && !coveredByW57) {
+            val heavyPaused = com.kbhatiya999.jarvis.HeavyMomentStore.isCoachingPaused(context, now)
+            if (decision != GeminiTalk.CoachDecision.Silent && !coveredByW57 && !heavyPaused) {
                 add(HomeGeminiCard.Coach(item, decision))
             }
         }

@@ -403,7 +403,7 @@ class Memory internal constructor(
 
     internal fun trace(line: String) = captureUseCase.trace(line)
 
-    internal suspend fun askNow(request: String, source: Source): Answer = captureUseCase.askNow(request, source)
+    internal suspend fun askNow(request: String, source: Source, bypassHeavy: Boolean = false): Answer = captureUseCase.askNow(request, source, bypassHeavy = bypassHeavy)
 
     internal fun scheduleTypedCapture() = captureUseCase.scheduleTypedCapture()
 
@@ -413,7 +413,7 @@ class Memory internal constructor(
      * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
      * voice session as before. Never throws.
      */
-    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) = captureUseCase.askAsync(text, threadId, done)
+    fun askAsync(text: String, threadId: String? = null, bypassHeavy: Boolean = false, done: (Answer) -> Unit) = captureUseCase.askAsync(text, threadId, bypassHeavy = bypassHeavy, done = done)
 
     /** What the request in progress is doing right now (null when none): the chat header shows it. */
     val working = com.kbhatiya999.jarvis.core.Watchable<String?>(null)
@@ -458,7 +458,7 @@ class Memory internal constructor(
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? = captureUseCase.capture(text, source, idWhenQueued, verbatim)
+    internal suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false, bypassHeavy: Boolean = false): String? = captureUseCase.capture(text, source, idWhenQueued, verbatim, bypassHeavy)
 
     /**
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
@@ -2920,7 +2920,7 @@ class Memory internal constructor(
 
     fun livingDrop(id: String): Boolean = livingWorldUseCase.livingDrop(id)
 
-    fun livingCapture(text: String): Boolean = livingWorldUseCase.livingCapture(text)
+    fun livingCapture(text: String, bypassHeavy: Boolean = false): Boolean = livingWorldUseCase.livingCapture(text, bypassHeavy)
 
     fun livingCreateAppointment(
         title: String,
@@ -3806,6 +3806,7 @@ class Memory internal constructor(
             handOffHost = { handOffHost },
             proactiveHost = { proactiveHost },
             notify = { title, text -> jarvis.platform.notify(title, text) },
+            notifyReminder = { title, text, sensitive -> jarvis.platform.notifyReminder(title, text, sensitive) },
             eveningLookBack = { jarvis.active.eveningLookBack },
             privateAloud = { jarvis.active.privateAloud },
             ifCannotSpeak = { jarvis.active.ifCannotSpeak },

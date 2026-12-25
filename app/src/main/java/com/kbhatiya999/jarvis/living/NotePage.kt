@@ -274,6 +274,25 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
             )
             LivingButtons {
                 LivingButton("Keep on phone", primary = true, tone = LivingTone.GO) {
+                    val noteText = typed.trim()
+                    if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                            context = context,
+                            rawWords = noteText,
+                            onContinue = { continued ->
+                                val created = PhoneFaint.addTyped(context, continued, source = "typed")
+                                if (created != null) {
+                                    typed = ""
+                                    typedFeedback = if (created.dateLabel != null) {
+                                        "Stayed on this phone · read as ${created.dateLabel} (faint until Yes)"
+                                    } else {
+                                        "Stayed on this phone · no date read, nothing will ring"
+                                    }
+                                }
+                            },
+                        )
+                    ) {
+                        return@LivingButton
+                    }
                     val created = PhoneFaint.addTyped(context, typed, source = "typed")
                     if (created != null) {
                         typed = ""

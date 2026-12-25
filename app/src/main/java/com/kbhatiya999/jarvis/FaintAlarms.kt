@@ -123,6 +123,7 @@ object FaintAlarms {
         if (!active) return
 
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        // 145/40.117 Typed dates are the person's own words, so they always ring normally.
         ensureChannel(nm)
 
         val isConfirmed = item.state == Faint.State.YES
@@ -202,7 +203,9 @@ object FaintAlarms {
     fun notifyUnreadableDate(context: Context, faintId: String) {
         val app = context.applicationContext
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        ensureChannel(nm)
+        val inQuiet = VoiceSnapshot.isQuietHourAt(app, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else ensureChannel(nm)
         val notifId = (PREFIX + faintId + ":retry").hashCode()
         val openIntent = PendingIntent.getActivity(
             app,
@@ -210,13 +213,14 @@ object FaintAlarms {
             Intent(app, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val builder = NotificationCompat.Builder(app, CHANNEL)
+        val builder = NotificationCompat.Builder(app, targetChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle("Could not use that date")
             .setContentText("Type a future date or tap to open Note.")
             .setContentIntent(openIntent)
             .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (inQuiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_DEFAULT)
+            .apply { if (inQuiet) { setSound(null); setVibrate(null) } }
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         runCatching { nm.notify(notifId, builder.build()) }
     }

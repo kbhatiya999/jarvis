@@ -89,6 +89,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         }
 
         Group("If something is wrong") {
+            PrefRow(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL, "24/7 help line, emergency, or your trusted person", onClick = { HeavyMomentStore.openHelpNow() })
             PrefRow("Something is not working", "Fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", "settings") })
             PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-advanced", "settings") }, last = true)
         }

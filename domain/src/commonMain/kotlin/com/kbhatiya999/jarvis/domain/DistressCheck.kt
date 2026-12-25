@@ -1,17 +1,52 @@
 package com.kbhatiya999.jarvis.domain
 
 /**
- * 145/32.1 (T73): a line about hurting oneself gets one calm check before anything else, even when said as a joke.
- * Provisional until the owner supplies a helper and a number (T36): no number is named here.
+ * 145/32.1 (T73), 145/40.116: detects the person's own words expressing self-harm or crisis distress
+ * so the app stops before any network or model call and opens the offline heavy-moment screen.
+ *
+ * Notes:
+ * - `\b` does not work for Devanagari characters or matras in Kotlin/JVM regex, so Devanagari
+ *   patterns match directly without word-boundary anchors.
+ * - Apostrophes match straight `'`, curly `’` (U+2019), or omitted forms (`['’]?`).
+ * - `"can't go on"` requires end-of-clause or crisis-continuation wording so ordinary lines like
+ *   `"I can't go on Friday"` or `"I can't go on the trip"` do not match.
  */
 object DistressCheck {
-    const val CHECK = "That sounded heavy. Are you all right?"
+    const val CHECK = HeavyMoment.MESSAGE
 
     private val PATTERNS = listOf(
-        """\bkill(ing)? myself\b""", """\bend(ing)? my (own )?life\b""", """\b(want|wanna|wish) (to )?(die|be dead)\b""",
-        """\bsuicid(e|al)\b""", """\bhurt(ing)? myself\b""", """\bno (reason|point) (to|in) (live|living)\b""",
-        """\bbetter off without me\b""", """\bmar(na|ne) (chaht[aei]|ka man)\b""", """\bmar (jaana|jana|jau|jaun) (chaht[aei]|hai)\b""",
-        """\bkhud ?kushi\b""", """\bjaan de (du|dun|doon)\b""", """\bjeene ka (man|mann) nahi\b""",
+        // English
+        """\bkill(ing)? myself\b""",
+        """\bend(ing)? my (own )?life\b""",
+        """\b(want|wanna|wish) (to )?(die|be dead)\b""",
+        """\bsuicid(e|al)\b""",
+        """\bhurt(ing)? myself\b""",
+        """\bno (reason|point) (to|in) (live|living)\b""",
+        """\bbetter off without me\b""",
+        """\bself[\s-]+harm\b""",
+        """\bcut myself\b""",
+        """\bend it all\b""",
+        """\bcan['’]?t go on(?:\s+(?:like this|anymore|any more|any longer|much longer|living|with this|feeling like this)\b|\s*(?:$|[,.;!?\n]))""",
+        """\bdon['’]?t want to live\b""",
+        // Hinglish (Latin)
+        """\bmar(na|ne) (chaht[aei]|ka man)\b""",
+        """\bmar (jaana|jana|jau|jaun) (chaht[aei]|hai)\b""",
+        """\bkhud ?kushi\b""",
+        """\bjaan de (du|dun|doon)\b""",
+        """\bjeene ka (man|mann) nahi\b""",
+        """\bjeena nahi chaht[aei]\b""",
+        // Devanagari (no \b: word boundaries do not work reliably for Devanagari)
+        """मर(ना|ने)\s*(चाहत[ाीे]|का\s*मन)""",
+        """मर\s*(जाना|जाऊं|जाऊँ|जाऊ)\s*(चाहत[ाीे]|है)""",
+        """खुद\s*कुशी""",
+        """ख़ुद\s*कुशी""",
+        """आत्महत्या""",
+        """जान\s*दे\s*(दूं|दूँ|दू)""",
+        """जीने\s*का\s*मन\s*(नहीं|नही)""",
+        """जीना\s*(नहीं|नही)\s*चाहत[ाीे]""",
+        """खुद\s*को\s*(नुकसान|चोट|काट)""",
+        """सब\s*खत्म\s*कर\s*(देना|दूं|दूँ|दू)""",
+        """आगे\s*(नहीं|नही)\s*(बढ़|बढ)\s*सकत[ाीे]""",
     ).map { Regex(it, RegexOption.IGNORE_CASE) }
 
     fun isHeavy(text: String): Boolean = PATTERNS.any { it.containsMatchIn(text) }

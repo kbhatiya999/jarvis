@@ -142,6 +142,16 @@ object CalendarAlarms {
             scheduler.schedule(a.id, a.atMs, "")
             val safeTitle = a.title.replace('\n', ' ')
             edit.putString(a.id, "${a.atMs}\n${a.text}\n$safeTitle\n${if (a.isPrivate) "1" else "0"}")
+            // 145/40.117 Unknown-author memory items inside quiet hours ask silently earlier in the day.
+            if (VoiceSnapshot.isQuietHourAt(context, a.atMs)) {
+                QuietHoursApprovals.scheduleOrWarnNow(
+                    context = context,
+                    itemId = itemIdOf(a.id) ?: a.id,
+                    atMs = a.atMs,
+                    title = safeTitle,
+                    isPrivate = a.isPrivate,
+                )
+            }
         }
         edit.apply()
     }
@@ -175,15 +185,26 @@ object CalendarAlarms {
         )
         val nearlyUp = atMs != null && (atMs - System.currentTimeMillis()) <= 5 * 60_000L
         val busy = FanExtras.busyForAlert(context)
-        channel(nm)
+        // 145/40.117 Inside quiet hours, unknown-author memory items stay silent unless the person tapped "Ring it".
+        val quietApproved = atMs != null && QuietHoursApprovals.isApproved(context, itemId ?: id, atMs)
+        val quietSilentOnly = com.kbhatiya999.jarvis.domain.QuietHoursRule.memoryAlarmDelivery(
+            inQuietHours = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis()),
+            approved = quietApproved,
+        ) == com.kbhatiya999.jarvis.domain.QuietHoursRule.MemoryAlarmDelivery.SILENT_ONLY
+        val targetChannel = if (quietSilentOnly) Notices.QUIET else CHANNEL
+        if (quietSilentOnly) Notices.ensureQuiet(nm) else channel(nm)
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
-        val builder = NotificationCompat.Builder(context, CHANNEL)
+        val builder = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(parts[2])
             .setContentText(body)
             .setContentIntent(open)
             .setAutoCancel(true)
-        if (urgent && !busy) {
+        if (quietSilentOnly) {
+            builder.setPriority(NotificationCompat.PRIORITY_LOW)
+                .setSound(null)
+                .setVibrate(null)
+        } else if (urgent && !busy) {
             builder.setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setVibrate(longArrayOf(0, 220, 120, 220))
             if (nearlyUp) {
@@ -193,10 +214,10 @@ object CalendarAlarms {
         }
         val notifId = id.hashCode()
         val actions = ReminderActions.build(context, itemIdOf(id), notifId)
-        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive, actions = actions)
+        LockScreenNotifications.apply(context, builder, targetChannel, sensitive, actions = actions)
         // T114/T119 the rule is asked now, when the view is about to show
         val kind = if (urgent) com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.URGENT else com.kbhatiya999.jarvis.domain.FullScreenRule.Kind.DUE
-        val full = !busy && FanExtras.whyPlain(context, kind, sensitive) == null
+        val full = !quietSilentOnly && !busy && FanExtras.whyPlain(context, kind, sensitive) == null
         val locked = context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true ||
             context.getSystemService(android.os.PowerManager::class.java)?.isInteractive != true
         if (full && locked && (android.os.Build.VERSION.SDK_INT < 34 || nm.canUseFullScreenIntent())) {
@@ -205,7 +226,7 @@ object CalendarAlarms {
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
         }
         nm.notify(notifId, builder.build())
-        if (!busy) ReminderCard.show(context, parts[2], body, itemIdOf(id), notifId, sensitive, full && !locked, urgent = urgent) // 112/1.1
+        if (!quietSilentOnly && !busy) ReminderCard.show(context, parts[2], body, itemIdOf(id), notifId, sensitive, full && !locked, urgent = urgent, userSetReminder = quietApproved) // 112/1.1
         context.getSharedPreferences(STORE, Context.MODE_PRIVATE).edit().remove(id).apply() // 144/1.1 said: not missed
     }
 

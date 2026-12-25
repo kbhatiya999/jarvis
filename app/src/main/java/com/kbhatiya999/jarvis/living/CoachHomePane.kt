@@ -108,6 +108,7 @@ fun CoachHomePane(
     val context = LocalContext.current
     val look = LocalLook.current
     val settings = vm.jarvis.app.choices.live()
+    val memSettings = vm.jarvis.memory.settings.live()
     val snapshot by ConversationFeed.snapshot.collectAsState()
     val (gateStatus, gateRefresh) = rememberPermissionStatus()
     val missingNeeds = setupGateMissing(
@@ -345,9 +346,31 @@ fun CoachHomePane(
     )
 
     // W65: Silent during an active talk or distress.
+    // 145/40.116 Also pause coaching nudges/cards for 24 h after "Not now" / Back on the heavy-moment screen.
+    val heavyRev = com.kbhatiya999.jarvis.HeavyMomentStore.revision
+    val heavyPaused = remember(heavyRev, nowMs / 60_000L) {
+        com.kbhatiya999.jarvis.HeavyMomentStore.isCoachingPaused(context, nowMs)
+    }
     val inDistress = snapshot.lines.takeLast(3).any { DistressCheck.isHeavy(it.text) } ||
         DistressCheck.isHeavy(Redraw.draftWords)
-    val suppressNeedsYou = snapshot.active || inDistress
+    val suppressNeedsYou = snapshot.active || inDistress || heavyPaused
+
+    val trustedCardDone = remember(heavyRev) { com.kbhatiya999.jarvis.HeavyMomentStore.isTrustedCardDone(context) }
+    val showTrustedCard = com.kbhatiya999.jarvis.domain.HeavyMoment.shouldShowTrustedCard(
+        alreadyHandled = trustedCardDone,
+        paymentMode = payment,
+        locked = locked,
+        inTalk = snapshot.active,
+        inDistress = inDistress,
+        paused = heavyPaused,
+    )
+    val trustedPhonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == android.app.Activity.RESULT_OK) {
+            com.kbhatiya999.jarvis.HeavyMomentStore.readPickedPhone(context, result.data?.data)?.let { person ->
+                com.kbhatiya999.jarvis.HeavyMomentStore.saveTrustedPerson(context, person)
+            }
+        }
+    }
 
     val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
     val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
@@ -456,6 +479,51 @@ fun CoachHomePane(
                     }
                 },
             )
+            Spacer(Modifier.height(8.dp))
+        }
+        // 145/40.118 One-time home card for existing installs that ran the old proactive reset.
+        if (!suppressNeedsYou && memSettings.showProactiveResetCard) {
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Jarvis can speak on its own. An earlier update may have switched this back on.",
+                        style = LivingType.body,
+                        color = look.text,
+                    )
+                    LivingButtons {
+                        LivingButton("Turn off", primary = true) {
+                            memSettings.answerProactiveResetCard(keepOn = false)
+                            vm.jarvis.app.shell.planNextWake()
+                        }
+                        LivingButton("Keep on") {
+                            memSettings.answerProactiveResetCard(keepOn = true)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
+        // 145/40.116 One quiet card asked once on a calm day to pick a trusted person (no contacts permission).
+        if (showTrustedCard) {
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        com.kbhatiya999.jarvis.domain.HeavyMoment.TRUSTED_CARD_QUESTION,
+                        style = LivingType.body,
+                        color = look.text,
+                    )
+                    LivingButtons {
+                        LivingButton(com.kbhatiya999.jarvis.domain.HeavyMoment.TRUSTED_CARD_CHOOSE, primary = true) {
+                            runCatching {
+                                trustedPhonePicker.launch(com.kbhatiya999.jarvis.HeavyMomentStore.pickTrustedPhoneIntent())
+                            }
+                        }
+                        LivingButton(com.kbhatiya999.jarvis.domain.HeavyMoment.NOT_NOW_LABEL) {
+                            com.kbhatiya999.jarvis.HeavyMomentStore.markTrustedCardDone(context)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(8.dp))
         }
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)

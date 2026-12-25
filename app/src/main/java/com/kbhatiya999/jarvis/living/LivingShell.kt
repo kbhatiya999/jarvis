@@ -317,7 +317,10 @@ fun LivingShell(vm: JarvisViewModel) {
     LaunchedEffect(Unit) {
         val prefs = context.getSharedPreferences("strip", android.content.Context.MODE_PRIVATE)
         val today = todayIso()
-        if (prefs.getString("beat", "") != today && LivingData.reads.calendarDay(today).missedHardDeadlines.isNotEmpty()) {
+        if (!com.kbhatiya999.jarvis.HeavyMomentStore.isCoachingPaused(context) &&
+            prefs.getString("beat", "") != today &&
+            LivingData.reads.calendarDay(today).missedHardDeadlines.isNotEmpty()
+        ) {
             prefs.edit().putString("beat", today).apply()
             delay(3000) // after the greeting
             host.beat("Missed is not lost. One small step now.")
@@ -588,9 +591,23 @@ fun LivingShell(vm: JarvisViewModel) {
                 }
                 var typing by remember(c) { mutableStateOf(false) }
                 var typed by remember(c) { mutableStateOf("") }
-                val sendAnswer: (String) -> Unit = { answer ->
+                val sendAnswer: (String) -> Unit = send@{ answer ->
                     val clean = answer.trim()
                     if (clean.isNotEmpty()) {
+                        // 145/40.116 Heavy-moment safeguard on typed choice answer.
+                        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                                context = context,
+                                rawWords = clean,
+                                putInDraft = false,
+                                onContinue = { continued ->
+                                    shell.clearChoiceTray(c)
+                                    shell.choices.value = null
+                                    if (OneJarvis.chat?.let { it.sendText(continued); true } != true && !ActiveModeService.say(continued)) vm.sendText(continued)
+                                },
+                            )
+                        ) {
+                            return@send
+                        }
                         shell.clearChoiceTray(c)
                         shell.choices.value = null
                         if (OneJarvis.chat?.let { it.sendText(clean); true } != true && !ActiveModeService.say(clean)) vm.sendText(clean)

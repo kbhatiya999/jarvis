@@ -26,6 +26,10 @@ interface Platform {
     /** 145/5.2 [notify] for something private: nothing of it shows on a locked phone. */
     fun notifyPrivate(title: String, text: String) = notify(title, text)
 
+    /** 145/40.117 [notify] for a dated reminder the person set themself: still rings inside quiet hours (respects DND). */
+    fun notifyReminder(title: String, text: String, sensitive: Boolean = false) =
+        if (sensitive) notifyPrivate(title, text) else notify(title, text)
+
     /** A fresh audio device for one voice session. */
     /** Audio for one session. [speakOnly]: no mic, and mix with (duck) other audio, e.g. an iPhone check-in from the background. */
     fun createAudio(speakOnly: Boolean): AudioIO

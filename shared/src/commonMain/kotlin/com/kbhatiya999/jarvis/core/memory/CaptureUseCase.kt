@@ -113,10 +113,10 @@ internal class CaptureUseCase(
      * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
      * voice session as before. Never throws.
      */
-    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) {
+    fun askAsync(text: String, threadId: String? = null, bypassHeavy: Boolean = false, done: (Answer) -> Unit) {
         setAskJob(launchScope().launch {
             done(try {
-                ask(text, Source.TEXT, threadId = threadId)
+                ask(text, Source.TEXT, threadId = threadId, bypassHeavy = bypassHeavy)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -148,18 +148,22 @@ internal class CaptureUseCase(
      * needs the deep side. If it does, the deep side runs it: a ticked heavy model on this phone when "Run everything on this phone" is on, else the
      * Gemini app. A spoken request never waits for the deep side: Jarvis says it will come back, and the answer arrives later.
      */
-    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id): Answer =
+    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id, bypassHeavy: Boolean = false): Answer =
         // 22/3.3: the request knows its thread (the chat it was typed in, the talk it was said in) for as long as it runs: what it notes (a caption, a decision, a hand-off card) and its reply go there.
         runLock.withLock {
             setVoiceAsk(voice)
             val before = chats.runThread
             if (threadId != null) chats.runThread = threadId
-            try { askNow(request, source) } finally { setVoiceAsk(null); chats.runThread = before }
+            try { askNow(request, source, bypassHeavy = bypassHeavy) } finally { setVoiceAsk(null); chats.runThread = before }
         }.also { scheduleTalkRecord() }
 
-    suspend fun askNow(request: String, source: Source): Answer {
+    suspend fun askNow(request: String, source: Source, bypassHeavy: Boolean = false): Answer {
         val text = request.trim()
         if (text.isEmpty()) return Answer.UseVoice("empty request")
+        // 145/40.116 Heavy-moment safeguard: single-request bypass only (no global set).
+        if (HeavyGate.isBlocked(text, bypassHeavy)) {
+            return Answer.Replied("", wrote = false)
+        }
         PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
             settings.activePersonaPluginId = matched.id
             onPersonaPluginChanged()?.invoke(matched)
@@ -170,11 +174,6 @@ internal class CaptureUseCase(
             }
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
             return Answer.Replied(reply, wrote = false)
-        }
-        // 145/39.4 (T73, row 74): one calm check per thread; the message is still handled, so nothing in it is lost
-        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text) && checkedThreads.add((chats.runThread ?: chats.current()).toString())) {
-            chats.add(chats.current(), Message.JARVIS, com.kbhatiya999.jarvis.domain.DistressCheck.CHECK)
-            chats.note(Message.ROUTE, "t73 · calm check")
         }
         // T70: On-device "I was joking" / "mazak tha" retraction with exact name, choice card, and Undo.
         // Words stay in the log; already approved items go to Review instead of being deleted.
@@ -240,7 +239,7 @@ internal class CaptureUseCase(
         // Offload first: the phone talks, reminds and keeps track; the work goes to Gemini unless the person said "you handle it yourself".
         // 21/3.4 + 119/1.1: the inbox wall is fixed on; the edit lane records entries in the phone's change log (when "Offload to Gemini first" says so), never writes.
         val before = changes.all().map { it.id }.toSet()
-        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost() != null)) editFirst(text, source) else askOnPhone(text, source)
+        val answer = if (Offload.applies(settings.offloadFirst, source, handOffHost() != null)) editFirst(text, source) else askOnPhone(text, source, bypassHeavy = bypassHeavy)
         if (source == Source.TEXT || source == Source.NOTIFICATION) {
             // 22/3.6: a typed exchange is not a Capture of its own: its thread is one Capture, written once the chat has been quiet ([captureTypedThreads]).
             val made = changes.all().filter { it.id !in before }.map { it.id }
@@ -311,8 +310,8 @@ internal class CaptureUseCase(
     }
 
     /** The quick side on the phone: reads the graph with the skill (14/2.4: the planned list is not the truth), and escalates to the deep side when it is big. */
-    suspend fun askOnPhone(text: String, source: Source): Answer {
-        val eventId = capture(text, source)
+    suspend fun askOnPhone(text: String, source: Source, bypassHeavy: Boolean = false): Answer {
+        val eventId = capture(text, source, bypassHeavy = bypassHeavy)
         return when (val quick = attempt(text, source, TaskClass.LIGHT, RunKind.QUICK, emptyList(), null, eventId)) {
             is Attempt.Done -> quick.answer
             is Attempt.Escalated -> escalate(text, source, quick.reason, quick.saved, eventId)
@@ -324,8 +323,9 @@ internal class CaptureUseCase(
      * it. Returns its id when it landed now; when the graph cannot be reached the write waits in [queue] and the run gets no id. A spoken request
      * captures what the person said (the voice transcript), not the voice model's rewording.
      */
-    suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
+    suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false, bypassHeavy: Boolean = false): String? {
         if (source == Source.WAKE || !isGraphReady()) return null
+        if (HeavyGate.isBlocked(text, bypassHeavy)) return null
         // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
         if (wall()) return null
         val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text
@@ -347,11 +347,25 @@ internal class CaptureUseCase(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    private val checkedThreads = mutableSetOf<String>()
-
     fun captureTalk(talk: Talk, isTypedThread: Boolean = false): Boolean {
         if (!enabled() || !isGraphReady()) return false
         if (talk.rantDispatched) return true
+        // 145/40.116 Strip only un-bypassed heavy-moment turns/segments so earlier normal turns are preserved.
+        val hasBlockedTurn = talk.turns.any { t -> HeavyGate.isBlocked(t.user) } ||
+            talk.rantSegments.any { seg -> HeavyGate.isBlocked(seg.text) }
+        val filteredTalk = if (!hasBlockedTurn) talk else Talk(talk.startedAt).also { clean ->
+            clean.where = talk.where
+            clean.captureId = talk.captureId
+            clean.names = talk.names
+            clean.notes = talk.notes
+            clean.heardSeconds = talk.heardSeconds
+            for (t in talk.turns) {
+                if (!HeavyGate.isBlocked(t.user)) clean.endTurn(t.at, t.user, t.jarvis)
+            }
+            for (seg in talk.rantSegments) {
+                if (!HeavyGate.isBlocked(seg.text)) clean.recordRantSegment(seg.atMs, seg.text)
+            }
+        }
         if (LockMediaGuard.shouldSuppressCapture(talk)) {
             JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
@@ -360,28 +374,28 @@ internal class CaptureUseCase(
             JarvisLog.i("Memory", "filler capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
         }
-        val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
-        if (!said && !talk.rantUsed && !talk.rantActive && talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5 + T11: heard speech with no transcript is still captured
+        val said = filteredTalk.turns.any { it.user.isNotBlank() } || filteredTalk.rantSegments.isNotEmpty()
+        if (!said && !filteredTalk.rantUsed && !filteredTalk.rantActive && filteredTalk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5 + T11: heard speech with no transcript is still captured
         val endedAt = now()
         scope().launch {
             // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
             // 145/30.1 a talk that only asked questions is kept without a model call after it
-            val onlyAsked = CaptureHygiene.isReadOnlyGeneralQa(talk) && talk.captureId == null
-            if (wall() && said && !onlyAsked) { followTalkNow(talk, true); sweepTalk(talk) }
+            val onlyAsked = CaptureHygiene.isReadOnlyGeneralQa(filteredTalk) && filteredTalk.captureId == null
+            if (wall() && said && !onlyAsked) { followTalkNow(filteredTalk, true); sweepTalk(filteredTalk) }
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
-            shadowRecord?.invoke(talk, endedAt)
-            val c = Inbox.of(talk, endedAt) ?: return@launch
+            shadowRecord?.invoke(filteredTalk, endedAt)
+            val c = Inbox.of(filteredTalk, endedAt) ?: return@launch
             // T62: keep the person's own lines in the append-only phone talk log and database copy (outside 30-day chat pruning).
-            recordRemarks?.invoke(talk, endedAt, c.id)
+            recordRemarks?.invoke(filteredTalk, endedAt, c.id)
             if (!said) {
                 // T11: offline / untranscribed speech is captured into the inbox queue, recorded as unread, and surfaced in In-Tray.
                 val added = captures.add(c)
-                JarvisLog.i("Memory", "unread talk kept (${talk.heardSeconds} s heard, audio=${c.audio != null}): ${added.name.lowercase()}")
-                onUnreadTalk?.invoke(c, talk)
+                JarvisLog.i("Memory", "unread talk kept (${filteredTalk.heardSeconds} s heard, audio=${c.audio != null}): ${added.name.lowercase()}")
+                onUnreadTalk?.invoke(c, filteredTalk)
                 return@launch
             }
             // 140/1.1 + 143/1.1: O3 outbox review — commit PROPOSED entries before writing Capture as 'review' so a killed process cannot lose the talk.
-            val heldEntries = if (wall()) planReviewHold?.invoke(c.id, talk, endedAt, isTypedThread) else null
+            val heldEntries = if (wall()) planReviewHold?.invoke(c.id, filteredTalk, endedAt, isTypedThread) else null
             if (!heldEntries.isNullOrEmpty()) {
                 commitReviewHold?.invoke(heldEntries)
                 val added = captures.add(c, Inbox.REVIEW)
@@ -389,10 +403,10 @@ internal class CaptureUseCase(
                 return@launch
             }
             val added = captures.add(c)
-            JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")
+            JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${filteredTalk.turns.size} turns): ${added.name.lowercase()}")
             // 16/6.3: a talk with a question for Gemini goes there now, with its notes; otherwise it waits as "N changes ready" (16/6.2).
-            if (wall() && talk.forGemini.isNotEmpty()) handOffTalk(c, talk)
-            else if (wall() && !CaptureHygiene.isChatter(talk)) changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
+            if (wall() && filteredTalk.forGemini.isNotEmpty()) handOffTalk(c, filteredTalk)
+            else if (wall() && !CaptureHygiene.isChatter(filteredTalk)) changesReady(ChangesReady.of(c, Questions.mark(filteredTalk.proposals), endedAt))
         }
         return true
     }
@@ -440,6 +454,7 @@ internal class CaptureUseCase(
         val said = words.trim()
         // 16/3.3: the talk's Capture keeps the words of a cut turn (16/3.1).
         if (said.isEmpty() || !enabled() || wall()) return
+        if (HeavyGate.isBlocked(said)) return
         launchScope().launch {
             try {
                 capture(said, Source.VOICE, verbatim = true)

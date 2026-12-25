@@ -135,7 +135,8 @@ private fun StepRow(title: String, detail: String?, warn: Boolean = false, onCli
 @Composable
 private fun CaptureStep(host: LivingHost, hint: String, sweep: Boolean) {
     val look = LocalLook.current
-    var text by remember { mutableStateOf("") }
+    val stepContext = androidx.compose.ui.platform.LocalContext.current
+    var text by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("") }
     var added by remember { mutableIntStateOf(0) }
     StepScroll {
         if (sweep) Text("Promises · calls · emails · home · money · health · errands · people · things you're waiting on",
@@ -144,8 +145,34 @@ private fun CaptureStep(host: LivingHost, hint: String, sweep: Boolean) {
         LivingButtons {
             LivingButton("Add to To sort", tone = LivingTone.GO) {
                 val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-                lines.forEach { host.note(host.actions.capture(it)) }
-                added += lines.size; text = ""
+                val heavyIdx = lines.indexOfFirst { com.kbhatiya999.jarvis.HeavyMomentStore.shouldIntercept(it) }
+                if (heavyIdx >= 0) {
+                    val heavyLine = lines[heavyIdx]
+                    com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                        context = stepContext,
+                        rawWords = heavyLine,
+                        onContinue = { continued ->
+                            // 145/40.116 Capture only this bypassed line; leave any remaining lines (incl. a second heavy line) in the box.
+                            val out = host.actions.capture(continued, bypassHeavy = true)
+                            host.note(out)
+                            if (out != Outcome.NOT_SAVED) {
+                                added += 1
+                                val remaining = lines.toMutableList().apply { removeAt(heavyIdx) }
+                                text = remaining.joinToString("\n")
+                            }
+                        },
+                    )
+                    return@LivingButton
+                }
+                var savedCount = 0
+                val failedLines = mutableListOf<String>()
+                lines.forEach { line ->
+                    val out = host.actions.capture(line)
+                    host.note(out)
+                    if (out != Outcome.NOT_SAVED) savedCount++ else failedLines += line
+                }
+                added += savedCount
+                text = failedLines.joinToString("\n")
             }
         }
         if (added > 0) Text("$added added to To sort.", style = LivingType.small, color = look.muted)

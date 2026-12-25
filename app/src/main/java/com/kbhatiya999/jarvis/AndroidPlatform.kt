@@ -132,7 +132,8 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
 
     override fun notifyPrivate(title: String, text: String) = post(title, text, true)
 
-    private fun post(title: String, text: String, sensitive: Boolean) {
+    /** 145/40.117 Person-set timed reminder: uses main's original CHANNEL/importance so it matches pre-feature audio/DND/call behaviour. */
+    override fun notifyReminder(title: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
@@ -145,6 +146,25 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             .setContentIntent(open)
             .setAutoCancel(true)
         LockScreenNotifications.apply(context, builder, CHANNEL, sensitive)
+        nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
+    }
+
+    private fun post(title: String, text: String, sensitive: Boolean) {
+        if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
+        val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, targetChannel)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
+        LockScreenNotifications.apply(context, builder, targetChannel, sensitive)
         nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
     }
 

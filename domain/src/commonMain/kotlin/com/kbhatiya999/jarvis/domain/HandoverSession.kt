@@ -40,6 +40,7 @@ data class HandoverTurn(
     val createdAtMs: Long,
     val state: HandoverState = HandoverState.QUEUED,
     val failureReason: String? = null,
+    val bypassHeavy: Boolean = false,
 )
 
 /** One reply received from the remote partner for a session turn. */

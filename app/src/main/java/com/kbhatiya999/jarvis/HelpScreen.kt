@@ -1,11 +1,17 @@
 package com.kbhatiya999.jarvis
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.kbhatiya999.jarvis.core.HelpGuide
+import com.kbhatiya999.jarvis.domain.HeavyMoment
 
 /**
  * 39/1.3 The Help tab (screen `help`, the last slot of the bottom bar): how to use Jarvis, told as moments of a day ([HelpGuide.SCENARIOS]), not as features. The list is one
@@ -13,10 +19,41 @@ import com.kbhatiya999.jarvis.core.HelpGuide
  */
 @Composable
 fun HelpScreen(vm: JarvisViewModel) {
+    val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf<String?>(null) }
     val scenario = HelpGuide.SCENARIOS.firstOrNull { it.id == open }
+    val rev = HeavyMomentStore.revision
+    val trusted = remember(context, rev) { HeavyMomentStore.trustedPerson(context) }
+    val phonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            HeavyMomentStore.readPickedPhone(context, result.data?.data)?.let { person ->
+                HeavyMomentStore.saveTrustedPerson(context, person)
+            }
+        }
+    }
     androidx.activity.compose.BackHandler(enabled = scenario != null) { open = null }
     Page("Help", onBack = { vm.closeScreen() }) {
+        Group("Support") {
+            PrefRow(
+                HeavyMoment.HELP_NOW_LABEL,
+                "Call a 24/7 help line, emergency, or your trusted person",
+                onClick = { HeavyMomentStore.openHelpNow() },
+            )
+            PrefRow(
+                "Trusted person",
+                trusted?.let { "${it.name} (${it.number}) · tap to change" } ?: "Choose someone to call on a hard day",
+                onClick = { runCatching { phonePicker.launch(HeavyMomentStore.pickTrustedPhoneIntent()) } },
+                last = trusted == null,
+            )
+            if (trusted != null) {
+                PrefRow(
+                    "Remove trusted person",
+                    "Stored on this phone only",
+                    onClick = { HeavyMomentStore.clearTrustedPerson(context) },
+                    last = true,
+                )
+            }
+        }
         Block("How Jarvis works") { Hint(HelpGuide.IDEA) }
         if (scenario == null) {
             Group("Moments of a day") {

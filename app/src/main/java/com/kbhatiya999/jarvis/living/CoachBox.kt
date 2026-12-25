@@ -95,8 +95,20 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
         )
         LivingButtons {
             LivingButton("Add", primary = input.isNotBlank()) {
-                if (input.isNotBlank()) {
-                    send(input)
+                val said = input
+                if (said.isNotBlank()) {
+                    if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                            context = context,
+                            rawWords = said,
+                            onContinue = { continued ->
+                                send(continued)
+                                input = ""
+                            },
+                        )
+                    ) {
+                        return@LivingButton
+                    }
+                    send(said)
                     input = ""
                 }
             }
