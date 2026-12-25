@@ -978,3 +978,16 @@ After the second review: repeat taps compare the full kept words (not the first 
 - **(c)** In `parseKeyValues`, a placeholder or blank `NEO4J_PASSWORD` never outranks a real one, regardless of tier (`AuraCredentials.kt`).
 - Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested.
 
+### 145/40.105 Password memory login screen shows only the next step
+
+- **State-driven buttons (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`; `CheckAndSetUp` untouched):**
+  - Added top-level `private sealed class PasswordStep` (`Untested`, `Ready(nodes)`, `NeedsSetup(setupError)`, `Failed(cause, rawError)`, `Foreign(nodes)`) and `private fun plainTestErrorCause(error)`.
+  - **Untested / edited:** only **Test the connection** with `"If it works, it's saved."`. Editing any of the 4 login boxes (guarded by `it != currentValue` to ignore no-ops) or filling from file/paste increments `editVersion`, clears the old result, and returns to `Untested`. Stale in-flight test/setup callbacks check `editVersion` and `activeTestId` before updating UI state or draft/database state.
+  - **Ready:** green (`look.go`, `14.sp` semi-bold) `"Connected and saved. You're done."` (with `($nodes nodes)` when known) and only **Done** calling `vm.closeScreen()` (same as the top back arrow; never navigates automatically).
+  - **NeedsSetup (empty store):** `"Connected and saved. This store is brand new and empty."`, only **Set up memory**, and the `"Set up memory adds the labels…"` note (shown only in this state). Successful setup transitions to `Ready(nodes = null)`; failed or refused setup stays in `NeedsSetup` with the error message in red so setup can be retried without claiming nothing was saved; foreign layout transitions to `Foreign`.
+  - **Failed:** plain cause (`14.sp`, `look.red`), raw error underneath in smaller muted text (`13.sp`, respecting the `13 sp` floor), `"Nothing was saved. What you typed is kept."`, main **Try again**, and text-style **Save without testing** (`ButtonKind.Text`) keeping the exact prior non-erasing **Save** logic (returns to `Untested` with `"Saved, not tested yet."`).
+  - **Foreign:** existing `FOREIGN_MESSAGE` and only **Done**.
+  - Buttons are disabled while `testBusy` is true, showing `"Connecting…"` / `"Setting up memory…"`. Missing-field messages, password focus behaviour, encrypted draft keeping (amber note updated to reference `"Save without testing"`), and **Save changes to the file** are preserved.
+- **Google Drive note:** added `"Nothing is copied unless you press this. Pick Drive to keep it there."` under the file-save row whenever **Save a copy (Google Drive)…** is shown.
+- Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested (worktree).
+
