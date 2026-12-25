@@ -29,6 +29,9 @@ object QuietHoursRule {
         return "$clean is in your quiet hours. Should it ring?"
     }
 
+    fun askPromptBody(whenText: String): String =
+        "Scheduled for $whenText. Without a yes it stays silent."
+
     /** Keyed by item id + exact scheduled timestamp so any later time change asks again. */
     fun approvalKey(itemId: String, atMs: Long): String = "${itemId.trim()}|$atMs"
 

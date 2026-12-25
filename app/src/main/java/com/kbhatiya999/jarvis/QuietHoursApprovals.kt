@@ -206,7 +206,7 @@ object QuietHoursApprovals {
         val builder = NotificationCompat.Builder(app, Notices.QUIET)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(QuietHoursRule.askPromptTitle(title))
-            .setContentText("Scheduled for ${PhoneClock.describe(atMs)}. Without a yes it stays silent.")
+            .setContentText(QuietHoursRule.askPromptBody(PhoneClock.describe(atMs)))
             .setContentIntent(open)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSound(null)

@@ -288,8 +288,8 @@ object HeavyMomentStore {
     /** High-priority neutral fallback notification (zero user words anywhere). */
     private fun postSupportNotification(app: Context) {
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        val ch = NotificationChannel(SUPPORT_CHANNEL, "Support", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Quick access to support lines."
+        val ch = NotificationChannel(SUPPORT_CHANNEL, HeavyMoment.SUPPORT_CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {
+            description = HeavyMoment.SUPPORT_CHANNEL_DESCRIPTION
             lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
         }
         nm.createNotificationChannel(ch)
@@ -305,8 +305,8 @@ object HeavyMomentStore {
         val trusted = trustedPerson(app)
         val builder = NotificationCompat.Builder(app, SUPPORT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Support is here")
-            .setContentText("Tap to open.")
+            .setContentTitle(HeavyMoment.SUPPORT_NOTIFICATION_TITLE)
+            .setContentText(HeavyMoment.SUPPORT_NOTIFICATION_BODY)
             .setContentIntent(openPi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -314,8 +314,8 @@ object HeavyMomentStore {
             .setPublicVersion(
                 NotificationCompat.Builder(app, SUPPORT_CHANNEL)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle("Support is here")
-                    .setContentText("Tap to open.")
+                    .setContentTitle(HeavyMoment.SUPPORT_NOTIFICATION_TITLE)
+                    .setContentText(HeavyMoment.SUPPORT_NOTIFICATION_BODY)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setContentIntent(openPi)
                     .setAutoCancel(true)

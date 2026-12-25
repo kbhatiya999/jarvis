@@ -1138,3 +1138,19 @@ Step 2 of [25-one-rulebook.md](../design-v2/25-one-rulebook.md). No version bump
 - **Test (`shared/src/androidUnitTest/.../SkillTextHashTest.kt`):** Asserts the exact pre-change literal substrings (and compact-list counts) for all 11 replaced sites across the 9 `SkillParts` entries. Removed the comparison against the archived v26 `gemini-skill.md` and digest printing. **What it proves:** those 9 parts still render the exact cap (`8`) and repeat-list strings expected before this step. **What it does not prove:** whole-skill SHA-256 byte-identity (no v28 baseline exists in the repo, and tests were not run).
 - **Not compiled, not tested** (no builds, gradle, tilt, adb, or tests run per owner instruction). `ios/` untouched.
 
+### 145/40.121 One source in :domain for crisis and consent wording (app side, A16)
+
+- **Scope:** Step 4 of `docs/design-v2/25-one-rulebook.md` (app side only; `SkillParts.kt` output unchanged; zero visible, spoken, or prompt text reworded).
+- **Moved to `:domain` (pure `commonMain`, zero dependencies):**
+  - `domain/.../HeavyMoment.kt`: added support notification channel/title/body (`SUPPORT_CHANNEL_NAME`, `SUPPORT_CHANNEL_DESCRIPTION`, `SUPPORT_NOTIFICATION_TITLE`, `SUPPORT_NOTIFICATION_BODY`), Help/Settings row copy (`HELP_NOW_SUMMARY_HELP_SCREEN`, `HELP_NOW_SUMMARY_SETTINGS_SCREEN`, `TRUSTED_PERSON_TITLE`, `TRUSTED_PERSON_EMPTY_SUMMARY`, `trustedPersonSummary`, `TRUSTED_PERSON_REMOVE_TITLE`, `TRUSTED_PERSON_REMOVE_SUMMARY`), app voice prompt rule (`PROMPT_HEAVY_LINES_RULE`), and heavy-topic ask-first wording (`HEAVY_ASK_FALLBACK_TITLE`, `HEAVY_ASK_PRIVATE_MATTER`, `heavyAskQuestion`, `HEAVY_ASK_VOICE_RULE`).
+  - `domain/.../PrivacyPolicy.kt`: added `VOICE_TO_TEXT_NOTICE_SHORT` (formerly `HEARING_TRUTH` in `CoachBox.kt`) alongside `VOICE_TO_TEXT_NOTICE`, plus third-party private-notes switch wording (`allowPrivateTitle`, `ALLOW_PRIVATE_ON_SUMMARY`, `ALLOW_PRIVATE_OFF_SUMMARY`).
+  - `domain/.../QuietHoursRule.kt`: added `askPromptBody(whenText)`.
+  - `domain/.../ConsentWording.kt` (new): one-time speak-up reset card (`SPEAK_UP_RESET_MESSAGE`, `SPEAK_UP_TURN_OFF_LABEL`, `SPEAK_UP_KEEP_ON_LABEL`) and hand-over consent prompt/tool rules (`HANDOVER_CONSENT_GENERAL_CONTEXT`, `HANDOVER_CONSENT_ATTENTION_RULE`, `HANDOVER_CONSENT_TOOL_DESCRIPTION`, `HANDOVER_CONSENT_TOOL_PARAM`).
+- **Callers updated (byte-identical output):** `app/.../HeavyMomentStore.kt`, `HelpScreen.kt`, `SettingsScreen.kt`, `ModelsScreen.kt`, `QuietHoursApprovals.kt`, `living/CoachBox.kt` (removed `HEARING_TRUTH`), `living/CoachHomePane.kt`, `core-coach/.../Prompts.kt`, `core-coach/.../memory/HeavyAsk.kt`, `shared/.../Tools.kt`.
+- **Differing copies kept verbatim side by side (not reworded):**
+  1. `HeavyMoment.HELP_NOW_SUMMARY_HELP_SCREEN` (`"Call a 24/7 help line..."`) vs `HELP_NOW_SUMMARY_SETTINGS_SCREEN` (`"24/7 help line..."`).
+  2. `HeavyMoment.MESSAGE` (offline screen/TTS) vs `PROMPT_HEAVY_LINES_RULE` (voice prompt asks once if they are all right; no help-line sentence).
+  3. `PrivacyPolicy.VOICE_TO_TEXT_NOTICE` (`PrivacyScreen`) vs `VOICE_TO_TEXT_NOTICE_SHORT` (`CoachBox`, `SetupRepairScreen`).
+  4. Four differing `hand_to_gemini` consent phrasings across `Prompts.kt` and `Tools.kt`.
+- **Left for later:** Gemini's skill text still has no crisis wording (needs a new skill version, paste, and owner's yes). `wellbeing` check of the words not run here.
+- **Not compiled or tested** (owner asked for no tests/builds/gradle/tilt/adb in this run). `ios/` untouched; `domain`/`core-coach`/`shared` changes are pure `commonMain`.

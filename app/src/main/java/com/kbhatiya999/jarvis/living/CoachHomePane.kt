@@ -486,16 +486,16 @@ fun CoachHomePane(
             LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        "Jarvis can speak on its own. An earlier update may have switched this back on.",
+                        com.kbhatiya999.jarvis.domain.ConsentWording.SPEAK_UP_RESET_MESSAGE,
                         style = LivingType.body,
                         color = look.text,
                     )
                     LivingButtons {
-                        LivingButton("Turn off", primary = true) {
+                        LivingButton(com.kbhatiya999.jarvis.domain.ConsentWording.SPEAK_UP_TURN_OFF_LABEL, primary = true) {
                             memSettings.answerProactiveResetCard(keepOn = false)
                             vm.jarvis.app.shell.planNextWake()
                         }
-                        LivingButton("Keep on") {
+                        LivingButton(com.kbhatiya999.jarvis.domain.ConsentWording.SPEAK_UP_KEEP_ON_LABEL) {
                             memSettings.answerProactiveResetCard(keepOn = true)
                         }
                     }
