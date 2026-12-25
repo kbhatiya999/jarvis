@@ -170,6 +170,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         val builder = NotificationCompat.Builder(context, GeminiCoachAlarms.PLAN_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(text)
+            .setGroup("typed-reminder-$notifId") // its own row, so Done and Later are not folded under Jarvis's other notices
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)

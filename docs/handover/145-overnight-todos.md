@@ -1180,3 +1180,4 @@ makes an APK, and the gate before a merge. Wiring: hidden `compile` task, `scrip
 - **Docs:** Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md` (including the lock-screen show-all-content note).
 - **Not compiled or run by the author** (no Gradle, Tilt, mise, lint, or tests run in this worktree). `ios/` untouched; `core-coach`/`shared` changes are pure `commonMain`.
 
+After the first emulator try: each typed reminder notice has its own group (it was folded under Jarvis's other notices), and the notice after **Later** keeps the words as its title with "Will remind you at <time>." below.

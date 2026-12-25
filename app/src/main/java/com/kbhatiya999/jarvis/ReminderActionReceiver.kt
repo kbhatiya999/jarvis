@@ -121,6 +121,7 @@ internal object TypedReminderActions {
         val builder = NotificationCompat.Builder(context, Notices.QUIET)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(words)
+            .setGroup("typed-reminder-$notifId")
             .setContentText(error)
             .setStyle(NotificationCompat.BigTextStyle().bigText(error))
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -165,6 +166,7 @@ internal object TypedReminderActions {
         val builder = NotificationCompat.Builder(context, Notices.QUIET)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
+            .setGroup("typed-reminder-$notifId")
             .apply { if (!body.isNullOrBlank()) setContentText(body) }
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setContentIntent(open)
@@ -297,8 +299,8 @@ class ReminderActionReceiver : BroadcastReceiver() {
                             TypedReminderActions.postLaterReplacement(
                                 context = app,
                                 notifId = useNotifId,
-                                title = "Will remind you at $label.",
-                                body = null,
+                                title = reminder.text,
+                                body = "Will remind you at $label.",
                                 sensitive = lastSensitive,
                             )
                         }
