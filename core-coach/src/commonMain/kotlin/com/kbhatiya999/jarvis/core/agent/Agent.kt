@@ -158,7 +158,7 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                 }
                 val spoke = output?.speak(outcome) ?: false
                 if (spoke) {
-                    if (typedReminderId != null) {
+                    if (typedReminderId != null && platform.postsTypedReminderNotices) {
                         platform.notifyTypedReminder(typedReminderId, outcome.fallbackText, outcome.sensitive)
                     }
                     journal("${trigger.key}: spoke (${outcome.why})")

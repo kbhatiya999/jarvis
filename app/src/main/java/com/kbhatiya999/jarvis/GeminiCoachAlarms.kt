@@ -167,7 +167,7 @@ object GeminiCoachAlarms {
             nm.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE ->
                 when {
                     useAlarmChannel -> "Must not miss reminder notifications are muted — reminder cannot alert you."
-                    isPlan -> "Plan reminder notifications are muted — reminder cannot alert you."
+                    isPlan -> "\"Reminders\" notifications are muted — reminder cannot alert you."
                     else -> "Project follow-up notifications are muted — reminder cannot alert you."
                 }
             else -> null
@@ -521,7 +521,7 @@ object GeminiCoachAlarms {
                     armError = when (channelId) {
                         Notices.QUIET -> "Quiet notifications are muted."
                         PLAN_ALARM_CHANNEL -> "Must not miss reminder notifications are muted."
-                        PLAN_CHANNEL -> "Plan reminder notifications are muted."
+                        PLAN_CHANNEL -> "\"Reminders\" notifications are muted."
                         else -> "Project follow-up notifications are muted."
                     },
                 )

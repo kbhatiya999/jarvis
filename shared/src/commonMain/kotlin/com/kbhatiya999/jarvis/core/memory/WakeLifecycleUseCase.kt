@@ -788,7 +788,17 @@ internal class WakeLifecycleUseCase(
      */
     fun talkInterrupted(o: Outcome.Speak) {
         if (o.source == TimedReminders.SOURCE) {
-            val timerId = o.tag?.removePrefix(TimedReminders.TAG_PREFIX)
+            val timerId = o.tag?.takeIf { it.startsWith(TimedReminders.TAG_PREFIX) }
+                ?.removePrefix(TimedReminders.TAG_PREFIX)
+                ?.takeIf { it.isNotEmpty() }
+            // 145/40.123 If the person already tapped Done or Later (CANCELLED), never bring it back or re-post it.
+            if (timerId != null) {
+                val existing = agent.timedReminders.items.value.firstOrNull { it.id == timerId }
+                if (existing != null && existing.status == TimedReminders.Status.CANCELLED) {
+                    JarvisLog.i("Wake", "timed reminder $timerId already dismissed/cancelled: skipping interrupted fallback")
+                    return
+                }
+            }
             val reverted = timerId?.let { agent.timedReminders.revertInterrupted(it) }
             if (reverted != null) {
                 val item = reverted.aboutId ?: "timer:${reverted.id}"

@@ -30,6 +30,9 @@ interface Platform {
     fun notifyReminder(title: String, text: String, sensitive: Boolean = false) =
         if (sensitive) notifyPrivate(title, text) else notify(title, text)
 
+    /** 145/40.123 True on platforms that post a Done/Later notice even when a typed reminder was spoken (Android). */
+    val postsTypedReminderNotices: Boolean get() = false
+
     /** 145/40.123 [notifyReminder] for a typed reminder (`aboutId == null`): carries its stable [id] and posts with Done / Later actions. */
     fun notifyTypedReminder(id: String, text: String, sensitive: Boolean = false) =
         notifyReminder("Reminder", text, sensitive)

@@ -149,6 +149,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
     }
 
+    /** 145/40.123 Android posts a Done/Later notice even when a typed reminder was spoken. */
+    override val postsTypedReminderNotices: Boolean = true
+
     /** 145/40.123 Typed reminder (`aboutId == null`): high-importance notification with Done and Later actions, masked on the lock screen. */
     override fun notifyTypedReminder(id: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
@@ -171,6 +174,7 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .setOnlyAlertOnce(true)
         LockScreenNotifications.apply(
             context = context,
             builder = builder,
