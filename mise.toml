@@ -535,6 +535,7 @@ run = "scripts/setup.sh"
 [tasks.serve]
 description = "Start Tilt, which serves Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10350"
 run = "scripts/serve.sh"
+raw = true # tilt up owns the terminal: no output capture, Ctrl-C reaches Tilt
 
 [tasks."env:check"]
 hide = true

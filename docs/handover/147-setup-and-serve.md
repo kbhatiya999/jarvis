@@ -11,6 +11,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 - `scripts/serve.sh` runs `JARVIS_SERVE=1 tilt up --stream=true` in the terminal (Ctrl-C stops Tilt and what it serves). The Tiltfile reads `JARVIS_SERVE`: with it, the `gollum` and `studio` resources start by themselves (`auto_init`); started by any `tilt:*` task they stay off until pressed, as before. A fresh `serve` also removes `.tilt-inputs/studio-profile`, so it is always the owner profile.
 - **If Tilt is already running** (a `tilt:*` task started it in the background), `serve` restarts nothing, because a restart would kill a Studio that may be training; it only starts Gollum and the Studio if they are not up. Tested on that path: both answered, nothing was restarted.
+- `serve` is `raw = true` so `tilt up` owns the terminal and Ctrl-C reaches Tilt. `mise tasks` parses all tasks with no error and `lint` and `setup` depend on `setup:android` (no `depends = ["setup"]` is left).
 - **Not tested:** the fresh start path (`tilt up` with `JARVIS_SERVE=1`), because Tilt is running with the Studio on this Mac.
 - `CLAUDE.md` now names `setup` and `serve`. The word "gallium" in the owner's request was read as Gollum, the notes wiki that Tilt already serves; correct me if it meant something else.
 
