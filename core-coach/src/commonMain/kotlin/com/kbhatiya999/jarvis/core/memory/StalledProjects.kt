@@ -26,13 +26,13 @@ object StalledProjects {
         }
     }
 
-    /** Project ids that have at least one live open (active/waiting, unpaused) child `Task` or `Routine`. */
+    /** Project ids that have at least one live open (active/waiting, excluding paused: waiting with `waitingOn == "paused"` and future `wakeAtMs`) child `Task` or `Routine`. */
     fun openChildProjectIds(catalogue: List<CatalogueEntry>, nowMs: Long): Set<String> = buildSet {
         for (e in catalogue) {
             if (e.archived || e.status in ENDED_STATUSES) continue
             if (e.kinds.none { it in HardRules.STALLED_PROJECT_TASK_KINDS }) continue
             if (e.status != null && e.status !in HardRules.STALLED_PROJECT_OPEN_STATUSES) continue
-            if (Pause.paused(e.status, e.wakeAtMs, nowMs)) continue
+            if (e.waitingOn == "paused" && Pause.paused(e.status, e.wakeAtMs, nowMs)) continue
             e.homeId?.let { add(it) }
         }
     }

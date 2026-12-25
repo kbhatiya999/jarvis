@@ -105,7 +105,7 @@ RETURN n.id AS id,
   CASE WHEN n.next_nudge_at IS :: ZONED DATETIME THEN n.next_nudge_at.epochMillis END AS nudge_ms, n.progress AS progress,
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'active' } END AS open_tasks,
   CASE WHEN n:Project THEN COUNT { MATCH (t:Task)-[:IN]->(n) WHERE t.status = 'done' } END AS done_tasks,
-  CASE WHEN n:Project THEN COUNT { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ['active', 'waiting'] } END AS next_actions,
+  CASE WHEN n:Project THEN COUNT { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ['active', 'waiting'] AND NOT (t.status = 'waiting' AND coalesce(t.waiting_on, '') = 'paused' AND coalesce(t.wake_at > datetime(), false)) } END AS next_actions,
   CASE WHEN n:Project THEN head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' | t.title]) END AS next_task,
   CASE WHEN n:Project THEN coalesce(
     head([(t:Task)-[:IN]->(n) WHERE t.status = 'active' AND t.next_nudge_at IS :: ZONED DATETIME | t.next_nudge_at.epochMillis]),

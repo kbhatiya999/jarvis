@@ -1073,8 +1073,9 @@ On the emulator the card was below the fold and only its title showed; the proxy
 ### 145/40.115 The app and Gemini agree on a stalled project (app side)
 
 - **Rule (requirement G17):** an active project is stalled only with no next action, no waiting-for and no upcoming appointment. `StalledProjects` already did this and is unchanged in behaviour.
-- `ContractCheck.PROJECT_NO_TASK` (the graph health count and list) now applies all three, and skips paused and archived children and ended appointments, reusing `StalledProjects.ENDED_STATUSES`.
+- `ContractCheck.PROJECT_NO_TASK` (the graph health count and list) now applies all three, and skips paused and archived children and ended appointments. Paused means `waiting` on `'paused'` with a later `wake_at`, so a waiting-for still counts, with or without a follow-up time; the catalogue's `next_actions` count and `StalledProjects.openChildProjectIds` use the same test. Ended statuses come from `StalledProjects.ENDED_STATUSES`.
 - Wording: health check "projects with no next step"; tree badge "no next step"; review pack "Projects with no next step:"; the no-step card says "no next action, nothing waited for, nothing on the calendar".
 - Tests: a three-condition test in `StalledProjectsTest`; `SuggestTest` updated.
 - Left for the next skill version: `Q_AUDIT.stalled_projects` in `SkillParts.kt` (skill output unchanged, nothing to re-paste). Repeat values stay undecided.
+- Also left: a pause not yet synced does not lower the cached count, and other screens' `Pause.paused` still treats a waiting-for with a later follow-up as paused.
 - Not compiled or tested (worktree). The Cypher has not been run against a database.

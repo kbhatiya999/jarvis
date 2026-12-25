@@ -135,7 +135,7 @@ object ContractCheck {
             PROJECT_NO_TASK, "an active project has no next action, waiting-for or upcoming appointment", "projects with no next step",
             "MATCH (n:Project) WHERE n.status = 'active' AND NOT (n)-[:IN]->(:Archive) " +
                 "AND coalesce(trim(n.waiting_on), '') IN ['', 'paused'] " +
-                "AND NOT EXISTS { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ${Contract.cypherList(HardRules.STALLED_PROJECT_OPEN_STATUSES)} AND NOT (t.status = 'waiting' AND t.wake_at IS :: ZONED DATETIME AND t.wake_at > datetime()) AND NOT (t)-[:IN]->(:Archive) } " +
+                "AND NOT EXISTS { MATCH (t)-[:IN]->(n) WHERE (t:Task OR t:Routine) AND t.status IN ${Contract.cypherList(HardRules.STALLED_PROJECT_OPEN_STATUSES)} AND NOT (t.status = 'waiting' AND coalesce(t.waiting_on, '') = 'paused' AND coalesce(t.wake_at > datetime(), false)) AND NOT (t)-[:IN]->(:Archive) } " +
                 "AND NOT EXISTS { MATCH (a:Appointment)-[:IN]->(n) WHERE a.starts_at IS :: ZONED DATETIME AND a.starts_at > datetime() AND NOT coalesce(a.status, 'active') IN ${Contract.cypherList(StalledProjects.ENDED_STATUSES.toList())} AND NOT (a)-[:IN]->(:Archive) }",
         ),
         Spec(
