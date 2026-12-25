@@ -1168,3 +1168,8 @@ Step 2 of [25-one-rulebook.md](../design-v2/25-one-rulebook.md). No version bump
 `mise run tilt:compile` compiles the app's Kotlin (debug, no signing, shrinking, lint or APK) with a warm Gradle daemon.
 `mise run tilt:compile-tests` also compiles every module's unit-test sources. It runs no tests. `tilt:build` is still the only build that
 makes an APK, and the gate before a merge. Wiring: hidden `compile` task, `scripts/compile.sh`, Tilt resources `compile` and `compile-tests`.
+
+### 145/40.123 Typed reminders: a notice with Done and Later
+
+> IN PROGRESS
+
