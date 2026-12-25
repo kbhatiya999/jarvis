@@ -165,3 +165,9 @@ Login buttons (145/40.105), proxy answer 2026-12-25: one main button at a time; 
 | W57 (to build) | A reminder asked for must never vanish unseen. After sign-in or a late sync, one quiet card "These didn't get a reminder": still ahead "Remind me / No"; time passed "Done / New time / Drop"; three at most, then "N more". Never ring or set anything without a tap, never offer one already set or refused. Say at talk time when a reminder cannot be offered yet | Silent miss would break trust |
 
 W57 cause, read from the code (2026-12-25): a talk started while the app's memory was signed out has no starting version, so it is marked timed out and no "Remind me?" is made from it. Open: the app may not know which saved items the person asked to be reminded of.
+
+Drive upload tried on the emulator in Drive web, 2026-12-25. The phone view has no upload button; it needs "Desktop Version" (tiny text), New, New folder, New, File upload. The proxy would not have found it and takes back "good enough": a copy that depends on remembering is not a backup. A Jarvis folder now holds the saved copy, uploaded by hand.
+
+| W58 (to build, after W57) | Ask once to keep a spare copy in Google Drive; then save and update it with no folder or name to choose; on a new phone offer "Found your saved login. Use it?"; show the date of the last copy and say when it stops working; touch only its own file; the copy not readable by just opening it; no extra password; "No" is respected | Would not remember a manual copy |
+
+W58 to check before building: Drive's hidden app-data folder may meet the privacy points; needs a free Google client set up by the owner. Not verified.
