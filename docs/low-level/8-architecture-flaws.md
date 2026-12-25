@@ -28,6 +28,7 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 | A12 | **App-wide switches have no mechanism** | A global flag each feature must remember; 74 checks in 22 files ([page 13](13-app-wide-modes.md)) | A new feature can ignore Payment mode | Open, to discuss |
 | A13 | **Choices, state and constants share a class** | 132 stored properties in `MemorySettings` and `ActiveMode`; most are not choices ([page 15](15-settings-diet.md)) | Levers nobody needs, and every new one makes it worse | Open, to discuss |
 | A14 | **A talk has no single feed** | Both sides are written to a chat thread only one page shows; `Speaker.say` writes nothing ([page 14](14-coach-screen.md)) | No subtitles, and screens cannot follow the coach | Open, to discuss |
+| A15 | **One rule, two answers** | `StalledProjects` counts a waiting-for or an upcoming appointment; `ContractCheck.PROJECT_NO_TASK` and the audit query in `SkillParts` count only tasks and routines. Repeats: the skill text lists four, `TieredWall` also takes `yearly` and `every:N` (may be deliberate) | The app and Gemini can disagree about the same project, and the agreement test still passes | Open, to discuss |
 
 ## What counts as the domain
 
@@ -58,6 +59,9 @@ compiler keeps the boundary. Moving it first would drag JSON and the store along
 ## Questions open with you
 
 1. Should each skill rule be written once, in domain code (not in the database), with the Gemini skill text and the app's checks both generated from it?
+   - **Advice, 2026-12-25** (two read-only architecture reviews): only partly. Write numbers and word lists once and feed them into the text;
+     decide yes/no rules once in `:domain`; keep judgement and database queries hand-written. Gemini writes straight to memory, so text is
+     advice and the app can only check afterwards. First step: settle A15. Not decided.
 
 ## Reviews
 
