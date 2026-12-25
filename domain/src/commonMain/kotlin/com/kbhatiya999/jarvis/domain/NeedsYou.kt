@@ -64,6 +64,13 @@ object NeedsYou {
         val extraNote: String? = null,
     )
 
+    /** W72 agreed: Plain label for the collapsed count on the Needs you card. */
+    fun moreLabel(remaining: Int): String = when {
+        remaining <= 0 -> ""
+        remaining == 1 -> "1 other thing needs you"
+        else -> "$remaining other things need you"
+    }
+
     /**
      * Builds the ordered "Needs you" list with zero dependencies on Android, Compose, storage, or HTTP.
      */

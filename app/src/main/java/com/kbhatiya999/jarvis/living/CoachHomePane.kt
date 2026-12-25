@@ -156,13 +156,30 @@ fun CoachHomePane(
     }
     val wordsStillKept = pendingTalk.wordsKept && keptStillExists
     val hasKeptPlanForPending = pendingTalk.keptItemId != null && pendingTalk.keptInCard && keptStillExists
+    val hasReminderSetForPending = remember(talkRev, faintRev, pendingTalk, nowMs / 60_000L) {
+        GeminiTalkController.hasReminderSetForPending(context, pendingTalk, nowMs)
+    }
+    val setupAttempt = remember(talkRev) { GeminiTalkStore.saveNoticeSetupAttempt(context) }
+    val setupStartedForTalk = pendingTalk.active && setupAttempt != null && setupAttempt == pendingTalk.attemptId
+    val routeForSaveNotice = (hasReminderSetForPending || setupStartedForTalk) &&
+        pendingTalk.active &&
+        (pendingVerdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK ||
+            pendingVerdict.status == GeminiTalk.SaveStatus.NOT_SAVED ||
+            (setupStartedForTalk && pendingVerdict.status == GeminiTalk.SaveStatus.SAVED))
+    val showW72SaveNotice = remember(routeForSaveNotice, talkRev, today) {
+        routeForSaveNotice && GeminiTalkStore.shouldShowSaveNotice(context, today)
+    }
+    LaunchedEffect(showW72SaveNotice, today) {
+        if (showW72SaveNotice) GeminiTalkStore.markSaveNoticeShown(context, today)
+    }
+    var confirmNotice by remember { mutableStateOf<GeminiTalkController.ConfirmResult?>(null) }
 
     val aheadRefs = reminderOffers.ahead.map { ask ->
         val isFuture = ask.dueMs?.let { it > nowMs } == true
         NeedsYou.StepRef(
             key = "ask:${ask.id}",
             title = ReminderAsk.TITLE_AHEAD,
-            why = ask.words,
+            why = ReminderAsk.displayName(ask.words),
             actionLabel = if (isFuture) ReminderAsk.ACTION_REMIND else ReminderAsk.ACTION_PICK_TIME,
             secondaryActions = listOf(ReminderAsk.ACTION_NO),
             canNotNow = ReminderAsk.canSnoozeNow(ask, nowMs),
@@ -173,10 +190,12 @@ fun CoachHomePane(
         )
     }
 
-    val saveUnconfirmedRef = remember(pendingTalk, pendingVerdict, pendingAskForTalk, canReadMemory, wordsStillKept, hasKeptPlanForPending, Redraw.openKeepForPending, talkRev, today) {
+    val saveUnconfirmedRef = remember(pendingTalk, pendingVerdict, pendingAskForTalk, canReadMemory, wordsStillKept, hasKeptPlanForPending, hasReminderSetForPending, setupStartedForTalk, Redraw.openKeepForPending, talkRev, today) {
         val showInCard = pendingTalk.active &&
             (pendingVerdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK || pendingVerdict.status == GeminiTalk.SaveStatus.NOT_SAVED) &&
             !hasKeptPlanForPending &&
+            !hasReminderSetForPending &&
+            !setupStartedForTalk &&
             !Redraw.openKeepForPending &&
             !GeminiTalkStore.isNeedsYouSnoozed(context, "save_unconfirmed", today)
         if (!showInCard) {
@@ -221,7 +240,7 @@ fun CoachHomePane(
         NeedsYou.StepRef(
             key = "ask_passed:${ask.id}",
             title = ReminderAsk.TITLE_PASSED,
-            why = listOfNotNull(ask.words, ask.dateLabel).joinToString(" \u00b7 "),
+            why = listOfNotNull(ReminderAsk.displayName(ask.words), ask.dateLabel).joinToString(" \u00b7 "),
             actionLabel = ReminderAsk.ACTION_NEW_TIME,
             secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
             canNotNow = false,
@@ -232,7 +251,7 @@ fun CoachHomePane(
         NeedsYou.StepRef(
             key = "coach_missed:${item.id}",
             title = ReminderAsk.TITLE_PASSED,
-            why = "${item.title} \u00b7 $whenText",
+            why = "${ReminderAsk.displayName(item.title)} \u00b7 $whenText",
             actionLabel = ReminderAsk.ACTION_NEW_TIME,
             secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
             canNotNow = false,
@@ -247,7 +266,7 @@ fun CoachHomePane(
                 NeedsYou.StepRef(
                     key = "cant_alert:${item.id}",
                     title = "Can't alert you",
-                    why = "${item.title} \u00b7 ${calmCoachError(item.armError)}",
+                    why = "${ReminderAsk.displayName(item.title)} \u00b7 ${calmCoachError(item.armError)}",
                     actionLabel = "Fix",
                     canNotNow = true,
                 )
@@ -378,6 +397,23 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
+        // W72 agreed: Standalone confirmation card sits at the top, never sharing a card with "Can't tell".
+        val activeConfirm = confirmNotice
+        if (!suppressNeedsYou && activeConfirm != null && activeConfirm !is GeminiTalkController.ConfirmResult.NeedsTime) {
+            ReminderConfirmCard(
+                result = activeConfirm,
+                onGotIt = { confirmNotice = null },
+                onUndo = { armed ->
+                    GeminiTalkController.undoConfirmReminderAsk(context, armed)
+                    confirmNotice = null
+                },
+                onAllow = { err ->
+                    openAlertPermissionSettings(context, err)
+                    confirmNotice = null
+                },
+            )
+            Spacer(Modifier.height(8.dp))
+        }
         // W65: Single calm "Needs you" card on home (replaces the old folded line, separate signed-out row, and door rows).
         // Silent during an active talk or distress; never rendered when locked or in Payment mode.
         if (!suppressNeedsYou) {
@@ -402,6 +438,12 @@ fun CoachHomePane(
                 onOpenKeepForPending = { Redraw.openKeepForPending = true },
                 onUndoMemoryIgnore = { GeminiTalkStore.undoIgnoreSignedOutLine(context) },
                 onSnoozeMemoryIgnore = { GeminiTalkStore.ignoreSignedOutLine(context, today) },
+                onConfirmResult = { res, savedWords ->
+                    confirmNotice = res
+                    if (res is GeminiTalkController.ConfirmResult.Armed && !savedWords.isNullOrBlank()) {
+                        Redraw.clearDraftIfSaved(savedWords)
+                    }
+                },
             )
             Spacer(Modifier.height(8.dp))
         }
@@ -473,6 +515,44 @@ fun CoachHomePane(
         NextStepCard(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount)
 
         }
+        // W72 agreed: Separate lower memory-save notice after a reminder is set (no Check now / Keep on phone / Dismiss).
+        if (!suppressNeedsYou && showW72SaveNotice) {
+            val isWorking = setupStartedForTalk && pendingVerdict.status == GeminiTalk.SaveStatus.SAVED
+            val canSaveNow = !memoryNotReady && settings.skillAdded
+            val readyToTestSend = setupStartedForTalk && canSaveNow && !isWorking && wordsStillKept
+            val noticeText = when {
+                isWorking -> ReminderAsk.WORKING_LINE
+                readyToTestSend -> "Saving is connected. Send the saved words to test it."
+                else -> ReminderAsk.memorySaveNotice(pendingVerdict.status, reminderSet = hasReminderSetForPending)
+                    ?: "Jarvis can't tell if a note of this was saved to your memory."
+            }
+            val setupRoute = if (memoryNotReady) "memory" else "set-gemini"
+            Spacer(Modifier.height(8.dp))
+            MemorySaveNoticeCard(
+                message = noticeText,
+                isWorking = isWorking,
+                readyToTestSend = readyToTestSend,
+                onSetUpSaving = {
+                    GeminiTalkStore.markSaveNoticeSetupStarted(context, pendingTalk.attemptId)
+                    vm.open(setupRoute, vm.screen)
+                },
+                onSendSavedWords = {
+                    GeminiTalkController.startTalk(
+                        context = context,
+                        rawWords = pendingTalk.words,
+                        preferred = GeminiTalk.Channel.WEB,
+                        rememberChoice = false,
+                        reuseKeptItem = true,
+                    )
+                },
+                onNotNow = { GeminiTalkStore.snoozeSaveNotice(context, today) },
+                onGotIt = {
+                    GeminiTalkStore.clearSaveNoticeSetupStarted(context)
+                    GeminiTalkStore.resetSaveNotice(context)
+                },
+            )
+        }
+
         // Keep content clear of the floating orb at the bottom right.
         Spacer(Modifier.height(4.dp)) // T76a the shell keeps the room for the circles
     }

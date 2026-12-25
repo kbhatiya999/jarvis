@@ -57,6 +57,17 @@ internal object Redraw {
     var draftWords by mutableStateOf("")
     /** W65: Set when the person taps "Keep on phone" inside the NeedsYouCard so KeepPlanBox opens in GeminiTalkUi. */
     var openKeepForPending by mutableStateOf(false)
+    /** W72: Clears the bottom box only after those exact words are saved on the phone. */
+    var clearDraftSignal by mutableIntStateOf(0)
+    var clearDraftMatch by mutableStateOf("")
+
+    fun clearDraftIfSaved(savedWords: String) {
+        val clean = savedWords.trim()
+        if (clean.isNotEmpty()) {
+            clearDraftMatch = clean
+            clearDraftSignal++
+        }
+    }
 
     fun why(): String? = when (val s = shape) {
         Shape.Day -> null

@@ -63,6 +63,10 @@ object GeminiTalkStore {
     private const val KEY_REMINDER_ASKS = "reminder_asks"
     private const val KEY_TYPE_HINT_SEEN = "saw_type_for_reminder_hint"
     private const val KEY_SNOOZED_CARD_PREFIX = "needs_you_snoozed_"
+    private const val KEY_SAVE_NOTICE_IGNORED_DAY = "save_notice_ignored_day"
+    private const val KEY_SAVE_NOTICE_RETURNED_DAY = "save_notice_returned_day"
+    private const val KEY_SAVE_NOTICE_IGNORE_COUNT = "save_notice_ignore_count"
+    private const val KEY_SAVE_NOTICE_SETUP_ATTEMPT = "save_notice_setup_attempt"
 
     private val lock = Any()
 
@@ -466,6 +470,73 @@ object GeminiTalkStore {
         bump()
     }
 
+    // ---- W72: Separate lower memory-save notice ("Not now" returns once tomorrow, no sound/notification)
+
+    fun shouldShowSaveNotice(context: Context, todayIso: String): Boolean = synchronized(lock) {
+        val p = prefs(context)
+        ReminderAsk.showSaveNoticeToday(
+            todayIso = todayIso,
+            ignoredDayIso = p.getString(KEY_SAVE_NOTICE_IGNORED_DAY, null),
+            ignoreCount = p.getInt(KEY_SAVE_NOTICE_IGNORE_COUNT, 0),
+            returnedDayIso = p.getString(KEY_SAVE_NOTICE_RETURNED_DAY, null),
+        )
+    }
+
+    fun markSaveNoticeShown(context: Context, todayIso: String) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val count = p.getInt(KEY_SAVE_NOTICE_IGNORE_COUNT, 0)
+            val ignoredDay = p.getString(KEY_SAVE_NOTICE_IGNORED_DAY, null)
+            val returnedDay = p.getString(KEY_SAVE_NOTICE_RETURNED_DAY, null)
+            if (count == 1 && ignoredDay != null && todayIso > ignoredDay && returnedDay == null) {
+                p.edit().putString(KEY_SAVE_NOTICE_RETURNED_DAY, todayIso).apply()
+            }
+        }
+    }
+
+    fun snoozeSaveNotice(context: Context, todayIso: String) {
+        synchronized(lock) {
+            val p = prefs(context)
+            val nextCount = (p.getInt(KEY_SAVE_NOTICE_IGNORE_COUNT, 0) + 1).coerceAtMost(2)
+            p.edit()
+                .putString(KEY_SAVE_NOTICE_IGNORED_DAY, todayIso)
+                .remove(KEY_SAVE_NOTICE_RETURNED_DAY)
+                .putInt(KEY_SAVE_NOTICE_IGNORE_COUNT, nextCount)
+                .apply()
+        }
+        bump()
+    }
+
+    fun resetSaveNotice(context: Context) {
+        synchronized(lock) {
+            prefs(context).edit()
+                .remove(KEY_SAVE_NOTICE_IGNORED_DAY)
+                .remove(KEY_SAVE_NOTICE_RETURNED_DAY)
+                .putInt(KEY_SAVE_NOTICE_IGNORE_COUNT, 0)
+                .remove(KEY_SAVE_NOTICE_SETUP_ATTEMPT)
+                .apply()
+        }
+        bump()
+    }
+
+    fun saveNoticeSetupAttempt(context: Context): String? = synchronized(lock) {
+        prefs(context).getString(KEY_SAVE_NOTICE_SETUP_ATTEMPT, null)?.takeIf { it.isNotBlank() }
+    }
+
+    fun markSaveNoticeSetupStarted(context: Context, attemptId: String) {
+        synchronized(lock) {
+            prefs(context).edit().putString(KEY_SAVE_NOTICE_SETUP_ATTEMPT, attemptId).apply()
+        }
+        bump()
+    }
+
+    fun clearSaveNoticeSetupStarted(context: Context) {
+        synchronized(lock) {
+            prefs(context).edit().remove(KEY_SAVE_NOTICE_SETUP_ATTEMPT).apply()
+        }
+        bump()
+    }
+
     private fun encodeArrived(items: List<GeminiTalk.ArrivedItem>): String =
         items.joinToString("\n") { item ->
             val date = item.dateLabel.orEmpty()
@@ -805,8 +876,9 @@ object GeminiTalkController {
                             GeminiTalkStore.updateReminderAsk(app, ask.id) { it.copy(attemptId = attemptId) }
                         }
                 }
-                // Clear any previous talk's "Not now" snooze for the W65 save-unconfirmed slot.
+                // Clear any previous talk's "Not now" snooze for the W65 save-unconfirmed slot & W72 save notice.
                 GeminiTalkStore.clearNeedsYouSnooze(app, "save_unconfirmed")
+                GeminiTalkStore.resetSaveNotice(app)
                 val pending = GeminiTalkStore.PendingTalk(
                     active = true,
                     attemptId = attemptId,
@@ -1253,9 +1325,15 @@ object GeminiTalkController {
     /** Blocker 4: Keeps a plan and returns both the saved item and any alarm error from [GeminiCoachAlarms.arm]. */
     data class KeepResult(val item: Faint.Item?, val armError: String?)
 
-    /** Blocker 4: Explicit outcome when arming a reminder from a W57 ask or passed/did-not-ring item. */
+    /** Blocker 4 + W72: Explicit outcome when arming a reminder from a W57 ask or passed/did-not-ring item. */
     sealed interface ConfirmResult {
-        data class Armed(val message: String) : ConfirmResult
+        data class Armed(
+            val message: String,
+            val undoAskId: String? = null,
+            val undoKeptItemId: String? = null,
+            val undoPrevDueMs: Long? = null,
+            val undoPrevDateLabel: String? = null,
+        ) : ConfirmResult
         data class CannotAlert(val error: String) : ConfirmResult
         data object NeedsTime : ConfirmResult
     }
@@ -1857,11 +1935,12 @@ object GeminiTalkController {
         val rawPre = item.preNudgeAtMs?.takeIf { !item.preNudgeSent && !item.preNudgeDismissed }
         val preFuture = rawPre?.takeIf { it > now }
         val whenLabel = rawPre?.let { PhoneFaint.formatDateLabel(it) }
+        val name = ReminderAsk.displayName(item.title)
         return when {
-            err != null && whenLabel == null -> "${item.title}: $err"
-            err != null -> "${item.title}: $err ($whenLabel)"
-            preFuture != null && whenLabel != null -> "Reminder set for ${item.title}: $whenLabel (${item.level.label})."
-            whenLabel != null -> "${item.title}: Did not ring ($whenLabel)."
+            err != null && whenLabel == null -> "$name: $err"
+            err != null -> "$name: $err ($whenLabel)"
+            preFuture != null && whenLabel != null -> "Reminder set for $name: $whenLabel (${item.level.label})."
+            whenLabel != null -> "$name: Did not ring ($whenLabel)."
             else -> null
         }
     }
@@ -2113,7 +2192,83 @@ object GeminiTalkController {
             return ConfirmResult.CannotAlert(armError)
         }
         val ringLabel = PhoneFaint.formatDateLabel(safeRemind)
-        return ConfirmResult.Armed("Will ring: $ringLabel")
+        return ConfirmResult.Armed(
+            message = ReminderAsk.willRingLine(ask.words, ringLabel),
+            undoAskId = askId,
+            undoKeptItemId = saved.id,
+            undoPrevDueMs = ask.dueMs,
+            undoPrevDateLabel = ask.dateLabel,
+        )
+    }
+
+    /** W72 agreed: Cancels the reminder just armed and restores the ask to PENDING quietly. */
+    fun undoConfirmReminderAsk(context: Context, armed: ConfirmResult.Armed) {
+        val app = context.applicationContext
+        val keptId = armed.undoKeptItemId
+        if (keptId != null) {
+            GeminiCoachAlarms.cancel(app, keptId, cancelNotification = true)
+            GeminiTalkStore.updateCoachItem(app, keptId) { c ->
+                c.copy(
+                    preNudgeAtMs = null,
+                    preNudgeSent = false,
+                    preNudgeDismissed = false,
+                    remindersAnnounced = false,
+                    remindersUndone = false,
+                    needsConfirm = false,
+                    armError = null,
+                    answer = null,
+                    answeredAtMs = null,
+                    pendingRepeatAtMs = null,
+                    repeatCount = 0,
+                    repeatBaseMs = null,
+                )
+            }
+        }
+        val askId = armed.undoAskId
+        if (askId != null) {
+            GeminiTalkStore.updateReminderAsk(app, askId) {
+                it.copy(
+                    status = ReminderAsk.Status.PENDING,
+                    dueMs = armed.undoPrevDueMs,
+                    dateLabel = armed.undoPrevDateLabel,
+                    answeredAtMs = null,
+                    snoozedDayIso = null,
+                    snoozeReturnAtMs = null,
+                )
+            }
+        }
+    }
+
+    /** W72: True once a reminder has been set for the active pending talk (so the lower W72 save notice applies). */
+    fun hasReminderSetForPending(
+        context: Context,
+        pending: GeminiTalkStore.PendingTalk,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        if (!pending.active) return false
+        val keptId = pending.keptItemId
+        if (keptId != null) {
+            val c = GeminiTalkStore.coachItems(context).firstOrNull { it.id == keptId }
+            if (c != null && KeptPlan.hasScheduledReminder(
+                    preNudgeAtMs = c.preNudgeAtMs,
+                    preNudgeSent = c.preNudgeSent,
+                    remindersUndone = c.remindersUndone,
+                    needsConfirm = c.needsConfirm,
+                    answer = c.answer,
+                    nowMs = nowMs,
+                )
+            ) {
+                return true
+            }
+        }
+        val attempt = pending.attemptId
+        val words = pending.words
+        return GeminiTalkStore.reminderAsks(context).any { ask ->
+            ask.status == ReminderAsk.Status.SET && (
+                (attempt.isNotBlank() && ask.attemptId == attempt) ||
+                    (words.isNotBlank() && KeptPlan.isDuplicatePlan(ask.words, words))
+                )
+        }
     }
 
     fun refuseReminderAsk(context: Context, askId: String) {
@@ -2229,15 +2384,25 @@ object GeminiTalkController {
         if (newDueMs <= now) return ConfirmResult.NeedsTime
         val safeRemind = VoiceSnapshot.nextQuietEndMs(app, newDueMs)
         if (safeRemind <= now) return ConfirmResult.NeedsTime
+        val existingCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
+        val existingFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
+        val title = existingFaint?.words ?: existingCoach?.title.orEmpty()
+        val prevDue = existingCoach?.dueMs
+        val prevLabel = existingFaint?.dateLabel
         val dateLabel = PhoneFaint.formatDateLabel(newDueMs)
-        if (PhoneFaint.list(app).any { it.id == itemId }) {
+        if (existingFaint != null) {
             PhoneFaint.fixDate(app, itemId, newDueMs, dateLabel, syncAlarms = false)
         }
         val armError = setPlanReminderWithResult(app, itemId, newDueMs, safeRemind, KeptPlan.ReminderLevel.ONCE)
         return if (!armError.isNullOrBlank()) {
             ConfirmResult.CannotAlert(armError)
         } else {
-            ConfirmResult.Armed("Will ring: ${PhoneFaint.formatDateLabel(safeRemind)}")
+            ConfirmResult.Armed(
+                message = ReminderAsk.willRingLine(title, PhoneFaint.formatDateLabel(safeRemind)),
+                undoKeptItemId = itemId,
+                undoPrevDueMs = prevDue,
+                undoPrevDateLabel = prevLabel,
+            )
         }
     }
 
