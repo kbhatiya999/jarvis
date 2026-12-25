@@ -158,7 +158,7 @@ fun CoachHomePane(
     val hasKeptPlanForPending = pendingTalk.keptItemId != null && pendingTalk.keptInCard && keptStillExists
 
     val aheadRefs = reminderOffers.ahead.map { ask ->
-        val isFuture = ask.dueMs != null && ask.dueMs > nowMs
+        val isFuture = ask.dueMs?.let { it > nowMs } == true
         NeedsYou.StepRef(
             key = "ask:${ask.id}",
             title = ReminderAsk.TITLE_AHEAD,

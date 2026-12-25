@@ -2028,7 +2028,7 @@ object GeminiTalkController {
                     item.answer == null &&
                     (
                         item.armError != null ||
-                            (!item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs != null && item.preNudgeAtMs <= nowMs)
+                            (!item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs?.let { it <= nowMs } == true)
                         )
             }
             .sortedBy { it.preNudgeAtMs ?: it.dueMs ?: Long.MAX_VALUE }

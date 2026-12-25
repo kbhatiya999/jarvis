@@ -204,7 +204,7 @@ internal fun NeedsYouCard(
                                         }
                                         GeminiTalk.CantTellAction.REMIND_ANYWAY -> {
                                             val ask = pendingAskForTalk
-                                            if (ask != null && ask.dueMs != null && ask.dueMs > System.currentTimeMillis()) {
+                                            if (ask != null && ask.dueMs?.let { it > System.currentTimeMillis() } == true) {
                                                 val confirmed = GeminiTalkController.confirmReminderAsk(context, ask.id)
                                                 if (confirmed != null) {
                                                     undoTarget = null
@@ -280,8 +280,9 @@ internal fun NeedsYouCard(
                             NeedsYou.Kind.PERMISSION_OFF, NeedsYou.Kind.SETUP_UNFINISHED -> {
                                 LivingButton(item.actionLabel, primary = true, tone = LivingTone.GO) {
                                     onFixNeedKey(item.key)
-                                    if (item.route != null && !com.kbhatiya999.jarvis.core.SetupGate.Need.entries.any { it.name == item.key }) {
-                                        vm.open(item.route, "settings")
+                                    val route = item.route
+                                    if (route != null && !com.kbhatiya999.jarvis.core.SetupGate.Need.entries.any { it.name == item.key }) {
+                                        vm.open(route, "settings")
                                     }
                                 }
                                 if (item.canNotNow) {

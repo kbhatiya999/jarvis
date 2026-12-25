@@ -264,7 +264,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         if (showVerdictCard) add(HomeGeminiCard.Verdict)
         coachItems.forEach { item ->
             val shownInNeedsYouAsMissed = item.armError != null ||
-                (!item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs != null && item.preNudgeAtMs <= now)
+                (!item.preNudgeSent && !item.preNudgeDismissed && item.preNudgeAtMs?.let { it <= now } == true)
             if (!shownInNeedsYouAsMissed && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
                 GeminiTalkController.formatRemindersSummary(item)?.let { summary ->
                     add(HomeGeminiCard.Reminders(item, summary))
