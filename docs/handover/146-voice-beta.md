@@ -76,6 +76,10 @@ Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdow
 
 - **Decided against (owner, 2026-12-25): not public.** A `share=True` link was built and removed again the same day: no `tilt:studio-beta-public`, no `STUDIO_SHARE`, no `studio-share` flag. The Studio stays on 127.0.0.1, in the owner profile or the beta profile (1.2), started by the Tilt dropdown (147/1.6). Reaching trusted listeners outside this Mac is a separate owner decision (LAN or a private tunnel).
 
+## 1.12 Beta on the home network (shareable, not public), cited as 146/1.12
+
+> IN PROGRESS
+
 ## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
 
 - **Removed with the owner's word (2026-12-26, "yes, delete both"):** the whole `features/voice/` page (the older voice-cloning lab: references, engine, trials, recording, dataset), its six test files `test_voice.py` and `test_voicelab_*.py`, the Bruno folder `bruno/api/voice/`, and the old local `reference/audition_settings.json` with the one-time migration (`recipes.migrate_legacy_settings`, `paths.LEGACY_AUDITION_SETTINGS_FILE`, its call in `run_startup_migrations`). `recipes/first.json` already existed, so nothing is lost.
