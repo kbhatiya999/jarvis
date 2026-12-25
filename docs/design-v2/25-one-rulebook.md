@@ -42,3 +42,17 @@ to open; never lose a timed reminder that way; one odd item at a time; never cha
 
 - May Gemini stop writing to memory directly, if step 4 works?
 - Is the limit of 8 active projects advice you can change (methods and lead: yes)?
+
+## Step 0 results: the safeguards (2026-12-25)
+
+Read from the code by agy, main points re-checked by hand. Nothing was run, built or changed.
+
+| Safeguard | Result | What the code does |
+|---|---|---|
+| Offline crisis path | **Fails** | No crisis response exists, and the specs do not ask for one. `DistressCheck` adds one "are you all right?" line in the capture path only, then carries on to model and capture. Voice, quick capture, share, notification reply and hand-over to Gemini were reported as unchecked (not re-checked by hand) |
+| Only the app rings, after a tap | **Fails as worded** | Dated items Gemini wrote arm alarms with no tap, and `CalendarAlarms.fire` does not read the app's quiet hours. Also `dropRemovedChoicesOnce` turns a stored "Jarvis may speak up: off" back on, once |
+| Feelings, people, health never surfaced as tasks | **Partly** | Reported: nothing filters them out of Now; the lock screen is masked (not re-checked by hand) |
+| One source for crisis and consent wording | **Fails** | Reported: separate copies in the domain, prompts and screens; the skill text has no crisis wording |
+
+**Care before fixing row 2:** asking for a tap would stop a reminder set through Gemini from ringing until the app is opened, which the
+proxy's condition rules out. It is a choice, not a plain bug.
