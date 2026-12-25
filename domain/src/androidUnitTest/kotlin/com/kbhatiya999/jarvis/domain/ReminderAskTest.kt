@@ -231,6 +231,59 @@ class ReminderAskTest {
             "Will ring: the dentist Friday 5pm, Sun 27 Dec, 5:00 PM (Once)",
             ReminderAsk.willRingLine("remind me about the dentist Friday 5pm", "Sun 27 Dec, 5:00 PM"),
         )
+        val longMultiline = "remind me about booking the dentist appointment for next Friday afternoon\nbring the old scan and insurance card so the clinic can update the file"
+        val strippedFull = ReminderAsk.stripRemindPrefix(longMultiline)
+        assertTrue(strippedFull.startsWith("booking the dentist"))
+        assertTrue(strippedFull.contains("\nbring the old scan"))
+        assertTrue(strippedFull.length > 80)
+        assertEquals("remind me", ReminderAsk.stripRemindPrefix("remind me"))
+    }
+
+    @Test fun w72HasActiveReminderExcludesArmErrorStoppedAndDone() {
+        assertTrue(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                armError = null,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = null,
+                armError = "Notifications are off.",
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = true,
+                needsConfirm = false,
+                answer = null,
+                armError = null,
+                nowMs = now,
+            ),
+        )
+        assertFalse(
+            KeptPlan.hasActiveReminder(
+                preNudgeAtMs = now + hour,
+                preNudgeSent = false,
+                remindersUndone = false,
+                needsConfirm = false,
+                answer = "yes",
+                armError = null,
+                nowMs = now,
+            ),
+        )
     }
 
     @Test fun w72MemorySaveNoticeAndNotNowRules() {

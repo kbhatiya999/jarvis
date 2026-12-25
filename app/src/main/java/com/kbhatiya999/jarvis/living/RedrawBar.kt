@@ -45,7 +45,6 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.ListenMode
-import com.kbhatiya999.jarvis.domain.ReminderAsk
 import com.kbhatiya999.jarvis.rememberActiveSwitch
 
 /** T102 A word at the top that is always there; a tap stops listening, another starts it. */
@@ -87,13 +86,9 @@ internal fun RedrawBar(
     var words by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(words) { onDraftChanged(words) }
     LaunchedEffect(clearSignal) {
-        if (clearSignal > 0 && clearMatch.isNotBlank()) {
-            val matches = words.trim() == clearMatch.trim() ||
-                (words.isNotBlank() && ReminderAsk.displayName(words) == ReminderAsk.displayName(clearMatch))
-            if (matches) {
-                words = ""
-                onDraftChanged("")
-            }
+        if (clearSignal > 0 && clearMatch.isNotBlank() && words.trim() == clearMatch.trim()) {
+            words = ""
+            onDraftChanged("")
         }
     }
     fun send() {

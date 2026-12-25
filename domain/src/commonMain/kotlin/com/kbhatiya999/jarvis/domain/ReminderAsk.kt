@@ -37,8 +37,19 @@ object ReminderAsk {
     )
 
     /**
-     * W72: Strips a leading `"remind me (to|about|for|that) "` (or `"set a reminder ..."`) from the
-     * name shown on screen while keeping the person's full stored words untouched.
+     * W72: Strips only a leading `"remind me (to|about|for|that) "` (or `"set a reminder ..."`)
+     * while preserving ALL lines and full length (no first-line or 80-char cut).
+     * Falls back to the trimmed words if stripping would leave blank text.
+     */
+    fun stripRemindPrefix(words: String): String {
+        val clean = words.trim()
+        val stripped = clean.replace(LEADING_REMIND_RE, "").trimStart()
+        return if (stripped.isNotEmpty()) stripped else clean
+    }
+
+    /**
+     * W72: Compact display name for single-line headings/confirmations.
+     * Strips a leading `"remind me (to|about|for|that) "` after taking the short title.
      * Falls back to the short title if stripping would leave blank text.
      */
     fun displayName(words: String, maxChars: Int = 80): String {

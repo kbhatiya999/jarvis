@@ -453,7 +453,7 @@ internal fun KeptPlanRow(
             return@Column
         }
 
-        Text(com.kbhatiya999.jarvis.domain.ReminderAsk.displayName(item.words), style = LivingType.body, color = look.text)
+        Text(com.kbhatiya999.jarvis.domain.ReminderAsk.stripRemindPrefix(item.words), style = LivingType.body, color = look.text)
         if (itemDateMs != null && itemDateLabel != null) {
             Text(
                 "$itemDateLabel \u00b7 ${KeptPlan.NOT_ON_CALENDAR}",

@@ -159,9 +159,12 @@ fun CoachHomePane(
     val hasReminderSetForPending = remember(talkRev, faintRev, pendingTalk, nowMs / 60_000L) {
         GeminiTalkController.hasReminderSetForPending(context, pendingTalk, nowMs)
     }
+    val routedToSaveNotice = remember(talkRev, faintRev, pendingTalk, nowMs / 60_000L) {
+        GeminiTalkController.shouldRouteSaveNoticeForPending(context, pendingTalk, nowMs)
+    }
     val setupAttempt = remember(talkRev) { GeminiTalkStore.saveNoticeSetupAttempt(context) }
     val setupStartedForTalk = pendingTalk.active && setupAttempt != null && setupAttempt == pendingTalk.attemptId
-    val routeForSaveNotice = (hasReminderSetForPending || setupStartedForTalk) &&
+    val routeForSaveNotice = (routedToSaveNotice || setupStartedForTalk) &&
         pendingTalk.active &&
         (pendingVerdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK ||
             pendingVerdict.status == GeminiTalk.SaveStatus.NOT_SAVED ||
@@ -173,6 +176,13 @@ fun CoachHomePane(
         if (showW72SaveNotice) GeminiTalkStore.markSaveNoticeShown(context, today)
     }
     var confirmNotice by remember { mutableStateOf<GeminiTalkController.ConfirmResult?>(null) }
+
+    val askWordsByKey = remember(reminderOffers) {
+        buildMap {
+            reminderOffers.ahead.forEach { put("ask:${it.id}", it.words) }
+            reminderOffers.passed.forEach { put("ask_passed:${it.id}", it.words) }
+        }
+    }
 
     val aheadRefs = reminderOffers.ahead.map { ask ->
         val isFuture = ask.dueMs?.let { it > nowMs } == true
@@ -190,11 +200,11 @@ fun CoachHomePane(
         )
     }
 
-    val saveUnconfirmedRef = remember(pendingTalk, pendingVerdict, pendingAskForTalk, canReadMemory, wordsStillKept, hasKeptPlanForPending, hasReminderSetForPending, setupStartedForTalk, Redraw.openKeepForPending, talkRev, today) {
+    val saveUnconfirmedRef = remember(pendingTalk, pendingVerdict, pendingAskForTalk, canReadMemory, wordsStillKept, hasKeptPlanForPending, routedToSaveNotice, setupStartedForTalk, Redraw.openKeepForPending, talkRev, today) {
         val showInCard = pendingTalk.active &&
             (pendingVerdict.status == GeminiTalk.SaveStatus.CANNOT_CHECK || pendingVerdict.status == GeminiTalk.SaveStatus.NOT_SAVED) &&
             !hasKeptPlanForPending &&
-            !hasReminderSetForPending &&
+            !routedToSaveNotice &&
             !setupStartedForTalk &&
             !Redraw.openKeepForPending &&
             !GeminiTalkStore.isNeedsYouSnoozed(context, "save_unconfirmed", today)
@@ -403,8 +413,8 @@ fun CoachHomePane(
             ReminderConfirmCard(
                 result = activeConfirm,
                 onGotIt = { confirmNotice = null },
-                onUndo = { armed ->
-                    GeminiTalkController.undoConfirmReminderAsk(context, armed)
+                onUndo = { undo ->
+                    GeminiTalkController.undoConfirmReminderAsk(context, undo)
                     confirmNotice = null
                 },
                 onAllow = { err ->
@@ -428,6 +438,7 @@ fun CoachHomePane(
                 wordsStillKept = wordsStillKept,
                 hasKeptPlanForPending = hasKeptPlanForPending,
                 didNotRingByKey = didNotRingByKey,
+                askWordsByKey = askWordsByKey,
                 todayIso = today,
                 nowMs = nowMs,
                 showAll = showRest,

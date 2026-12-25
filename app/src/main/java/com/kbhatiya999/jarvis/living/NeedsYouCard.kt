@@ -65,7 +65,7 @@ internal fun openAlertPermissionSettings(context: android.content.Context, error
 internal fun ReminderConfirmCard(
     result: GeminiTalkController.ConfirmResult,
     onGotIt: () -> Unit,
-    onUndo: (GeminiTalkController.ConfirmResult.Armed) -> Unit,
+    onUndo: (GeminiTalkController.UndoSnapshot) -> Unit,
     onAllow: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -74,22 +74,31 @@ internal fun ReminderConfirmCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (result) {
                 is GeminiTalkController.ConfirmResult.Armed -> {
+                    val undo = result.undo
                     Text(result.message, style = LivingType.title, color = look.go)
                     LivingButtons {
                         LivingButton(ReminderAsk.ACTION_GOT_IT, primary = true, tone = LivingTone.GO) {
                             onGotIt()
                         }
-                        LivingButton(ReminderAsk.ACTION_UNDO) {
-                            onUndo(result)
+                        if (undo != null) {
+                            LivingButton(ReminderAsk.ACTION_UNDO) {
+                                onUndo(undo)
+                            }
                         }
                     }
                 }
                 is GeminiTalkController.ConfirmResult.CannotAlert -> {
+                    val undo = result.undo
                     Text(ReminderAsk.NOT_SET_TITLE, style = LivingType.title, color = look.amber)
                     Text(calmCoachError(result.error), style = LivingType.body, color = look.text)
                     LivingButtons {
                         LivingButton(ReminderAsk.ACTION_ALLOW, primary = true, tone = LivingTone.GO) {
                             onAllow(result.error)
+                        }
+                        if (undo != null) {
+                            LivingButton(ReminderAsk.ACTION_UNDO) {
+                                onUndo(undo)
+                            }
                         }
                         LivingButton(ReminderAsk.ACTION_GOT_IT) {
                             onGotIt()
@@ -166,6 +175,7 @@ internal fun NeedsYouCard(
     wordsStillKept: Boolean,
     hasKeptPlanForPending: Boolean,
     didNotRingByKey: Map<String, GeminiTalk.CoachItem>,
+    askWordsByKey: Map<String, String> = emptyMap(),
     todayIso: String,
     nowMs: Long,
     showAll: Boolean,
@@ -302,7 +312,7 @@ internal fun NeedsYouCard(
                                         handleConfirm(
                                             GeminiTalkController.confirmReminderAsk(context, askId),
                                             fallbackPickKey = item.key,
-                                            savedWords = item.detail,
+                                            savedWords = askWordsByKey[item.key],
                                         )
                                     }
                                 }
@@ -494,7 +504,18 @@ internal fun NeedsYouCard(
                                     if (ask != null) {
                                         GeminiTalkController.confirmReminderAsk(context, ask.id, remindAtMsOverride = pickedMs)
                                     } else if (pendingTalk.words.isNotBlank()) {
+                                        val prevFaint = pendingTalk.keptItemId?.let { id -> PhoneFaint.list(context).firstOrNull { it.id == id } }
+                                        val prevCoach = pendingTalk.keptItemId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
                                         val safePicked = VoiceSnapshot.nextQuietEndMs(context, pickedMs)
+                                        val nowPick = System.currentTimeMillis()
+                                        val hadAlarmBefore = prevCoach != null && KeptPlan.hasScheduledReminder(
+                                            preNudgeAtMs = prevCoach.preNudgeAtMs,
+                                            preNudgeSent = prevCoach.preNudgeSent,
+                                            remindersUndone = prevCoach.remindersUndone,
+                                            needsConfirm = prevCoach.needsConfirm,
+                                            answer = prevCoach.answer,
+                                            nowMs = nowPick,
+                                        )
                                         val (saved, armErr) = GeminiTalkController.keepPlanWithResult(
                                             context = context,
                                             rawWords = pendingTalk.words,
@@ -508,12 +529,21 @@ internal fun NeedsYouCard(
                                         )
                                         if (saved != null) {
                                             GeminiTalkController.markPendingKept(context, pendingTalk.attemptId, saved)
+                                            val undoSnap = GeminiTalkController.UndoSnapshot(
+                                                ask = null,
+                                                coachItemId = saved.id,
+                                                prevCoachItem = prevCoach,
+                                                prevFaintDateMs = prevFaint?.dateMs,
+                                                prevFaintDateLabel = prevFaint?.dateLabel,
+                                                hadFaintBefore = prevFaint != null,
+                                                hadScheduledAlarmBefore = hadAlarmBefore,
+                                            )
                                             if (!armErr.isNullOrBlank()) {
-                                                GeminiTalkController.ConfirmResult.CannotAlert(armErr)
+                                                GeminiTalkController.ConfirmResult.CannotAlert(armErr, undo = undoSnap)
                                             } else {
                                                 GeminiTalkController.ConfirmResult.Armed(
                                                     message = ReminderAsk.willRingLine(pendingTalk.words, PhoneFaint.formatDateLabel(safePicked)),
-                                                    undoKeptItemId = saved.id,
+                                                    undo = undoSnap,
                                                 )
                                             }
                                         } else {
@@ -543,7 +573,9 @@ internal fun NeedsYouCard(
                                 undoTarget = null
                                 statusMessage = "Pick a coming time."
                             } else {
-                                handleConfirm(result, fallbackPickKey = item.key, savedWords = pendingTalk.words.takeIf { item.kind == NeedsYou.Kind.SAVE_UNCONFIRMED })
+                                val exactSavedWords = askWordsByKey[item.key]
+                                    ?: pendingTalk.words.takeIf { item.kind == NeedsYou.Kind.SAVE_UNCONFIRMED }
+                                handleConfirm(result, fallbackPickKey = item.key, savedWords = exactSavedWords)
                             }
                         }
                     }

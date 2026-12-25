@@ -1062,4 +1062,10 @@ On the emulator the card was below the fold and only its title showed; the proxy
   - Suppressed duplicate lower `HomeGeminiCard.Reminders` for kept-plan items (still reachable via **See kept plans (N)**). Used `ReminderAsk.displayName` in `NeedsYouCard` items, `formatRemindersSummary`, and `KeptPlanRow` display (keeping `item.words` intact in storage and editor).
   - Added `Redraw.clearDraftIfSaved` + `clearSignal`/`clearMatch` on `RedrawBar` so the bottom box empties only after those exact words are saved on the phone (including after `"Go anyway"` launch or `KeepPlanBox` save, never wiping different text).
 - **Tests & docs:** Added W72 tests in `ReminderAskTest.kt` and `NeedsYouTest.kt` (written, not run). Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- **Review fixes (same item):**
+  1. `UndoSnapshot` + `undoConfirmReminderAsk` / `confirmReminderAsk` / `rescheduleCoachItem` / `NeedsYouCard` fallback: snapshot the exact previous `CoachItem`, faint date, `ReminderAsk.Ask`, and whether an alarm/repeat was scheduled before; Undo cancels the new alarm, restores all previous records (`restoreReminderAsk` replaces by exact `id` unconditionally), and re-arms only what was armed before. `ReminderConfirmCard` also offers **Undo** on `CannotAlert` when `undo != null`.
+  2. `hasReminderSetForPending` now uses `KeptPlan.hasActiveReminder` (checking `armError == null`, not stopped/done) and drops the `Status.SET` fallback; card routing uses separate `shouldRouteSaveNoticeForPending`.
+  3. `startTalk` with `reuseKeptItem = true` carries `saveNoticeSetupAttempt` onto the new `attemptId` so **"Working"** shows after **Send saved words**.
+  4. Added `ReminderAsk.stripRemindPrefix` (full text, all lines, no 80-char cut) and used it in `KeptPlanRow` (`KeptPlansUi.kt`).
+  5. `RedrawBar` clears by exact trimmed `ask.words` match (via `askWordsByKey`), never display-name matching.
 - Not compiled or tested (worktree). `ios/` untouched.
