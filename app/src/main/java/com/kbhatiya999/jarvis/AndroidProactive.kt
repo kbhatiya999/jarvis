@@ -153,6 +153,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         sensitive: Boolean? = null,
     ) {
         if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        // 145/40.116 Pause proactive persona/coaching notices for 24 h after a heavy moment.
+        if (HeavyMomentStore.isCoachingPaused(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
         val open = tap ?: PendingIntent.getActivity(
@@ -233,6 +235,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             body: String,
         ) {
             if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        // 145/40.116 Pause proactive persona/coaching notices for 24 h after a heavy moment.
+        if (HeavyMomentStore.isCoachingPaused(context)) return
             AndroidProactive(context).notify(
                 NOTE_TALK,
                 title,
@@ -250,6 +254,16 @@ class WakeReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val text = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(AndroidProactive.KEY_REPLY)?.toString()?.trim().orEmpty()
         if (text.isEmpty()) return
+        // 145/40.116 Heavy-moment safeguard on notification reply: stop before any network/model/memory call; put words in draft.
+        if (HeavyMomentStore.triggerIfHeavy(
+                context = context.applicationContext,
+                rawWords = text,
+                putInDraft = true,
+                launchActivity = true,
+            )
+        ) {
+            return
+        }
         if (AndroidPlatform.paymentOn(context)) { // 115/1.1 Payment mode: tell the user instead of dropping silently in ReplyWorker
             Toast.makeText(context.applicationContext, "Payment mode is on: reply was not sent.", Toast.LENGTH_LONG).show()
             return

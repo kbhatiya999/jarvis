@@ -85,6 +85,16 @@ internal fun RedrawBar(
     val view = LocalView.current
     var words by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(words) { onDraftChanged(words) }
+    val draftSig = com.kbhatiya999.jarvis.HeavyMomentStore.draftSignal
+    LaunchedEffect(draftSig) {
+        if (draftSig > 0) {
+            val injected = com.kbhatiya999.jarvis.HeavyMomentStore.consumePendingDraft()
+            if (!injected.isNullOrBlank()) {
+                words = injected
+                onDraftChanged(injected)
+            }
+        }
+    }
     LaunchedEffect(clearSignal) {
         if (clearSignal > 0 && clearMatch.isNotBlank() && words.trim() == clearMatch.trim()) {
             words = ""
@@ -93,7 +103,23 @@ internal fun RedrawBar(
     }
     fun send() {
         val said = words.trim()
-        if (said.isNotEmpty()) { words = ""; onDraftChanged(""); onTold(said) }
+        if (said.isEmpty()) return
+        // 145/40.116 Keep heavy-moment words in the input box and stop before sending anywhere.
+        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                context = context,
+                rawWords = said,
+                onContinue = { continued ->
+                    words = ""
+                    onDraftChanged("")
+                    onTold(continued)
+                },
+            )
+        ) {
+            return
+        }
+        words = ""
+        onDraftChanged("")
+        onTold(said)
     }
     val ringPulse = remember { Animatable(0f) }
     val ringStill = remember(context) { StageEnvironment.systemAnimationsOff(context) }

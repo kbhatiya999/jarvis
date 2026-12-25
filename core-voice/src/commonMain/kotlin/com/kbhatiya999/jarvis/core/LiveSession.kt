@@ -99,6 +99,8 @@ class LiveSession(
     @kotlin.concurrent.Volatile private var audioFile: TalkAudioFile? = null
     @kotlin.concurrent.Volatile private var audioBytes = 0L
 
+    /** 145/40.116 When true, this session never logs, captures, digests, or forwards turns to memory. */
+    @kotlin.concurrent.Volatile private var suppressCapture = false
     /** 16/2.2: this conversation across reconnects: the transcript of record and the mind's notes, on the phone. */
     val talk = Talk(jarvis.platform.nowMillis()).also { t -> t.whisper = { text -> heldContext.add(text); flushRecap() } }
     private var closed = false
@@ -522,6 +524,21 @@ class LiveSession(
         finish(null)
     }
 
+    /** 145/40.116 Immediately stops the session for a heavy moment without logging, capturing, or digesting words. */
+    fun closeForHeavyMoment() {
+        suppressCapture = true
+        silent = true
+        dropReply = true
+        job?.cancel()
+        userTurn.clear()
+        jarvisTurn.clear()
+        pending.clear()
+        heldContext.clear()
+        heldRecap = null
+        audio.flush()
+        finish(null)
+    }
+
     private fun send(message: String) {
         if (closed) return
         if (ready) queue.trySend(message) else pending.add(message)
@@ -692,6 +709,12 @@ class LiveSession(
             JarvisLog.d(TAG, "transcript piece: ${it.length} characters at ${lastUserTextAt - micOpenedAt} ms into the mic window, ${(lastUserTextAt - talk.startedAt) / 1000} s into the talk")
             if (firstWordsAt == 0L && micOpenedAt > 0) { firstWordsAt = lastUserTextAt; JarvisLog.i(TAG, "first words from Gemini ${firstWordsAt - micOpenedAt} ms after the mic opened") }
             userTurn.append(it)
+            if (!suppressCapture && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(userTurn.toString())) {
+                suppressCapture = true
+                goSilent("heavy moment")
+                listener.onUserText(it)
+                return@let
+            }
             listener.onUserText(it)
             if (!rantMode && RantMode.matchesEntry(userTurn.toString())) {
                 setRantMode(true, "voice_phrase")
@@ -800,6 +823,12 @@ class LiveSession(
 
     /** One line per turn: the language Gemini heard and whether Jarvis treated it as meant for it (it replied). */
     private fun logTurn() {
+        if (suppressCapture) {
+            userTurn.clear()
+            jarvisTurn.clear()
+            replied = false
+            return
+        }
         val said = userTurn.toString()
         val nowTs = jarvis.platform.nowMillis()
         lastTurnReplied = replied && !rantMode
@@ -834,6 +863,22 @@ class LiveSession(
 
     private fun finish(reason: String?) {
         if (closed) return
+        if (suppressCapture) {
+            userTurn.clear()
+            jarvisTurn.clear()
+            talk.rantActive = false
+            rantMode = false
+            closeAudioFile()
+            talk.whisper = null
+            closed = true
+            ready = false
+            recording = false
+            queue.close()
+            early.close()
+            audio.shutdown()
+            listener.onClosed(null)
+            return
+        }
         JarvisLog.i(TAG, "session closed" + if (reason != null) ": $reason" else "")
         // 15/2.3: what the user said in a turn that never completed is kept as said, once.
         val unfinished = userTurn.toString().trim()

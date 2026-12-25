@@ -50,6 +50,24 @@ fun CaptureSheet(host: LivingHost, onClose: () -> Unit, modifier: Modifier = Mod
     fun submit() {
         val trimmed = field.text.trim()
         if (trimmed.isNotEmpty() && !closed) {
+            // 145/40.116 Heavy-moment safeguard: stop before capturing, keep words in the box.
+            if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                    context = context,
+                    rawWords = trimmed,
+                    onContinue = { continued ->
+                        val outcome = host.actions.capture(continued)
+                        host.note(outcome)
+                        if (outcome != Outcome.NOT_SAVED) {
+                            closed = true
+                            prefs.edit().remove(DRAFT_KEY).apply()
+                            field = TextFieldValue("")
+                            onClose()
+                        }
+                    },
+                )
+            ) {
+                return
+            }
             val outcome = host.actions.capture(trimmed)
             host.note(outcome)
             if (outcome == Outcome.NOT_SAVED) return

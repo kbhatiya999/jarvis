@@ -1079,3 +1079,20 @@ On the emulator the card was below the fold and only its title showed; the proxy
 - Left for the next skill version: `Q_AUDIT.stalled_projects` in `SkillParts.kt` (skill output unchanged, nothing to re-paste). Repeat values stay undecided.
 - Also left: a pause not yet synced does not lower the cached count, and other screens' `Pause.paused` still treats a waiting-for with a later follow-up as paused.
 - Not compiled or tested (worktree). The Cypher has not been run against a database.
+
+### 145/40.116 Heavy moment safeguard
+
+- **Pure rules (`domain/.../DistressCheck.kt`, `domain/.../HeavyMoment.kt`):**
+  - Added English (`self harm`/`self-harm`, `cut myself`, `end it all`, `can't go on`/`cant go on`, `don't want to live`/`dont want to live`), Hinglish (`jeena nahi chahta/chahti`), and Devanagari forms (without `\b`, which does not work for Devanagari) of those and the existing Hindi patterns.
+  - Pure country-code lookup (`chooseCountryCode`: network → SIM → locale; `linesForCountry`) with source URLs in comments for 24/7 help lines and emergency numbers: IN `14416`/`112`, US `988`/`911`, CA `988`/`911`, GB `116 123`/`999`, IE `116 123`/`112`, AU `13 11 14`/`000`; unknown country shows `"I don't know the help line where you are."` plus `"Try 112"` and trusted person if set.
+  - **Note: The owner has not yet approved these crisis/emergency numbers.**
+- **Stops before any network, model, memory, chat, task, reminder, or remark call:**
+  - `CaptureUseCase.askNow` replaces the old one-line `CHECK` reply and stops immediately (with explicit synchronous `bypassHeavy` for `"I didn't mean that"`); `capture`, `captureTalk`, `keepSaid`, `WakeLifecycleUseCase.replyFromNotification`, and `LiveSession` (`closeForHeavyMoment` + `suppressCapture`) drop un-bypassed heavy words without logging, digesting, or forwarding.
+  - Android triggers on the person's own words only (not shared text): `RedrawBar`, `Redraw.told`, `JarvisViewModel.sendText` / `sendFromNow`, `CoachBox`, `LivingShell` choice reply, `CaptureSheet`, `ActiveModeService` & `JarvisViewModel` voice transcripts (incl. orb & live session), `WakeReplyReceiver`, and Gemini hand-over (`GeminiTalkUi`, `GeminiTalkStore`). Words remain in the input box (voice and notification replies inject into the in-memory `RedrawBar` draft); triggering words are never written to disk or logged.
+- **Offline screen (`HeavyMomentStore.kt`, `HeavyMomentScreen.kt`, `MainActivity.kt`):**
+  - Full-screen plain-theme Compose overlay, large text, scrollable centred column, zero media/persona/motion/sound/network: `"That sounds heavy. You don't have to carry it alone."`, filled `"Call <line>, day and night"` (or unknown-country line + `"Try 112"`), `"Emergency <number>"`, `"Call <name>"` only when a trusted person is set, text `"Not now"`, small `"I didn't mean that"` (synchronous one-shot bypass carrying on normally). Call buttons use `ACTION_DIAL` (no permission). In a voice session, closes the model silently and speaks the sentence with device `TextToSpeech`.
+  - `"Not now"` / Back returns with words intact, no follow-up, and pauses persona and coaching nudges/cards for 24 h (`heavy_pause_until_ms` timestamp only; synced to `MemorySettings.heavyPauseUntilMs` and checked in `LivingDayUseCase`, `AndroidProactive`, `CoachHomePane`, `GeminiTalkUi`, `LivingShell`); user-set reminders still ring.
+- **Trusted person & always-available Help now (`CoachHomePane.kt`, `HelpScreen.kt`, `SettingsScreen.kt`):**
+  - Uses system phone picker (`ACTION_PICK` on `ContactsContract.CommonDataKinds.Phone.CONTENT_URI`, zero contacts permission), stored phone-only in `jarvis_heavy_moment` `MODE_PRIVATE` prefs.
+  - One quiet card shown once on a calm day on home (`"Who should be one tap away on a hard day?"` `[Choose]` / `Not now`), changeable/removable in **Help**. Always-available **`Help now`** row in **Help** and **Settings**.
+- **Tests (written, not run):** `domain/.../HeavyMomentTest.kt`, `shared/.../HeavyMomentCaptureTest.kt`. Not compiled or tested (cannot run Gradle/tilt/adb in this environment). `ios/` untouched.

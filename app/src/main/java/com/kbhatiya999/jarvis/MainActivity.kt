@@ -119,7 +119,13 @@ class MainActivity : ComponentActivity() {
                     // T79a the shell keeps its place (screen, Back history, scroll) while a settings or setup form stands over it
                     val kept = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it
-                    when {
+                    if (HeavyMomentStore.isOpen) {
+                        HeavyMomentScreen(
+                            openedFromButton = HeavyMomentStore.openedFromButton,
+                            onNotNow = { HeavyMomentStore.dismissNotNow(this@MainActivity) },
+                            onDidntMeanThat = { HeavyMomentStore.proceedNormally() },
+                        )
+                    } else when {
                         keyScreen -> KeyScreen(vm) {
                             skippedKey = true
                             screenPrefs.edit().putBoolean("key_screen_skipped", true).apply()
@@ -296,6 +302,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_TALK = "talk"
         const val EXTRA_OPEN = "open"
+        const val EXTRA_HEAVY_MOMENT = "heavy_moment"
         const val ACTION_START_ACTIVE_MODE = "com.kbhatiya999.jarvis.ACTION_START_ACTIVE_MODE"
         const val ACTION_START_HYPER_MODE = "com.kbhatiya999.jarvis.ACTION_START_HYPER_MODE"
         @Volatile var inForeground: Boolean = false

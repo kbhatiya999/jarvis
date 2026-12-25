@@ -81,6 +81,15 @@ internal object Redraw {
     /** T105/T109 Typed words from the bar. Rules first; the rest is the normal talk. */
     fun told(vm: JarvisViewModel, host: LivingHost, words: String) {
         val trimmed = words.trim()
+        // 145/40.116 Heavy-moment safeguard runs BEFORE any rule, chat, reminder, memory, or model call.
+        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                context = vm.getApplication(),
+                rawWords = trimmed,
+                onContinue = { continued -> told(vm, host, continued) },
+            )
+        ) {
+            return
+        }
         when (val want = FreeWords.of(trimmed)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
             FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())

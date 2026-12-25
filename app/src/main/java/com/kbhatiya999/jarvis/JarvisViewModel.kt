@@ -508,6 +508,16 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun sendText(text: String): TextOutcome {
         val t = text.trim()
         if (t.isEmpty()) return TextOutcome.Failed("")
+        // 145/40.116 Heavy-moment safeguard runs BEFORE saving to chat, parsing reminders, or calling any model.
+        if (HeavyMomentStore.triggerIfHeavy(
+                context = getApplication(),
+                rawWords = t,
+                onContinue = { continued -> sendText(continued) },
+            )
+        ) {
+            return TextOutcome.Failed("")
+        }
+        val bypassHeavy = HeavyMomentStore.isCurrentlyBypassed(t)
         stoppedForQuiet = false
         // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
         val tid = writer?.threadId ?: typedTarget()
@@ -558,7 +568,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         // v3: the router decides: run the skill here, copy it to the Gemini app, wait, or just talk.
         asking = true
-        memory.askAsync(t, tid) { answer -> // 22/3.3: the request knows its thread; what it notes (route, decisions) and its reply land there
+        memory.askAsync(t, tid, bypassHeavy = bypassHeavy) { answer -> // 22/3.3: the request knows its thread; what it notes (route, decisions) and its reply land there
             asking = false
             when (answer) {
                 is Answer.UseVoice -> {
@@ -600,12 +610,22 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     fun sendFromNow(text: String, shown: (String) -> Unit) {
         val t = text.trim()
         if (t.isEmpty()) return
+        // 145/40.116 Heavy-moment safeguard runs BEFORE chat, memory, or model calls.
+        if (HeavyMomentStore.triggerIfHeavy(
+                context = getApplication(),
+                rawWords = t,
+                onContinue = { continued -> sendFromNow(continued, shown) },
+            )
+        ) {
+            return
+        }
+        val bypassHeavy = HeavyMomentStore.isCurrentlyBypassed(t)
         val tid = typedTarget()
         jarvis.chats.add(tid, Message.USER, t)
         val memory = jarvis.memory
         if (!memory.enabled) return shown("Memory is not switched on, so nothing can be changed from here.")
         asking = true
-        memory.askAsync(t, tid) { answer -> // 22/3.2: `Memory.ask` for TEXT writes the reply into the running thread, so the chat has the answer too
+        memory.askAsync(t, tid, bypassHeavy = bypassHeavy) { answer -> // 22/3.2: `Memory.ask` for TEXT writes the reply into the running thread, so the chat has the answer too
             asking = false
             shown(
                 when (answer) {
@@ -667,6 +687,24 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         writer?.closeTurn()
         writer = null
         if (hadSession) com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
+    }
+
+    /** 145/40.116 Stops a voice session for a heavy moment without digesting, capturing, or logging it. */
+    private fun endSessionForHeavyMoment() {
+        currentToken = Any()
+        main.removeCallbacks(talkStartListening)
+        main.removeCallbacks(talkIdleTimeout)
+        talkToolsPendingSince = 0L
+        stoppedForQuiet = false
+        jarvis.memory.updateRantUi(false)
+        session?.closeForHeavyMoment()
+        if (OneJarvis.chat === session) OneJarvis.chat = null
+        session = null
+        connected = false
+        if (listening) keepAlive(false)
+        listening = false
+        writer = null
+        com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
     }
 
     /** Opened from the Quick Settings tile or Talk button: start listening if not already. */
@@ -752,6 +790,18 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         override fun onUserText(delta: String) {
             if (!live()) return
             userTurnBuf.append(delta)
+            val soFar = userTurnBuf.toString()
+            if (HeavyMomentStore.shouldIntercept(soFar)) {
+                userTurnBuf.setLength(0)
+                endSessionForHeavyMoment()
+                HeavyMomentStore.triggerIfHeavy(
+                    context = getApplication(),
+                    rawWords = soFar,
+                    fromVoice = true,
+                    putInDraft = true,
+                )
+                return
+            }
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.YOU,

@@ -151,7 +151,7 @@ internal class LivingDayUseCase(
         return SpeakPolicy.State(
             dayStartMs = dayStart, hour = hour,
             limits = SpeakPolicy.Limits(
-                enabled = rules.enabled, quietUntilMs = settings.quietUntil, quietHoursNow = rules.isQuiet(hour), dailyCap = rules.dailyCap, spokenToday = if (log.day == today) log.spokenToday else 0,
+                enabled = rules.enabled, quietUntilMs = maxOf(settings.quietUntil, settings.heavyPauseUntilMs), quietHoursNow = rules.isQuiet(hour), dailyCap = rules.dailyCap, spokenToday = if (log.day == today) log.spokenToday else 0,
                 gapMs = WakePlanner.gap(rules, log), lastSpokeAt = log.lastSpokeAt, ignoredInARow = log.ignoredInARow, quotaUntilMs = settings.geminiQuotaUntil,
             ),
             canSpeak = senses?.canSpeak ?: true, whyNot = senses?.whyNot, headphones = senses?.headphones == true,
@@ -177,7 +177,7 @@ internal class LivingDayUseCase(
         val dayStartMs = c.parseLocal("${day}T00:00") ?: 0L
         val minute = ((at - dayStartMs) / 60_000L).toInt().coerceIn(0, 1439)
         val rules = wakeRules()
-        val quietNow = !rules.enabled || rules.isQuiet(c.hour(at)) || settings.quietUntil > at
+        val quietNow = !rules.enabled || rules.isQuiet(c.hour(at)) || maxOf(settings.quietUntil, settings.heavyPauseUntilMs) > at
         return AskWindows.status(effectiveAsks(), c.dayOfWeek(at), minute, settings.ledger(), dayStartMs, quietNow)
     }
 

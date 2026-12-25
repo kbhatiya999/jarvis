@@ -403,7 +403,7 @@ class Memory internal constructor(
 
     internal fun trace(line: String) = captureUseCase.trace(line)
 
-    internal suspend fun askNow(request: String, source: Source): Answer = captureUseCase.askNow(request, source)
+    internal suspend fun askNow(request: String, source: Source, bypassHeavy: Boolean = false): Answer = captureUseCase.askNow(request, source, bypassHeavy = bypassHeavy)
 
     internal fun scheduleTypedCapture() = captureUseCase.scheduleTypedCapture()
 
@@ -413,7 +413,7 @@ class Memory internal constructor(
      * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
      * voice session as before. Never throws.
      */
-    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) = captureUseCase.askAsync(text, threadId, done)
+    fun askAsync(text: String, threadId: String? = null, bypassHeavy: Boolean = false, done: (Answer) -> Unit) = captureUseCase.askAsync(text, threadId, bypassHeavy = bypassHeavy, done = done)
 
     /** What the request in progress is doing right now (null when none): the chat header shows it. */
     val working = com.kbhatiya999.jarvis.core.Watchable<String?>(null)

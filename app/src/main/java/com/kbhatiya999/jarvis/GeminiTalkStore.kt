@@ -633,6 +633,16 @@ object GeminiTalkController {
                 askId = null,
             )
         }
+        // 145/40.116 Never store heavy-moment words in PhoneFaint or reminder asks.
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(words) && !HeavyMomentStore.isCurrentlyBypassed(words)) {
+            return NoteResult(
+                wordsKept = false,
+                datesKept = false,
+                keptItemId = null,
+                askedReminder = false,
+                askId = null,
+            )
+        }
         val asked = FreeWords.asksForReminder(words)
         val allDates = PhoneFaint.parseAllDates(words)
         val chosenDate = allDates.firstOrNull { it.first > nowMs } ?: allDates.firstOrNull()
@@ -728,6 +738,11 @@ object GeminiTalkController {
         onResult: (LaunchResult) -> Unit = {},
     ) {
         val app = context.applicationContext
+        // 145/40.116 Never launch Gemini or save pending words for a heavy moment.
+        if (HeavyMomentStore.triggerIfHeavy(app, rawWords)) {
+            onResult(LaunchResult(ok = false, message = ""))
+            return
+        }
         if (AndroidPlatform.paymentOn(app)) {
             onResult(LaunchResult(ok = false, message = "Payment mode is on. Exit it to talk with Gemini."))
             return

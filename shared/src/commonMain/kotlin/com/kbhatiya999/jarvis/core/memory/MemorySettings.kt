@@ -1661,6 +1661,11 @@ class MemorySettings(
         bump()
     }
 
+    /** 145/40.116 Timestamp until which proactive coaching nudges/cards pause after a heavy moment (timestamp only, never words). */
+    var heavyPauseUntilMs: Long
+        get() = store.get("heavy_pause_until_ms")?.toLongOrNull() ?: 0L
+        set(v) { store.set("heavy_pause_until_ms", if (v <= 0L) null else v.toString()); bump() }
+
     private fun <T> readObjects(key: String, make: (JsonObject) -> T): List<T> = try {
         (store.get(key)?.let { parseJson(it) } as? JsonArray)?.mapNotNull { (it as? JsonObject)?.let(make) } ?: emptyList()
     } catch (e: Exception) {

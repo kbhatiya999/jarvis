@@ -113,10 +113,10 @@ internal class CaptureUseCase(
      * Typed text from the chat. Runs it and, when memory handled it, returns the answer; for [Answer.UseVoice] the caller sends the text to the
      * voice session as before. Never throws.
      */
-    fun askAsync(text: String, threadId: String? = null, done: (Answer) -> Unit) {
+    fun askAsync(text: String, threadId: String? = null, bypassHeavy: Boolean = false, done: (Answer) -> Unit) {
         setAskJob(launchScope().launch {
             done(try {
-                ask(text, Source.TEXT, threadId = threadId)
+                ask(text, Source.TEXT, threadId = threadId, bypassHeavy = bypassHeavy)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -148,18 +148,23 @@ internal class CaptureUseCase(
      * needs the deep side. If it does, the deep side runs it: a ticked heavy model on this phone when "Run everything on this phone" is on, else the
      * Gemini app. A spoken request never waits for the deep side: Jarvis says it will come back, and the answer arrives later.
      */
-    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id): Answer =
+    suspend fun ask(request: String, source: Source, voice: VoiceAsk? = null, threadId: String? = voice?.talk?.id, bypassHeavy: Boolean = false): Answer =
         // 22/3.3: the request knows its thread (the chat it was typed in, the talk it was said in) for as long as it runs: what it notes (a caption, a decision, a hand-off card) and its reply go there.
         runLock.withLock {
             setVoiceAsk(voice)
             val before = chats.runThread
             if (threadId != null) chats.runThread = threadId
-            try { askNow(request, source) } finally { setVoiceAsk(null); chats.runThread = before }
+            try { askNow(request, source, bypassHeavy = bypassHeavy) } finally { setVoiceAsk(null); chats.runThread = before }
         }.also { scheduleTalkRecord() }
 
-    suspend fun askNow(request: String, source: Source): Answer {
+    suspend fun askNow(request: String, source: Source, bypassHeavy: Boolean = false): Answer {
         val text = request.trim()
         if (text.isEmpty()) return Answer.UseVoice("empty request")
+        // 145/40.116 Heavy-moment safeguard: stop before any model, memory, chat, task, reminder, or remark call.
+        if (!bypassHeavy && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text)) {
+            return Answer.Replied("", wrote = false)
+        }
+        if (bypassHeavy) allowedHeavy.add(text)
         PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
             settings.activePersonaPluginId = matched.id
             onPersonaPluginChanged()?.invoke(matched)
@@ -170,11 +175,6 @@ internal class CaptureUseCase(
             }
             chats.note(Message.ROUTE, "persona · switched to ${matched.displayName} on-device (no capture queued)")
             return Answer.Replied(reply, wrote = false)
-        }
-        // 145/39.4 (T73, row 74): one calm check per thread; the message is still handled, so nothing in it is lost
-        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text) && checkedThreads.add((chats.runThread ?: chats.current()).toString())) {
-            chats.add(chats.current(), Message.JARVIS, com.kbhatiya999.jarvis.domain.DistressCheck.CHECK)
-            chats.note(Message.ROUTE, "t73 · calm check")
         }
         // T70: On-device "I was joking" / "mazak tha" retraction with exact name, choice card, and Undo.
         // Words stay in the log; already approved items go to Review instead of being deleted.
@@ -326,6 +326,7 @@ internal class CaptureUseCase(
      */
     suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
         if (source == Source.WAKE || !isGraphReady()) return null
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text) && text.trim() !in allowedHeavy) return null
         // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
         if (wall()) return null
         val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text
@@ -347,11 +348,20 @@ internal class CaptureUseCase(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    private val checkedThreads = mutableSetOf<String>()
+    private val allowedHeavy = mutableSetOf<String>()
 
     fun captureTalk(talk: Talk, isTypedThread: Boolean = false): Boolean {
         if (!enabled() || !isGraphReady()) return false
         if (talk.rantDispatched) return true
+        // 145/40.116 Never capture or forward a talk containing un-bypassed heavy-moment words.
+        val hasHeavy = talk.turns.any { t ->
+            val u = t.user.trim()
+            u.isNotEmpty() && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(u) && u !in allowedHeavy
+        } || talk.rantSegments.any { seg ->
+            val u = seg.text.trim()
+            u.isNotEmpty() && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(u) && u !in allowedHeavy
+        }
+        if (hasHeavy) return false
         if (LockMediaGuard.shouldSuppressCapture(talk)) {
             JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
@@ -440,6 +450,7 @@ internal class CaptureUseCase(
         val said = words.trim()
         // 16/3.3: the talk's Capture keeps the words of a cut turn (16/3.1).
         if (said.isEmpty() || !enabled() || wall()) return
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(said) && said !in allowedHeavy) return
         launchScope().launch {
             try {
                 capture(said, Source.VOICE, verbatim = true)

@@ -909,6 +909,8 @@ internal class WakeLifecycleUseCase(
     suspend fun replyFromNotification(text: String) {
         val words = text.trim()
         if (words.isEmpty()) return
+        // 145/40.116 Stop before writing to chat or running any model when heavy-moment words arrive.
+        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(words)) return
         val tid = chats.typedThread() // 22/3.2: a reply typed into a notification is a line of the typed chat
         chats.add(tid, Message.USER, words)
         val log = settings.wakeLog()

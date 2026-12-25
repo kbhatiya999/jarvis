@@ -703,6 +703,21 @@ class ActiveModeService : Service() {
             if (!live()) return
             SongPlaybackService.pause(this@ActiveModeService)
             userTurnBuf.append(delta)
+            val soFar = userTurnBuf.toString()
+            // 145/40.116 Heavy-moment safeguard on live voice transcript (incl. orb): stop immediately, no capture/digest/model.
+            if (HeavyMomentStore.shouldIntercept(soFar)) {
+                userTurnBuf.setLength(0)
+                session?.closeForHeavyMoment()
+                end(sound = false, reason = "heavy moment", suppressDigest = true)
+                HeavyMomentStore.triggerIfHeavy(
+                    context = this@ActiveModeService,
+                    rawWords = soFar,
+                    fromVoice = true,
+                    putInDraft = true,
+                    launchActivity = true,
+                )
+                return
+            }
             writer?.userDelta(delta)
             com.kbhatiya999.jarvis.core.ConversationFeed.delta(
                 com.kbhatiya999.jarvis.core.SpeakerWho.YOU,
@@ -909,6 +924,7 @@ class ActiveModeService : Service() {
         reason: String = "ended",
         interruptedOutcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
         cannotWhy: String? = null,
+        suppressDigest: Boolean = false,
     ) {
         val hadSession = session != null
         val endedWakeTalk = session != null && sessionSource == com.kbhatiya999.jarvis.core.memory.Memory.WAKE_SOURCE
@@ -939,7 +955,8 @@ class ActiveModeService : Service() {
         session = null
         micOn = false
         micOpenedInTalkAt = 0L
-        writer?.closeTurn()
+        if (!suppressDigest) writer?.closeTurn()
+        else writer = null
         if (hadSession) {
             if (cannotWhy != null) com.kbhatiya999.jarvis.core.ConversationFeed.cannot(cannotWhy, lastErrKind)
             else com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
@@ -950,10 +967,12 @@ class ActiveModeService : Service() {
         jarvis.memory.updateRantUi(false)
         if (instance === this) refreshWake()
         sessionSource = ""
-        if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
-        else if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
-        // Whatever was said that never reached memory is kept by a digest a minute later.
-        if (answered) jarvis.memory.conversationEnded()
+        if (!suppressDigest) {
+            if (interruptedOutcome != null) jarvis.memory.talkInterrupted(interruptedOutcome)
+            else if (endedWakeTalk) jarvis.memory.talkEnded(addressed, declined)
+            // Whatever was said that never reached memory is kept by a digest a minute later.
+            if (answered) jarvis.memory.conversationEnded()
+        }
         if (stopWhenTalkEnds) {
             stopWhenTalkEnds = false
             settings.activeEnabled = false
