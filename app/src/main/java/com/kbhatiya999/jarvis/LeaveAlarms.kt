@@ -114,6 +114,16 @@ object LeaveAlarms {
                 if (!fired.getBoolean(e.id, false)) toFireNow.add(e.id)
             } else {
                 toArm.add(e.id to e.leaveMs)
+                // 145/40.117 Calendar-sourced leave alarms inside quiet hours ask silently earlier in the day.
+                if (VoiceSnapshot.isQuietHourAt(app, e.leaveMs)) {
+                    QuietHoursApprovals.scheduleOrWarnNow(
+                        context = app,
+                        itemId = e.id.substringBeforeLast(':'),
+                        atMs = e.leaveMs,
+                        title = safeTitle,
+                        isPrivate = e.isPrivate,
+                    )
+                }
             }
         }
         storeEdit.commit()
@@ -238,12 +248,24 @@ object LeaveAlarms {
         if (!decision.show) return
         val baseEntryText = com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.withContext(entry.text, decision)
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        val channelId = if (forceVibrateOnly) {
-            Notices.ensureVibrateOnly(nm)
-            Notices.VIBRATE_ONLY
-        } else {
-            Notices.ensureRinging(nm)
-            Notices.RINGING
+        // 145/40.117 Inside quiet hours, unknown-author leave alarms stay silent unless approved with "Ring it".
+        val quietSilentOnly = com.kbhatiya999.jarvis.domain.QuietHoursRule.memoryAlarmDelivery(
+            inQuietHours = VoiceSnapshot.isQuietHourAt(app, System.currentTimeMillis()),
+            approved = QuietHoursApprovals.isApproved(app, baseId.substringBeforeLast(':'), entry.leaveMs),
+        ) == com.kbhatiya999.jarvis.domain.QuietHoursRule.MemoryAlarmDelivery.SILENT_ONLY
+        val channelId = when {
+            quietSilentOnly -> {
+                Notices.ensureQuiet(nm)
+                Notices.QUIET
+            }
+            forceVibrateOnly -> {
+                Notices.ensureVibrateOnly(nm)
+                Notices.VIBRATE_ONLY
+            }
+            else -> {
+                Notices.ensureRinging(nm)
+                Notices.RINGING
+            }
         }
 
         val notifId = baseId.hashCode()
@@ -265,11 +287,15 @@ object LeaveAlarms {
                 .putExtra(EXTRA_ALARM_ID, baseId),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val alarmSound = if (forceVibrateOnly) null else (
+        val alarmSound = if (quietSilentOnly || forceVibrateOnly) null else (
             RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
                 ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
             )
-        val vibratePattern = if (forceVibrateOnly) longArrayOf(0, 600, 200, 600, 200, 600) else longArrayOf(0, 400, 200, 400, 200, 400)
+        val vibratePattern = when {
+            quietSilentOnly -> null
+            forceVibrateOnly -> longArrayOf(0, 600, 200, 600, 200, 600)
+            else -> longArrayOf(0, 400, 200, 400, 200, 400)
+        }
 
         val bodyText = if (isRetry) "$baseEntryText (second ring)" else baseEntryText
         val builder = NotificationCompat.Builder(app, channelId)
@@ -278,8 +304,8 @@ object LeaveAlarms {
             .setContentText(bodyText)
             .setContentIntent(openIntent)
             .setDeleteIntent(dismissIntent)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(if (quietSilentOnly) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .apply { if (!quietSilentOnly) setCategory(NotificationCompat.CATEGORY_ALARM) }
             .setSound(alarmSound)
             .setVibrate(vibratePattern)
             .setAutoCancel(true)
@@ -294,8 +320,8 @@ object LeaveAlarms {
             .setContentTitle(preview.title)
             .setContentText(preview.text)
             .setSubText(if (preview.sensitive) "Important" else null)
-            .setPriority(NotificationCompat.PRIORITY_MAX)
-            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setPriority(if (quietSilentOnly) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_MAX)
+            .apply { if (!quietSilentOnly) setCategory(NotificationCompat.CATEGORY_ALARM) }
             .setContentIntent(openIntent)
             .setDeleteIntent(dismissIntent)
             .setAutoCancel(true)
@@ -305,7 +331,7 @@ object LeaveAlarms {
         builder.setPublicVersion(publicVersion)
 
         val notification = builder.build()
-        if (!forceVibrateOnly) {
+        if (!quietSilentOnly && !forceVibrateOnly) {
             notification.flags = notification.flags or Notification.FLAG_INSISTENT
         }
 

@@ -249,16 +249,19 @@ class GeminiHandOff(
         // 30/3.1 "Open Gemini" is the consequence of the person's own hand-off: the gate admits it and counts it while one is under way (30/4.3); otherwise it joins the Gemini card, and the wording says so.
         if (!admit(com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin.OPEN_GEMINI, "open-gemini")) return Offer.ON_THE_CARD
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Hand-offs to Gemini", NotificationManager.IMPORTANCE_HIGH))
+        val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(CHANNEL, "Hand-offs to Gemini", NotificationManager.IMPORTANCE_HIGH))
         val tap = PendingIntent.getActivity(context, 3, tabIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         nm.notify(
             HANDOFF_NOTIFICATION,
-            NotificationCompat.Builder(context, CHANNEL)
+            NotificationCompat.Builder(context, targetChannel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(if (waiting > 0) "$waiting waiting for Gemini" else "Waiting for Gemini")
                 .setContentText("Tap to open Hand over and hand it over.")
                 .setContentIntent(tap)
                 .addAction(0, "Open Hand over", tap)
+                .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
                 .setAutoCancel(true)
                 .build(),
         )
@@ -274,19 +277,22 @@ class GeminiHandOff(
         if (AndroidPlatform.paymentOn(context)) return false // 107/1.1 Payment mode: nothing is read
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(READY_CHANNEL, "Changes ready for Gemini", NotificationManager.IMPORTANCE_DEFAULT))
+        val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else READY_CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(READY_CHANNEL, "Changes ready for Gemini", NotificationManager.IMPORTANCE_DEFAULT))
         val tap = PendingIntent.getActivity(context, 4, tabIntent(), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT) // 36/3.1 the tap opens the Gemini tab
-        val builder = NotificationCompat.Builder(context, READY_CHANNEL)
+        val builder = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(tap)
             .addAction(0, "Open Hand over", tap)
+            .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
             .setAutoCancel(true)
         LockScreenNotifications.apply(
             context,
             builder,
-            READY_CHANNEL,
+            targetChannel,
             com.kbhatiya999.jarvis.domain.PrivacyPolicy.isSensitive(null, title, text),
         )
         nm.notify(READY_NOTIFICATION, builder.build())

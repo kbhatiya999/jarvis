@@ -1096,3 +1096,20 @@ On the emulator the card was below the fold and only its title showed; the proxy
   - Uses system phone picker (`ACTION_PICK` on `ContactsContract.CommonDataKinds.Phone.CONTENT_URI`, zero contacts permission), stored phone-only in `jarvis_heavy_moment` `MODE_PRIVATE` prefs.
   - One quiet card shown once on a calm day on home (`"Who should be one tap away on a hard day?"` `[Choose]` / `Not now`), changeable/removable in **Help**. Always-available **`Help now`** row in **Help** and **Settings**.
 - **Tests (written, not run):** `domain/.../HeavyMomentTest.kt`, `shared/.../HeavyMomentCaptureTest.kt`. Not compiled or tested (cannot run Gradle/tilt/adb in this environment). `ios/` untouched.
+
+### 145/40.117 Quiet hours safeguard
+
+- **Pure rules (`domain/.../QuietHoursRule.kt`):** `pickedTimeNote(inQuietHours, dndOn)` (`"That's in your quiet hours. It will still ring."`, appending `"Do Not Disturb may silence it."` when DND is on), `askPromptTitle(title)` (`"<title> is in your quiet hours. Should it ring?"`), `RING_IT_ACTION = "Ring it"`, `approvalKey(itemId, atMs)` (keyed by item id and exact scheduled timestamp so a time change asks again), `shouldWarnNow`, and `memoryAlarmDelivery`.
+- **Android helper (`QuietHoursApprovals.kt`, `AgentAndroid.kt`, `ReminderActionReceiver.kt`):**
+  - Stores `"Ring it"` approvals and warned markers locally in `jarvis_quiet_hours_approvals` (`MODE_PRIVATE`), keyed by `(itemId, atMs)`.
+  - `earlierWarnTimeMs` walks backward to the latest non-quiet hour before `itemAtMs` (or returns `nowMs` if the item arrived too late / inside quiet hours so it posts immediately and silently).
+  - Posts one silent notification on `Notices.QUIET` (no sound/vibration/full screen/overlay) with **`Ring it`** action and lock-screen masking via `LockScreenNotifications.apply`.
+- **Unknown-author memory items (`CalendarAlarms.kt`, `FaintAlarms.kt`, `LeaveAlarms.kt`):**
+  - Plan/sync schedules or posts the silent `"Should it ring?"` prompt for items inside quiet hours.
+  - At fire time inside quiet hours without a `"Ring it"` yes, posts a silent notification only on `Notices.QUIET` (no sound, vibration, `CATEGORY_ALARM`, `FLAG_INSISTENT`, full-screen intent, or `ReminderCard` overlay), keeping lock-screen privacy masking on private items. Outside quiet hours (or with `"Ring it"`) behaviour is unchanged.
+- **Other app notices silent inside quiet hours (`AndroidProactive.kt`, `AndroidPlatform.kt`, `GeminiHandOff.kt`, `MissedReminders.kt`, `ActiveModeService.kt`, `ReminderCard.kt`):**
+  - Use `Notices.QUIET` with `PRIORITY_LOW`, no sound, no vibration, no `setFullScreenIntent`, and no `ReminderCard` overlay (unless `userSetReminder = true`).
+- **User-set dated items still ring (`JarvisViewModel.kt`, `RedrawDay.kt`, `ReviewEdit.kt`):**
+  - Shows `"That's in your quiet hours. It will still ring."` (plus `"Do Not Disturb may silence it."` when DND is on) when `"Remind me ..."` or a picked time in `ReviewEditDialog` falls inside quiet hours.
+  - Note: `KeepPlanBox` / `GeminiCoachAlarms` continues to move plan reminders past quiet hours and truthfully states that; we did not add `"It will still ring."` there.
+- **Tests (written, not run):** `domain/.../QuietHoursRuleTest.kt`. Not compiled or tested (worktree). `ios/` untouched.

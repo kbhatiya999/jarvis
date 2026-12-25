@@ -532,7 +532,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     when (val res = jarvis.agent.timedReminders.addAt(title, parsed.ms)) {
                         is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
                             val whenText = java.text.SimpleDateFormat("EEEE d MMMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(res.reminder.at))
-                            jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).")
+                            val quietNote = QuietHoursApprovals.pickedTimeNote(getApplication(), res.reminder.at)?.let { " $it" }.orEmpty()
+                            jarvis.chats.add(tid, Message.DECISION, "Reminder set: ${res.reminder.text} — $whenText (on this phone only).$quietNote")
                             TextOutcome.Reminded(res.reminder.id, res.reminder.text, res.reminder.at)
                         }
                         is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> {

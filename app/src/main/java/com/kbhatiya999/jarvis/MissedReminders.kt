@@ -12,18 +12,21 @@ import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 internal object MissedReminders {
     fun show(context: Context, id: String, what: String, atMs: Long, isPrivate: Boolean = true, itemId: String? = null) {
         val nm = context.getSystemService(NotificationManager::class.java)
-        CalendarAlarms.channel(nm)
+        val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else CalendarAlarms.CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else CalendarAlarms.channel(nm)
         val open = PendingIntent.getActivity(context, 3, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val sensitive = PrivacyPolicy.isSensitive(if (isPrivate) "private" else "normal", what)
         val notifId = id.hashCode()
-        val builder = NotificationCompat.Builder(context, CalendarAlarms.CHANNEL)
+        val builder = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(what)
             .setContentText("Missed: was due ${PhoneClock.describe(atMs)}")
             .setContentIntent(open)
+            .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
             .setAutoCancel(true)
         val actions = ReminderActions.build(context, itemId, notifId)
-        LockScreenNotifications.apply(context, builder, CalendarAlarms.CHANNEL, sensitive, actions = actions)
+        LockScreenNotifications.apply(context, builder, targetChannel, sensitive, actions = actions)
         nm.notify(notifId, builder.build())
         JarvisLog.w("Reminders", "missed $id by ${(System.currentTimeMillis() - atMs) / 60_000} min")
     }

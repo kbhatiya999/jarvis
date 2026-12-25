@@ -331,6 +331,9 @@ private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape
             style = LivingType.small,
             color = look.muted,
         )
+        com.kbhatiya999.jarvis.QuietHoursApprovals.pickedTimeNote(context, s.atMs)?.let { note ->
+            Text(note, style = LivingType.small, color = look.text)
+        }
         if (notifsOff) {
             Text(
                 "Notifications are off, so this won't alert you until you turn them on.",

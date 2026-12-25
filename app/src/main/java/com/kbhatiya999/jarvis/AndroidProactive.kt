@@ -156,7 +156,10 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         // 145/40.116 Pause proactive persona/coaching notices for 24 h after a heavy moment.
         if (HeavyMomentStore.isCoachingPaused(context)) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
+        // 145/40.117 Inside quiet hours, other app notices stay silent (no sound, vibration, full screen, or overlay).
+        val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+        val targetChannel = if (inQuiet) Notices.QUIET else CHANNEL
+        if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(CHANNEL, "Jarvis speaking up", NotificationManager.IMPORTANCE_HIGH))
         val open = tap ?: PendingIntent.getActivity(
             context, REQ_OPEN,
             Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -168,7 +171,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         val shownTitle = if (!FanExtras.on(context) || plugin.id == com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) title else "${plugin.badgeLabel ?: plugin.displayName} · $title"
         val shownText = text
         val isSensitive = sensitive ?: PrivacyPolicy.isSensitive(null, title, text)
-        val b = NotificationCompat.Builder(context, CHANNEL)
+        val b = NotificationCompat.Builder(context, targetChannel)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(shownTitle)
             .setContentText(shownText)
@@ -176,8 +179,15 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             .setContentIntent(open)
             .setGroup(NudgePolicy.NUDGE_GROUP_KEY)
             .setAutoCancel(true)
-        LockScreenNotifications.apply(context, b, CHANNEL, isSensitive)
-        if (allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
+            .apply {
+                if (inQuiet) {
+                    setPriority(NotificationCompat.PRIORITY_LOW)
+                    setSound(null)
+                    setVibrate(null)
+                }
+            }
+        LockScreenNotifications.apply(context, b, targetChannel, isSensitive)
+        if (!inQuiet && allowFullScreenStage && plugin.id != com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.DEFAULT_ID) {
             val stagePi = PendingIntent.getActivity(
                 context,
                 REQ_STAGE,
@@ -191,7 +201,7 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
         actions.forEach { b.addAction(it) }
         try {
             nm.notify(id, b.build())
-            val summary = NotificationCompat.Builder(context, CHANNEL)
+            val summary = NotificationCompat.Builder(context, targetChannel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle("Jarvis")
                 .setContentText("Notifications")
@@ -200,9 +210,9 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
                 .setGroupAlertBehavior(NotificationCompat.GROUP_ALERT_CHILDREN)
                 .setContentIntent(open)
                 .setAutoCancel(true)
-            LockScreenNotifications.apply(context, summary, CHANNEL, sensitive = false)
+            LockScreenNotifications.apply(context, summary, targetChannel, sensitive = false)
             nm.notify(NudgePolicy.NUDGE_SUMMARY_ID, summary.build())
-            if (allowFullScreenStage) ReminderCard.show(context, title, text) // 112/1.1 over other apps while the phone is in use
+            if (!inQuiet && allowFullScreenStage) ReminderCard.show(context, title, text) // 112/1.1 over other apps while the phone is in use
         } catch (e: SecurityException) {
             JarvisLog.w("Proactive", "notifications are not allowed", e)
         }

@@ -1213,19 +1213,28 @@ class ActiveModeService : Service() {
             if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
             val (title, text) = AsleepWake.note(Settings(context).activeEnabled)
             val nm = context.getSystemService(NotificationManager::class.java)
-            nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
+            val inQuiet = VoiceSnapshot.isQuietHourAt(context, System.currentTimeMillis())
+            val targetChannel = if (inQuiet) Notices.QUIET else ASLEEP_CHANNEL
+            if (inQuiet) Notices.ensureQuiet(nm) else nm.createNotificationChannel(NotificationChannel(ASLEEP_CHANNEL, "Jarvis could not wake", NotificationManager.IMPORTANCE_HIGH))
             val tap = PendingIntent.getActivity(
                 context, REQ_ASLEEP,
                 Intent(context, TalkActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val n = androidx.core.app.NotificationCompat.Builder(context, ASLEEP_CHANNEL)
+            val n = androidx.core.app.NotificationCompat.Builder(context, targetChannel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(title)
                 .setContentText(text)
                 .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(text))
-                .setPriority(androidx.core.app.NotificationCompat.PRIORITY_HIGH)
-                .setCategory(androidx.core.app.NotificationCompat.CATEGORY_REMINDER)
+                .setPriority(if (inQuiet) androidx.core.app.NotificationCompat.PRIORITY_LOW else androidx.core.app.NotificationCompat.PRIORITY_HIGH)
+                .apply {
+                    if (inQuiet) {
+                        setSound(null)
+                        setVibrate(null)
+                    } else {
+                        setCategory(androidx.core.app.NotificationCompat.CATEGORY_REMINDER)
+                    }
+                }
                 .setContentIntent(tap)
                 .setAutoCancel(true)
                 .setTimeoutAfter(10 * 60_000L)

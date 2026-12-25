@@ -75,9 +75,11 @@ object ReminderCard {
         private: Boolean = false,
         full: Boolean = false,
         urgent: Boolean = false,
+        userSetReminder: Boolean = false,
     ): String? {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return "Payment mode is on"
+        if (!userSetReminder && VoiceSnapshot.isQuietHourAt(app, System.currentTimeMillis())) return "Quiet hours"
         if (!allowed(app)) return "Turn on \"Show over other apps\" in Permissions"
         if (app.getSystemService(PowerManager::class.java)?.isInteractive != true) return "The screen is off"
         if (app.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return "The phone is locked"

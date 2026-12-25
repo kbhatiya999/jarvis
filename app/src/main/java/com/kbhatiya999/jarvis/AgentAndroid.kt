@@ -162,6 +162,8 @@ class AlarmScheduler(private val context: Context) : Scheduler {
 class AgentAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.data?.schemeSpecificPart ?: return
+        // 145/40.117 Earlier-in-the-day silent prompt for memory items scheduled inside quiet hours.
+        if (id.startsWith(QuietHoursApprovals.PREFIX_WARN)) { QuietHoursApprovals.fireWarn(context, id); return }
         // 145/40.54 Leave-now alarms ring loudly even in Payment mode so a leave time is never silently held.
         if (id.startsWith(LeaveAlarms.PREFIX)) { LeaveAlarms.fire(context, id, isRetry = false); return }
         if (id.startsWith(LeaveAlarms.RETRY_PREFIX)) { LeaveAlarms.fire(context, id, isRetry = true); return }

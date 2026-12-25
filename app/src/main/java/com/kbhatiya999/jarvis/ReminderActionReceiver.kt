@@ -68,6 +68,15 @@ class ReminderActionReceiver : BroadcastReceiver() {
         val action = intent.action ?: return
         val app = context.applicationContext
         val notificationId = intent.getIntExtra(ReminderActions.EXTRA_NOTIFICATION_ID, 0)
+        // 145/40.117 "Ring it" approval for an unknown-author memory item scheduled inside quiet hours.
+        if (action == QuietHoursApprovals.ACTION_RING_IT) {
+            val qhItemId = intent.getStringExtra(QuietHoursApprovals.EXTRA_ITEM_ID)?.trim().orEmpty()
+            val qhAtMs = intent.getLongExtra(QuietHoursApprovals.EXTRA_AT_MS, 0L)
+            if (qhItemId.isNotEmpty() && qhAtMs > 0L) {
+                QuietHoursApprovals.approve(app, qhItemId, qhAtMs, notificationId)
+            }
+            return
+        }
         // 145/40.51 Faint-date notice actions (Yes / Wrong date with inline reply, zero model calls).
         if (action == FaintAlarms.ACTION_YES || action == FaintAlarms.ACTION_WRONG_DATE) {
             val faintId = intent.getStringExtra(FaintAlarms.EXTRA_FAINT_ID)?.trim().orEmpty()
