@@ -215,3 +215,5 @@ This section wins over anything above that differs.
 **Order:** batch 1, W62, W64 with W63, W71, W61, W68, W66, W67, W69. W58 when the owner supplies the Google client. W70 waits for the owner.
 
 **Not solved:** asks made only by voice inside Gemini. Not done until a reminder rings on the real phone.
+
+**W71, Advanced (proxy, 2026-12-25):** reads as "do not touch"; the "Advanced" drawer goes. Needed things come as a plain line with one button, only when wrong (reminders blocked "Allow", voice stopped "Fix", "Finish setting up"). Self-check, repair and model choice run by themselves and speak only on failure; they never delete, sign out or cost money without asking. Account under "My memory and password"; languages under Voice; appearance under Looks. Everything technical (first piece, usage, logs, diagnostics, experimental automation) sits in one small "For whoever is fixing this" at the bottom of Help, with "Send a report" that shows its contents, holds no password or keys and sends nothing until tapped. Hidden first, nothing removed.
