@@ -31,7 +31,7 @@ import org.json.JSONObject
  * `noise_scale_w`, and `label`).
  *
  * Streams each generated chunk straight into an `AudioTrack` (`MODE_STREAM`, `USAGE_ASSISTANT` /
- * `CONTENT_TYPE_SPEECH`) with a fixed `0.9f` gain to avoid clipping and 600 ms of silence after a sentence that ends in . ! ? (180 ms
+ * `CONTENT_TYPE_SPEECH`) with a fixed `0.9f` gain to avoid clipping and 250 ms of silence after a sentence that ends in . ! ? (180 ms
  * after a chunk cut mid-sentence). Falls back to [SystemVoice] on any error and keeps the reason in the log
  * and done note.
  */
@@ -44,7 +44,7 @@ object DirectVoice : SpeechBackend {
     private const val DEFAULT_NOISE_SCALE = 0.667f
     private const val DEFAULT_NOISE_SCALE_W = 0.8f
     private const val SENTENCE_PAUSE_MS = 180
-    private const val SENTENCE_END_PAUSE_MS = 600
+    private const val SENTENCE_END_PAUSE_MS = 250
     private val SENTENCE_END_CHARS = setOf('.', '!', '?', '\u2026')
     private const val OUTPUT_GAIN = 0.9f
     private const val FALLBACK_SPEAK_TIMEOUT_MS = 45_000L
