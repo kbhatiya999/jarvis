@@ -183,3 +183,15 @@ As written in 21. It replaces W64's lines when built. Why it is needed: the app'
 - Would not notice W63; hardly W60 or W66 until something goes wrong.
 - Still missing: one button to fix "cannot save until the skill is set up"; what the "hand over" and "from Gemini" items are, in their words; getting back to the password without hunting.
 - Not satisfied until reminders ring on their real phone and they have got the login back on a new one.
+
+## W71: Settings the proxy can use (2026-12-25)
+
+Proxy judged the six Settings pages from their on-screen text (read on the emulator, nothing changed, the pages behind Advanced rows not opened): **not satisfied**.
+
+- Reaching it is luck: nothing on home says Settings.
+- "Five things" is really about eight; "My day" opens "Quiet & voice", six screens long.
+- Repeated: listening mode and its Fix; Voice, Google Home wake, memory, Appearance.
+- Not understood: listening modes, wake wording, voice engine and file names, sync and phone-copy rows, nearly all of Advanced. "Drops what was not seen" reads as deleting their things.
+- "3 of 6 done" is hidden under "Something is not working".
+
+**Done when:** Settings is visible from home; one short page (Quiet, Voice, Reminders, My memory and password, Looks, Help); each thing in one place in plain words; unfinished or broken shown at the top with one "Fix"; technical rows out of sight (moved, not removed); nothing sounds like deleting without saying what and asking first.
