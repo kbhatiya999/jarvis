@@ -217,3 +217,14 @@ This section wins over anything above that differs.
 **Not solved:** asks made only by voice inside Gemini. Not done until a reminder rings on the real phone.
 
 **W71, Advanced (proxy, 2026-12-25):** reads as "do not touch"; the "Advanced" drawer goes. Needed things come as a plain line with one button, only when wrong (reminders blocked "Allow", voice stopped "Fix", "Finish setting up"). Self-check, repair and model choice run by themselves and speak only on failure; they never delete, sign out or cost money without asking. Account under "My memory and password"; languages under Voice; appearance under Looks. Everything technical (first piece, usage, logs, diagnostics, experimental automation) sits in one small "For whoever is fixing this" at the bottom of Help, with "Send a report" that shows its contents, holds no password or keys and sends nothing until tapped. Hidden first, nothing removed.
+
+## Batch 1 trial on the emulator (2026-12-25)
+
+Built and merged (145/40.108-40.113). Typed an ask, went to Gemini in the browser, sent nothing, came back.
+
+Proxy, judging from descriptions:
+- **Satisfied:** the card at the top (it was below the fold first, and they would have missed it); "Will ring: Sun 27 Dec, 5:00 PM (Once)".
+- **Not satisfied:** "Can't tell" lands in the same card and reads as if the reminder failed. It says it can't check, yet offers "Check now". "Keep on phone", "Not now" and "Dismiss" sound the same. The new reminder shows twice and repeats "remind me about". The typed words stay in the box. "3 more" says nothing.
+- **Wanted there:** "Your reminder is set. Not saved to memory yet." with "Set up saving" and "Not now", apart from the reminder card.
+
+Not seen: the reminder ringing, the passed-time card, the signed-out flow.
