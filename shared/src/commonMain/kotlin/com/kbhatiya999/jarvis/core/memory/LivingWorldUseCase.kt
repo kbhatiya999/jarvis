@@ -265,6 +265,8 @@ internal class LivingWorldUseCase(
     fun livingCapture(text: String): Boolean {
         val clean = text.trim()
         if (clean.isEmpty() || !enabled()) return false
+        // 145/40.116 Single capture gate: never write heavy-moment words to tray, outbox, or graph.
+        if (HeavyGate.isBlocked(clean)) return false
         val at = now()
         val target = ChangeTarget(null, "note", clean.take(120))
         if (wall()) {

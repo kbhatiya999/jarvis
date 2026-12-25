@@ -74,9 +74,6 @@ fun ReviewEditDialog(entry: QueueView.ReviewEntry, save: (text: String?, atMs: L
                 if (entry.editText != null) OutlinedTextField(text, { text = it }, label = { Text("Words") })
                 atMs?.let { at ->
                     TextButton(onClick = { pick() }) { Text("When: ${PhoneClock.describe(at)} · change") }
-                    QuietHoursApprovals.pickedTimeNote(context, at)?.let { note ->
-                        Text(note, fontSize = 13.sp)
-                    }
                 }
                 error?.let { Text(it) }
             }

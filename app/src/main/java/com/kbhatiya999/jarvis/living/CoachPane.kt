@@ -301,9 +301,22 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                             .fillMaxWidth()
                             .onPreviewKeyEvent { e ->
                                 if (e.type == KeyEventType.KeyDown && e.key == Key.Enter && e.isCtrlPressed && input.isNotBlank()) {
-                                    vm.sendText(input)
-                                    input = ""
-                                    true
+                                    val said = input
+                                    if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                                            context = context,
+                                            rawWords = said,
+                                            onContinue = { continued ->
+                                                vm.sendText(continued)
+                                                input = ""
+                                            },
+                                        )
+                                    ) {
+                                        true
+                                    } else {
+                                        vm.sendText(said)
+                                        input = ""
+                                        true
+                                    }
                                 } else {
                                     false
                                 }
@@ -311,8 +324,20 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
                     )
                 }
                 LivingButton("Send", primary = !vm.listening && input.isNotBlank()) {
-                    if (input.isNotBlank()) {
-                        vm.sendText(input)
+                    val said = input
+                    if (said.isNotBlank()) {
+                        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                                context = context,
+                                rawWords = said,
+                                onContinue = { continued ->
+                                    vm.sendText(continued)
+                                    input = ""
+                                },
+                            )
+                        ) {
+                            return@LivingButton
+                        }
+                        vm.sendText(said)
                         input = ""
                     }
                 }

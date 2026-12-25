@@ -634,6 +634,18 @@ class LiveSession(
         }
 
         msg.obj("toolCall")?.arr("functionCalls")?.let { calls ->
+            // 145/40.116 Never run any voice tool after a heavy moment was detected in this session.
+            if (suppressCapture) {
+                calls.forEach { c ->
+                    val call = c as? JsonObject ?: return@forEach
+                    val id = call.str("id")
+                    val name = call.str("name")
+                    if (name.isNotEmpty()) {
+                        sendToolResponse(id, name, JsonObject(mapOf("error" to JsonPrimitive("Stopped."))))
+                    }
+                }
+                return
+            }
             calls.forEach { c ->
                 val call = c as? JsonObject ?: return@forEach
                 val id = call.str("id")
@@ -870,6 +882,10 @@ class LiveSession(
             rantMode = false
             closeAudioFile()
             talk.whisper = null
+            // 145/40.116 Preserve earlier completed normal turns while keeping the heavy turn out of capture.
+            if (talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()) {
+                try { onTalkEnded?.invoke(talk) } catch (e: Exception) { JarvisLog.w(TAG, "could not capture earlier turns: ${e.message}") }
+            }
             closed = true
             ready = false
             recording = false

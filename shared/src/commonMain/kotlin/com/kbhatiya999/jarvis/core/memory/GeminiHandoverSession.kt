@@ -125,6 +125,10 @@ class GeminiHandoverSession(
     }
 
     override suspend fun send(session: HandoverSessionRef, turn: HandoverTurn): HandoverTurn {
+        // 145/40.116 Single hand-over gate: never send or store heavy-moment words in a Gemini handover chat.
+        if (HeavyGate.isBlocked(turn.text)) {
+            return turn.copy(state = HandoverState.FAILED, failureReason = "Stopped before sending.")
+        }
         if (paymentMode()) {
             return turn.copy(state = HandoverState.FAILED, failureReason = PAYMENT_MODE_BLOCK)
         }

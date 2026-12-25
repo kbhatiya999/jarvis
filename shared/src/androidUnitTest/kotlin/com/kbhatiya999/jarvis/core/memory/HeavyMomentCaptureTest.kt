@@ -67,4 +67,30 @@ class HeavyMomentCaptureTest {
         assertEquals(now + HeavyMoment.PAUSE_MS, state.limits.quietUntilMs)
         assertTrue(mem.settings.heavyPauseUntilMs > now)
     }
+
+    @Test fun captureTalkStripsHeavyTurnWhilePreservingEarlierNormalTurn() {
+        HeavyGate.clearForTest()
+        val (_, mem, _) = setup()
+        val talk = Talk(1_000_000_000_000L).apply {
+            endTurn(1_000_000_000_000L, "Buy milk tomorrow", "Okay.")
+            endTurn(1_000_000_005_000L, "I can’t go on like this", "")
+        }
+        assertTrue(mem.captureTalk(talk), "Earlier normal turn must still be captured")
+        assertTrue(HeavyGate.isBlocked("I can’t go on like this"))
+        assertFalse(HeavyGate.isBlocked("I can't go on Friday"))
+    }
+
+    @Test fun didntMeanThatBypassAllowsExactWordsThroughSharedGate() = runBlocking {
+        HeavyGate.clearForTest()
+        val (_, mem, _) = setup()
+        val words = "I can't go on"
+        assertTrue(HeavyGate.isBlocked(words))
+        assertFalse(mem.livingCapture(words))
+        HeavyGate.withBypass(words) {
+            assertFalse(HeavyGate.isBlocked(words))
+        }
+        // Allowed once after explicit bypass.
+        assertFalse(HeavyGate.isBlocked(words))
+        HeavyGate.clearForTest()
+    }
 }

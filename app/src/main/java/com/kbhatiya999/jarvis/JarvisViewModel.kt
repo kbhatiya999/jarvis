@@ -113,6 +113,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     /** W22: exact failure lines cleared by [onKeyChanged], so TalkShape does not re-read them from chat history. */
     var clearedFailureTexts by mutableStateOf<Set<String>>(emptySet())
         private set
+    init {
+        HeavyMomentStore.registerContinueHandler { continued -> sendText(continued) }
+    }
+
     /** W20: exact thread id written by the most recent [sendText], so the home card never falls back to "Nothing sent yet." */
     var lastTypedThreadId by mutableStateOf<String?>(null)
         private set
@@ -800,6 +804,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     rawWords = soFar,
                     fromVoice = true,
                     putInDraft = true,
+                    onContinue = { continued -> sendText(continued) },
                 )
                 return
             }

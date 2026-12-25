@@ -135,6 +135,7 @@ private fun StepRow(title: String, detail: String?, warn: Boolean = false, onCli
 @Composable
 private fun CaptureStep(host: LivingHost, hint: String, sweep: Boolean) {
     val look = LocalLook.current
+    val stepContext = androidx.compose.ui.platform.LocalContext.current
     var text by remember { mutableStateOf("") }
     var added by remember { mutableIntStateOf(0) }
     StepScroll {
@@ -144,6 +145,18 @@ private fun CaptureStep(host: LivingHost, hint: String, sweep: Boolean) {
         LivingButtons {
             LivingButton("Add to To sort", tone = LivingTone.GO) {
                 val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
+                if (lines.any { com.kbhatiya999.jarvis.HeavyMomentStore.shouldIntercept(it) }) {
+                    val heavyLine = lines.first { com.kbhatiya999.jarvis.HeavyMomentStore.shouldIntercept(it) }
+                    com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                        context = stepContext,
+                        rawWords = heavyLine,
+                        onContinue = { _ ->
+                            lines.forEach { host.note(host.actions.capture(it)) }
+                            added += lines.size; text = ""
+                        },
+                    )
+                    return@LivingButton
+                }
                 lines.forEach { host.note(host.actions.capture(it)) }
                 added += lines.size; text = ""
             }

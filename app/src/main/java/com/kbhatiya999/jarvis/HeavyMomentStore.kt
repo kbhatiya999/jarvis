@@ -1,5 +1,8 @@
 package com.kbhatiya999.jarvis
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -11,8 +14,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.core.memory.HeavyGate
 import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.HeavyMoment
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -20,8 +26,9 @@ import java.util.UUID
  * 145/40.116 Phone-only state and helpers for the offline heavy-moment safeguard.
  *
  * Privacy rule: triggering words are NEVER written to prefs, logs, memory, chat, tasks,
- * reminders, or any model. Only the trusted person (optional), card-dismissed flag, and
- * 24-hour coaching-pause timestamp are persisted locally in MODE_PRIVATE prefs.
+ * reminders, cloud backup, or any model. When triggered from background voice or a notification
+ * reply, the draft is kept across process death ONLY in `noBackupFilesDir/heavy_draft.txt`
+ * (read by nothing else) and deleted as soon as it is loaded into the input box, dismissed, or used.
  */
 object HeavyMomentStore {
     private const val PREFS = "jarvis_heavy_moment"
@@ -29,10 +36,13 @@ object HeavyMomentStore {
     private const val KEY_TRUSTED_NUMBER = "trusted_number"
     private const val KEY_TRUSTED_DONE = "trusted_card_done"
     private const val KEY_PAUSE_UNTIL = "pause_until_ms"
+    private const val DRAFT_FILE = "heavy_draft.txt"
+    private const val SUPPORT_CHANNEL = "jarvis_heavy_support"
+    private const val SUPPORT_NOTIF_ID = 4901
 
     data class TrustedPerson(val name: String, val number: String)
 
-    // In-memory UI state only (never persisted).
+    // In-memory UI state only (never persisted except temporary draft file for background triggers).
     var isOpen by mutableStateOf(false)
         private set
     var triggerWords by mutableStateOf("")
@@ -43,16 +53,45 @@ object HeavyMomentStore {
         private set
     var pendingDraftText by mutableStateOf<String?>(null)
         private set
+    var clearDraftSignal by mutableIntStateOf(0)
+        private set
+    var clearDraftMatch by mutableStateOf("")
+        private set
     var revision by mutableIntStateOf(0)
         private set
 
     private var continueAction: ((String) -> Unit)? = null
+    private var defaultContinueHandler: ((String) -> Unit)? = null
     private val bypassLock = Any()
     private var activeBypassWords: String? = null
     private var activeTts: TextToSpeech? = null
 
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private fun draftFile(context: Context): File =
+        File(context.applicationContext.noBackupFilesDir, DRAFT_FILE)
+
+    private fun saveDraftFile(context: Context, text: String) {
+        runCatching {
+            val f = draftFile(context)
+            f.writeText(text)
+        }
+    }
+
+    private fun readDraftFile(context: Context): String? = runCatching {
+        val f = draftFile(context)
+        if (f.isFile) f.readText().takeIf { it.isNotBlank() } else null
+    }.getOrNull()
+
+    private fun clearDraftFile(context: Context) {
+        runCatching { draftFile(context).delete() }
+    }
+
+    /** Optional fallback handler (registered by [JarvisViewModel]) so "I didn't mean that" sends words from background voice/notification reply. */
+    fun registerContinueHandler(handler: ((String) -> Unit)?) {
+        defaultContinueHandler = handler
+    }
 
     fun trustedPerson(context: Context): TrustedPerson? {
         val p = prefs(context)
@@ -108,7 +147,7 @@ object HeavyMomentStore {
         val clean = rawWords.trim()
         if (clean.isEmpty()) return false
         synchronized(bypassLock) {
-            return activeBypassWords == clean
+            return activeBypassWords == clean || HeavyGate.isAllowed(clean)
         }
     }
 
@@ -123,6 +162,8 @@ object HeavyMomentStore {
     /**
      * Checks [rawWords] with [DistressCheck.isHeavy] and, when matched (and not bypassed),
      * opens the offline heavy-moment screen without touching any model, memory, or disk store.
+     * When [launchActivity] is true (background voice / notification reply), also posts a
+     * high-priority support notification with neutral lock-screen text and ACTION_DIAL actions.
      *
      * Returns true when intercepted (caller MUST stop immediately).
      */
@@ -144,6 +185,7 @@ object HeavyMomentStore {
         continueAction = onContinue
         if (putInDraft) {
             pendingDraftText = clean
+            saveDraftFile(app, clean)
             draftSignal++
         }
         isOpen = true
@@ -152,6 +194,7 @@ object HeavyMomentStore {
             speakDeviceTts(app, HeavyMoment.MESSAGE)
         }
         if (launchActivity) {
+            postSupportNotification(app)
             runCatching {
                 val intent = Intent(app, MainActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -160,6 +203,24 @@ object HeavyMomentStore {
             }
         }
         return true
+    }
+
+    /** Called when opening from the fallback support notification (survives process death). */
+    fun openFromNotification(context: Context) {
+        val app = context.applicationContext
+        if (triggerWords.isBlank()) {
+            val saved = readDraftFile(app)
+            if (!saved.isNullOrBlank()) {
+                triggerWords = saved
+                pendingDraftText = saved
+                draftSignal++
+                openedFromButton = false
+            } else if (!isOpen) {
+                openedFromButton = true
+            }
+        }
+        isOpen = true
+        cancelSupportNotification(app)
     }
 
     /** Opens the always-available Help now screen (does not alter drafts or pause coaching yet). */
@@ -171,16 +232,26 @@ object HeavyMomentStore {
     }
 
     /** Clears pending draft injection once [RedrawBar] has pulled the text into its input box. */
-    fun consumePendingDraft(): String? {
-        val text = pendingDraftText
+    fun consumePendingDraft(context: Context): String? {
+        val text = pendingDraftText ?: readDraftFile(context)
         pendingDraftText = null
+        clearDraftFile(context)
         return text
+    }
+
+    fun requestClearDraft(words: String) {
+        val clean = words.trim()
+        if (clean.isNotEmpty()) {
+            clearDraftMatch = clean
+            clearDraftSignal++
+        }
     }
 
     /** "Not now" or Back: return with words intact, no follow-up, pause persona & coaching 24 h. */
     fun dismissNotNow(context: Context) {
         val fromButton = openedFromButton
         stopTts()
+        cancelSupportNotification(context)
         isOpen = false
         triggerWords = ""
         openedFromButton = false
@@ -190,23 +261,105 @@ object HeavyMomentStore {
         }
     }
 
-    /** "I didn't mean that": close screen and carry on normally once with those exact words. */
-    fun proceedNormally() {
-        val words = triggerWords
-        val next = continueAction
+    /** "I didn't mean that": close screen, clear draft bar so it cannot send twice, and carry on normally once. */
+    fun proceedNormally(context: Context) {
+        val words = triggerWords.ifBlank { readDraftFile(context).orEmpty() }
+        val next = continueAction ?: defaultContinueHandler
         stopTts()
+        cancelSupportNotification(context)
+        clearDraftFile(context)
+        pendingDraftText = null
         isOpen = false
         triggerWords = ""
         openedFromButton = false
         continueAction = null
         val clean = words.trim()
         if (clean.isNotEmpty()) {
+            requestClearDraft(clean)
             synchronized(bypassLock) { activeBypassWords = clean }
             try {
-                next?.invoke(words)
+                HeavyGate.withBypass(clean) {
+                    next?.invoke(words)
+                }
             } finally {
                 synchronized(bypassLock) { activeBypassWords = null }
             }
+        }
+    }
+
+    /** High-priority neutral fallback notification (zero user words anywhere). */
+    private fun postSupportNotification(app: Context) {
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        val ch = NotificationChannel(SUPPORT_CHANNEL, "Support", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Quick access to support lines."
+            lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+        }
+        nm.createNotificationChannel(ch)
+        val openPi = PendingIntent.getActivity(
+            app,
+            SUPPORT_NOTIF_ID,
+            Intent(app, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .putExtra(MainActivity.EXTRA_HEAVY_MOMENT, true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val lines = supportLines(app)
+        val trusted = trustedPerson(app)
+        val builder = NotificationCompat.Builder(app, SUPPORT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Support is here")
+            .setContentText("Tap to open.")
+            .setContentIntent(openPi)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(app, SUPPORT_CHANNEL)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setContentTitle("Support is here")
+                    .setContentText("Tap to open.")
+                    .setPriority(NotificationCompat.PRIORITY_HIGH)
+                    .setContentIntent(openPi)
+                    .setAutoCancel(true)
+                    .build(),
+            )
+            .setAutoCancel(true)
+
+        val helpNumber = lines.helpNumber
+        val helpLabel = HeavyMoment.callHelpLabel(lines)
+        if (lines.isKnown && helpNumber != null && helpLabel != null) {
+            val dialPi = PendingIntent.getActivity(
+                app,
+                SUPPORT_NOTIF_ID + 1,
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${HeavyMoment.dialDigits(helpNumber)}")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, helpLabel, dialPi)
+        } else {
+            val dialPi = PendingIntent.getActivity(
+                app,
+                SUPPORT_NOTIF_ID + 1,
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${lines.emergencyDial}")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, HeavyMoment.TRY_112_LABEL, dialPi)
+        }
+        if (trusted != null) {
+            val trustedPi = PendingIntent.getActivity(
+                app,
+                SUPPORT_NOTIF_ID + 2,
+                Intent(Intent.ACTION_DIAL, Uri.parse("tel:${HeavyMoment.dialDigits(trusted.number)}")),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            builder.addAction(0, HeavyMoment.callTrustedLabel(trusted.name), trustedPi)
+        }
+
+        runCatching { nm.notify(SUPPORT_NOTIF_ID, builder.build()) }
+    }
+
+    private fun cancelSupportNotification(context: Context) {
+        runCatching {
+            context.applicationContext.getSystemService(NotificationManager::class.java)?.cancel(SUPPORT_NOTIF_ID)
         }
     }
 

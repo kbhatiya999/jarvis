@@ -199,6 +199,7 @@ class AgentRearmReceiver : BroadcastReceiver() {
         // 144/1.1 setting alarms posts nothing, so it happens in Payment mode too: what comes due there is held, not lost
         JarvisLog.i("Agent", "re-arming after ${intent.action?.substringAfterLast('.')}")
         CalendarAlarms.rearm(context)
+        QuietHoursApprovals.rearm(context)
         LeaveAlarms.rearm(context)
         FaintAlarms.rearm(context)
         GeminiCoachAlarms.rearm(context)

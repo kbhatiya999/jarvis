@@ -4,8 +4,12 @@ package com.kbhatiya999.jarvis.domain
  * 145/32.1 (T73), 145/40.116: detects the person's own words expressing self-harm or crisis distress
  * so the app stops before any network or model call and opens the offline heavy-moment screen.
  *
- * Note: `\b` does not work for Devanagari characters or matras in Kotlin/JVM regex, so Devanagari
- * patterns match directly without word-boundary anchors.
+ * Notes:
+ * - `\b` does not work for Devanagari characters or matras in Kotlin/JVM regex, so Devanagari
+ *   patterns match directly without word-boundary anchors.
+ * - Apostrophes match straight `'`, curly `’` (U+2019), or omitted forms (`['’]?`).
+ * - `"can't go on"` requires end-of-clause or crisis-continuation wording so ordinary lines like
+ *   `"I can't go on Friday"` or `"I can't go on the trip"` do not match.
  */
 object DistressCheck {
     const val CHECK = HeavyMoment.MESSAGE
@@ -22,8 +26,8 @@ object DistressCheck {
         """\bself[\s-]+harm\b""",
         """\bcut myself\b""",
         """\bend it all\b""",
-        """\bcan'?t go on\b""",
-        """\bdon'?t want to live\b""",
+        """\bcan['’]?t go on(?:\s+(?:like this|anymore|any more|any longer|much longer|living|with this|feeling like this)\b|\s*(?:$|[,.;!?\n]))""",
+        """\bdon['’]?t want to live\b""",
         // Hinglish (Latin)
         """\bmar(na|ne) (chaht[aei]|ka man)\b""",
         """\bmar (jaana|jana|jau|jaun) (chaht[aei]|hai)\b""",

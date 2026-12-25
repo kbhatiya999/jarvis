@@ -706,9 +706,10 @@ class ActiveModeService : Service() {
             val soFar = userTurnBuf.toString()
             // 145/40.116 Heavy-moment safeguard on live voice transcript (incl. orb): stop immediately, no capture/digest/model.
             if (HeavyMomentStore.shouldIntercept(soFar)) {
+                val hasEarlierTurns = session?.talk?.turns?.any { it.user.isNotBlank() } == true
                 userTurnBuf.setLength(0)
                 session?.closeForHeavyMoment()
-                end(sound = false, reason = "heavy moment", suppressDigest = true)
+                end(sound = false, reason = "heavy moment", suppressDigest = !hasEarlierTurns)
                 HeavyMomentStore.triggerIfHeavy(
                     context = this@ActiveModeService,
                     rawWords = soFar,

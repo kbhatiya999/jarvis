@@ -88,11 +88,26 @@ internal fun RedrawBar(
     val draftSig = com.kbhatiya999.jarvis.HeavyMomentStore.draftSignal
     LaunchedEffect(draftSig) {
         if (draftSig > 0) {
-            val injected = com.kbhatiya999.jarvis.HeavyMomentStore.consumePendingDraft()
+            val injected = com.kbhatiya999.jarvis.HeavyMomentStore.consumePendingDraft(context)
             if (!injected.isNullOrBlank()) {
                 words = injected
                 onDraftChanged(injected)
             }
+        }
+    }
+    LaunchedEffect(Unit) {
+        val pending = com.kbhatiya999.jarvis.HeavyMomentStore.consumePendingDraft(context)
+        if (!pending.isNullOrBlank() && words.isBlank()) {
+            words = pending
+            onDraftChanged(pending)
+        }
+    }
+    val heavyClearSig = com.kbhatiya999.jarvis.HeavyMomentStore.clearDraftSignal
+    LaunchedEffect(heavyClearSig) {
+        val match = com.kbhatiya999.jarvis.HeavyMomentStore.clearDraftMatch
+        if (heavyClearSig > 0 && match.isNotBlank() && words.trim() == match.trim()) {
+            words = ""
+            onDraftChanged("")
         }
     }
     LaunchedEffect(clearSignal) {

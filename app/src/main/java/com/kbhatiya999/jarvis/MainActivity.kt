@@ -123,7 +123,7 @@ class MainActivity : ComponentActivity() {
                         HeavyMomentScreen(
                             openedFromButton = HeavyMomentStore.openedFromButton,
                             onNotNow = { HeavyMomentStore.dismissNotNow(this@MainActivity) },
-                            onDidntMeanThat = { HeavyMomentStore.proceedNormally() },
+                            onDidntMeanThat = { HeavyMomentStore.proceedNormally(this@MainActivity) },
                         )
                     } else when {
                         keyScreen -> KeyScreen(vm) {
@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
         if (intent == null) return
         LeaveAlarms.handleTap(this, intent)
         GeminiCoachAlarms.handleTap(this, intent)
+        if (intent.getBooleanExtra(EXTRA_HEAVY_MOMENT, false)) HeavyMomentStore.openFromNotification(this)
         if (intent.getBooleanExtra(EXTRA_TALK, false)) talkOnResume = true
         if (intent.getBooleanExtra("test_rant", false)) rantOnResume = true
         if (intent.getBooleanExtra("test_attention", false)) {

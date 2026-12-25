@@ -132,6 +132,25 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
 
     override fun notifyPrivate(title: String, text: String) = post(title, text, true)
 
+    /** 145/40.117 Person-set timed reminder: always uses the ringing channel (even inside quiet hours; respects DND). */
+    override fun notifyReminder(title: String, text: String, sensitive: Boolean) {
+        if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
+        val nm = context.getSystemService(NotificationManager::class.java)
+        Notices.ensureRinging(nm)
+        val open = PendingIntent.getActivity(context, 2, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val builder = NotificationCompat.Builder(context, Notices.RINGING)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentIntent(open)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+        LockScreenNotifications.apply(context, builder, Notices.RINGING, sensitive)
+        nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
+    }
+
     private fun post(title: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)

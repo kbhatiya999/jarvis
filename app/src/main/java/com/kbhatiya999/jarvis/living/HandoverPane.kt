@@ -141,10 +141,24 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
                 asked?.let { Text(it, style = LivingType.small, color = look.muted) }
                 // T108, ADR-031: answered right here; the answer goes to Gemini with the next hand-over
                 var answer by remember(q.id) { mutableStateOf("") }
+                val qContext = androidx.compose.ui.platform.LocalContext.current
                 LivingField(answer, { answer = it }, "Say it in a few words")
                 LivingButtons {
                     if (answer.isNotBlank()) LivingButton("Keep my answer", primary = true) {
-                        val outcome = host.actions.capture("Answer to \"${q.title}\": ${answer.trim()}")
+                        val trimmedAns = answer.trim()
+                        if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                                context = qContext,
+                                rawWords = trimmedAns,
+                                onContinue = { continued ->
+                                    val outcome = host.actions.capture("Answer to \"${q.title}\": ${continued.trim()}")
+                                    host.note(outcome)
+                                    if (outcome != Outcome.NOT_SAVED) { asked = "Kept. It goes to Gemini with the next hand-over."; answer = ""; skipped++ }
+                                },
+                            )
+                        ) {
+                            return@LivingButton
+                        }
+                        val outcome = host.actions.capture("Answer to \"${q.title}\": $trimmedAns")
                         host.note(outcome)
                         if (outcome != Outcome.NOT_SAVED) { asked = "Kept. It goes to Gemini with the next hand-over."; answer = ""; skipped++ }
                     }
@@ -434,7 +448,9 @@ private fun SyncCards(vm: JarvisViewModel, more: Boolean) {
             val ref = sessionRef
             val text = replyDraft.trim()
             if (ref != null && text.isNotEmpty() && !sessionBusy) {
-                if (settings.paymentMode) {
+                if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(context, text)) {
+                    // Words stay in replyDraft; screen opens.
+                } else if (settings.paymentMode) {
                     sessionError = GeminiHandoverSession.PAYMENT_MODE_BLOCK
                 } else {
                     sessionBusy = true

@@ -161,10 +161,10 @@ internal class CaptureUseCase(
         val text = request.trim()
         if (text.isEmpty()) return Answer.UseVoice("empty request")
         // 145/40.116 Heavy-moment safeguard: stop before any model, memory, chat, task, reminder, or remark call.
-        if (!bypassHeavy && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text)) {
+        if (bypassHeavy) HeavyGate.allowAfterDidntMeanThat(text)
+        if (HeavyGate.isBlocked(text)) {
             return Answer.Replied("", wrote = false)
         }
-        if (bypassHeavy) allowedHeavy.add(text)
         PersonaPluginRegistry.matchSwitchCommand(text, settings.personaPluginPacks())?.let { matched ->
             settings.activePersonaPluginId = matched.id
             onPersonaPluginChanged()?.invoke(matched)
@@ -326,7 +326,7 @@ internal class CaptureUseCase(
      */
     suspend fun capture(text: String, source: Source, idWhenQueued: Boolean = false, verbatim: Boolean = false): String? {
         if (source == Source.WAKE || !isGraphReady()) return null
-        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(text) && text.trim() !in allowedHeavy) return null
+        if (HeavyGate.isBlocked(text)) return null
         // 16/3.3: behind the wall the user's words reach memory only through a Capture (the talk's, or the chat's).
         if (wall()) return null
         val words = if (source == Source.VOICE && !verbatim) recentUserWords() ?: text else text
@@ -348,20 +348,25 @@ internal class CaptureUseCase(
      * 16/3.1: a talk ended: it goes into the inbox as one `:Capture` ([Inbox]), straight to the graph or into the queue when the graph cannot be
      * reached. A talk where the user said nothing is not captured. Not when the memory feature is off or the graph is not set up.
      */
-    private val allowedHeavy = mutableSetOf<String>()
-
     fun captureTalk(talk: Talk, isTypedThread: Boolean = false): Boolean {
         if (!enabled() || !isGraphReady()) return false
         if (talk.rantDispatched) return true
-        // 145/40.116 Never capture or forward a talk containing un-bypassed heavy-moment words.
-        val hasHeavy = talk.turns.any { t ->
-            val u = t.user.trim()
-            u.isNotEmpty() && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(u) && u !in allowedHeavy
-        } || talk.rantSegments.any { seg ->
-            val u = seg.text.trim()
-            u.isNotEmpty() && com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(u) && u !in allowedHeavy
+        // 145/40.116 Strip only un-bypassed heavy-moment turns/segments so earlier normal turns are preserved.
+        val hasBlockedTurn = talk.turns.any { t -> HeavyGate.isBlocked(t.user) } ||
+            talk.rantSegments.any { seg -> HeavyGate.isBlocked(seg.text) }
+        val filteredTalk = if (!hasBlockedTurn) talk else Talk(talk.startedAt).also { clean ->
+            clean.where = talk.where
+            clean.captureId = talk.captureId
+            clean.names = talk.names
+            clean.notes = talk.notes
+            clean.heardSeconds = talk.heardSeconds
+            for (t in talk.turns) {
+                if (!HeavyGate.isBlocked(t.user)) clean.endTurn(t.at, t.user, t.jarvis)
+            }
+            for (seg in talk.rantSegments) {
+                if (!HeavyGate.isBlocked(seg.text)) clean.recordRantSegment(seg.atMs, seg.text)
+            }
         }
-        if (hasHeavy) return false
         if (LockMediaGuard.shouldSuppressCapture(talk)) {
             JarvisLog.i("Memory", "lock-screen media capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
@@ -370,28 +375,28 @@ internal class CaptureUseCase(
             JarvisLog.i("Memory", "filler capture suppressed (${talk.id}, ${talk.turns.size} turn(s))")
             return false
         }
-        val said = talk.turns.any { it.user.isNotBlank() } || talk.rantSegments.isNotEmpty()
-        if (!said && !talk.rantUsed && !talk.rantActive && talk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5 + T11: heard speech with no transcript is still captured
+        val said = filteredTalk.turns.any { it.user.isNotBlank() } || filteredTalk.rantSegments.isNotEmpty()
+        if (!said && !filteredTalk.rantUsed && !filteredTalk.rantActive && filteredTalk.heardSeconds < SpeechHold.HEARD_KEEP_SECONDS) return false // 16/2.5 + T11: heard speech with no transcript is still captured
         val endedAt = now()
         scope().launch {
             // 16/4.3: behind the wall the mind's notes and list catch up with the end of the talk first, so the Capture has them.
             // 145/30.1 a talk that only asked questions is kept without a model call after it
-            val onlyAsked = CaptureHygiene.isReadOnlyGeneralQa(talk) && talk.captureId == null
-            if (wall() && said && !onlyAsked) { followTalkNow(talk, true); sweepTalk(talk) }
+            val onlyAsked = CaptureHygiene.isReadOnlyGeneralQa(filteredTalk) && filteredTalk.captureId == null
+            if (wall() && said && !onlyAsked) { followTalkNow(filteredTalk, true); sweepTalk(filteredTalk) }
             // 139/1.1: O2 shadow record — validate talk.proposals without applying anything or touching :Capture.
-            shadowRecord?.invoke(talk, endedAt)
-            val c = Inbox.of(talk, endedAt) ?: return@launch
+            shadowRecord?.invoke(filteredTalk, endedAt)
+            val c = Inbox.of(filteredTalk, endedAt) ?: return@launch
             // T62: keep the person's own lines in the append-only phone talk log and database copy (outside 30-day chat pruning).
-            recordRemarks?.invoke(talk, endedAt, c.id)
+            recordRemarks?.invoke(filteredTalk, endedAt, c.id)
             if (!said) {
                 // T11: offline / untranscribed speech is captured into the inbox queue, recorded as unread, and surfaced in In-Tray.
                 val added = captures.add(c)
-                JarvisLog.i("Memory", "unread talk kept (${talk.heardSeconds} s heard, audio=${c.audio != null}): ${added.name.lowercase()}")
-                onUnreadTalk?.invoke(c, talk)
+                JarvisLog.i("Memory", "unread talk kept (${filteredTalk.heardSeconds} s heard, audio=${c.audio != null}): ${added.name.lowercase()}")
+                onUnreadTalk?.invoke(c, filteredTalk)
                 return@launch
             }
             // 140/1.1 + 143/1.1: O3 outbox review — commit PROPOSED entries before writing Capture as 'review' so a killed process cannot lose the talk.
-            val heldEntries = if (wall()) planReviewHold?.invoke(c.id, talk, endedAt, isTypedThread) else null
+            val heldEntries = if (wall()) planReviewHold?.invoke(c.id, filteredTalk, endedAt, isTypedThread) else null
             if (!heldEntries.isNullOrEmpty()) {
                 commitReviewHold?.invoke(heldEntries)
                 val added = captures.add(c, Inbox.REVIEW)
@@ -399,10 +404,10 @@ internal class CaptureUseCase(
                 return@launch
             }
             val added = captures.add(c)
-            JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${talk.turns.size} turns): ${added.name.lowercase()}")
+            JarvisLog.i("Memory", "talk captured into the inbox (${c.transcript.length} characters, ${filteredTalk.turns.size} turns): ${added.name.lowercase()}")
             // 16/6.3: a talk with a question for Gemini goes there now, with its notes; otherwise it waits as "N changes ready" (16/6.2).
-            if (wall() && talk.forGemini.isNotEmpty()) handOffTalk(c, talk)
-            else if (wall() && !CaptureHygiene.isChatter(talk)) changesReady(ChangesReady.of(c, Questions.mark(talk.proposals), endedAt))
+            if (wall() && filteredTalk.forGemini.isNotEmpty()) handOffTalk(c, filteredTalk)
+            else if (wall() && !CaptureHygiene.isChatter(filteredTalk)) changesReady(ChangesReady.of(c, Questions.mark(filteredTalk.proposals), endedAt))
         }
         return true
     }
@@ -450,7 +455,7 @@ internal class CaptureUseCase(
         val said = words.trim()
         // 16/3.3: the talk's Capture keeps the words of a cut turn (16/3.1).
         if (said.isEmpty() || !enabled() || wall()) return
-        if (com.kbhatiya999.jarvis.domain.DistressCheck.isHeavy(said) && said !in allowedHeavy) return
+        if (HeavyGate.isBlocked(said)) return
         launchScope().launch {
             try {
                 capture(said, Source.VOICE, verbatim = true)

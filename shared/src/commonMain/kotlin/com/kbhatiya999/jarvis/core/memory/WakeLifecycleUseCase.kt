@@ -94,6 +94,7 @@ internal class WakeLifecycleUseCase(
     private val handOffHost: () -> HandOffHost?,
     private val proactiveHost: () -> ProactiveHost?,
     private val notify: (title: String, text: String) -> Unit,
+    private val notifyReminder: (title: String, text: String, sensitive: Boolean) -> Unit = { t, x, _ -> notify(t, x) },
     private val eveningLookBack: () -> Boolean,
     private val privateAloud: () -> String,
     private val ifCannotSpeak: () -> String,
@@ -802,10 +803,9 @@ internal class WakeLifecycleUseCase(
                 ActiveMode.CANNOT_DROP -> {}
                 else -> {
                     chats.note(Message.JARVIS, o.fallbackText)
-                    proactiveHost()?.let { host ->
-                        val shown = o.notifyText ?: o.fallbackText
-                        if (o.sensitive) host.offerPrivateTalk(o.fallbackText, shown, null) else host.offerTalk(o.fallbackText, shown)
-                    } ?: notify(o.fallbackTitle, o.notifyText ?: o.fallbackText)
+                    val shown = o.notifyText ?: o.fallbackText
+                    // 145/40.116 + 145/40.117 Never route a person-set timed reminder through proactiveHost (24 h heavy pause / quiet hours).
+                    notifyReminder(o.fallbackTitle, shown, o.sensitive)
                 }
             }
             JarvisLog.i("Wake", "timed reminder interrupted by audio focus: reverted SAID and fell back (${ifCannotSpeak()})")

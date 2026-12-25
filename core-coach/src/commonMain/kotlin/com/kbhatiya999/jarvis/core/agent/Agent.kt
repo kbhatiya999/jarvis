@@ -159,8 +159,13 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                     journal("${trigger.key}: couldn't speak, offered as a notification (${outcome.why})")
                 } else {
                     // Active mode off, a call, Do Not Disturb...: the reminder still reaches the user.
-                    if (outcome.sensitive) platform.notifyPrivate(outcome.fallbackTitle, outcome.fallbackText)
-                    else platform.notify(outcome.fallbackTitle, outcome.fallbackText)
+                    if (outcome.source == TimedReminders.SOURCE) {
+                        platform.notifyReminder(outcome.fallbackTitle, outcome.fallbackText, outcome.sensitive)
+                    } else if (outcome.sensitive) {
+                        platform.notifyPrivate(outcome.fallbackTitle, outcome.fallbackText)
+                    } else {
+                        platform.notify(outcome.fallbackTitle, outcome.fallbackText)
+                    }
                     journal("${trigger.key}: couldn't speak, notified instead (${outcome.why})")
                     onDecision?.invoke("Couldn't speak (call, Do Not Disturb or active mode off), so sent a notification: ${outcome.fallbackText}")
                     if (outcome.proactive) onProactiveDelivered?.invoke(outcome)

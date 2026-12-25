@@ -96,16 +96,6 @@ object FaintAlarms {
             }
             // Still arm the OS alarm even if notifications/channel are currently off so it rings once re-enabled.
             val armRes = armOne(app, alarms, alarmId, at)
-            // 145/40.117 Unknown-author dated items inside quiet hours ask silently earlier in the day.
-            if (VoiceSnapshot.isQuietHourAt(app, at)) {
-                QuietHoursApprovals.scheduleOrWarnNow(
-                    context = app,
-                    itemId = PREFIX + item.id,
-                    atMs = at,
-                    title = item.words,
-                    isPrivate = item.keepHere || PrivacyPolicy.isSensitive(null, item.words),
-                )
-            }
             errors[item.id] = when {
                 notifOff -> "Notifications are off — alarm armed but cannot alert"
                 channelOff -> "Reminder channel is muted — alarm armed but cannot alert"
@@ -133,15 +123,8 @@ object FaintAlarms {
         if (!active) return
 
         val nm = app.getSystemService(NotificationManager::class.java) ?: return
-        // 145/40.117 Inside quiet hours, faint items stay silent unless the person tapped "Ring it".
-        val itemAtMs = item.dateMs ?: 0L
-        val quietApproved = itemAtMs > 0L && QuietHoursApprovals.isApproved(app, PREFIX + item.id, itemAtMs)
-        val quietSilentOnly = com.kbhatiya999.jarvis.domain.QuietHoursRule.memoryAlarmDelivery(
-            inQuietHours = VoiceSnapshot.isQuietHourAt(app, System.currentTimeMillis()),
-            approved = quietApproved,
-        ) == com.kbhatiya999.jarvis.domain.QuietHoursRule.MemoryAlarmDelivery.SILENT_ONLY
-        val targetChannel = if (quietSilentOnly) Notices.QUIET else CHANNEL
-        if (quietSilentOnly) Notices.ensureQuiet(nm) else ensureChannel(nm)
+        // 145/40.117 Typed dates are the person's own words, so they always ring normally.
+        ensureChannel(nm)
 
         val isConfirmed = item.state == Faint.State.YES
         val notifId = alarmId.hashCode()
@@ -162,23 +145,16 @@ object FaintAlarms {
         val yesAction = if (!isConfirmed) buildYesAction(app, item.id, notifId) else null
         val wrongDateAction = buildWrongDateAction(app, item.id, notifId)
 
-        val builder = NotificationCompat.Builder(app, targetChannel)
+        val builder = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(item.words)
             .setContentText(body)
             .setContentIntent(openIntent)
-            .setPriority(if (quietSilentOnly) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
+            .setVibrate(longArrayOf(0, 250, 120, 250))
             .setAutoCancel(true)
-            .apply {
-                if (quietSilentOnly) {
-                    setSound(null)
-                    setVibrate(null)
-                } else {
-                    setCategory(NotificationCompat.CATEGORY_ALARM)
-                    setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION))
-                    setVibrate(longArrayOf(0, 250, 120, 250))
-                }
-            }
 
         val ordinaryLockedTitle = when {
             overdue && isConfirmed -> "Overdue reminder"
@@ -202,13 +178,13 @@ object FaintAlarms {
             if (!preview.sensitive && yesAction != null) add(yesAction)
             add(wrongDateAction)
         }
-        val publicVersion = NotificationCompat.Builder(app, targetChannel)
+        val publicVersion = NotificationCompat.Builder(app, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(lockedTitle)
             .setContentText("Unlock to view or fix date")
             .setSubText(if (preview.sensitive) "Important" else null)
-            .setPriority(if (quietSilentOnly) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
-            .apply { if (!quietSilentOnly) setCategory(NotificationCompat.CATEGORY_ALARM) }
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setContentIntent(openIntent)
             .setAutoCancel(true)
             .apply { lockedActions.forEach { addAction(it) } }

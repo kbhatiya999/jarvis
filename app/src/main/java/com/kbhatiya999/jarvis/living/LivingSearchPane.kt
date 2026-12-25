@@ -137,9 +137,22 @@ fun LivingSearchPane(host: LivingHost, modifier: Modifier = Modifier) {
                         modifier = Modifier.padding(top = 8.dp),
                     )
                 }
+                val searchContext = androidx.compose.ui.platform.LocalContext.current
                 LivingButtons {
                     if (capturedQuery != trimmed) {
                         LivingButton("Capture") {
+                            if (com.kbhatiya999.jarvis.HeavyMomentStore.triggerIfHeavy(
+                                    context = searchContext,
+                                    rawWords = trimmed,
+                                    onContinue = { continued ->
+                                        host.note(host.actions.capture(continued))
+                                        capturedQuery = continued
+                                        focusManager.clearFocus()
+                                    },
+                                )
+                            ) {
+                                return@LivingButton
+                            }
                             host.note(host.actions.capture(trimmed))
                             capturedQuery = trimmed
                             focusManager.clearFocus()

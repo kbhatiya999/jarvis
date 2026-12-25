@@ -117,6 +117,41 @@ object QuietHoursApprovals {
         }
     }
 
+    /** After reboot, app update, or clock/zone change, reschedule pending silent prompts. */
+    fun rearm(context: Context) {
+        val app = context.applicationContext
+        val p = prefs(app)
+        val now = System.currentTimeMillis()
+        val edit = p.edit()
+        for ((prefKey, value) in p.all) {
+            if (!prefKey.startsWith(PAYLOAD_PREFIX)) continue
+            val key = prefKey.removePrefix(PAYLOAD_PREFIX)
+            val raw = value as? String ?: continue
+            val parts = raw.split('\n', limit = 4)
+            if (parts.size < 3) { edit.remove(prefKey); continue }
+            val atMs = parts[0].toLongOrNull() ?: run { edit.remove(prefKey); continue }
+            val itemId = parts[1]
+            val title = parts[2]
+            val isPrivate = if (parts.size >= 4) parts[3] != "0" else true
+            if (atMs <= now) {
+                edit.remove(prefKey)
+                edit.remove(APPROVED_PREFIX + key)
+                edit.remove(WARNED_PREFIX + key)
+                continue
+            }
+            if (isApproved(app, itemId, atMs) || hasWarned(app, itemId, atMs)) continue
+            if (!VoiceSnapshot.isQuietHourAt(app, atMs)) continue
+            val warnAt = earlierWarnTimeMs(app, now, atMs)
+            if (QuietHoursRule.shouldWarnNow(now, atMs, warnAt, alreadyWarned = false, alreadyApproved = false)) {
+                postWarn(app, key, itemId, atMs, title, isPrivate)
+            } else {
+                runCatching { AlarmScheduler(app).schedule(PREFIX_WARN + key, warnAt, "") }
+                    .onFailure { JarvisLog.w("QuietHours", "failed rearming warn for $itemId", it) }
+            }
+        }
+        edit.apply()
+    }
+
     /** Alarm callback when the earlier-in-the-day prompt time arrives. */
     fun fireWarn(context: Context, alarmId: String) {
         val app = context.applicationContext
