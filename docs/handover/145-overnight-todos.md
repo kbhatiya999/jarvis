@@ -1126,3 +1126,45 @@ On the emulator the card was below the fold and only its title showed; the proxy
 - **Removed forced re-enable (`shared/.../MemorySettings.kt`):** Deleted `if (store.get("proactive") == "false") store.set("proactive", "true")` from `dropRemovedChoicesOnce()`. Added `proactive_reset_card_done` set to `"1"` when the fixed `dropRemovedChoicesOnce()` runs so installs that never ran the old reset never see the card.
 - **One-time notice (`MemorySettings.showProactiveResetCard` / `answerProactiveResetCard`, `app/.../living/CoachHomePane.kt`):** Shown once only to existing installs (`MergedChoices.existingInstall(store)`) where `removed_choices_reset == "1"`, `proactive_reset_card_done != "1"`, and `proactive` is currently `true` (suppressed in Payment mode, locked screen, active talk, distress, or heavy-moment pause): `"Jarvis can speak on its own. An earlier update may have switched this back on."` with primary **Turn off** (sets `proactive = false` and calls `shell.planNextWake()`) and secondary **Keep on**.
 - **Tests (written, not run):** `shared/.../ProactiveStaysOffTest.kt`. Not compiled or tested (worktree). `ios/` untouched.
+
+### 145/40.120 Skill text reads active-project cap and repeat list from HardRules
+
+Step 2 of [25-one-rulebook.md](../design-v2/25-one-rulebook.md). No version bump; no skill text change.
+
+- **`core-coach/.../SkillParts.kt`:** Imported `com.kbhatiya999.jarvis.domain.HardRules` (already in `:domain` `commonMain`, iOS-safe; `:core-coach` already depends on `api(project(":domain"))`) and added private helpers `REPEAT_PIPE`, `REPEAT_LIST_SPACED` (`Contract.cypherList(HardRules.REPEAT_VALUES)`), and `REPEAT_LIST_COMPACT`.
+  - Replaced all 5 active-project-cap literals (`8`) in `SHAPE_FILE_PROJECT`, `CHARTER_CLEANSE` (x2), `ASK_AUDIT`, and `Q_AUDIT` with `${HardRules.ACTIVE_PROJECT_CAP}`.
+  - Replaced all 6 repeat-list literals in `GRAPH_WANT`, `SHAPE_REPEAT`, `SHAPE_RESULT` (x2 compact), `SHAPE_APPLY_RESULT` (x2 compact), and `CHARTER_KINDS` with `$REPEAT_PIPE`, `$REPEAT_LIST_SPACED`, or `$REPEAT_LIST_COMPACT` to preserve exact spacing byte-for-byte.
+  - Left `CASE w.repeat WHEN ...` duration branches, `repeat_times (up to 8)` (`MAX_REPEAT_TIMES`), and `GeminiSkill.kt` untouched.
+- **Test (`shared/src/androidUnitTest/.../SkillTextHashTest.kt`):** Asserts the exact pre-change literal substrings (and compact-list counts) for all 11 replaced sites across the 9 `SkillParts` entries. Removed the comparison against the archived v26 `gemini-skill.md` and digest printing. **What it proves:** those 9 parts still render the exact cap (`8`) and repeat-list strings expected before this step. **What it does not prove:** whole-skill SHA-256 byte-identity (no v28 baseline exists in the repo, and tests were not run).
+- **Not compiled, not tested** (no builds, gradle, tilt, adb, or tests run per owner instruction). `ios/` untouched.
+
+### 145/40.121 One source in :domain for crisis and consent wording (app side, A16)
+
+- **Scope:** Step 4 of `docs/design-v2/25-one-rulebook.md` (app side only; `SkillParts.kt` output unchanged; zero visible, spoken, or prompt text reworded).
+- **Moved to `:domain` (pure `commonMain`, zero dependencies):**
+  - `domain/.../HeavyMoment.kt`: added support notification channel/title/body (`SUPPORT_CHANNEL_NAME`, `SUPPORT_CHANNEL_DESCRIPTION`, `SUPPORT_NOTIFICATION_TITLE`, `SUPPORT_NOTIFICATION_BODY`), Help/Settings row copy (`HELP_NOW_SUMMARY_HELP_SCREEN`, `HELP_NOW_SUMMARY_SETTINGS_SCREEN`, `TRUSTED_PERSON_TITLE`, `TRUSTED_PERSON_EMPTY_SUMMARY`, `trustedPersonSummary`, `TRUSTED_PERSON_REMOVE_TITLE`, `TRUSTED_PERSON_REMOVE_SUMMARY`), app voice prompt rule (`PROMPT_HEAVY_LINES_RULE`), and heavy-topic ask-first wording (`HEAVY_ASK_FALLBACK_TITLE`, `HEAVY_ASK_PRIVATE_MATTER`, `heavyAskQuestion`, `HEAVY_ASK_VOICE_RULE`).
+  - `domain/.../PrivacyPolicy.kt`: added `VOICE_TO_TEXT_NOTICE_SHORT` (formerly `HEARING_TRUTH` in `CoachBox.kt`) alongside `VOICE_TO_TEXT_NOTICE`, plus third-party private-notes switch wording (`allowPrivateTitle`, `ALLOW_PRIVATE_ON_SUMMARY`, `ALLOW_PRIVATE_OFF_SUMMARY`).
+  - `domain/.../QuietHoursRule.kt`: added `askPromptBody(whenText)`.
+  - `domain/.../ConsentWording.kt` (new): one-time speak-up reset card (`SPEAK_UP_RESET_MESSAGE`, `SPEAK_UP_TURN_OFF_LABEL`, `SPEAK_UP_KEEP_ON_LABEL`) and hand-over consent prompt/tool rules (`HANDOVER_CONSENT_GENERAL_CONTEXT`, `HANDOVER_CONSENT_ATTENTION_RULE`, `HANDOVER_CONSENT_TOOL_DESCRIPTION`, `HANDOVER_CONSENT_TOOL_PARAM`).
+- **Callers updated (byte-identical output):** `app/.../HeavyMomentStore.kt`, `HelpScreen.kt`, `SettingsScreen.kt`, `ModelsScreen.kt`, `QuietHoursApprovals.kt`, `living/CoachBox.kt` (removed `HEARING_TRUTH`), `living/CoachHomePane.kt`, `core-coach/.../Prompts.kt`, `core-coach/.../memory/HeavyAsk.kt`, `shared/.../Tools.kt`.
+- **Differing copies kept verbatim side by side (not reworded):**
+  1. `HeavyMoment.HELP_NOW_SUMMARY_HELP_SCREEN` (`"Call a 24/7 help line..."`) vs `HELP_NOW_SUMMARY_SETTINGS_SCREEN` (`"24/7 help line..."`).
+  2. `HeavyMoment.MESSAGE` (offline screen/TTS) vs `PROMPT_HEAVY_LINES_RULE` (voice prompt asks once if they are all right; no help-line sentence).
+  3. `PrivacyPolicy.VOICE_TO_TEXT_NOTICE` (`PrivacyScreen`) vs `VOICE_TO_TEXT_NOTICE_SHORT` (`CoachBox`, `SetupRepairScreen`).
+  4. Four differing `hand_to_gemini` consent phrasings across `Prompts.kt` and `Tools.kt`.
+- **Left for later:** Gemini's skill text still has no crisis wording (needs a new skill version, paste, and owner's yes). `wellbeing` check of the words not run here.
+- **Not compiled or tested** (owner asked for no tests/builds/gradle/tilt/adb in this run). `ios/` untouched; `domain`/`core-coach`/`shared` changes are pure `commonMain`.
+
+### 145/40.119 Shared stalled-project rule cases (25-one-rulebook step 1)
+
+- **New test-only module (`:rules-check`):** `rules-check/build.gradle.kts` (added to `settings.gradle.kts`; `com.android.library` + `org.jetbrains.kotlin.android` so it can depend on KMP Android variants of `:core-coach` and `:domain` without touching existing modules, zero `src/main` sources, never depended on by `:app`, `:shared` or `ios/`, excluded from `tilt:test` and `tilt:ios-kmp`). Uses `org.neo4j:neo4j:5.26.4` (Community Edition, GPLv3, Java 17 compatible) as `testImplementation` only for a throwaway local embedded DB in a temp directory deleted after each run.
+- **Cases table (`rules-check/src/test/kotlin/com/kbhatiya999/jarvis/rulescheck/StalledProjectCasesTest.kt`):** 21 invented projects (zero personal data) checked directly against `StalledProjects.isStalled`, `ContractCheck.PROJECT_NO_TASK` (`idCypher`), `Catalogue.QUERY` (`next_actions`), and `SkillParts.Q_AUDIT` (`stalled_projects`). Prints every case and copy; fails on any new mismatch or any stale `knownDiff`.
+- **Known diffs listed explicitly:** `Q_AUDIT` ignores paused children, `project.waiting_on`, upcoming appointments, and archived children, and excludes `visibility = 'vault'`; `ContractCheck.PROJECT_NO_TASK` matches `Appointment-[:IN]` only (not `[:SERVES]`); `Catalogue.QUERY` `next_actions` counts child `Task`/`Routine` only, does not exclude archived children, and omits `visibility = 'vault'` (while returning `0` for `archived_project` and `paused_project`).
+- **Task chain:** `mise run tilt:rules-check` → `scripts/tilt-run.sh rules-check` → Tilt resource `rules-check` (`verify` tab, standalone, excluded from `00-run-verify`) → hidden mise task `rules-check` → `scripts/rules-check.sh`. Never invokes `fnox`/`scripts/run.sh`; strips `JARVIS_EVAL_NEO4J_*` and `NEO4J_*` env vars in the script, Gradle test options, and a test guard.
+- **Never compiled or run.** Not tested, built, or run against Gradle, Tilt, or Neo4j; dependency resolution, embedded Neo4j startup on Java 17, Cypher execution against 5.26.4, and `:rules-check:lintRelease` with no `src/main` sources are unverified. `ios/` untouched.
+
+### 145/40.122 A compile-only check
+
+`mise run tilt:compile` compiles the app's Kotlin (debug, no signing, shrinking, lint or APK) with a warm Gradle daemon.
+`mise run tilt:compile-tests` also compiles every module's unit-test sources. It runs no tests. `tilt:build` is still the only build that
+makes an APK, and the gate before a merge. Wiring: hidden `compile` task, `scripts/compile.sh`, Tilt resources `compile` and `compile-tests`.

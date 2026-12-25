@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.HeavyMoment
+
 /**
  * 40/4.3 A heavy topic asks first. An item that takes several talks or is emotionally heavy (a big decision, a long evaluation) carries `heavy: true` in the graph, written only by the skill: the phone never
  * guesses it from the words, the title or how often it was ignored ([isHeavy] reads the marks the working set holds, nothing else).
@@ -11,12 +13,10 @@ package com.kbhatiya999.jarvis.core.memory
  */
 object HeavyAsk {
     /** The one thing said first, in the person's words. [title] is the item's own title; a private item that may not be read aloud is "that private matter". */
-    fun question(title: String, readable: Boolean = true): String = "Is today a good day to talk about ${if (readable) title.trim().ifEmpty { "something heavy" } else "that private matter"}?"
+    fun question(title: String, readable: Boolean = true): String = HeavyMoment.heavyAskQuestion(title, readable)
 
     /** The voice's rule for a talk that opens with [question]: wait for the answer, then follow it. Added to the wake talk's instructions only for a heavy item. */
-    const val VOICE_RULE =
-        "THIS IS A HEAVY SUBJECT: ask only that one question and stop. If they say yes, call consult_mind with their words (kind note) and then talk about it with what it says, gently. " +
-            "If they say no, not today or later, say a few kind words, pass it to consult_mind, then call end_conversation with reason not_now. Do not start the subject unless they say yes."
+    const val VOICE_RULE = HeavyMoment.HEAVY_ASK_VOICE_RULE
 
     /** True when the graph marked [id] heavy (the working set's `heavy_ids`). Never a guess. */
     fun isHeavy(id: String, heavyIds: Set<String>) = id in heavyIds

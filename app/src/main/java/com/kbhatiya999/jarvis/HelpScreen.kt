@@ -36,19 +36,19 @@ fun HelpScreen(vm: JarvisViewModel) {
         Group("Support") {
             PrefRow(
                 HeavyMoment.HELP_NOW_LABEL,
-                "Call a 24/7 help line, emergency, or your trusted person",
+                HeavyMoment.HELP_NOW_SUMMARY_HELP_SCREEN,
                 onClick = { HeavyMomentStore.openHelpNow() },
             )
             PrefRow(
-                "Trusted person",
-                trusted?.let { "${it.name} (${it.number}) · tap to change" } ?: "Choose someone to call on a hard day",
+                HeavyMoment.TRUSTED_PERSON_TITLE,
+                trusted?.let { HeavyMoment.trustedPersonSummary(it.name, it.number) } ?: HeavyMoment.TRUSTED_PERSON_EMPTY_SUMMARY,
                 onClick = { runCatching { phonePicker.launch(HeavyMomentStore.pickTrustedPhoneIntent()) } },
                 last = trusted == null,
             )
             if (trusted != null) {
                 PrefRow(
-                    "Remove trusted person",
-                    "Stored on this phone only",
+                    HeavyMoment.TRUSTED_PERSON_REMOVE_TITLE,
+                    HeavyMoment.TRUSTED_PERSON_REMOVE_SUMMARY,
                     onClick = { HeavyMomentStore.clearTrustedPerson(context) },
                     last = true,
                 )

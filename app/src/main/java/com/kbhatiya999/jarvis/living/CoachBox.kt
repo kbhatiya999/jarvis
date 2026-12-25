@@ -26,15 +26,13 @@ import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.Message
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.observe
 
 /**
  * T78c, T91 The one box: say or type, to add something, ask what you said or talk to the coach. The last answer and what was saved stand above it, with a way to take it back;
  * tapping them opens the whole conversation.
  */
-/** T87/T60 What happens to what Jarvis hears, the same words wherever it is told. */
-internal const val HEARING_TRUTH = "Your voice goes to Google to become text. Other companies' models get none of your words unless you allow it; background check-ins may send them a short summary."
-
 @Composable
 internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
@@ -60,7 +58,7 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
     LaunchedEffect(Unit) { told.edit().putBoolean("told_hearing", true).apply() } // shown this once only
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tellHearing) LivingCard {
-            Text(HEARING_TRUTH, style = LivingType.small, color = look.text)
+            Text(PrivacyPolicy.VOICE_TO_TEXT_NOTICE_SHORT, style = LivingType.small, color = look.text)
             LivingButtons { LivingButton("Got it") { tellHearing = false } }
         }
         if (sentAfter >= 0 && (reply != null || saved != null || vm.asking)) LivingCard {
