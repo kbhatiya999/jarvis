@@ -1007,3 +1007,9 @@ After the second review: repeat taps compare the full kept words (not the first 
   - Recovery **Save a copy** button shown after `saveFileFailed` keeps the original `askSave` dialog and `CreateDocument` file picker unchanged.
 - Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested (worktree).
 
+
+### 145/40.107 The question after Drive claims nothing
+
+- `MemoryScreen.kt`: replaces 40.106's "Did you press Save… Yes / Try again". Now "What happened in Drive? Jarvis can't see it." with **I pressed Save** and **It didn't work**, neither highlighted.
+- **It didn't work** shows "No copy recorded…" with how to sign in to the Drive app, **Open the Drive app** and **Try again**. Kept until Save a copy is started again (in memory only, not across an app restart).
+- Compiled and installed on the emulator; the new question was not yet seen there.

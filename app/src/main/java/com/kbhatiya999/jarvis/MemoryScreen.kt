@@ -540,6 +540,7 @@ private object CredFileSession {
     @Volatile var pendingDraft: com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft? = null
     @Volatile var driveShareLaunched: Boolean = false
     @Volatile var driveShareAsk: Boolean = false
+    @Volatile var driveDidNotWork: Boolean = false
 
     fun clearFile() {
         uri = null
@@ -557,6 +558,7 @@ private object CredFileSession {
     fun clearDriveShare() {
         driveShareLaunched = false
         driveShareAsk = false
+        driveDidNotWork = false
     }
 }
 
@@ -757,6 +759,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 (!CredFileSession.driveShareLaunched && loadDriveSharePending(context)),
         )
     }
+    var driveDidNotWork by remember { mutableStateOf(CredFileSession.driveDidNotWork) }
     var driveSavedAtMs by remember { mutableStateOf(loadDriveSavedAtMs(context)) }
     var pendingReplace by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
     var draftRevision by remember { mutableStateOf(0) }
@@ -1366,6 +1369,8 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     }
     fun launchDriveShare() {
         if (filled == SAVED_COPY_MSG) filled = null
+        CredFileSession.driveDidNotWork = false
+        driveDidNotWork = false
         if (AndroidPlatform.paymentOn(context)) {
             filled = "Payment mode is on. Exit it to open Google Drive."
             filledTone = FilledTone.Muted
@@ -1450,15 +1455,16 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     if (showSaveCopy) {
         Note("Nothing is copied unless you press this. Opens Google Drive; press Save there.")
     }
+    // 145/40.107 Jarvis cannot see Drive, so neither answer is highlighted and nothing is claimed.
     if (askDriveSaved) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(
-                "Did you press Save in Drive? If so, your copy is in My Drive, called $CREDENTIALS_FILE_NAME.",
+                "What happened in Drive? Jarvis can't see it.",
                 fontSize = 13.sp,
                 color = look.amber,
             )
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                AppButton("Yes", ButtonKind.Done, compact = true) {
+                AppButton("I pressed Save", ButtonKind.Secondary, compact = true) {
                     CredFileSession.clearDriveShare()
                     saveDriveSharePending(context, false)
                     val now = System.currentTimeMillis()
@@ -1467,12 +1473,35 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                     askDriveSaved = false
                     draftIoScope.launch { deleteCredShareFiles(context) }
                 }
-                AppButton("Try again", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
+                AppButton("It didn't work", ButtonKind.Secondary, compact = true) {
                     CredFileSession.clearDriveShare()
                     saveDriveSharePending(context, false)
+                    CredFileSession.driveDidNotWork = true
+                    driveDidNotWork = true
                     askDriveSaved = false
                     draftIoScope.launch { deleteCredShareFiles(context) }
-                    if (filled == SAVED_COPY_MSG) filled = null
+                }
+            }
+        }
+    } else if (driveDidNotWork) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "No copy recorded. If Drive asked you to sign in: open the Drive app, sign in with your Google account, then try again.",
+                fontSize = 13.sp,
+                color = look.amber,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppButton("Open the Drive app", ButtonKind.Secondary, compact = true) {
+                    val open = context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE)
+                    if (AndroidPlatform.paymentOn(context)) {
+                        filled = "Payment mode is on. Exit it to open Google Drive."
+                        filledTone = FilledTone.Muted
+                    } else if (open == null || runCatching { context.startActivity(open) }.isFailure) {
+                        filled = "The Drive app could not be opened."
+                        filledTone = FilledTone.Warn
+                    }
+                }
+                AppButton("Try again", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
                     if (AndroidPlatform.paymentOn(context)) {
                         filled = "Payment mode is on. Exit it to open Google Drive."
                         filledTone = FilledTone.Muted
