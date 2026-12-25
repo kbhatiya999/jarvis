@@ -456,6 +456,10 @@ private const val DRIVE_PACKAGE = "com.google.android.apps.docs"
 private const val DRIVE_SEARCH_URL = "https://drive.google.com/drive/search?q=$CREDENTIALS_FILE_NAME"
 private const val CRED_FILE_PREFS = "jarvis_memory_file"
 private const val CRED_FILE_URI_KEY = "credentials_uri"
+private const val CRED_DRIVE_SHARE_PENDING_KEY = "drive_share_pending"
+private const val CRED_DRIVE_SAVED_AT_KEY = "drive_saved_at_ms"
+private const val CRED_SHARE_DIR = "cred-share"
+private const val SAVED_COPY_MSG = "Saved a copy where you chose."
 private const val MAX_CRED_FILE_CHARS = 20_000
 
 private data class CredFormValues(val url: String, val user: String, val password: String, val database: String)
@@ -534,6 +538,8 @@ private object CredFileSession {
     @Volatile var writeIncomplete: Boolean = false
     @Volatile var hasPendingDraft: Boolean = false
     @Volatile var pendingDraft: com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft? = null
+    @Volatile var driveShareLaunched: Boolean = false
+    @Volatile var driveShareAsk: Boolean = false
 
     fun clearFile() {
         uri = null
@@ -546,6 +552,11 @@ private object CredFileSession {
     fun clearPendingDraft() {
         hasPendingDraft = false
         pendingDraft = null
+    }
+
+    fun clearDriveShare() {
+        driveShareLaunched = false
+        driveShareAsk = false
     }
 }
 
@@ -598,6 +609,62 @@ private fun clearRememberedCredUri(context: android.content.Context) {
         .remove(CRED_FILE_URI_KEY)
         .apply()
 }
+
+private fun loadDriveSharePending(context: android.content.Context): Boolean =
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .getBoolean(CRED_DRIVE_SHARE_PENDING_KEY, false)
+
+private fun saveDriveSharePending(context: android.content.Context, pending: Boolean) {
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putBoolean(CRED_DRIVE_SHARE_PENDING_KEY, pending)
+        .apply()
+}
+
+private fun loadDriveSavedAtMs(context: android.content.Context): Long =
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .getLong(CRED_DRIVE_SAVED_AT_KEY, 0L)
+
+private fun saveDriveSavedAtMs(context: android.content.Context, atMs: Long) {
+    context.applicationContext
+        .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
+        .edit()
+        .putLong(CRED_DRIVE_SAVED_AT_KEY, atMs)
+        .apply()
+}
+
+private fun formatDriveSavedDate(atMs: Long): String =
+    java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(atMs))
+
+private val credShareLock = Any()
+
+private fun deleteCredShareFiles(context: android.content.Context) {
+    synchronized(credShareLock) {
+        runCatching {
+            val dir = java.io.File(context.applicationContext.cacheDir, CRED_SHARE_DIR)
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+            }
+        }
+    }
+}
+
+private fun writeCredShareFile(context: android.content.Context, text: String): java.io.File? =
+    synchronized(credShareLock) {
+        runCatching {
+            val dir = java.io.File(context.applicationContext.cacheDir, CRED_SHARE_DIR)
+            if (dir.exists()) {
+                dir.listFiles()?.forEach { runCatching { it.deleteRecursively() } }
+            }
+            if (!dir.exists() && !dir.mkdirs()) return@runCatching null
+            val out = java.io.File(dir, CREDENTIALS_FILE_NAME)
+            out.writeText(text, kotlin.text.Charsets.UTF_8)
+            out
+        }.getOrNull()
+    }
 
 private fun takeCredUriPermissions(context: android.content.Context, uri: android.net.Uri) {
     val resolver = context.contentResolver
@@ -683,10 +750,19 @@ private fun PasswordBlock(vm: JarvisViewModel) {
     var saveFileFailed by remember { mutableStateOf(CredFileSession.saveFailed) }
     var writeIncomplete by remember { mutableStateOf(CredFileSession.writeIncomplete) }
     var askSave by remember { mutableStateOf(false) }
+    var askDriveSave by remember { mutableStateOf(false) }
+    var askDriveSaved by remember {
+        mutableStateOf(
+            CredFileSession.driveShareAsk ||
+                (!CredFileSession.driveShareLaunched && loadDriveSharePending(context)),
+        )
+    }
+    var driveSavedAtMs by remember { mutableStateOf(loadDriveSavedAtMs(context)) }
     var pendingReplace by remember { mutableStateOf<Pair<android.net.Uri, String>?>(null) }
     var draftRevision by remember { mutableStateOf(0) }
     val dirtyDraft = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val pendingDraftRef = remember { java.util.concurrent.atomic.AtomicReference<com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft?>(null) }
+    val lifecycleOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
 
     fun setLoadedFile(uri: android.net.Uri?, text: String?, snapshot: CredFormValues?, failed: Boolean = false, incomplete: Boolean = false) {
         loadedUri = uri
@@ -738,6 +814,35 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 writeDraftAsync(settings, pendingDraftRef.get())
             }
         }
+    }
+
+    // Remove any leftover temp credentials file on screen open (unless a Drive launch is actively in flight).
+    LaunchedEffect(Unit) {
+        if (!CredFileSession.driveShareLaunched) {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                deleteCredShareFiles(context)
+            }
+        }
+    }
+
+    // Show the Drive save confirmation question when returning to Jarvis after launching Drive.
+    DisposableEffect(lifecycleOwner) {
+        var ignoreFirstResume = lifecycleOwner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                if (ignoreFirstResume) {
+                    ignoreFirstResume = false
+                    return@LifecycleEventObserver
+                }
+                if (CredFileSession.driveShareLaunched) {
+                    CredFileSession.driveShareLaunched = false
+                    CredFileSession.driveShareAsk = true
+                    askDriveSaved = true
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     // After app restart, quietly re-attach the remembered file baseline without overwriting the user's draft.
@@ -1213,9 +1318,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         )
     }
     val canRewriteInPlace = fileChanged && url.isNotBlank() && passwordValid && rewriteCheck is com.kbhatiya999.jarvis.core.memory.AuraCredentials.RewriteResult.Safe
-    val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri: android.net.Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        takeCredUriPermissions(context, uri)
+    fun buildSaveCopyPayload(): Pair<CredFormValues, String> {
         val snapshot = CredFormValues(url.trim(), user.trim(), password, database.trim())
         val creds = com.kbhatiya999.jarvis.core.memory.AuraCredentials(
             snapshot.url.ifBlank { null },
@@ -1232,6 +1335,12 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             saveFileFailed && existingText != null -> existingText
             else -> creds.toFileText()
         }
+        return snapshot to text
+    }
+    val saveCopy = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/plain")) { uri: android.net.Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        takeCredUriPermissions(context, uri)
+        val (snapshot, text) = buildSaveCopyPayload()
         savingFile = true
         scope.launch {
             val res = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -1242,11 +1351,74 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 saveRememberedCredUri(context, uri)
                 rememberedUri = uri
                 setLoadedFile(uri, text, parsedFormValues(text) ?: snapshot, failed = false, incomplete = false)
-                filled = "Saved a copy where you chose."
+                filled = SAVED_COPY_MSG
                 filledTone = FilledTone.Ok
             } else {
                 filled = "The copy could not be saved."
                 filledTone = FilledTone.Error
+            }
+        }
+    }
+    fun fallbackToDrivePicker(message: String) {
+        filled = message
+        filledTone = FilledTone.Warn
+        saveCopy.launch(CREDENTIALS_FILE_NAME)
+    }
+    fun launchDriveShare() {
+        if (filled == SAVED_COPY_MSG) filled = null
+        if (AndroidPlatform.paymentOn(context)) {
+            filled = "Payment mode is on. Exit it to open Google Drive."
+            filledTone = FilledTone.Muted
+            return
+        }
+        val driveProbe = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain")
+            .setPackage(DRIVE_PACKAGE)
+        val canSendToDrive = context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE) != null &&
+            driveProbe.resolveActivity(context.packageManager) != null
+        if (!canSendToDrive) {
+            fallbackToDrivePicker("Google Drive isn't available here. Pick Drive from the menu at the top left.")
+            return
+        }
+        val (_, text) = buildSaveCopyPayload()
+        savingFile = true
+        scope.launch {
+            val file = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                writeCredShareFile(context, text)
+            }
+            savingFile = false
+            if (file == null) {
+                fallbackToDrivePicker("Couldn't open Google Drive directly. Pick Drive from the menu at the top left.")
+                return@launch
+            }
+            if (AndroidPlatform.paymentOn(context)) {
+                draftIoScope.launch { deleteCredShareFiles(context) }
+                filled = "Payment mode is on. Exit it to open Google Drive."
+                filledTone = FilledTone.Muted
+                return@launch
+            }
+            CredFileSession.driveShareLaunched = true
+            CredFileSession.driveShareAsk = false
+            saveDriveSharePending(context, true)
+            val launched = runCatching {
+                val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.logs", file)
+                val send = android.content.Intent(android.content.Intent.ACTION_SEND)
+                    .setType("text/plain")
+                    .putExtra(android.content.Intent.EXTRA_STREAM, uri)
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, CREDENTIALS_FILE_NAME)
+                    .setPackage(DRIVE_PACKAGE)
+                    .addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                send.clipData = android.content.ClipData.newUri(context.contentResolver, CREDENTIALS_FILE_NAME, uri)
+                if (context !is android.app.Activity) {
+                    send.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+                context.startActivity(send)
+            }.isSuccess
+            if (!launched) {
+                CredFileSession.clearDriveShare()
+                saveDriveSharePending(context, false)
+                draftIoScope.launch { deleteCredShareFiles(context) }
+                fallbackToDrivePicker("Couldn't open Google Drive directly. Pick Drive from the menu at the top left.")
             }
         }
     }
@@ -1264,11 +1436,54 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             ) { askOverwrite = true }
         }
         if (showSaveCopy) {
-            AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, enabled = !savingFile, compact = true) { askSave = true }
+            AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
+                if (filled == SAVED_COPY_MSG) filled = null
+                if (AndroidPlatform.paymentOn(context)) {
+                    filled = "Payment mode is on. Exit it to open Google Drive."
+                    filledTone = FilledTone.Muted
+                } else {
+                    askDriveSave = true
+                }
+            }
         }
     }
     if (showSaveCopy) {
-        Note("Nothing is copied unless you press this. Pick Drive to keep it there.")
+        Note("Nothing is copied unless you press this. Opens Google Drive; press Save there.")
+    }
+    if (askDriveSaved) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                "Did you press Save in Drive? If so, your copy is in My Drive, called $CREDENTIALS_FILE_NAME.",
+                fontSize = 13.sp,
+                color = look.amber,
+            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                AppButton("Yes", ButtonKind.Done, compact = true) {
+                    CredFileSession.clearDriveShare()
+                    saveDriveSharePending(context, false)
+                    val now = System.currentTimeMillis()
+                    saveDriveSavedAtMs(context, now)
+                    driveSavedAtMs = now
+                    askDriveSaved = false
+                    draftIoScope.launch { deleteCredShareFiles(context) }
+                }
+                AppButton("Try again", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
+                    CredFileSession.clearDriveShare()
+                    saveDriveSharePending(context, false)
+                    askDriveSaved = false
+                    draftIoScope.launch { deleteCredShareFiles(context) }
+                    if (filled == SAVED_COPY_MSG) filled = null
+                    if (AndroidPlatform.paymentOn(context)) {
+                        filled = "Payment mode is on. Exit it to open Google Drive."
+                        filledTone = FilledTone.Muted
+                    } else {
+                        askDriveSave = true
+                    }
+                }
+            }
+        }
+    } else if (driveSavedAtMs > 0L) {
+        Note("You told us you saved a copy on ${formatDriveSavedDate(driveSavedAtMs)}.")
     }
     if (askOverwrite) {
         val look = LocalLook.current
@@ -1361,6 +1576,17 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             text = { Text("It is a plain text file with the database password in it. In the next screen choose Google Drive (or any folder). Anyone who can open that file can use your database, so keep it in a private place.") },
             confirmButton = { AppButton("Choose where", ButtonKind.Done) { askSave = false; saveCopy.launch(CREDENTIALS_FILE_NAME) } },
             dismissButton = { AppButton("Not now", ButtonKind.Text) { askSave = false } },
+        )
+    }
+    if (askDriveSave) {
+        val look = LocalLook.current
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { askDriveSave = false },
+            containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
+            title = { Text("Save a copy to Google Drive?") },
+            text = { Text("It is a plain text file with the database password in it. The next screen is Google Drive — press Save there. Anyone who can open that file can use your database, so keep it in a private place.") },
+            confirmButton = { AppButton("Open Drive", ButtonKind.Done) { askDriveSave = false; launchDriveShare() } },
+            dismissButton = { AppButton("Not now", ButtonKind.Text) { askDriveSave = false } },
         )
     }
 }
