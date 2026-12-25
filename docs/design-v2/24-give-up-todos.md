@@ -228,3 +228,13 @@ Proxy, judging from descriptions:
 - **Wanted there:** "Your reminder is set. Not saved to memory yet." with "Set up saving" and "Not now", apart from the reminder card.
 
 Not seen: the reminder ringing, the passed-time card, the signed-out flow.
+
+### W72: the notice after "Remind me" (proxy: fix next, 2026-12-25)
+
+- The confirmation "Will ring: <time> (Once)" stands alone with "Got it" (closes the message only). The reminder is not shown a second time lower down.
+- Separately and lower: "Your reminder is set. Jarvis couldn't save a note of this to your memory." ("may not be saved" unless it knows), with "Set up saving" and "Not now". No "Check now", "Keep on phone" or "Dismiss".
+- "Not now": comes back once tomorrow, then stays quietly in the list.
+- The bottom box empties only after the words are saved, and they can be seen somewhere.
+- "N more" reads "N other things need you" and tapping shows them all.
+- "Set up saving": one step at a time in plain words, no pasting or hunting where avoidable, brings them back, can stop halfway, says "Working" only after a real save, and the note goes in without retyping.
+- Also: check that a reminder really rings, a few minutes ahead.
