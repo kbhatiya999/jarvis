@@ -181,3 +181,9 @@ Straight-to-Drive built (145/40.106, proxy said do it first) and tried on the em
 Proxy verdict, 2026-12-25: the straight-to-Drive trial FAILED and the proxy gave up; 145/40.106 is not done. With no account in the Drive app they do not know what to do, the app says nothing about signing in, "If so, your copy is in My Drive" reads as saved and they might tap Yes to clear it, and they would not copy by hand. No copy the app made is in Drive now (the hand-made one is in Trash).
 
 Proxy tried again from the home screen with the Drive app signed in, 2026-12-25: GAVE UP, not satisfied. Nothing there mentions a spare copy. Path guessed: Everything, Settings, Your data, then "Export memory" (because it says "Save a copy"), which saves the whole memory to Downloads, not the login to Drive. It stopped there and would not have tried the "Memory, Ready" line, which reads as status. So 40.106/40.107 were never reached by this route.
+
+Fifteen tasks judged by the proxy from labels only, nothing tried, 2026-12-25: 1 finish, 5 unsure, 9 give up. Not satisfied.
+- Give up: login back on a new phone; reminder told to Gemini before sign-in; whether Gemini saved it; the "Gemini skill" note; one reminder impossible to miss; "Accessibility and 2 more"; memory back from an export; delete one mistaken item; voice stops or key runs out.
+- Unsure: "4 to hand over to Gemini"; "3 more from Gemini"; change or stop a reminder; change the memory password; stop before a banking app.
+- Finish: silence for a meeting.
+- Three worst: the missed reminder, not knowing it saved, the new phone.
