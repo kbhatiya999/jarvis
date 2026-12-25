@@ -171,3 +171,5 @@ Drive upload tried on the emulator in Drive web, 2026-12-25. The phone view has 
 | W58 (to build, after W57) | Ask once to keep a spare copy in Google Drive; then save and update it with no folder or name to choose; on a new phone offer "Found your saved login. Use it?"; show the date of the last copy and say when it stops working; touch only its own file; the copy not readable by just opening it; no extra password; "No" is respected | Would not remember a manual copy |
 
 W58 to check before building: Drive's hidden app-data folder may meet the privacy points; needs a free Google client set up by the owner. Not verified.
+
+Proxy, same day, asked to back up remembering nothing with what exists: cannot. Until W58, wants a line by the login: "Spare copy: saved on <date>" or "none yet" (say "Drive" only if known), and on a new phone "Had a saved copy? Search Drive".
