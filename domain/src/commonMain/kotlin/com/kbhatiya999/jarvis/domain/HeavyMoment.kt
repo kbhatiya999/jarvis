@@ -15,6 +15,31 @@ object HeavyMoment {
     const val HELP_NOW_LABEL = "Help now"
     const val TRUSTED_CARD_QUESTION = "Who should be one tap away on a hard day?"
     const val TRUSTED_CARD_CHOOSE = "Choose"
+    const val SUPPORT_CHANNEL_NAME = "Support"
+    const val SUPPORT_CHANNEL_DESCRIPTION = "Quick access to support lines."
+    const val SUPPORT_NOTIFICATION_TITLE = "Support is here"
+    const val SUPPORT_NOTIFICATION_BODY = "Tap to open."
+
+    // Side by side (145/40.121): HelpScreen and SettingsScreen differ by "Call a "; kept verbatim.
+    const val HELP_NOW_SUMMARY_HELP_SCREEN = "Call a 24/7 help line, emergency, or your trusted person"
+    const val HELP_NOW_SUMMARY_SETTINGS_SCREEN = "24/7 help line, emergency, or your trusted person"
+    const val TRUSTED_PERSON_TITLE = "Trusted person"
+    const val TRUSTED_PERSON_EMPTY_SUMMARY = "Choose someone to call on a hard day"
+    const val TRUSTED_PERSON_REMOVE_TITLE = "Remove trusted person"
+    const val TRUSTED_PERSON_REMOVE_SUMMARY = "Stored on this phone only"
+
+    // Side by side (145/40.121): app voice prompt rule vs offline screen MESSAGE; kept verbatim.
+    const val PROMPT_HEAVY_LINES_RULE =
+        "HEAVY LINES: if something sounds like they may hurt themselves, even said as a joke, first ask once, calmly, if they are all right, with no lecture and no scene; " +
+            "ordinary grumbling about work, traffic or money gets no such check. "
+
+    // Heavy-topic ask-first wording (40/4.3): spoken question and app voice prompt rule.
+    const val HEAVY_ASK_FALLBACK_TITLE = "something heavy"
+    const val HEAVY_ASK_PRIVATE_MATTER = "that private matter"
+    const val HEAVY_ASK_VOICE_RULE =
+        "THIS IS A HEAVY SUBJECT: ask only that one question and stop. If they say yes, call consult_mind with their words (kind note) and then talk about it with what it says, gently. " +
+            "If they say no, not today or later, say a few kind words, pass it to consult_mind, then call end_conversation with reason not_now. Do not start the subject unless they say yes."
+
     const val PAUSE_MS = 24L * 60L * 60L * 1000L
 
     data class SupportLines(
@@ -69,6 +94,11 @@ object HeavyMoment {
         if (lines.isKnown) "Emergency ${lines.emergencyNumber}" else TRY_112_LABEL
 
     fun callTrustedLabel(name: String): String = "Call ${name.trim()}"
+
+    fun trustedPersonSummary(name: String, number: String): String = "$name ($number) · tap to change"
+
+    fun heavyAskQuestion(title: String, readable: Boolean = true): String =
+        "Is today a good day to talk about ${if (readable) title.trim().ifEmpty { HEAVY_ASK_FALLBACK_TITLE } else HEAVY_ASK_PRIVATE_MATTER}?"
 
     fun isCoachingPaused(pauseUntilMs: Long, nowMs: Long): Boolean = pauseUntilMs > nowMs
 

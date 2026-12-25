@@ -89,7 +89,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
         }
 
         Group("If something is wrong") {
-            PrefRow(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL, "24/7 help line, emergency, or your trusted person", onClick = { HeavyMomentStore.openHelpNow() })
+            PrefRow(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL, com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_SUMMARY_SETTINGS_SCREEN, onClick = { HeavyMomentStore.openHelpNow() })
             PrefRow("Something is not working", "Fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", "settings") })
             PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-advanced", "settings") }, last = true)
         }
@@ -225,7 +225,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
             PrefRow("Gemini is not updating", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "settings") })
             PrefRow("Something else", "Runs a check", onClick = { vm.open("check", "settings") }, last = true)
         }
-        Block { Text(com.kbhatiya999.jarvis.living.HEARING_TRUTH, fontSize = 14.sp, color = look.muted) }
+        Block { Text(com.kbhatiya999.jarvis.domain.PrivacyPolicy.VOICE_TO_TEXT_NOTICE_SHORT, fontSize = 14.sp, color = look.muted) }
         Group("Everything else") {
             PrefRow("Your data", "Export, recordings, chats, memory", onClick = { vm.open("privacy", "settings") }) { MemoryChip(settings) }
             PrefRow("Advanced", "Permissions, keys, models, logs", onClick = { vm.open("set-advanced", "settings") })

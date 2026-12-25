@@ -13,6 +13,15 @@ object PrivacyPolicy {
     const val VOICE_TO_TEXT_NOTICE =
         "Your voice goes to Google to become text. What you say or type is not given to another company's model unless you allow it. " +
             "Background check-ins may still send it a short summary of your day."
+    // Side by side (145/40.121): CoachBox and SetupRepairScreen show this shorter wording (was HEARING_TRUTH); kept verbatim.
+    const val VOICE_TO_TEXT_NOTICE_SHORT =
+        "Your voice goes to Google to become text. Other companies' models get none of your words unless you allow it; background check-ins may send them a short summary."
+    const val ALLOW_PRIVATE_ON_SUMMARY =
+        "On: normal and private notes, plus your talk and remarks, may go to this provider"
+    const val ALLOW_PRIVATE_OFF_SUMMARY =
+        "Off: only normal notes; no remarks or typed talk are sent. The vault is never sent"
+
+    fun allowPrivateTitle(providerLabel: String): String = "Let $providerLabel see private notes"
 
     /** T60: every talk capture is private by default; a journal entry keeps private or vault. */
     fun captureVisibility(requested: String?): String = when (requested?.trim()?.lowercase()) {

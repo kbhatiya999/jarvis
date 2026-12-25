@@ -341,7 +341,15 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
 
     // 4. This provider's account settings (no models here: the models, their tests and limits are on the Models page).
     if (p != Provider.GEMINI && hasKey) {
-        Group("Privacy") { PrefSwitch("Let ${p.label} see private notes", if (settings.allowPrivate(p)) "On: normal and private notes, plus your talk and remarks, may go to this provider" else "Off: only normal notes; no remarks or typed talk are sent. The vault is never sent", settings.allowPrivate(p), last = true) { settings.setAllowPrivate(p, it) } }
+        Group("Privacy") {
+            PrefSwitch(
+                com.kbhatiya999.jarvis.domain.PrivacyPolicy.allowPrivateTitle(p.label),
+                if (settings.allowPrivate(p)) com.kbhatiya999.jarvis.domain.PrivacyPolicy.ALLOW_PRIVATE_ON_SUMMARY
+                else com.kbhatiya999.jarvis.domain.PrivacyPolicy.ALLOW_PRIVATE_OFF_SUMMARY,
+                settings.allowPrivate(p),
+                last = true,
+            ) { settings.setAllowPrivate(p, it) }
+        }
     }
 
     if (confirmRemove && active != null) androidx.compose.material3.AlertDialog(

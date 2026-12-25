@@ -1,6 +1,7 @@
 package com.kbhatiya999.jarvis.core
 
 import com.kbhatiya999.jarvis.core.memory.Source
+import com.kbhatiya999.jarvis.domain.ConsentWording
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -69,9 +70,9 @@ class Tools internal constructor(private val jarvis: Jarvis) : VoiceTools {
             behavior = "NON_BLOCKING"),
         fn(READ_BACK, "Summarize proposed memory changes from a long talk for confirmation before ending (skip for short captures or direct actions).",
             behavior = "NON_BLOCKING"),
-        fn(HAND_TO_GEMINI, "Hand a deep topic, an ATTENTION COACH concrete fix, or a spoken queue-processing request (\"process my queue\", \"hand over the queue\", \"file my queued items\") directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. During an ATTENTION COACH pitch or explicit queue handover command, pass confirmed=\"true\" immediately. In general conversations, ask aloud first and pass confirmed=\"true\" only after they explicitly say yes or ask to open Gemini.",
+        fn(HAND_TO_GEMINI, "Hand a deep topic, an ATTENTION COACH concrete fix, or a spoken queue-processing request (\"process my queue\", \"hand over the queue\", \"file my queued items\") directly to Gemini (auto-launches and submits). A long talk by itself is not a reason to hand over. ${ConsentWording.HANDOVER_CONSENT_TOOL_DESCRIPTION}",
             "topic" to "What they want to discuss, \"process my queue\", or their exact fix/decision values.",
-            "confirmed" to "Set \"true\" when answering an ATTENTION COACH pitch, when they ask to process/hand over their queue, or after explicit user consent in general conversations. Set \"false\" / omit otherwise."),
+            "confirmed" to ConsentWording.HANDOVER_CONSENT_TOOL_PARAM),
         fn(GO_QUIET, "Stop proactive voice interruptions and nudges until a future local time (use for \"not now\" or \"stop for today\").",
             "until" to "Local time YYYY-MM-DDTHH:MM.",
             "reason" to "Short reason."),
