@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the shared copy of the log can be handed to other apps. -->
+<!-- Only the shared copy of the log and the short-lived Drive credentials share can be handed to other apps. -->
 <paths>
     <files-path name="logs" path="logs/" />
     <!-- Dev builds keep the log where adb can read it (tilt:phone-logs). -->
-    <external-files-path name="dev-logs" path="logs/" /> 
+    <external-files-path name="dev-logs" path="logs/" />
+    <cache-path name="cred-share" path="cred-share/" />
 </paths>

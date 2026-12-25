@@ -991,3 +991,19 @@ After the second review: repeat taps compare the full kept words (not the first 
 - **Google Drive note:** added `"Nothing is copied unless you press this. Pick Drive to keep it there."` under the file-save row whenever **Save a copy (Google Drive)…** is shown.
 - Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested (worktree).
 
+### 145/40.106 Direct Google Drive upload share from password memory login
+
+- **FileProvider cache subfolder (`app/src/main/res/xml/log_paths.xml`):** Added `<cache-path name="cred-share" path="cred-share/" />` to the existing `${applicationId}.logs` provider (no other paths exposed).
+- **Direct Drive share (`app/src/main/java/com/kbhatiya999/jarvis/MemoryScreen.kt`, `PasswordBlock`):**
+  - Kept the password warning dialog (`askDriveSave`) for **Save a copy (Google Drive)…**, adjusted to say the next screen is Google Drive and to press Save there (**Open Drive** / **Not now**). Respects Payment mode identically to **Search Drive for file** (checked on button tap, dialog confirm, **Try again**, and post-write before launching).
+  - Extracted `buildSaveCopyPayload()` so both `saveCopy` and Drive share build the exact same credentials text. Off the main thread (`Dispatchers.IO`), deletes old files in `cacheDir/cred-share/` before writing `jarvis-neo4j-credentials.txt` (guarded by `credShareLock`; never logged), also deletes leftovers on answer and on next screen open (skipped only while a Drive launch is actively in flight).
+  - Shares with `ACTION_SEND`, `text/plain`, `EXTRA_STREAM`, `EXTRA_SUBJECT` (filename only), `setPackage(DRIVE_PACKAGE)`, `FLAG_GRANT_READ_URI_PERMISSION`, and `ClipData.newUri(...)` via `${context.packageName}.logs` (adds `FLAG_ACTIVITY_NEW_TASK` only when `context` is not an `Activity`).
+  - If Google Drive is not installed / cannot resolve `ACTION_SEND` `text/plain` or writing/URI/launching fails, cleans up any temp file and falls back to `CreateDocument` (`saveCopy`) with a line telling the user to pick Drive from the menu at the top left.
+  - Clears the stale `"Saved a copy where you chose."` (`SAVED_COPY_MSG`) message when starting the Drive flow or tapping **Try again**.
+- **Return confirmation without false claims (`MemoryScreen.kt`, `CredFileSession`, `jarvis_memory_file`):**
+  - Tracks `driveShareLaunched` / `driveShareAsk` in `CredFileSession` and `drive_share_pending` in `jarvis_memory_file` prefs so the pending question survives leaving the screen (and process recreation).
+  - Observes `LocalLifecycleOwner` for `ON_RESUME` (ignoring the initial catch-up resume when already `RESUMED`) after launching Drive, showing `"Did you press Save in Drive? If so, your copy is in My Drive, called jarvis-neo4j-credentials.txt."` with **Yes** and **Try again**.
+  - On **Yes**, stores the timestamp (`drive_saved_at_ms`) in `jarvis_memory_file`, clears pending state, deletes the cache copy off-main, and shows `"You told us you saved a copy on <d MMM>."`. Never shows as saved while unanswered.
+  - Recovery **Save a copy** button shown after `saveFileFailed` keeps the original `askSave` dialog and `CreateDocument` file picker unchanged.
+- Updated `docs/ui-design/requirements.md`. No new tests, no build/adb/push/merge, `ios/` untouched. Not compiled or tested (worktree).
+
