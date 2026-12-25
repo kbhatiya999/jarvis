@@ -9,7 +9,7 @@ import com.kbhatiya999.jarvis.domain.HardRules
  * no waiting-for (excluding paused), and no upcoming linked calendar entry (`Appointment` with `startsMs > nowMs`).
  */
 object StalledProjects {
-    private val ENDED_STATUSES = setOf(
+    internal val ENDED_STATUSES = setOf(
         "done", "dropped", "declined", "lapsed", "archived",
         "cancelled", "achieved", "resolved", "revised",
     )

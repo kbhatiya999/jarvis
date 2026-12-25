@@ -124,7 +124,7 @@ object Reviews {
                     if (dl.isNotEmpty()) add("Deadlines in the next 7 days: " + dl.take(5).joinToString("; ") { "“${it.title}”" })
                 }
                 if (i.stuck > 0) add("Stuck deadlines: ${i.stuck}")
-                if (stalled.isNotEmpty()) add("Projects with no open task: " + titles(stalled))
+                if (stalled.isNotEmpty()) add("Projects with no next step: " + titles(stalled))
             }
             Kind.MONTH -> buildList {
                 add("Projects: ${monthSummary(cat, i.now)}")
