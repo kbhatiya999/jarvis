@@ -16,6 +16,7 @@ object FreeWords {
 
     private val recall = Regex("""^\s*what (?:did|have) i (?:say|said|tell you|told you)(?: about)?\s+(.+?)\s*\??\s*$""", RegexOption.IGNORE_CASE)
     private val remind = Regex("""^\s*(?:please\s+)?(?:remind\s+me|set\s+(?:a\s+)?reminder)\s+(?:to\s+|for\s+|that\s+)?(.+?)\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
+    private val remindAnywhere = Regex("""\b(?:remind\s+me|set\s+(?:a\s+)?reminder|need\s+a\s+reminder|want\s+a\s+reminder)\b""", RegexOption.IGNORE_CASE)
     private val keep = Regex("""^\s*(?:please )?(?:remember|don'?t forget|note)(?: that| to)?[:,]?\s+(.+?)\s*$""", RegexOption.IGNORE_CASE)
     private val swamped = Regex("""\b(?:i'?m|i am|feeling) (?:swamped|overwhelmed)\b|\btoo much (?:to do )?today\b""", RegexOption.IGNORE_CASE)
     private val fillScreen = Regex("""^\s*(?:please\s+)?(?:fill the screen|full\s*screen|show (?:me )?(?:the )?(?:fan|persona) screen)\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
@@ -45,5 +46,12 @@ object FreeWords {
         remind.find(said)?.let { return Want.Remind(said.trim(), it.groupValues[1].trim()) }
         keep.find(said)?.let { return Want.Keep(it.groupValues[1]) }
         return Want.Talk(said.trim())
+    }
+
+    /** W60: True when [text] asks for a reminder, reusing the existing remind wording rules. */
+    fun asksForReminder(text: String): Boolean {
+        val clean = text.trim()
+        if (clean.isEmpty()) return false
+        return of(clean) is Want.Remind || remindAnywhere.containsMatchIn(clean)
     }
 }

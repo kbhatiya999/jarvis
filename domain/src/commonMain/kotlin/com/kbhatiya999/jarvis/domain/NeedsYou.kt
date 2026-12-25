@@ -1,27 +1,42 @@
 package com.kbhatiya999.jarvis.domain
 
 /**
- * 129/1.1 Pure domain decision for the single "Needs you" list by the orb on the coach home screen.
- * Reuses existing signals (permissions, setup gate / expired setup steps, queue waiting count,
- * questions waiting for an answer, and model rate-limit state) and returns actionable items in
- * priority order with zero dependencies on Android, Compose, storage, or HTTP.
+ * 129/1.1 + W65 (Agreed 2026-12-25) Pure domain decision for the single "Needs you" card on the coach home screen.
+ * Priority order:
+ * 1. Reminders ahead (or undated asks needing a time) — soonest first, none vanish
+ * 2. Save unconfirmed (W59 "Can't tell" / "Not saved")
+ * 3. Reminders past their time / did not ring — soonest first, none vanish
+ * 4. First missing permission (one step at a time)
+ * 5. Model limit reached
+ * 6. Question(s) waiting for an answer
+ * 7. Text waiting to be pasted / handed over
+ * 8. Memory signed out / not set up
+ * 9. First unfinished setup step (one step at a time)
  */
 object NeedsYou {
     enum class Kind {
+        REMINDER_AHEAD,
+        SAVE_UNCONFIRMED,
+        REMINDER_PASSED,
+        CANT_ALERT,
         PERMISSION_OFF,
         MODEL_LIMIT,
         QUESTION_WAITING,
         HANDOVER_WAITING,
+        MEMORY_SIGNED_OUT,
         SETUP_UNFINISHED,
     }
 
-    /** A missing permission or unfinished setup step mapped from existing gate/auth signals. */
+    /** A missing permission, reminder ask, verdict state, or unfinished setup step. */
     data class StepRef(
         val key: String,
         val title: String,
         val why: String,
         val actionLabel: String,
         val route: String? = null,
+        val secondaryActions: List<String> = emptyList(),
+        val canNotNow: Boolean = false,
+        val extraNote: String? = null,
     )
 
     data class Signals(
@@ -30,6 +45,11 @@ object NeedsYou {
         val queueWaitingCount: Int = 0,
         val needsAskingCount: Int = 0,
         val modelLimitReached: Boolean = false,
+        val remindersAhead: List<StepRef> = emptyList(),
+        val saveUnconfirmed: StepRef? = null,
+        val remindersPassed: List<StepRef> = emptyList(),
+        val cantAlert: List<StepRef> = emptyList(),
+        val memoryNotice: StepRef? = null,
     )
 
     data class Item(
@@ -39,17 +59,74 @@ object NeedsYou {
         val detail: String,
         val actionLabel: String,
         val route: String? = null,
+        val secondaryActions: List<String> = emptyList(),
+        val canNotNow: Boolean = false,
+        val extraNote: String? = null,
     )
 
     /**
-     * Builds the ordered "Needs you" list:
-     * 1. First missing permission (one step at a time)
-     * 2. Model limit reached
-     * 3. Question(s) waiting for an answer
-     * 4. Text waiting to be pasted / handed over
-     * 5. First unfinished setup step (one step at a time)
+     * Builds the ordered "Needs you" list with zero dependencies on Android, Compose, storage, or HTTP.
      */
     fun decide(signals: Signals): List<Item> = buildList {
+        signals.remindersAhead.forEach { r ->
+            add(
+                Item(
+                    kind = Kind.REMINDER_AHEAD,
+                    key = r.key,
+                    title = r.title,
+                    detail = r.why,
+                    actionLabel = r.actionLabel,
+                    route = r.route,
+                    secondaryActions = r.secondaryActions,
+                    canNotNow = r.canNotNow,
+                    extraNote = r.extraNote,
+                ),
+            )
+        }
+        signals.saveUnconfirmed?.let { s ->
+            add(
+                Item(
+                    kind = Kind.SAVE_UNCONFIRMED,
+                    key = s.key,
+                    title = s.title,
+                    detail = s.why,
+                    actionLabel = s.actionLabel,
+                    route = s.route,
+                    secondaryActions = s.secondaryActions,
+                    canNotNow = s.canNotNow,
+                    extraNote = s.extraNote,
+                ),
+            )
+        }
+        signals.remindersPassed.forEach { r ->
+            add(
+                Item(
+                    kind = Kind.REMINDER_PASSED,
+                    key = r.key,
+                    title = r.title,
+                    detail = r.why,
+                    actionLabel = r.actionLabel,
+                    route = r.route,
+                    secondaryActions = r.secondaryActions,
+                    canNotNow = false, // W65 Agreed: "Not now" never hides a reminder past its time.
+                    extraNote = r.extraNote,
+                ),
+            )
+        }
+        signals.cantAlert.forEach { c ->
+            add(
+                Item(
+                    kind = Kind.CANT_ALERT,
+                    key = c.key,
+                    title = c.title,
+                    detail = c.why,
+                    actionLabel = c.actionLabel,
+                    route = c.route,
+                    canNotNow = c.canNotNow,
+                    extraNote = c.extraNote,
+                ),
+            )
+        }
         signals.permissionsOff.firstOrNull()?.let { p ->
             add(
                 Item(
@@ -59,6 +136,7 @@ object NeedsYou {
                     detail = p.why,
                     actionLabel = p.actionLabel,
                     route = p.route,
+                    canNotNow = p.canNotNow,
                 ),
             )
         }
@@ -70,6 +148,7 @@ object NeedsYou {
                     title = "Free limit reached",
                     detail = "Wait a bit, or check your key in API keys.",
                     actionLabel = "API keys",
+                    canNotNow = true,
                 ),
             )
         }
@@ -82,6 +161,7 @@ object NeedsYou {
                     title = if (n == 1) "1 question waiting" else "$n questions waiting",
                     detail = "Needs your answer before continuing.",
                     actionLabel = "Answer",
+                    canNotNow = true,
                 ),
             )
         }
@@ -94,6 +174,20 @@ object NeedsYou {
                     title = if (n == 1) "1 item to hand over" else "$n items to hand over",
                     detail = "Ready to paste or hand over to Gemini.",
                     actionLabel = "Hand over",
+                    canNotNow = true,
+                ),
+            )
+        }
+        signals.memoryNotice?.let { m ->
+            add(
+                Item(
+                    kind = Kind.MEMORY_SIGNED_OUT,
+                    key = m.key,
+                    title = m.title,
+                    detail = m.why,
+                    actionLabel = m.actionLabel,
+                    route = m.route,
+                    canNotNow = m.canNotNow,
                 ),
             )
         }
@@ -106,6 +200,7 @@ object NeedsYou {
                     detail = s.why,
                     actionLabel = s.actionLabel,
                     route = s.route,
+                    canNotNow = s.canNotNow,
                 ),
             )
         }
