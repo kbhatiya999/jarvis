@@ -286,3 +286,19 @@ Each ranked the candidates without seeing the other's answer. Lead read the code
   exists (`GeminiTalk.kt`), so the line above saying no screen mentions it is wrong; it gives no example. A save-to-Drive path for the
   login exists; lead believes nothing prompts for it.
 
+### Typed reminders with Done and Later: agreed, built, tried (2026-12-25, 145/40.123)
+
+**Agreed** (proxy, methods, wellbeing, designer): always a notice, words as title, **Done** and **Later** (30 min, new time shown), words
+kept off the lock screen, one sound. Choices made where they differed: no second sound (wellbeing and W56 over proxy and design);
+"Later", not "In 30 min"; speech rules unchanged (wellbeing wanted speech only in a talk the person started, design never when locked).
+
+**Tried on the emulator** (no tests run; sound not heard; not on the real phone): drops down over the home screen with a bell; own row;
+**Later** shows the words and the new time, and home lists it; **Done** removes it. Not tried: lock screen, silent, quiet hours, spoken,
+swipe, notifications off.
+
+**Proxy: partly satisfied**, would use it for small things. Would give up: (1) swiped means gone, not even on home; (2) one ping,
+missed from another room; (3) nobody has heard it. Also wants cancel or done after **Later**.
+
+**Not built, asked for:** keep a swiped or unanswered one on home until **Done** (methods, proxy); the same for reminders tied to a saved
+item; words on the lock screen are still visible if the phone is set to show everything.
+
