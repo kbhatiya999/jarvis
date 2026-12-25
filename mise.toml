@@ -270,10 +270,6 @@ run = "scripts/studio.sh restart"
 description = "Restart the Studio in the beta profile: only the Review page, password from .tilt-inputs/beta-password (never printed)"
 run = "scripts/studio.sh beta"
 
-[tasks."tilt:studio-beta-public"]
-description = "Like tilt:studio-beta, plus a public Gradio link (https://....gradio.live) for trusted listeners; the link and the password are the only protection. Back to local-only: mise run tilt:studio-restart"
-run = "scripts/studio.sh beta public"
-
 [tasks."tilt:studio-test"]
 description = "Run the Persona Studio pytest suite"
 run = "scripts/tilt-run.sh studio-test"
@@ -393,11 +389,6 @@ run = "scripts/studio.sh serve"
 hide = true
 description = "Restart Persona Studio in the beta profile (only the Review page; password never printed)"
 run = "scripts/studio.sh beta"
-
-[tasks."studio:beta-public"]
-hide = true
-description = "Restart Persona Studio in the beta profile with a public Gradio link"
-run = "scripts/studio.sh beta public"
 
 
 [tasks."studio:api-test"]

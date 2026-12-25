@@ -74,10 +74,7 @@ Needs its own plan; until then step 6 is a plain "choose the best epoch" dropdow
 
 ## 1.11 Public beta link (Gradio share), cited as 146/1.11
 
-- `mise run tilt:studio-beta-public` = `tilt:studio-beta` plus Gradio's public link: `scripts/studio.sh beta public` writes `.tilt-inputs/studio-share` (`public`), the `serve` step then exports `STUDIO_SHARE=1`, and `app.py` launches with `share=True`. The link (`https://….gradio.live`) is printed in the Studio log (`mise run tilt:logs studio`) and expires after about a week.
-- **Beta only.** `app.py` refuses `STUDIO_SHARE` in the owner profile; the owner profile also unsets it, and `tilt:studio-restart` (or `tilt:studio-stop`) removes the flag, so the owner Studio is never shared. `tilt:studio-beta` alone stays local.
-- **What protects it:** the beta password (cookie login) and the trimmed beta build (Review page only, no download buttons, redaction from 1.3). The link is unlisted, not secret: anyone who has link and password gets in, and the clips travel through Gradio's relay.
-- **Not tested:** nothing was started. Gradio fetches its tunnel helper (`frpc`) on first use, which is a download the owner must approve first.
+- **Decided against (owner, 2026-12-25): not public.** A `share=True` link was built and removed again the same day: no `tilt:studio-beta-public`, no `STUDIO_SHARE`, no `studio-share` flag. The Studio stays on 127.0.0.1, in the owner profile or the beta profile (1.2), started by the Tilt dropdown (147/1.6). Reaching trusted listeners outside this Mac is a separate owner decision (LAN or a private tunnel).
 
 ## 1.10 Old Voice lab and legacy settings removed, cited as 146/1.10
 

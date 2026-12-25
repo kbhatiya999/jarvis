@@ -1,4 +1,4 @@
-load('ext://uibutton', 'cmd_button', 'text_input')
+load('ext://uibutton', 'cmd_button', 'text_input', 'choice_input')
 
 # Multi-pipeline Jarvis workflow in Tilt (http://localhost:10897).
 #
@@ -151,7 +151,24 @@ local_resource(
     auto_init=True,
 )
 task_step('studio-beta', 'studio:beta', ['persona'])
-task_step('studio-beta-public', 'studio:beta-public', ['persona'])
+
+# 147/1.6 on/off dropdown beside each service (pick a value, press the button)
+cmd_button(
+    name='gollum-power',
+    resource='gollum',
+    icon_name='power_settings_new',
+    text='Set',
+    argv=['sh', '-c', 'scripts/service-set.sh gollum "${STATE:-}"'],
+    inputs=[choice_input('STATE', label='Notes wiki', choices=['on', 'off'])],
+)
+cmd_button(
+    name='studio-power',
+    resource='studio',
+    icon_name='power_settings_new',
+    text='Set',
+    argv=['sh', '-c', 'scripts/service-set.sh studio "${STATE:-}"'],
+    inputs=[choice_input('STATE', label='Studio', choices=['owner', 'beta', 'off'])],
+)
 task_step('studio-test', 'studio:test', ['persona'])
 task_step('studio-validate', 'studio:validate', ['persona'])
 task_step('studio-distill', 'studio:distill', ['persona'])

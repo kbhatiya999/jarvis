@@ -25,10 +25,5 @@ if __name__ == "__main__":
                 "(put it in .tilt-inputs/beta-password and run: mise run tilt:studio-beta)."
             )
         launch_kwargs.update(auth=("beta", password), footer_links=[], show_error=False)  # Gradio 6 has no show_api in launch(); no footer means no API docs link
-    if os.environ.get("STUDIO_SHARE") == "1":
-        # 146/1.11 a public https://*.gradio.live link, beta profile only (password above); the owner profile is never shared
-        if not is_beta():
-            raise SystemExit("A public link is only for the beta profile: mise run tilt:studio-beta-public")
-        launch_kwargs["share"] = True
     os.environ["PERSONA_STUDIO_OWNER"] = str(os.getpid())  # everything it starts inherits this (core/processes.py)
     build_app().launch(**launch_kwargs)
