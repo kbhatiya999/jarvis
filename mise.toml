@@ -122,6 +122,10 @@ run = "scripts/tilt-run.sh 02-lint"
 description = "Run the unit tests (shared Kotlin code)"
 run = "scripts/tilt-run.sh 03-test"
 
+[tasks."tilt:rules-check"]
+description = "Run shared rule cases on a throwaway local embedded Neo4j database (no real DB)"
+run = "scripts/tilt-run.sh rules-check"
+
 [tasks."tilt:ios-kmp"]
 description = "Verify :shared:compileKotlinIosArm64 compiles"
 run = "scripts/tilt-run.sh 04-ios-kmp-compile"
@@ -555,6 +559,12 @@ m="$(cat .tilt-inputs/eval-model 2>/dev/null || true)"
 if [ -n "$m" ]; then export JARVIS_EVAL_MODEL="$m"; fi
 scripts/run.sh ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
 '''
+
+[tasks."rules-check"]
+hide = true
+description = "Shared rule cases on a throwaway local embedded Neo4j Community database (no fnox, no real DB)"
+depends = ["setup"]
+run = "scripts/rules-check.sh"
 
 [tasks.voice-trial]
 hide = true
