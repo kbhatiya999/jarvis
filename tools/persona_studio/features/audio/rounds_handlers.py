@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 
 from core import distill, voice
-from features.audio import catalogue, handlers as ah, paths as ap, recipes, reference_handlers as rh, rounds, small_voice_handlers as svh
+from features.audio import catalogue, handlers as ah, paths as ap, recipes, reference_handlers as rh, review_handlers as rvh, rounds, small_voice_handlers as svh
 from features.distill import handlers as h
 from studio.filelog import FileLog
 
@@ -556,6 +556,9 @@ def start_round(round_id: str | None) -> str:
         return "Pick a round first."
     if data.get("adopted"):
         return f"Round `{data['id']}` is an adopted existing run (read-only). Copy it into a new round to run it."
+    # 111/1.47: gate rounds marked review_required on Review page approval.
+    if data.get("review_required") is True and not rvh.is_approved(data["id"]):
+        return "Blocked: rate this round's clips on the Review page and approve them first."
     with _RUN_LOCK:
         if _ACTIVE_THREAD is not None and _ACTIVE_THREAD.is_alive():
             return "Another round is already running. Wait for it or click Stop."

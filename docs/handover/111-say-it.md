@@ -504,6 +504,8 @@ Success test for each round: pitch within 1 st, range within 2 st, pause share w
 
 ## 1.47 Review page: rate each round's clips in the studio, cited as 111/1.47
 
-> IN PROGRESS
-
-- Plan: a **Review** page in the Persona Studio sidebar (under Rounds). Pick a round, listen to its sample clips one at a time, mark each usable or garbage with a reason, give a clarity score, see the result per type of line, and press Approve. A round marked `review_required` cannot run until it is approved. Ratings are kept per round under `tools/persona_studio/work/ratings/<round>/` (git-ignored). Round 6 is the first round to use it.
+- **Page:** a **Review** entry in the studio sidebar under Rounds (`features/audio/review_ui.py` and `review_handlers.py`, registered in `features/audio/feature.py`). Pick a round, listen to its sample clips one at a time with the words hidden, give a clarity score 0 to 10, mark Usable or Garbage with reasons (buzz, unclear word, choppy, too fast, clipped, other) and an optional note, then **Save and next**. A table shows each line type with clips, rated, usable, garbage, mean clarity and garbage share, with a warning above 25% garbage.
+- **Files** (git-ignored, `tools/persona_studio/work/ratings/<round>/`): `clips.json` and `clips/` (made for the round), `ratings.jsonl` (last row per clip wins), `approved.json` and `drops.txt` (written by **Approve for training**, which needs every clip rated; **Withdraw approval** deletes `approved.json`).
+- **Gate:** a round whose JSON has `"review_required": true` cannot start in `rounds_handlers.start_round` until `approved.json` exists. Round 6 has it set and its 12 sample clips are loaded.
+- **Not yet done:** `drops.txt` is written but the clip builder does not read it yet; clips for later rounds are placed by hand until the studio makes them; automatic checks and the checkpoint picker (the design's later steps) are not built.
+- **Verification:** the page loads in the browser with round 6 and its first clip; no rating was saved in the test.
