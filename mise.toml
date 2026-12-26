@@ -46,8 +46,8 @@ description = "Run Tilt in this terminal (tilt:* tasks also start it in the back
 run = "tilt up"
 
 [tasks."tilt:down"]
-description = "Stop Tilt"
-run = "tilt down"
+description = "Stop Tilt and everything it runs (same as: mise run stop)"
+run = "scripts/stop.sh" # 147/1.10 `tilt down` left Tilt running
 
 [tasks."tilt:status"]
 description = "Status of every step and pipeline"
@@ -539,6 +539,11 @@ run = "scripts/setup.sh"
 description = "Start Tilt, which serves Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10897"
 run = "scripts/serve.sh"
 raw = true # tilt up owns the terminal: no output capture, Ctrl-C reaches Tilt
+
+# 147/1.10 the opposite of serve
+[tasks.stop]
+description = "Stop everything serve started: Tilt, the Studio and Gollum (refuses while a voice training runs)"
+run = "scripts/stop.sh"
 
 # 147/1.8 the dotfiles `workers` command starts every project's background consumer with `mise run worker`
 [tasks.worker]

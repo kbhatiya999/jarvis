@@ -61,4 +61,8 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 ## 1.10 `mise run stop`: stop everything serve started, cited as 147/1.10
 
-> IN PROGRESS
+- `mise run stop` (`scripts/stop.sh`) is the opposite of `serve` and needs nothing outside this repo. It notes every process Tilt started, sends Tilt the same signal as Ctrl-C, ends whatever is left after that, and exits 1 naming the processes if any survive. A Tilt that quits can leave the Studio and Gollum running, which then hold their ports.
+- It refuses while a voice training seems to run (`pgrep -f piper`, the same check as the Tilt dropdowns), and when the port belongs to something that is not Tilt. Anything else Tilt is running, such as an Android build, ends with it.
+- `tilt:down` now runs the same script: `tilt down` never stopped Tilt itself.
+- The owner's dotfiles call this task first in `workers stop jarvis` and `workers stop all`, and leave Jarvis running when it refuses.
+- Checked on 2026-12-26: a stop of a Jarvis started by the login service closed 10897, 7860 and 4567 and it did not come back in 14 s; with a stand-in process named piper both `mise run stop` and `workers stop all` refused and everything stayed up; a second run says "Jarvis is not running." No real training was used.
