@@ -6,8 +6,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port="${TILT_PORT:-10897}"
 
-if scripts/training-running.sh; then
-  echo "Not stopped: a voice training seems to be running, and stopping would end it." >&2
+if found="$(scripts/training-running.sh)"; then
+  echo "Not stopped: a voice training is running, and stopping would end it ($(echo "$found" | paste -sd';' -))." >&2
+  echo "See how far it is on http://127.0.0.1:7860. If you don't need it, end it with: kill $(echo "$found" | sed 's/^process \([0-9]*\).*/\1/' | xargs)  and stop again." >&2
   exit 1
 fi
 pid="$(lsof -nP -tiTCP:"$port" -sTCP:LISTEN 2>/dev/null | head -1)" || true

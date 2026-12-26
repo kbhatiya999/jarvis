@@ -18,7 +18,7 @@ profile() {
   else echo owner; fi
 }
 guard() {
-  if scripts/training-running.sh; then
+  if scripts/training-running.sh >/dev/null; then
     echo "A voice training seems to be running. The Studio is left alone; stop the training first." >&2; exit 1
   fi
 }

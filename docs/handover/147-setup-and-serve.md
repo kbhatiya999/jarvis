@@ -81,5 +81,6 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 - `scripts/training-running.sh` is the one check behind `mise run stop` and the Studio dropdowns. It matches a Python running `distill_piper.py train` or `export`, which is how `core/distill.py` starts them.
 - Before, both looked for the word "piper" in any command, so an open log or a search for it blocked a stop with "a voice training seems to be running". That happened on 2026-12-26 during a restart of the owner's Mac.
+- A refused `mise run stop` names the process, how long it has run, where to see it and the `kill` that ends it, so a wrong refusal has a way out.
 - **If the way training is started changes, change this pattern too.** A miss would let a stop end hours of training.
 - Checked on 2026-12-26 with stand-in processes: a command line like the real one (also with a space in the path) makes `mise run stop` refuse; a log viewer and a search that mention piper do not match. No real training was used.
