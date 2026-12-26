@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 port="${TILT_PORT:-10897}"
 
-if pgrep -f piper >/dev/null 2>&1; then
+if scripts/training-running.sh; then
   echo "Not stopped: a voice training seems to be running, and stopping would end it." >&2
   exit 1
 fi

@@ -18,7 +18,7 @@ profile() {
   else echo owner; fi
 }
 guard() {
-  if pgrep -f piper >/dev/null 2>&1; then
+  if scripts/training-running.sh; then
     echo "A voice training seems to be running. The Studio is left alone; stop the training first." >&2; exit 1
   fi
 }
