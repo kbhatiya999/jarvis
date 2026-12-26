@@ -76,3 +76,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - Commands marked `<!-- confirm -->` in the file (stop, setup, phone install, Studio restart) ask first. Keep that mark on anything that stops work, downloads a lot or changes the phone.
 - The terminals live in tmux sessions named `jarvis-*`. They outlive the page and `mise run stop`; `tmux kill-session -t <name>` ends one.
 - Checked on 2026-12-26: the page loads, Run on `mise run tilt:status` printed the list in the browser, a connection claiming to come from another website gets 403 (tried on 7777, the same build), and `mise run stop` closed 7778 with the rest. The other buttons were not pressed.
+
+## 1.12 The training check looks for a real training, cited as 147/1.12
+
+> IN PROGRESS
