@@ -45,3 +45,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - The leftover `.tilt-inputs/studio-share` (from the removed public-link task, read by nothing) was deleted; it is git-ignored.
 - Checked: `bash -n` on both scripts. Not run: a cold start (it would stop the running beta Studio). The notes `studio-live`=on and `studio-profile`=beta that exist now were left, because the owner's running Studio uses them.
 - Still open (plan 148, not built): one list for ports and modes (148/1.1F idea), the dropdowns through a `tilt:` task, and a visible "PUBLIC LINK IS ON" line.
+
+## 1.8 `mise run worker`: the third command every project answers, cited as 147/1.8
+
+> IN PROGRESS
