@@ -12,6 +12,6 @@ if tilt get uiresource '(Tiltfile)' >/dev/null 2>&1; then
   curl -fsS http://127.0.0.1:7860 >/dev/null 2>&1 || scripts/tilt-serve.sh studio "curl -fsS http://127.0.0.1:7860 >/dev/null && echo 'Persona Studio: http://127.0.0.1:7860'"
   exit 0
 fi
-rm -f .tilt-inputs/studio-profile   # a fresh serve is always the owner profile (tilt:studio-beta changes it on purpose)
+rm -f .tilt-inputs/studio-profile .tilt-inputs/studio-bind .tilt-inputs/studio-live   # 147/1.7 a fresh serve is always the owner Studio: no leftover beta, Wi-Fi or public-link note
 echo "Tilt dashboard: http://localhost:10897   Gollum: http://localhost:4567   Persona Studio: http://127.0.0.1:7860"
 JARVIS_SERVE=1 exec tilt up --stream=true

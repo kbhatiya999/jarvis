@@ -11,6 +11,8 @@ if tilt get uiresource '(Tiltfile)' >/dev/null 2>&1; then
   exit 0
 fi
 mkdir -p .tilt-inputs
+# 147/1.7 Tilt is not running, so neither is its Studio: drop leftover switch notes so a start never brings back a beta, Wi-Fi or public link by itself.
+rm -f .tilt-inputs/studio-profile .tilt-inputs/studio-bind .tilt-inputs/studio-live
 echo "Starting Tilt in the background (dashboard: http://localhost:10897, log: .tilt-inputs/tilt.log)"
 nohup tilt up --stream=true >.tilt-inputs/tilt.log 2>&1 &
 for _ in $(seq 1 60); do
