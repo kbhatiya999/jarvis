@@ -349,7 +349,7 @@ class WakeTest {
         assertEquals(TimedReminders.Status.SAID, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
 
         m.talkInterrupted(spoken)
-        assertEquals(TimedReminders.Status.PENDING, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
+        assertEquals(TimedReminders.Status.SAID, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
         assertFalse(m.settings.ledger().rows.any { it.origin == SpeakPolicy.Origin.TIMER && it.item == "timer:${reminder.id}" })
         assertEquals(listOf("Call the dentist"), host.offered)
     }

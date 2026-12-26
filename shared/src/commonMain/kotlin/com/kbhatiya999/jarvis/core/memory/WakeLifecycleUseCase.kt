@@ -807,11 +807,17 @@ internal class WakeLifecycleUseCase(
                 val kept = curLedger.rows.filterNot { it.origin == SpeakPolicy.Origin.TIMER && it.item == item && it.key == key }
                 if (kept.size != curLedger.rows.size) settings.saveLedger(Ledger(kept))
             }
-            when (ifCannotSpeak()) {
+            val mode = ifCannotSpeak()
+            when (mode) {
                 ActiveMode.CANNOT_WAIT -> if (reverted != null) {
                     agent.schedule(TimedReminders.timerId(reverted.id), now() + RETRY_MS)
                 }
-                ActiveMode.CANNOT_DROP -> {}
+                ActiveMode.CANNOT_DROP -> {
+                    // 145/40.124 Keep interrupted typed reminders SAID so they stay on home and do not hold a pending slot.
+                    if (reverted != null && reverted.aboutId == null) {
+                        agent.timedReminders.markTypedSaid(reverted.id)
+                    }
+                }
                 else -> {
                     chats.note(Message.JARVIS, o.fallbackText)
                     val shown = o.notifyText ?: o.fallbackText
@@ -828,9 +834,14 @@ internal class WakeLifecycleUseCase(
                     } else {
                         notifyReminder(o.fallbackTitle, shown, o.sensitive)
                     }
+                    // 145/40.124 Keep interrupted typed reminders SAID after the fallback notice so they stay on home and do not hold a pending slot.
+                    if (reverted != null && reverted.aboutId == null) {
+                        agent.timedReminders.markTypedSaid(reverted.id)
+                    }
                 }
             }
-            JarvisLog.i("Wake", "timed reminder interrupted by audio focus: reverted SAID and fell back (${ifCannotSpeak()})")
+            val statusNote = if (mode != ActiveMode.CANNOT_WAIT && reverted != null && reverted.aboutId == null) "kept SAID" else "reverted SAID"
+            JarvisLog.i("Wake", "timed reminder interrupted by audio focus: $statusNote and fell back ($mode)")
             return
         }
         val burn = pendingWakeBurn()

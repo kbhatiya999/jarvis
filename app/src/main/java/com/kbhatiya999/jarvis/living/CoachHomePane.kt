@@ -351,6 +351,7 @@ fun CoachHomePane(
         NeedsYou.Signals(
             remindersAhead = aheadRefs,
             stillToDo = stillToDoRef,
+            stillToDoRecent = stillToDo.recent.isNotEmpty(),
             saveUnconfirmed = saveUnconfirmedRef,
             remindersPassed = passedRefs,
             cantAlert = cantAlertRefs,

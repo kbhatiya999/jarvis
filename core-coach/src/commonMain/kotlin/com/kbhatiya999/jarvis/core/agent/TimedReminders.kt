@@ -300,6 +300,14 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return reverted
     }
 
+    /** 145/40.124 Puts an interrupted typed reminder (`aboutId == null`) back to [Status.SAID] when no retry timer is armed. */
+    fun markTypedSaid(id: String): Boolean {
+        val current = items.value.firstOrNull { it.id == id } ?: return false
+        if (current.aboutId != null || current.status != Status.PENDING) return false
+        save(items.value.map { if (it.id == id) it.copy(status = Status.SAID, heldUntil = null) else it })
+        return true
+    }
+
     override fun missed(id: String, at: Long): Boolean {
         val rid = id.removePrefix(PREFIX)
         val gone = items.value.firstOrNull { it.id == rid && it.status == Status.PENDING }

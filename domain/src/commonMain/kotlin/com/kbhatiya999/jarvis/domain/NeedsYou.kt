@@ -4,7 +4,7 @@ package com.kbhatiya999.jarvis.domain
  * 129/1.1 + W65 (Agreed 2026-12-25) + 145/40.124 Pure domain decision for the single "Needs you" card on the coach home screen.
  * Priority order:
  * 1. Reminders ahead (or undated asks needing a time) — soonest first, none vanish
- * 2. Unanswered typed reminders ("Still to do", 145/40.124)
+ * 2. Unanswered typed reminders ("Still to do", 145/40.124) — here when recent (within 7 days); last when only older ones exist
  * 3. Save unconfirmed (W59 "Can't tell" / "Not saved")
  * 4. Reminders past their time / did not ring — soonest first, none vanish
  * 5. First missing permission (one step at a time)
@@ -49,6 +49,7 @@ object NeedsYou {
         val modelLimitReached: Boolean = false,
         val remindersAhead: List<StepRef> = emptyList(),
         val stillToDo: StepRef? = null,
+        val stillToDoRecent: Boolean = true,
         val saveUnconfirmed: StepRef? = null,
         val remindersPassed: List<StepRef> = emptyList(),
         val cantAlert: List<StepRef> = emptyList(),
@@ -93,7 +94,7 @@ object NeedsYou {
                 ),
             )
         }
-        signals.stillToDo?.let { s ->
+        fun addStillToDo(s: StepRef) {
             add(
                 Item(
                     kind = Kind.STILL_TO_DO,
@@ -107,6 +108,9 @@ object NeedsYou {
                     extraNote = s.extraNote,
                 ),
             )
+        }
+        if (signals.stillToDoRecent) {
+            signals.stillToDo?.let(::addStillToDo)
         }
         signals.saveUnconfirmed?.let { s ->
             add(
@@ -228,6 +232,9 @@ object NeedsYou {
                     canNotNow = s.canNotNow,
                 ),
             )
+        }
+        if (!signals.stillToDoRecent) {
+            signals.stillToDo?.let(::addStillToDo)
         }
     }
 }
