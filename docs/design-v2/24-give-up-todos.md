@@ -302,3 +302,11 @@ missed from another room; (3) nobody has heard it. Also wants cancel or done aft
 **Not built, asked for:** keep a swiped or unanswered one on home until **Done** (methods, proxy); the same for reminders tied to a saved
 item; words on the lock screen are still visible if the phone is set to show everything.
 
+
+## A swiped or missed reminder stays on home: agreed, built, tried (145/40.124, 2026-12-27)
+
+- Agreed: one card ("Still to do") with Done, Later, Drop; never removed without a tap; no red, no "late".
+- Left out: the next-morning nudge. Experts allow it only for reminders the person marked and said yes to; typed reminders have no mark yet.
+- Proxy on the built card: mostly satisfied. Would give up if never heard, if a bill sits unseen for days, or if Clear older wipes bills
+  unseen. Annoyed by "in 1 minute to" staying in the words, and by "2 more" next to "3 other things need you". Reads Drop as delete.
+- Proxy wants next: hear one ring, then the bill nudge.

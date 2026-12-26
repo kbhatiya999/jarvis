@@ -1193,3 +1193,11 @@ After the first emulator try: each typed reminder notice has its own group (it w
 - **Not in this change:** second ring or next-morning nudge, linked (`aboutId`) reminders, dropped-items list.
 - **Docs:** Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
 - **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb install`, builds, or new tests run). `ios/` untouched; `domain`/`core-coach` changes are pure `commonMain`.
+
+**Tried on the emulator (2026-12-27).** A typed reminder rang and appeared on home. "N more", Done with Undo, Drop, Later (moved past quiet
+hours), changing the time and surviving a restart worked; Done removed the phone notice. Not tried: a real swipe of the notice (the test
+swipe did not clear it), "N older" and Clear older, a missed reminder, lock screen, Payment mode, sound. No tests ran; one assertion in
+`WakeTest` was changed to match and has not been run. The proxy (from a description) is mostly satisfied, not yet for bills.
+
+Seen on the way, not fixed: "remind me in 1 minute to feed the fish" is saved as "in 1 minute to feed the fish"; the "Move to <date>"
+button has dark text on blue; a toast "Undo: the step about “” lapsed" showed on opening the app.
