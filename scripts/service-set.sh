@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 147/1.6 The on/off dropdown beside each service in Tilt runs this:  scripts/service-set.sh <gollum|studio> <on|off|owner|beta>
+# 147/1.6 The on/off dropdown beside each service in Tilt runs this:  scripts/service-set.sh <gollum|runbook|studio> <on|off|owner|beta>
 #   gollum on|off     Tilt's own enable/disable of the notes wiki
 #   studio off        stop the Persona Studio and everything it started
 #   studio owner      the full Studio (restarts it if it was off or in beta)
@@ -25,6 +25,8 @@ guard() {
 case "$svc:$state" in
   gollum:on)  tilt enable gollum && echo "Gollum is on: http://localhost:4567" ;;
   gollum:off) tilt disable gollum && echo "Gollum is off" ;;
+  runbook:on)  tilt enable runbook && echo "Runbook is on: http://127.0.0.1:7778" ;;
+  runbook:off) tilt disable runbook && echo "Runbook is off" ;;
   studio:off) guard; scripts/studio.sh stop; echo "Studio is off" ;;
   studio:owner) if studio_up && [ "$(profile)" = owner ]; then echo "Studio is already on (owner)"; else guard; scripts/studio.sh restart; fi ;;
   studio:beta)  if studio_up && [ "$(profile)" = beta ]; then echo "Studio is already on (beta)"; else guard; scripts/studio.sh beta; fi ;;

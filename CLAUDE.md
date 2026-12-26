@@ -3,7 +3,7 @@
 ## Running tasks: `mise run tilt:*` only
 The chain is `mise run tilt:<name>` → `scripts/tilt-run.sh` → Tilt resource → hidden mise step task → script.
 - **Build, test, lint, install, release and studio work run only through `tilt:*` tasks**, so every run shows in the Tilt dashboard. Never call `./gradlew`, `uv run`, `tilt`, `adb install` or a hidden step task yourself. `mise tasks` lists what there is.
-- **First time:** `mise run setup`. **Day to day:** `mise run serve` starts Tilt, and Tilt serves Gollum (notes, http://localhost:4567) and the Persona Studio (Gradio, http://127.0.0.1:7860). If Tilt already runs, `serve` starts only what is not up and restarts nothing. `mise run stop` stops Tilt and everything it runs.
+- **First time:** `mise run setup`. **Day to day:** `mise run serve` starts Tilt, and Tilt serves Gollum (notes, http://localhost:4567) the runbook (docs/runbook.md with Run buttons, http://127.0.0.1:7778) and the Persona Studio (Gradio, http://127.0.0.1:7860). If Tilt already runs, `serve` starts only what is not up and restarts nothing. `mise run stop` stops Tilt and everything it runs.
 - Common ones: `tilt:test` (unit and guard tests), `tilt:build` (also the compile check), `tilt:install`, `tilt:lint`, `tilt:studio`, `tilt:studio-test`, `tilt:studio-validate`, `tilt:logs <name>`, `tilt:status`.
 - **A needed action with no task:** add a Tilt resource, a hidden step task and a `tilt:*` task, then use it.
 - Read-only looks are fine: `adb devices`, `adb shell dumpsys`, `adb exec-out screencap`, `git`, `mise tasks`.

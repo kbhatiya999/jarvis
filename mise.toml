@@ -26,6 +26,8 @@ node = "latest" # bru below needs it; 147/1.9 do not rely on a node from the mac
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
 "conda:pkgconf" = "latest" # gollum: rugged needs pkg-config
+"github:kbhatiya999/opsdash" = "0.1.0" # docs/runbook.md with Run buttons (147/1.11)
+tmux = "latest" # opsdash keeps its terminals in tmux
 "github:xinntao/Real-ESRGAN-ncnn-vulkan" = "0.2.0"
 
 
@@ -254,6 +256,10 @@ run = "scripts/freellm-sync.sh"
 [tasks."tilt:gollum"]
 description = "Run Gollum (wiki over the project root's git repo) as a Tilt service on http://localhost:4567"
 run = "scripts/tilt-serve.sh gollum \"curl -fsS http://localhost:4567 >/dev/null && echo 'Gollum running: http://localhost:4567'\""
+
+[tasks."tilt:runbook"]
+description = "Run the runbook (docs/runbook.md with Run buttons) as a Tilt service on http://127.0.0.1:7778"
+run = "scripts/tilt-serve.sh runbook \"curl -fsS http://127.0.0.1:7778 >/dev/null && echo 'Runbook running: http://127.0.0.1:7778'\""
 
 [tasks."tilt:studio"]
 description = "Run Persona Studio (Gradio, plan 77) as a Tilt service on http://127.0.0.1:7860"
@@ -523,6 +529,11 @@ printf "Precious::App.set(:wiki_options, { index_page: 'README', h1_title: true 
 exec gollum . --host 127.0.0.1 --port 4567 --ref main --config .tilt-inputs/gollum-config.rb
 '''
 
+[tasks."runbook:serve"]
+hide = true
+description = "opsdash on 127.0.0.1:7778 (7777 is the owner's dotfiles guide)"
+run = "exec opsdash --file docs/runbook.md --addr 127.0.0.1:7778 --session-prefix jarvis"
+
 [tasks."setup:android"]
 hide = true
 description = "Install Android SDK packages (idempotent)"
@@ -536,13 +547,13 @@ run = "scripts/setup.sh"
 
 # 147/1.2 start Tilt; Tilt then serves Gollum (notes) and the Persona Studio (Gradio)
 [tasks.serve]
-description = "Start Tilt, which serves Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10897"
+description = "Start Tilt, which serves the runbook (http://127.0.0.1:7778), Gollum (http://localhost:4567) and the Persona Studio (http://127.0.0.1:7860); dashboard http://localhost:10897"
 run = "scripts/serve.sh"
 raw = true # tilt up owns the terminal: no output capture, Ctrl-C reaches Tilt
 
 # 147/1.10 the opposite of serve
 [tasks.stop]
-description = "Stop everything serve started: Tilt, the Studio and Gollum (refuses while a voice training runs)"
+description = "Stop everything serve started: Tilt, the Studio, Gollum and the runbook (refuses while a voice training runs)"
 run = "scripts/stop.sh"
 
 # 147/1.8 the dotfiles `workers` command starts every project's background consumer with `mise run worker`

@@ -69,4 +69,10 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 ## 1.11 The runbook with Run buttons (opsdash), cited as 147/1.11
 
-> IN PROGRESS
+- `docs/runbook.md` holds the everyday commands. The Tilt service `runbook` (label `services`, starts with Tilt, on/off dropdown like Gollum) serves it on http://127.0.0.1:7778 with a Run button per command and a terminal per section. From a terminal: `mise run tilt:runbook`. On GitHub it reads as an ordinary page.
+- The program is [opsdash](https://github.com/kbhatiya999/opsdash), the owner's own tool, installed by mise's `github` backend from its release; `mise.toml` pins `0.1.0` and adds `tmux`, which it needs. Port 7777 is the same tool in the owner's dotfiles, showing the Mac guide; this repo does not depend on it.
+- **Never go below 0.1.0.** Before that release opsdash accepted terminal connections from any website open in the browser, which could then run commands on the Mac. It has no password, so it must stay on 127.0.0.1.
+- mise hides a release from `latest` for a while after it is published (`minimum_release_age`), so a new opsdash is taken by changing the pinned number.
+- Commands marked `<!-- confirm -->` in the file (stop, setup, phone install, Studio restart) ask first. Keep that mark on anything that stops work, downloads a lot or changes the phone.
+- The terminals live in tmux sessions named `jarvis-*`. They outlive the page and `mise run stop`; `tmux kill-session -t <name>` ends one.
+- Checked on 2026-12-26: the page loads, Run on `mise run tilt:status` printed the list in the browser, a connection claiming to come from another website gets 403 (tried on 7777, the same build), and `mise run stop` closed 7778 with the rest. The other buttons were not pressed.

@@ -141,6 +141,16 @@ local_resource(
     auto_init=True,
 )
 
+# 147/1.11 docs/runbook.md with a Run button on each command and a terminal beside each part (opsdash, installed by mise)
+local_resource(
+    'runbook',
+    serve_cmd=logged('runbook', 'mise run -q runbook:serve'),
+    labels=['services'],
+    links=[link('http://127.0.0.1:7778', 'Runbook')],
+    trigger_mode=TRIGGER_MODE_MANUAL,
+    auto_init=True,
+)
+
 local_resource(
     'studio',
     serve_cmd=logged('studio', 'mise run -q studio:serve'),
@@ -162,6 +172,14 @@ cmd_button(
 )
 
 # 147/1.6 on/off dropdown beside each service (pick a value, press the button)
+cmd_button(
+    name='runbook-power',
+    resource='runbook',
+    icon_name='power_settings_new',
+    text='Set',
+    argv=['sh', '-c', 'scripts/service-set.sh runbook "${STATE:-}"'],
+    inputs=[choice_input('STATE', label='Runbook', choices=['on', 'off'])],
+)
 cmd_button(
     name='gollum-power',
     resource='gollum',
