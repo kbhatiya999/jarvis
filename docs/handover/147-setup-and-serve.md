@@ -48,4 +48,6 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 
 ## 1.8 `mise run worker`: the third command every project answers, cited as 147/1.8
 
-> IN PROGRESS
+- The owner's dotfiles (branch `main`, `workers` command) treat every project as answering three tasks: `setup`, `serve` and `worker`. Jarvis had the first two; `mise run worker` now exists and only prints that Jarvis has no background jobs yet, then exits 0. `workers check jarvis` therefore passes, and `workers run jarvis` returns at once.
+- No queue consumer is built: voice training and the other long jobs still run only through the `tilt:*` tasks. When a real consumer exists it replaces this body and wraps each job in `workers awake jarvis <label> -- <command>` so the Mac stays awake only while the job runs.
+- Checked: `mise tasks` lists `worker`; `mise run worker` prints the line. Nothing else changed.

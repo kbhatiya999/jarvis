@@ -539,6 +539,11 @@ description = "Start Tilt, which serves Gollum (http://localhost:4567) and the P
 run = "scripts/serve.sh"
 raw = true # tilt up owns the terminal: no output capture, Ctrl-C reaches Tilt
 
+# 147/1.8 the dotfiles `workers` command starts every project's background consumer with `mise run worker`
+[tasks.worker]
+description = "Background worker for the dotfiles `workers` switch: Jarvis has no queued jobs yet, so it says so and exits"
+run = "echo 'Jarvis has no background jobs yet (nothing to consume). Heavy work runs through the tilt:* tasks.'"
+
 [tasks."env:check"]
 hide = true
 description = "Check fnox config resolves"
