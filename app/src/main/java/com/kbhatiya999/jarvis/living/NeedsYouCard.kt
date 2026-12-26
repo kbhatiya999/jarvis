@@ -1,36 +1,56 @@
 package com.kbhatiya999.jarvis.living
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.PhoneFaint
+import com.kbhatiya999.jarvis.TypedReminderActions
 import com.kbhatiya999.jarvis.VoiceSnapshot
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.ReminderAsk
 import com.kbhatiya999.jarvis.openNotificationSettings
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 internal sealed interface UndoTarget {
     data class Ask(val askId: String) : UndoTarget
     data class CardKey(val key: String) : UndoTarget
     data class MemorySignedOut(val ignoredDayIso: String) : UndoTarget
+    data class TypedReminder(val reminder: TimedReminders.Reminder) : UndoTarget
+    data class TypedReminders(val reminders: List<TimedReminders.Reminder>) : UndoTarget
 }
 
 /** W72: Shared helper opening exact-alarm or notification settings when the phone blocks a reminder. */
@@ -185,6 +205,7 @@ internal fun NeedsYouCard(
     onUndoMemoryIgnore: () -> Unit,
     onSnoozeMemoryIgnore: () -> Unit,
     onConfirmResult: (GeminiTalkController.ConfirmResult, String?) -> Unit = { _, _ -> },
+    stillToDo: TimedReminders.Unanswered = TimedReminders.Unanswered(emptyList(), emptyList()),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -192,6 +213,24 @@ internal fun NeedsYouCard(
     var pickingForKey by remember { mutableStateOf<String?>(null) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var undoTarget by remember { mutableStateOf<UndoTarget?>(null) }
+    var showStillMore by rememberSaveable { mutableStateOf(false) }
+    var showStillOlder by rememberSaveable { mutableStateOf(false) }
+    var pickingStillId by remember { mutableStateOf<String?>(null) }
+    var stillErrorById by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    LaunchedEffect(stillToDo.recent.size) { if (stillToDo.recent.size <= 1) showStillMore = false }
+    LaunchedEffect(stillToDo.older.isEmpty()) { if (stillToDo.older.isEmpty()) showStillOlder = false }
+
+    fun handleUndo(target: UndoTarget) {
+        when (target) {
+            is UndoTarget.Ask -> GeminiTalkController.undoSnoozeReminderAsk(context, target.askId)
+            is UndoTarget.CardKey -> GeminiTalkStore.clearNeedsYouSnooze(context, target.key)
+            is UndoTarget.MemorySignedOut -> onUndoMemoryIgnore()
+            is UndoTarget.TypedReminder -> vm.jarvis.agent.timedReminders.restore(target.reminder)
+            is UndoTarget.TypedReminders -> vm.jarvis.agent.timedReminders.restoreAll(target.reminders)
+        }
+        undoTarget = null
+        statusMessage = null
+    }
 
     fun openAlertFix(errorText: String?) = openAlertPermissionSettings(context, errorText)
 
@@ -232,15 +271,7 @@ internal fun NeedsYouCard(
                         modifier = Modifier.weight(1f),
                     )
                     if (undo != null) {
-                        LivingButton(ReminderAsk.ACTION_UNDO) {
-                            when (undo) {
-                                is UndoTarget.Ask -> GeminiTalkController.undoSnoozeReminderAsk(context, undo.askId)
-                                is UndoTarget.CardKey -> GeminiTalkStore.clearNeedsYouSnooze(context, undo.key)
-                                is UndoTarget.MemorySignedOut -> onUndoMemoryIgnore()
-                            }
-                            undoTarget = null
-                            statusMessage = null
-                        }
+                        LivingButton(ReminderAsk.ACTION_UNDO) { handleUndo(undo) }
                     } else {
                         LivingButton(ReminderAsk.ACTION_GOT_IT) { statusMessage = null }
                     }
@@ -266,22 +297,99 @@ internal fun NeedsYouCard(
                         modifier = Modifier.weight(1f),
                     )
                     if (undo != null) {
-                        LivingButton(ReminderAsk.ACTION_UNDO) {
-                            when (undo) {
-                                is UndoTarget.Ask -> GeminiTalkController.undoSnoozeReminderAsk(context, undo.askId)
-                                is UndoTarget.CardKey -> GeminiTalkStore.clearNeedsYouSnooze(context, undo.key)
-                                is UndoTarget.MemorySignedOut -> onUndoMemoryIgnore()
-                            }
-                            undoTarget = null
-                            statusMessage = null
-                        }
+                        LivingButton(ReminderAsk.ACTION_UNDO) { handleUndo(undo) }
                     } else {
                         LivingButton(ReminderAsk.ACTION_GOT_IT) { statusMessage = null }
                     }
                 }
             }
 
-            visible.forEach { item ->
+            visible.forEachIndexed { idx, item ->
+                if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(look.line))
+                if (item.kind == NeedsYou.Kind.STILL_TO_DO) {
+                    StillToDoSection(
+                        stillToDo = stillToDo,
+                        nowMs = nowMs,
+                        showMore = showStillMore,
+                        showOlder = showStillOlder,
+                        pickingForId = pickingStillId,
+                        errorById = stillErrorById,
+                        onToggleMore = { showStillMore = !showStillMore },
+                        onToggleOlder = { showStillOlder = !showStillOlder },
+                        onTogglePick = { id ->
+                            pickingStillId = if (pickingStillId == id) null else id
+                        },
+                        onDone = { r ->
+                            val tr = vm.jarvis.agent.timedReminders
+                            if (tr.dismiss(r.id)) {
+                                TypedReminderActions.cancelNotice(context, r.id)
+                                if (pickingStillId == r.id) pickingStillId = null
+                                stillErrorById = stillErrorById - r.id
+                                undoTarget = UndoTarget.TypedReminder(r)
+                                statusMessage = "Done."
+                            }
+                        },
+                        onLater = { r ->
+                            val tr = vm.jarvis.agent.timedReminders
+                            val now = System.currentTimeMillis()
+                            val laterAt = VoiceSnapshot.nextQuietEndMs(context, now + KeptPlan.LATER_MS)
+                            when (val res = tr.addAt(r.text, laterAt)) {
+                                is TimedReminders.Result.Ok -> {
+                                    if (res.reminder.id != r.id) tr.dismiss(r.id)
+                                    TypedReminderActions.cancelNotice(context, r.id)
+                                    if (pickingStillId == r.id) pickingStillId = null
+                                    stillErrorById = stillErrorById - r.id
+                                    undoTarget = null
+                                    statusMessage = TypedReminderActions.formatWillRemindAt(res.reminder.at, now)
+                                }
+                                is TimedReminders.Result.Error -> {
+                                    stillErrorById = stillErrorById + (r.id to res.message)
+                                }
+                            }
+                        },
+                        onDrop = { r ->
+                            val tr = vm.jarvis.agent.timedReminders
+                            if (tr.dismiss(r.id)) {
+                                TypedReminderActions.cancelNotice(context, r.id)
+                                if (pickingStillId == r.id) pickingStillId = null
+                                stillErrorById = stillErrorById - r.id
+                                undoTarget = UndoTarget.TypedReminder(r)
+                                statusMessage = "Dropped."
+                            }
+                        },
+                        onChangeTime = { r, newMs ->
+                            val tr = vm.jarvis.agent.timedReminders
+                            val now = System.currentTimeMillis()
+                            when (val res = tr.addAt(r.text, newMs)) {
+                                is TimedReminders.Result.Ok -> {
+                                    if (res.reminder.id != r.id) tr.dismiss(r.id)
+                                    TypedReminderActions.cancelNotice(context, r.id)
+                                    pickingStillId = null
+                                    stillErrorById = stillErrorById - r.id
+                                    undoTarget = null
+                                    statusMessage = TypedReminderActions.formatWillRemindAt(res.reminder.at, now)
+                                }
+                                is TimedReminders.Result.Error -> {
+                                    stillErrorById = stillErrorById + (r.id to res.message)
+                                }
+                            }
+                        },
+                        onClearOlder = {
+                            val tr = vm.jarvis.agent.timedReminders
+                            val changed = tr.dismissAll(stillToDo.older.map { it.id }.toSet())
+                            if (changed.isNotEmpty()) {
+                                changed.forEach { TypedReminderActions.cancelNotice(context, it.id) }
+                                val changedIds = changed.map { it.id }.toSet()
+                                if (pickingStillId in changedIds) pickingStillId = null
+                                stillErrorById = stillErrorById - changedIds
+                                showStillOlder = false
+                                undoTarget = UndoTarget.TypedReminders(changed)
+                                statusMessage = "Cleared ${changed.size}."
+                            }
+                        },
+                    )
+                    return@forEachIndexed
+                }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         text = item.title,
@@ -298,6 +406,7 @@ internal fun NeedsYouCard(
                     val isPickingHere = pickingForKey == item.key
                     LivingButtons {
                         when (item.kind) {
+                            NeedsYou.Kind.STILL_TO_DO -> Unit
                             NeedsYou.Kind.REMINDER_AHEAD -> {
                                 val askId = item.key.removePrefix("ask:")
                                 val isPickTime = item.actionLabel == ReminderAsk.ACTION_PICK_TIME
@@ -590,6 +699,191 @@ internal fun NeedsYouCard(
                 }
             }
         }
+    }
+}
+
+/**
+ * 145/40.124 Unanswered typed reminders ("Still to do") rendered inside the single [NeedsYouCard].
+ * No red, no word "late", no badge; all buttons sized to content.
+ */
+@Composable
+private fun StillToDoSection(
+    stillToDo: TimedReminders.Unanswered,
+    nowMs: Long,
+    showMore: Boolean,
+    showOlder: Boolean,
+    pickingForId: String?,
+    errorById: Map<String, String>,
+    onToggleMore: () -> Unit,
+    onToggleOlder: () -> Unit,
+    onTogglePick: (String) -> Unit,
+    onDone: (TimedReminders.Reminder) -> Unit,
+    onLater: (TimedReminders.Reminder) -> Unit,
+    onDrop: (TimedReminders.Reminder) -> Unit,
+    onChangeTime: (TimedReminders.Reminder, Long) -> Unit,
+    onClearOlder: () -> Unit,
+) {
+    val look = LocalLook.current
+    val recent = stillToDo.recent
+    val older = stillToDo.older
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (recent.isNotEmpty()) {
+            Text("Still to do", style = LivingType.small, color = look.muted)
+            val first = recent.first()
+            StillToDoRow(
+                reminder = first,
+                isPrimary = true,
+                nowMs = nowMs,
+                isPicking = pickingForId == first.id,
+                errorText = errorById[first.id],
+                onTogglePick = { onTogglePick(first.id) },
+                onDone = { onDone(first) },
+                onLater = { onLater(first) },
+                onDrop = { onDrop(first) },
+                onPickTime = { ms -> onChangeTime(first, ms) },
+            )
+            if (recent.size > 1) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SmallQuietAction(if (showMore) "Show less" else "${recent.size - 1} more", onToggleMore)
+                }
+                if (showMore) {
+                    recent.drop(1).forEachIndexed { idx, r ->
+                        if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(look.line))
+                        StillToDoRow(
+                            reminder = r,
+                            isPrimary = false,
+                            nowMs = nowMs,
+                            isPicking = pickingForId == r.id,
+                            errorText = errorById[r.id],
+                            onTogglePick = { onTogglePick(r.id) },
+                            onDone = { onDone(r) },
+                            onLater = { onLater(r) },
+                            onDrop = { onDrop(r) },
+                            onPickTime = { ms -> onChangeTime(r, ms) },
+                        )
+                    }
+                }
+            }
+        }
+        if (older.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                SmallQuietAction(if (showOlder) "Hide older" else "${older.size} older", onToggleOlder)
+                if (showOlder) {
+                    LivingButton("Clear older") { onClearOlder() }
+                }
+            }
+            if (showOlder) {
+                older.forEachIndexed { idx, r ->
+                    if (idx > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(look.line))
+                    StillToDoRow(
+                        reminder = r,
+                        isPrimary = false,
+                        nowMs = nowMs,
+                        isPicking = pickingForId == r.id,
+                        errorText = errorById[r.id],
+                        onTogglePick = { onTogglePick(r.id) },
+                        onDone = { onDone(r) },
+                        onLater = { onLater(r) },
+                        onDrop = { onDrop(r) },
+                        onPickTime = { ms -> onChangeTime(r, ms) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StillToDoRow(
+    reminder: TimedReminders.Reminder,
+    isPrimary: Boolean,
+    nowMs: Long,
+    isPicking: Boolean,
+    errorText: String?,
+    onTogglePick: () -> Unit,
+    onDone: () -> Unit,
+    onLater: () -> Unit,
+    onDrop: () -> Unit,
+    onPickTime: (Long) -> Unit,
+) {
+    val look = LocalLook.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable(role = Role.Button, onClickLabel = "Change time", onClick = onTogglePick)
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            Text(
+                text = reminder.text,
+                style = if (isPrimary) LivingType.title else LivingType.body.copy(fontWeight = FontWeight.Medium),
+                color = look.text,
+            )
+        }
+        Text(
+            text = formatWasLabel(reminder.at, nowMs),
+            style = LivingType.small,
+            color = look.muted,
+        )
+        if (!errorText.isNullOrBlank()) {
+            Text(text = errorText, style = LivingType.small, color = look.text)
+        }
+        LivingButtons {
+            LivingButton("Done", primary = true, tone = LivingTone.GO, onClick = onDone)
+            LivingButton("Later", onClick = onLater)
+            SmallQuietAction("Drop", onDrop)
+        }
+        if (isPicking) {
+            val defaultMinute = remember(reminder.at) {
+                val cal = Calendar.getInstance().apply { timeInMillis = reminder.at }
+                cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+            }
+            DateWordsField(baseMs = System.currentTimeMillis(), defaultMinute = defaultMinute, onPick = onPickTime)
+        }
+    }
+}
+
+@Composable
+private fun SmallQuietAction(label: String, onClick: () -> Unit) {
+    val look = LocalLook.current
+    Box(
+        Modifier
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label, style = LivingType.small, color = look.muted, maxLines = 1)
+    }
+}
+
+private fun calendarDayIndex(ms: Long): Long {
+    val local = Calendar.getInstance().apply { timeInMillis = ms }
+    val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+        clear()
+        set(local.get(Calendar.YEAR), local.get(Calendar.MONTH), local.get(Calendar.DAY_OF_MONTH))
+    }
+    return utc.timeInMillis / (24L * 60L * 60L * 1000L)
+}
+
+/** 145/40.124 Plain past-time label: "was 6:00 PM" / "was yesterday 6:00 PM" / "was Tue 6:00 PM" / "was 18 Dec". */
+internal fun formatWasLabel(atMs: Long, nowMs: Long): String {
+    val daysAgo = calendarDayIndex(nowMs) - calendarDayIndex(atMs)
+    return when {
+        daysAgo <= 0L -> "was ${PhoneFaint.formatTimeLabel(atMs)}"
+        daysAgo == 1L -> "was yesterday ${PhoneFaint.formatTimeLabel(atMs)}"
+        daysAgo in 2L..6L -> "was ${SimpleDateFormat("EEE h:mm a", Locale.getDefault()).format(Date(atMs))}"
+        else -> "was ${SimpleDateFormat("d MMM", Locale.getDefault()).format(Date(atMs))}"
     }
 }
 

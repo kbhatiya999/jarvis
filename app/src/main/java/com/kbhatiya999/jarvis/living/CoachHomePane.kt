@@ -142,8 +142,25 @@ fun CoachHomePane(
         GeminiTalkController.checkAbility(context) == GeminiTalk.CheckAbility.CAN_CHECK
     }
     val dataStamp = LocalDataStamp.current
-    val timedReminderTexts = remember(dataStamp, talkRev, faintRev, pendingTalk.attemptId) {
+    val timedItems = vm.jarvis.agent.timedReminders.items.observe()
+    val timedReminderTexts = remember(dataStamp, timedItems, talkRev, faintRev, pendingTalk.attemptId) {
         vm.jarvis.agent.timedReminders.pending().map { it.text }
+    }
+    val stillToDo = remember(timedItems, nowMs / 60_000L) {
+        vm.jarvis.agent.timedReminders.unansweredTyped(nowMs)
+    }
+    val stillToDoRef = remember(stillToDo) {
+        if (stillToDo.recent.isEmpty() && stillToDo.older.isEmpty()) {
+            null
+        } else {
+            NeedsYou.StepRef(
+                key = "still_to_do",
+                title = "Still to do",
+                why = "",
+                actionLabel = "Done",
+                canNotNow = false,
+            )
+        }
     }
     val reminderOffers = remember(talkRev, faintRev, nowMs / 60_000L, today, timedReminderTexts) {
         GeminiTalkController.eligibleReminderOffers(context, timedReminderTexts, nowMs, today)
@@ -333,6 +350,8 @@ fun CoachHomePane(
     val needsItems = NeedsYou.decide(
         NeedsYou.Signals(
             remindersAhead = aheadRefs,
+            stillToDo = stillToDoRef,
+            stillToDoRecent = stillToDo.recent.isNotEmpty(),
             saveUnconfirmed = saveUnconfirmedRef,
             remindersPassed = passedRefs,
             cantAlert = cantAlertRefs,
@@ -478,6 +497,7 @@ fun CoachHomePane(
                         Redraw.clearDraftIfSaved(savedWords)
                     }
                 },
+                stillToDo = stillToDo,
             )
             Spacer(Modifier.height(8.dp))
         }

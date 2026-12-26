@@ -1,21 +1,23 @@
 package com.kbhatiya999.jarvis.domain
 
 /**
- * 129/1.1 + W65 (Agreed 2026-12-25) Pure domain decision for the single "Needs you" card on the coach home screen.
+ * 129/1.1 + W65 (Agreed 2026-12-25) + 145/40.124 Pure domain decision for the single "Needs you" card on the coach home screen.
  * Priority order:
  * 1. Reminders ahead (or undated asks needing a time) — soonest first, none vanish
- * 2. Save unconfirmed (W59 "Can't tell" / "Not saved")
- * 3. Reminders past their time / did not ring — soonest first, none vanish
- * 4. First missing permission (one step at a time)
- * 5. Model limit reached
- * 6. Question(s) waiting for an answer
- * 7. Text waiting to be pasted / handed over
- * 8. Memory signed out / not set up
- * 9. First unfinished setup step (one step at a time)
+ * 2. Unanswered typed reminders ("Still to do", 145/40.124) — here when recent (within 7 days); last when only older ones exist
+ * 3. Save unconfirmed (W59 "Can't tell" / "Not saved")
+ * 4. Reminders past their time / did not ring — soonest first, none vanish
+ * 5. First missing permission (one step at a time)
+ * 6. Model limit reached
+ * 7. Question(s) waiting for an answer
+ * 8. Text waiting to be pasted / handed over
+ * 9. Memory signed out / not set up
+ * 10. First unfinished setup step (one step at a time)
  */
 object NeedsYou {
     enum class Kind {
         REMINDER_AHEAD,
+        STILL_TO_DO,
         SAVE_UNCONFIRMED,
         REMINDER_PASSED,
         CANT_ALERT,
@@ -46,6 +48,8 @@ object NeedsYou {
         val needsAskingCount: Int = 0,
         val modelLimitReached: Boolean = false,
         val remindersAhead: List<StepRef> = emptyList(),
+        val stillToDo: StepRef? = null,
+        val stillToDoRecent: Boolean = true,
         val saveUnconfirmed: StepRef? = null,
         val remindersPassed: List<StepRef> = emptyList(),
         val cantAlert: List<StepRef> = emptyList(),
@@ -89,6 +93,24 @@ object NeedsYou {
                     extraNote = r.extraNote,
                 ),
             )
+        }
+        fun addStillToDo(s: StepRef) {
+            add(
+                Item(
+                    kind = Kind.STILL_TO_DO,
+                    key = s.key,
+                    title = s.title,
+                    detail = s.why,
+                    actionLabel = s.actionLabel,
+                    route = s.route,
+                    secondaryActions = s.secondaryActions,
+                    canNotNow = false, // 145/40.124 Never hidden without a tap.
+                    extraNote = s.extraNote,
+                ),
+            )
+        }
+        if (signals.stillToDoRecent) {
+            signals.stillToDo?.let(::addStillToDo)
         }
         signals.saveUnconfirmed?.let { s ->
             add(
@@ -210,6 +232,9 @@ object NeedsYou {
                     canNotNow = s.canNotNow,
                 ),
             )
+        }
+        if (!signals.stillToDoRecent) {
+            signals.stillToDo?.let(::addStillToDo)
         }
     }
 }
