@@ -81,6 +81,23 @@ internal object TypedReminderActions {
     fun notificationId(reminderId: String): Int =
         NOTIF_ID_BASE + (reminderId.hashCode() and 0x7FFFFFFF) % NOTIF_ID_SPAN
 
+    /** 145/40.124 Cancels both the typed-reminder notice and any missed-reminder notice for [reminderId]. */
+    fun cancelNotice(context: Context, reminderId: String) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        nm.cancel(notificationId(reminderId))
+        nm.cancel(TimedReminders.timerId(reminderId).hashCode())
+    }
+
+    /** 145/40.124 Shared "Will remind you at <time>." wording for the notice's Later and home card's Later/change-time. */
+    fun formatWillRemindAt(atMs: Long, nowMs: Long): String {
+        val label = if (atMs - nowMs > 12 * 60 * 60_000L) {
+            PhoneFaint.formatDateLabel(atMs)
+        } else {
+            PhoneFaint.formatTimeLabel(atMs)
+        }
+        return "Will remind you at $label."
+    }
+
     fun build(context: Context, reminderId: String, notificationId: Int): List<NotificationCompat.Action> = listOf(
         action(context, reminderId, notificationId, ACTION_DONE, "Done", requestOffset = 1),
         action(context, reminderId, notificationId, ACTION_LATER, "Later", requestOffset = 2),
@@ -228,9 +245,9 @@ class ReminderActionReceiver : BroadcastReceiver() {
                 reminderId.isNotEmpty() -> TypedReminderActions.notificationId(reminderId)
                 else -> 0
             }
-            if (cancelId != 0) {
-                context.getSystemService(NotificationManager::class.java)?.cancel(cancelId)
-            }
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (cancelId != 0) nm?.cancel(cancelId)
+            if (reminderId.isNotEmpty()) nm?.cancel(TimedReminders.timerId(reminderId).hashCode())
             if (reminderId.isEmpty()) return
             val pending = goAsync()
             CoroutineScope(Dispatchers.Main).launch {
@@ -279,7 +296,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         }
                         return@launch
                     }
-                    if (reminder.status != TimedReminders.Status.PENDING && reminder.status != TimedReminders.Status.SAID) {
+                    if (reminder.status != TimedReminders.Status.PENDING &&
+                        reminder.status != TimedReminders.Status.SAID &&
+                        reminder.status != TimedReminders.Status.MISSED
+                    ) {
                         return@launch
                     }
                     lastWords = reminder.text
@@ -291,16 +311,15 @@ class ReminderActionReceiver : BroadcastReceiver() {
                             if (res.reminder.id != reminderId) {
                                 jarvis.agent.timedReminders.dismiss(reminderId)
                             }
-                            val label = if (res.reminder.at - now > 12 * 60 * 60_000L) {
-                                PhoneFaint.formatDateLabel(res.reminder.at)
-                            } else {
-                                PhoneFaint.formatTimeLabel(res.reminder.at)
+                            val missedId = TimedReminders.timerId(reminderId).hashCode()
+                            if (missedId != useNotifId) {
+                                app.getSystemService(NotificationManager::class.java)?.cancel(missedId)
                             }
                             TypedReminderActions.postLaterReplacement(
                                 context = app,
                                 notifId = useNotifId,
                                 title = reminder.text,
-                                body = "Will remind you at $label.",
+                                body = TypedReminderActions.formatWillRemindAt(res.reminder.at, now),
                                 sensitive = lastSensitive,
                             )
                         }

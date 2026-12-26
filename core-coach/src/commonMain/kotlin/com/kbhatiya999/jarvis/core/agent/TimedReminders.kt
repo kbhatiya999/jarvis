@@ -135,15 +135,76 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return true
     }
 
-    /** 145/40.123 Ends a [Status.PENDING] or [Status.SAID] reminder as [Status.CANCELLED] and cancels its timer. Returns false otherwise. */
+    /** 145/40.124 Unanswered typed reminders split at 7 days: recent (newest first) and older (newest first). */
+    data class Unanswered(val recent: List<Reminder>, val older: List<Reminder>)
+
+    /** 145/40.123 Ends a [Status.PENDING], [Status.SAID], or [Status.MISSED] reminder as [Status.CANCELLED] and cancels its timer. Returns false otherwise. */
     fun dismiss(id: String): Boolean {
         val r = items.value.firstOrNull {
-            it.id == id && (it.status == Status.PENDING || it.status == Status.SAID)
+            it.id == id && (it.status == Status.PENDING || it.status == Status.SAID || it.status == Status.MISSED)
         } ?: return false
         save(items.value.map { if (it.id == id) it.copy(status = Status.CANCELLED, heldUntil = null) else it })
         agent.cancel(timerId(r.id))
         return true
     }
+
+    /** 145/40.124 Ends every matching [Status.PENDING], [Status.SAID], or [Status.MISSED] reminder in [ids] as [Status.CANCELLED] in one save. Returns the snapshots that changed. */
+    fun dismissAll(ids: Set<String>): List<Reminder> {
+        if (ids.isEmpty()) return emptyList()
+        val changed = items.value.filter {
+            it.id in ids && (it.status == Status.PENDING || it.status == Status.SAID || it.status == Status.MISSED)
+        }
+        if (changed.isEmpty()) return emptyList()
+        val changedIds = changed.map { it.id }.toSet()
+        save(items.value.map { if (it.id in changedIds) it.copy(status = Status.CANCELLED, heldUntil = null) else it })
+        changed.forEach { agent.cancel(timerId(it.id)) }
+        return changed
+    }
+
+    /** 145/40.124 Restores a previously dismissed [Status.SAID] or [Status.MISSED] reminder without re-scheduling or re-posting. */
+    fun restore(reminder: Reminder): Boolean {
+        if (reminder.status != Status.SAID && reminder.status != Status.MISSED) return false
+        val current = items.value.firstOrNull { it.id == reminder.id }
+        if (current != null && current.status != Status.CANCELLED) return false
+        val restored = reminder.copy(heldUntil = null)
+        val updated = if (current != null) {
+            items.value.map { if (it.id == reminder.id) restored else it }
+        } else {
+            items.value + restored
+        }
+        save(updated)
+        return true
+    }
+
+    /** 145/40.124 Restores multiple previously dismissed [Status.SAID] or [Status.MISSED] reminders in one save without re-scheduling or re-posting. */
+    fun restoreAll(reminders: List<Reminder>): Int {
+        val valid = reminders.filter { it.status == Status.SAID || it.status == Status.MISSED }
+        if (valid.isEmpty()) return 0
+        val byId = items.value.associateBy { it.id }
+        val toApply = valid.filter { r ->
+            val cur = byId[r.id]
+            cur == null || cur.status == Status.CANCELLED
+        }.map { it.copy(heldUntil = null) }
+        if (toApply.isEmpty()) return 0
+        val applyById = toApply.associateBy { it.id }
+        val existingIds = items.value.map { it.id }.toSet()
+        val replaced = items.value.map { applyById[it.id] ?: it }
+        val added = toApply.filter { it.id !in existingIds }
+        save(replaced + added)
+        return toApply.size
+    }
+
+    /** 145/40.124 Typed reminders (`aboutId == null`) with status [Status.SAID] or [Status.MISSED], newest first, split at 7 days. */
+    fun unansweredTyped(nowMs: Long = agent.now): Unanswered {
+        val all = items.value.filter(::isUnansweredTyped)
+            .sortedWith(compareByDescending<Reminder> { it.at }.thenBy { it.id })
+        val cutoff = nowMs - SEVEN_DAYS_MS
+        val (recent, older) = all.partition { it.at >= cutoff }
+        return Unanswered(recent = recent, older = older)
+    }
+
+    private fun isUnansweredTyped(r: Reminder): Boolean =
+        r.aboutId == null && (r.status == Status.SAID || r.status == Status.MISSED)
 
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
@@ -269,9 +330,11 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     private fun newId() = agent.now.toString(36) + (0..2).map { "abcdefghijklmnopqrstuvwxyz0123456789".random() }.joinToString("")
 
     private fun save(list: List<Reminder>) {
-        // Keep every waiting and quiet reminder, and only the latest finished ones.
-        val (waiting, done) = list.partition { it.status == Status.PENDING || it.status == Status.QUIET }
-        val kept = waiting + done.sortedBy { it.at }.takeLast(KEEP_DONE)
+        // Keep every waiting, quiet, and unanswered typed reminder (aboutId == null, SAID or MISSED), and only the latest finished ones.
+        val (keptAlways, done) = list.partition {
+            it.status == Status.PENDING || it.status == Status.QUIET || isUnansweredTyped(it)
+        }
+        val kept = keptAlways + done.sortedBy { it.at }.takeLast(KEEP_DONE)
         items.value = kept
         store.set(KEY, JsonArray(kept.map {
             val fields = mutableMapOf(
@@ -306,6 +369,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         const val MAX_PENDING = 30
         const val MAX_TEXT = 300
         private const val KEEP_DONE = 20
+        const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
 
         fun timerId(id: String) = PREFIX + id
     }
