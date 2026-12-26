@@ -58,3 +58,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - `mise.toml` now lists `node`: `bru` (the Studio's pack flow) needs it, and it only worked because the dotfiles installed a Node for the whole machine.
 - The dotfiles list a project by themselves when its `mise.toml` has a `[tasks.serve]` line, and read `TILT_PORT` from it, so keep both as plain text in that file.
 - Checked on 2026-12-26: login service stopped, the dotfiles' mise config hidden and a bare PATH, then `mise run serve`: Tilt, the Studio and Gollum answered after about 19 s and Ctrl-C (sent as a signal) stopped them. That run used tools already on disk: `mise run setup` on an empty machine was not tried. Gollum's own start failed in that run, because a Gollum left over from the stopped login service still held 4567 and was the one answering. The dotfiles' stop now lets Tilt end it first, and after that Gollum and the Studio both start as `ok` under the login service.
+
+## 1.10 `mise run stop`: stop everything serve started, cited as 147/1.10
+
+> IN PROGRESS
