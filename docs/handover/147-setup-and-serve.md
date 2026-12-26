@@ -37,3 +37,7 @@ Owner request 2026-12-26: devops ensures there is a `setup` and a `serve`; `serv
 - The Studio is never changed while a voice training runs (`pgrep -f piper`), and choosing the profile it already runs in does nothing ("Studio is already on"). `owner` and `beta` restart the Studio, so open sessions end.
 - Checked on the live Tilt (10897): both buttons load with the right choices; Gollum off then on worked (port 4567 closed, then back); `studio owner` when already on answers "already on". Not clicked in the Tilt web page itself, and `studio off` and `studio beta` not run (they stop the Studio).
 - Public sharing was dropped (146/1.11): the Studio stays on 127.0.0.1.
+
+## 1.7 Stale switch notes are cleared whenever Tilt starts, cited as 147/1.7
+
+> IN PROGRESS
