@@ -21,6 +21,7 @@ xcodegen = { version = "latest", os = ["macos"] } # generates ios/Jarvis.xcodepr
 jq = "latest"
 uv = "latest" # persona studio (tools/persona_studio)
 ffmpeg = "latest" # persona studio media trimming
+node = "latest" # bru below needs it; 147/1.9 do not rely on a node from the machine's own setup
 "npm:@usebruno/cli" = "latest" # persona studio pack flow (bru run)
 ruby = "3.4"
 cmake = "latest" # gollum: builds rugged (libgit2)
