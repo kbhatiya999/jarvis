@@ -410,3 +410,11 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - Why: offline "done", "undo" and "what's on today", and no website account for the person.
 - Keep the online database until a move is proven with nothing lost. Removing it needs the owner's yes.
 - **Unverified:** the size of the move, and how the off-phone copy is made for free. No switch without that copy: losing what was told breaks a Must.
+
+## ADR-050 · Repeating things are made by voice again, kept on the phone (2026-12-27; docs/design-v2/28-para-gtd-answers.md)
+
+- **Decided by lead and proxy on the owner's instruction.** The owner can overturn it. Not built.
+- A person can make a repeating thing by saying it, with chosen days or so many a week, an optional order of sessions and one line saying what it is for. It lives on the phone (ADR-049), with one record per day's turn.
+- **Reverses** the part of ADR-019 that left no way to make a new repeating habit. The online schema does not change: no new `:Routine` nodes are written.
+- **Privacy:** one spoken yes at setup lets Jarvis say that thing's name and session aloud from then on. Pain and body matters it raises itself still ask each time.
+- **Not here:** goals as their own kind (their retirement stands until a separate decision).

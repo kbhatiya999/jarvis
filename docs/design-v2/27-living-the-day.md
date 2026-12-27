@@ -2,6 +2,8 @@
 
 A proposal at design level. **Nothing here is built or tried on a phone.** All names and examples are invented.
 
+Corrected 2026-12-27 by [28-para-gtd-answers.md](28-para-gtd-answers.md); where the two differ, that page and its decisions win.
+
 Marks: **Exists** (in the app or its store today), **Half** (part of it), **Proposed**.
 
 Already decided and relied on: the coach speaks first on a locked phone (ADR-043, ADR-044), one gate decides voice or not (ADR-045), the app
@@ -21,18 +23,22 @@ below means the shape of the memory: on the phone first, with the online graph a
 Area (a standard you keep, never "done"; optional)   e.g. Health, Home
  |- Goal (a year or more; optional)                  "swim 1 km without stopping"
  |- Project (has a finish line)                      "renew the passport by March"
+ |    |- Part (a project of its own, one level only)   "the school transfer" inside "the move"
  |    `- Action (one-off, in order)
  |- Rhythm (repeats, never finishes)                 "swim twice a week", "class day"
  |    `- Steps (reset every turn, each may have its own time)
  |- Action on its own                                "pay the water bill by the 5th"
  `- Fixed time (appointment)                         "dentist, Tuesday 4 pm"
 
-Beside these: unsorted (just said), waiting for someone, someday, comes back on a date, reference and lists, archive
+Beside these: unsorted (just said), waiting for someone, someday, comes back on a date, checklists, archive
+Resource (its own PARA bucket, holds no actions): a topic to use later   "Recipes"
 Links, not levels:  TOWARD a Goal ; NEEDS-FIRST ; a Snag BLOCKS something (with "what helps")
 A view, not storage: the day is heard as stretches (morning, evening) built from turns
 ```
 
-Test: does it finish (project), repeat (rhythm), happen once (action), or only matter inside something else (step)?
+Test, in GTD's order: is there anything to do (if not: note, resource or bin)? Under two minutes (do it)? Someone else's (waiting)? One action
+or more (project, with an outcome and a next physical action)? Does it repeat (rhythm)? Nothing counts as sorted without your verdict, and a
+project is not sorted without a next action. A task may sit straight in an area, never in a resource.
 
 A plan and its repeat are **one** thing. A turn is the **second** record. A ring or notification is made from a turn and is not a record.
 
@@ -44,13 +50,13 @@ A plan and its repeat are **one** thing. A turn is the **second** record. A ring
 | Area | name, the standard, quiet is fine | | Exists |
 | Goal | words, by when, state (active, reached, changed, let go), dated progress you reported | area; projects and rhythms feed it | Half: free-text note only; goals were retired |
 | Project | outcome, date, firm or soft, last moved | area | Exists |
-| Action | words, date, firm or soft, how long; or waiting (who, since); or someday; or comes back on a date | project or area | Exists |
+| Action | words, date, firm or soft, how long; or waiting (who, since); or someday; or comes back on a date | project or area | Half: "since" is lost when waiting is set by voice or Gemini |
 | Fixed time | start, end, get-ready lead, repeat | area | Exists |
-| Rhythm | how often (days, N a week or month, every N days), time of day, must-do, smallest version, other ways, paused until, ends on | area; toward a goal | Half: old routines have much of this, new ones cannot be made |
+| Rhythm | how often (days, N a week or month, every N days), an order of sessions that moves on, time per kind of day, must-do, smallest version, other ways, paused until, ends on | area; toward a goal | Half: old routines have much of this, new ones cannot be made |
 | Step | own number, order, words, when (morning, evening before, before the fixed time, by a time), needed first, may be skipped if late | part of its rhythm | Half: checklists hold words and ticks, no times |
 | Lists, reference, archive | words; archived with the reason | area or project | Exists |
 | You | wake time by kind of day, sleep wanted, meal times, when the week and day start, asking times | | Half |
-| **Turn** | thing, day, number that day, time, state, way chosen, each step's state, each time it was voiced, moved from and to, private or not | of one thing | Half: a result per thing and day; no asking state |
+| **Turn** | thing, day, number that day, time, state, session, your note, way chosen, each step's state, each time it was voiced, moved from and to, private or not | of one thing | Half: a result per thing and day; no asking state |
 | Week | the number wanted that week | of a rhythm | Proposed |
 | Snag | words, what helps | blocks a thing or a step | Half: cannot block a step |
 | Change | before, after, why, who, your words, when, undone, private or not | about anything | Half: phone changes keep a reason |
@@ -160,7 +166,7 @@ dates wait on the same list, which raises at most one a day. What was let go is 
 
 One turn per rhythm per day unless you ask for two.
 
-**A new week.** The number you chose stays and counts start at zero. Nothing is carried. "New week: two swims. Which evenings?" No answer: the
+**A new week.** The number you chose stays and counts start at zero. Nothing is owed; a rhythm with an order keeps only your place in it. "New week: two swims. Which evenings?" No answer: the
 usual days are offered as suggestions, not set. After two weeks where you reported fewer (unknown does not count): "Shall we make it once?" Last week's
 count is there if you ask. A move into the next week counts where it is done; a late "done" counts on the day it happened.
 
@@ -168,7 +174,18 @@ count is there if you ask. A move into the next week counts where it is done; a 
 Weekly talk, optional, one question: "Two swims move you toward the kilometre." Half way it offers: "Want to look at the kilometre goal? Keep,
 change or let go." Ending part way is a fact, not a failure.
 
-**Weekly talk.** Unsorted words, waiting-for, someday, stalled projects, goals. One question, then "more?".
+**Weekly talk.** The whole GTD walk, five minutes by default: empty your head, sort the unsorted, past and coming weeks, next actions,
+waiting, every project, areas, checklists, someday, new ideas, goals. It resumes where you stopped. One question, then "more?".
+
+**What now.** It offers one thing that fits the place, the time and your energy, says what it left out, and you choose.
+
+**Coaching.** Before and after talks happen only for things you said yes to. The short version is offered at the first "I don't want to". Pain
+words are kept as your note; no advice; chest pain, fainting or "can't breathe" get "stop and get help". A pattern you named (tired on Fridays)
+is offered once at the weekly talk as a change to the plan. One trouble is raised once, at the lowest level.
+
+**A change at the top.** Pausing, ending or moving something sorts everything under it into stops, stays and ask, reads it back, and writes one
+change group that one "undo" reverses. Money is never cancelled by pausing. An area can be paused. Dates follow the parent or are fixed by
+someone else. Finishing with open items asks whether to keep any.
 
 **Too much.** "Today is too much" pauses everything optional, with no catch-up. Signs of crisis stop all coaching asks and give the safety
 path; that rule is not changed by anything here.
@@ -198,7 +215,7 @@ After wind-down, or "quiet", it does not talk; only rings you asked for sound. T
 
 **Kinds of day.** "Holiday today": work and leaving turns are cancelled, not missed, and it asks what to keep. "Away till Friday": home
 things pause, dated bills are raised before you go, counted weeks are reduced, nothing is carried. "I am ill": optional things pause,
-must-dos and dates stay, one "Still resting?" a day; "I am better" restarts at the smallest version. "People are over": silent, shows only,
+must-dos and dates stay, one "Still resting?" asked once; "I am better" restarts at the smallest version. "People are over": silent, shows only,
 until you say or a set time. "I am driving": only must-dos and time to leave, no question that needs a second answer, then "Two held".
 
 **"I cannot today", bill due.** "Fine. The water bill is due today: two minutes now, or late?" It goes on the waiting list, never dropped.
