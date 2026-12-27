@@ -38,6 +38,8 @@ internal fun TodayLines(vm: JarvisViewModel, host: LivingHost, modifier: Modifie
     val stamp = LocalDataStamp.current
     val clock = vm.jarvis.agent.clock
     val nowMs = System.currentTimeMillis()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val holds = com.kbhatiya999.jarvis.TurnBookBox.holds(context)
     val day = remember(stamp) { host.reads.calendarDay(todayIso()) }
     val catById = remember(stamp) { vm.jarvis.memory.livingCatalogue().associateBy { it.id } }
     val waiting = remember(stamp) { LivingV2.reads.waitingItems() }
@@ -65,6 +67,7 @@ internal fun TodayLines(vm: JarvisViewModel, host: LivingHost, modifier: Modifie
                     isFirm = d.hard,
                     isBill = catById[d.id]?.isBill == true,
                     isAppointment = catById[d.id]?.let { "Appointment" in it.kinds } == true,
+                    hold = holds[d.id],
                 )
                 if (dec.showOnCard) d to dec else null
             }
@@ -108,6 +111,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
     val rows = remember(stamp, tick) { LivingV2.reads.engageRows() }
     val best = remember(stamp, tick) { vm.jarvis.app.today.nowState().let { listOfNotNull(it.primary) + it.alternates } }
     val now = System.currentTimeMillis()
+    val holds = com.kbhatiya999.jarvis.TurnBookBox.holds(context)
     // the app's own best picks first, then the rest of the list in its order; ItemMoment decides what stays on the card
     val order = best.map { it.id }
     val todos = rows.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) order.size else i } }.mapNotNull {
@@ -120,6 +124,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
             isFirm = it.dueKind?.trim()?.lowercase() == "hard",
             isBill = it.isBill,
             isAppointment = "Appointment" in it.kinds,
+            hold = holds[it.id],
         )
         if (!dec.showOnCard) return@mapNotNull null
         NextStep.Todo(it.id, it.title, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = due == null)
@@ -135,6 +140,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                     isBill = it.isBill,
                     isFuturePendingAlarm = it.occurrenceStartMs > now,
                     isAppointment = !it.id.startsWith("local-rem:"),
+                    hold = holds[it.id],
                 ).showOnCard
         }
         .sortedBy { it.startMin }

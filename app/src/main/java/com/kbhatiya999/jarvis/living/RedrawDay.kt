@@ -108,6 +108,13 @@ internal object Redraw {
         ) {
             return
         }
+        // 148/3.1 "what did you change?" is answered from the book, never read as anything else
+        if (com.kbhatiya999.jarvis.domain.TurnBook.isWhatChanged(trimmed)) {
+            vm.sendText(trimmed)
+            shape = Shape.Talk
+            host.open(LivingRoute.Home)
+            return
+        }
         when (val want = FreeWords.of(trimmed)) {
             FreeWords.Want.Swamped -> { shape = Shape.Day; swampAsked++ }
             FreeWords.Want.FillScreen -> com.kbhatiya999.jarvis.FanExtras.openAskedFullScreen(vm.getApplication())
@@ -159,6 +166,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
     val day = host.reads.calendarDay(today)
     val catById = vm.jarvis.memory.livingCatalogue().associateBy { it.id }
     val best = vm.jarvis.app.today.nowState().let { listOfNotNull(it.primary) + it.alternates }.map { it.id }
+    val holds = com.kbhatiya999.jarvis.TurnBookBox.holds(vm.getApplication())
     val engageTodos = LivingV2.reads.engageRows()
         .sortedBy { best.indexOf(it.id).let { i -> if (i < 0) best.size else i } }
         .mapNotNull {
@@ -170,6 +178,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
                 isFirm = it.dueKind?.trim()?.lowercase() == "hard",
                 isBill = it.isBill,
                 isAppointment = "Appointment" in it.kinds,
+                hold = holds[it.id],
             )
             if (!dec.showOnCard) return@mapNotNull null
             NextStep.Todo(it.id, it.title, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = it.dueMs == null)
@@ -187,6 +196,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
             isFirm = d.hard,
             isBill = ce?.isBill == true,
             isAppointment = ce?.let { "Appointment" in it.kinds } == true,
+            hold = holds[d.id],
         )
         if (!dec.showOnCard) return@mapNotNull null
         seenIds += d.id
@@ -195,7 +205,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
     val unansweredOwed = vm.jarvis.agent.timedReminders.unanswered(now).recent.mapNotNull { r ->
         val key = r.aboutId ?: "local-rem:${r.id}"
         if (key in seenIds) return@mapNotNull null
-        val dec = ItemMomentGate.checkReminder(r, catById, clock, now)
+        val dec = ItemMomentGate.checkReminder(r, catById, clock, now, holds = holds)
         if (!dec.showOnCard) return@mapNotNull null
         seenIds += key
         NextStep.Todo(key, r.text, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = false)
@@ -213,6 +223,7 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
                     isBill = it.isBill,
                     isFuturePendingAlarm = it.occurrenceStartMs > now,
                     isAppointment = !isLocalRem,
+                    hold = holds[it.id],
                 ).showOnCard
         }
         .sortedBy { it.startMin }
@@ -243,8 +254,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     val context = androidx.compose.ui.platform.LocalContext.current
     var acted by remember { mutableIntStateOf(0) }
     // T104 drawn on opening and after your own action; anything that arrives meanwhile waits behind "Show"
-    val drawn = remember(acted, fix, Redraw.shape) { screenOf(vm, host, fix, questions, toSend) }
-    val latest = remember(stamp, acted, questions, toSend, fix) { screenOf(vm, host, fix, questions, toSend) }
+    val drawn = remember(acted, fix, Redraw.shape, com.kbhatiya999.jarvis.TurnBookBox.revision) { screenOf(vm, host, fix, questions, toSend) }
+    val latest = remember(stamp, acted, questions, toSend, fix, com.kbhatiya999.jarvis.TurnBookBox.revision) { screenOf(vm, host, fix, questions, toSend) }
     val empty = drawn.card.kind == NextStep.Kind.ADD && drawn.lines.isEmpty() && drawn.upcoming.isEmpty()
     val shown = if (empty) latest else drawn
     var all by remember { mutableStateOf(false) }

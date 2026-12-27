@@ -3,6 +3,7 @@ package com.kbhatiya999.jarvis.core.memory.local
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.domain.ItemMoment
+import com.kbhatiya999.jarvis.domain.KeptWords
 
 /**
  * 145/40.145 Single KMP adapter over [ItemMoment.evaluate] (docs/design-v2/29-when-a-moment-passes.md, slices 1 & 2).
@@ -50,6 +51,7 @@ object ItemMomentGate {
         textHint: String = "",
         isTypedReminder: Boolean = false,
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): ItemMoment.Decision = ItemMoment.evaluate(
         item = ItemMoment.Item(
             title = title,
@@ -61,6 +63,7 @@ object ItemMomentGate {
             isAppointment = isAppointment,
             textHint = textHint,
             isTypedReminder = isTypedReminder,
+            hold = hold,
         ),
         now = nowOf(clock, nowMs, bedEndedDayIso),
     )
@@ -72,7 +75,9 @@ object ItemMomentGate {
         overrideDueMs: Long? = null,
         textHint: String = "",
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): ItemMoment.Decision = check(
+        hold = hold,
         title = entry.title,
         dueMs = overrideDueMs ?: entry.dueMs,
         clock = clock,
@@ -90,7 +95,9 @@ object ItemMomentGate {
         clock: AgentClock,
         nowMs: Long,
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): ItemMoment.Decision = check(
+        hold = hold,
         title = deadline.title,
         dueMs = deadline.dueMs,
         clock = clock,
@@ -115,11 +122,14 @@ object ItemMomentGate {
         nowMs: Long,
         isSlot: Boolean = false,
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): ItemMoment.Decision {
         val title = deadline?.title ?: entry?.title ?: intention.about
         val hint = if (title != intention.about) intention.about else ""
         val dueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
         return check(
+            // a repeating slot is held only until the hold's last day, never after it
+            hold = hold?.takeIf { !isSlot || clock.localDate(nowMs) <= it.untilIso },
             title = title,
             dueMs = dueMs,
             clock = clock,
@@ -146,9 +156,11 @@ object ItemMomentGate {
         isOwn: Boolean,
         isSlot: Boolean = false,
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): Boolean {
         val itemDueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
-        val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso)
+        val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso, hold = hold)
+        if (!isOwn && dec.reason == ItemMoment.HELD_REASON) return false
         return when (dec.state) {
             ItemMoment.State.PASSED -> false
             ItemMoment.State.QUIET -> isOwn || clock.localDate(intention.dueMs) > clock.localDate(itemDueMs)
@@ -163,10 +175,12 @@ object ItemMomentGate {
         nowMs: Long,
         treatOnTimeAsLive: Boolean = false,
         bedEndedDayIso: String? = null,
+        hold: ItemMoment.Hold? = null,
     ): ItemMoment.Decision {
         val isPendingFuture = reminder.status == TimedReminders.Status.PENDING &&
             (reminder.at > nowMs || (treatOnTimeAsLive && reminder.at >= nowMs - ON_TIME_GRACE_MS))
         return check(
+            hold = hold,
             title = reminder.text,
             dueMs = reminder.at,
             clock = clock,
@@ -188,8 +202,10 @@ object ItemMomentGate {
         nowMs: Long,
         treatOnTimeAsLive: Boolean = false,
         bedEndedDayIso: String? = null,
+        holds: Map<String, ItemMoment.Hold> = emptyMap(),
     ): ItemMoment.Decision {
         val entry = reminder.aboutId?.takeIf { it.isNotBlank() }?.let(catById::get)
-        return checkReminder(reminder, metaOf(entry), clock, nowMs, treatOnTimeAsLive, bedEndedDayIso)
+        val hold = holds[KeptWords.thingOfReminder(reminder.id, reminder.aboutId)]
+        return checkReminder(reminder, metaOf(entry), clock, nowMs, treatOnTimeAsLive, bedEndedDayIso, hold)
     }
 }

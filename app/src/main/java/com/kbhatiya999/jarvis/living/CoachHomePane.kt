@@ -167,8 +167,18 @@ fun CoachHomePane(
     val timedReminderTexts = remember(dataStamp, timedItems, talkRev, faintRev, pendingTalk.attemptId) {
         vm.jarvis.agent.timedReminders.pending().map { it.text }
     }
-    val stillToDo = remember(timedItems, nowMs / 60_000L) {
-        vm.jarvis.agent.timedReminders.unanswered(nowMs)
+    val stillToDo = remember(timedItems, nowMs / 60_000L, com.kbhatiya999.jarvis.TurnBookBox.revision) {
+        // 148/3.1 an item put off leaves this card; a reminder typed on its own stays, so it can be found
+        val holds = com.kbhatiya999.jarvis.TurnBookBox.holds(context)
+        val today = java.time.LocalDateTime.now().let {
+            com.kbhatiya999.jarvis.domain.ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour)
+        }
+        fun shown(r: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder): Boolean {
+            val hold = r.aboutId?.let(holds::get) ?: return true
+            return hold.dayIso == today
+        }
+        val all = vm.jarvis.agent.timedReminders.unanswered(nowMs)
+        all.copy(recent = all.recent.filter(::shown), older = all.older.filter(::shown))
     }
     val stillToDoRef = remember(stillToDo) {
         if (stillToDo.recent.isEmpty() && stillToDo.older.isEmpty()) {
@@ -668,6 +678,7 @@ fun CoachHomePane(
             }
             Spacer(Modifier.height(8.dp))
         }
+        TurnNotice()
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {
         // 79: words over the picture always have a backing

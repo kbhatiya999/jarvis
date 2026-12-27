@@ -1,0 +1,95 @@
+package com.kbhatiya999.jarvis.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** 148/3.1 "Not today, this week" settles itself. 2026-12-28 is a Monday. */
+class TurnBookTest {
+    private val monday = "2026-12-28"
+    private val soup = TurnBook.About("i1", "Make soothing tomato soup in instant pot today", monday)
+    private val bill = TurnBook.About("i2", "Pay electricity bill", monday, isProtected = true)
+    private var count = 0
+
+    private fun read(words: String, about: TurnBook.About = soup, turns: List<Turn> = emptyList()): TurnBook.Read? {
+        count++
+        return TurnBook.read(words, about, turns, "turn:$count", count.toLong())
+    }
+
+    private fun turn(words: String, about: TurnBook.About = soup, turns: List<Turn> = emptyList()): Turn =
+        (read(words, about, turns) as TurnBook.Read.New).turn
+
+    private fun soupAt(date: String, hold: ItemMoment.Hold?) = ItemMoment.evaluate(
+        ItemMoment.Item(title = soup.title, itemDateIso = monday, hold = hold),
+        ItemMoment.Now(date, 12),
+    )
+
+    @Test fun theSoupSentenceHoldsItForTheWeek() {
+        val t = turn("Oh, I couldn't make it today, the tomato soup, but all right, let's try to make it within this week.")
+        assertEquals(Turn.Kind.WEEK, t.kind)
+        assertEquals("Okay, soup stays for this week.", t.reply)
+        assertEquals("2027-01-03", t.untilIso)
+        assertNull(t.dayIso)
+    }
+
+    @Test fun heldIsNeverOverdueNeverPassedAndStaysFindable() {
+        val hold = TurnBook.holds(listOf(turn("not today, let's try this week")))["i1"]
+        for (date in listOf(monday, "2026-12-30", "2027-01-05")) {
+            val dec = soupAt(date, hold)
+            assertEquals(ItemMoment.State.QUIET, dec.state)
+            assertTrue(dec.showOnTodoList)
+            assertTrue(!dec.showOnCard && !dec.allowOverdueLabel && !dec.allowSpeechAndContext)
+        }
+    }
+
+    @Test fun noThursdayCorrectsItAndUndoGoesBack() {
+        val week = turn("not today, this week")
+        val day = turn("No, Thursday", turns = listOf(week))
+        assertEquals("2026-12-31", day.dayIso)
+        val hold = TurnBook.holds(listOf(week, day))["i1"]
+        assertTrue(soupAt("2026-12-31", hold).showOnCard)
+        assertTrue(!soupAt("2026-12-30", hold).showOnCard)
+        assertNull(TurnBook.holds(listOf(week, day.copy(state = Turn.State.UNDONE)))["i1"]?.dayIso)
+        assertTrue(TurnBook.holds(listOf(week.copy(state = Turn.State.UNDONE))).isEmpty())
+    }
+
+    @Test fun unsureAsksOnceThenTakesAYes() {
+        val q = turn("not today")
+        assertEquals(Turn.Kind.QUESTION, q.kind)
+        assertEquals(Turn.Kind.WEEK, turn("yes", turns = listOf(q)).kind)
+        assertNull(read("maybe later", turns = listOf(q)))
+        assertEquals(false, (read("no", turns = listOf(q)) as TurnBook.Read.Answer).yes)
+    }
+
+    @Test fun aBillSomeoneMayHavePaidStaysOpenAndOffersWaitingFor() {
+        val t = turn("Partner may have paid", bill)
+        assertEquals(Turn.Kind.WAITING_FOR, t.kind)
+        assertEquals(Turn.State.ASKING, t.state)
+        assertEquals("your partner", t.detail)
+        assertEquals(monday, t.sinceIso)
+        assertTrue(TurnBook.holds(listOf(t)).isEmpty())
+    }
+
+    @Test fun wordsNeverTakeABillOffTheScreen() {
+        assertEquals(Turn.Kind.TOLD, turn("not today, this week", bill).kind)
+        val item = ItemMoment.Item(title = bill.title, itemDateIso = monday, hold = ItemMoment.Hold("2027-01-03"))
+        assertTrue(ItemMoment.evaluate(item, ItemMoment.Now("2026-12-30", 12)).showOnCard)
+    }
+
+    @Test fun aNewTaskWaitsForYesAndDeleteWaitsForUnlock() {
+        assertEquals(Turn.State.ASKING, turn("I need to buy tomatoes").state)
+        assertEquals(Turn.Kind.TOLD, turn("delete it").kind)
+        assertEquals(ChangeRule.Gate.UNLOCK, ChangeRule.gate(ChangeRule.Change.PAY))
+    }
+
+    @Test fun whatChangedReadsItBack() {
+        val week = turn("this week")
+        assertEquals("In the last day: soup stays for this week.", turn("What did you change?", turns = listOf(week)).reply)
+    }
+
+    @Test fun otherSentencesAreOnlyKept() {
+        assertNull(read("the pot was lovely"))
+        assertNull(read("I couldn't do the report this week"))
+    }
+}

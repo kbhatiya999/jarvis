@@ -184,6 +184,8 @@ object WakePlanner {
         attentionImminentHard: Boolean = false,
         /** 148/1.2 Catalogue entries so [WakeCandidates.steps] checks each planned step against its item's date. */
         catById: Map<String, CatalogueEntry> = emptyMap(),
+        /** 148/3.1 What the person put off, from the book of turns. */
+        holds: Map<String, com.kbhatiya999.jarvis.domain.ItemMoment.Hold> = emptyMap(),
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
@@ -191,7 +193,7 @@ object WakePlanner {
         val earliest = maxOf(fastEarliest, afterTalk)
         val c = ArrayList<WakePlan>()
         // 30/3.2 + 70/3 Hard/own cutoffs within 45m bypass ledger cooldown and afterTalk delay.
-        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived, catById = catById, clock = clock).forEach {
+        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived, catById = catById, clock = clock, holds = holds).forEach {
             val baseEarliest = if (WakeCandidates.isFastLaneCutoff(it, ws, now)) fastEarliest else earliest
             c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger, ws, now), baseEarliest), WakeReason.PLANNED, it.aboutId, it.moveId)
         }

@@ -3537,6 +3537,7 @@ class Memory internal constructor(
     internal val attentionUseCase: AttentionUseCase by lazy {
         AttentionUseCase(
             settings = settings,
+            holds = { com.kbhatiya999.jarvis.domain.TurnBook.holds(com.kbhatiya999.jarvis.core.memory.local.TurnBookStore(jarvis.platform).all()) },
             chats = jarvis.chats,
             agent = jarvis.agent,
             catalogue = catalogue,
@@ -3793,6 +3794,7 @@ class Memory internal constructor(
     internal val wakeLifecycleUseCase: WakeLifecycleUseCase by lazy {
         WakeLifecycleUseCase(
             settings = settings,
+            holds = { com.kbhatiya999.jarvis.domain.TurnBook.holds(com.kbhatiya999.jarvis.core.memory.local.TurnBookStore(jarvis.platform).all()) },
             memoryReads = memoryReads,
             queue = queue,
             changes = changes,

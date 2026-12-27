@@ -423,7 +423,18 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 
 - **Where:** home cards and coach questions have **Say it** and **Type**; typed and item reminder notices have **Say or type** (a small box with both). Not yet (`148/2.2`): coaching plan alarms, full-screen alert, Gemini talk cards, step and day plan screens, Coach page cards. My day has none.
 - **What happens:** danger words open help first, by kind, and are not kept unless the person says "I didn't mean that". Everything else is kept (`KeptWord.thing` = item id, `local-rem:<id>` or `card:<name>`), shown on that card as "You said: ..." with "Saved", and listed in **To sort** until added to the inbox or binned. A `card:` name is reused, so those cards show only today's words; item and reminder cards show all of their own. Even a bare "done" is kept.
-- **It changes nothing:** no reminder, item or memory changes, and no model is called, so key and network make no difference (`148/3.1` will make words act).
+- **No reminder, item or memory is rewritten** and no model is called, so key and network make no difference. What the words act on is below (`148/3.1`).
+
+## Plain words act: the book of turns (`domain/TurnBook.kt`, `ChangeRule.kt`, `TurnBookStore`, `TurnBookBox.kt`, `148/3.1`)
+
+- **Where:** **Say it** / **Type** on a card or notice, the offline talk (on the unrestricted reading), the live talk (tool `settle_words`). The words are saved first. No key or network is used to understand them.
+- **Do (at once, one Undo):** "not today ... this week" holds the thing to Sunday; a weekday or "tomorrow" ("no, Thursday") holds it until that day, when it is live again. A new sentence replaces the hold; Undo restores the one before.
+- **Ask (waits for yes):** "partner may have paid" (note waiting-for, who and since; the item stays open and nothing is marked paid); "I need to buy ..." / "add ..." (listed in To sort). A changed number is only acknowledged as not changed.
+- **Unlock:** delete, send and pay by words change nothing. Voice "drop for good" on a locked phone says it waits for unlock.
+- **Unclear** ("not today" and the like): one question, once. **Not understood:** kept only.
+- **Held item:** off the card, greeting, item reminder cards, coach context, voice retry and planned talks; never "Overdue"; stays on To do; never recorded skipped. Reminders the person set still ring. Money, bills, medicine, firm dates and appointments are never held.
+- **"What did you change?"** reads back the book's applied entries of the last day.
+- **Live talk:** `skip_today` becomes the week hold when the words say "this week"; `undo_last_change` reverses the book entry when it is the newest change.
 
 ## Constant in-app memory sign-in bar (`MainActivity`, `UiKit`, `CoachHomePane`, `145/40.141`, ADR-051)
 

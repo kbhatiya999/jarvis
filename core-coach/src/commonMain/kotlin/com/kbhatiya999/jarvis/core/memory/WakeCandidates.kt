@@ -36,6 +36,8 @@ object WakeCandidates {
         dayMode: DayMode = DayMode.OFFICE,
         catById: Map<String, CatalogueEntry> = emptyMap(),
         clock: AgentClock? = null,
+        /** 148/3.1 What the person put off ([com.kbhatiya999.jarvis.domain.TurnBook.holds]). Their own reminders are still raised. */
+        holds: Map<String, com.kbhatiya999.jarvis.domain.ItemMoment.Hold> = emptyMap(),
     ): List<Intention> {
         val visibleSlots = (if (dayMode == DayMode.OFFICE) slots else slots.filterNot { DayMode.shouldSuppress(it.title, dayMode) })
             .filter { ContainmentGate.checkById(it.routineId, catById, now, it.title).show }
@@ -78,6 +80,7 @@ object WakeCandidates {
                         nowMs = now,
                         isOwn = isOwn(it),
                         isSlot = it.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true,
+                        hold = holds[it.aboutId],
                     ))
             }
     }
@@ -132,7 +135,7 @@ object WakeCandidates {
      * follow-up also the deadlines that are urgent (level 1 or more) and not already a step here; and the rhythm event itself. [useFit] is false while the skill that wrote the plan is too old to have a `fit` (30/7.1). With [voiceFrom] 0 (everything may speak) a plain look with nothing else is a
      * candidate of its own, as the model alone decided before the gate. A retry is the one talk again ([retryAbout] is what it was about).
      */
-    fun entries(plan: WakePlan, ws: WorkingSet?, now: Long, steps: List<Intention>, slots: List<RoutineSchedule.Slot>, ledger: Ledger, rules: Batch.Rules, voiceFrom: Int, retryAbout: String?, useFit: Boolean = true, catById: Map<String, CatalogueEntry> = emptyMap(), clock: com.kbhatiya999.jarvis.core.agent.AgentClock? = null): List<Entry> {
+    fun entries(plan: WakePlan, ws: WorkingSet?, now: Long, steps: List<Intention>, slots: List<RoutineSchedule.Slot>, ledger: Ledger, rules: Batch.Rules, voiceFrom: Int, retryAbout: String?, useFit: Boolean = true, catById: Map<String, CatalogueEntry> = emptyMap(), clock: com.kbhatiya999.jarvis.core.agent.AgentClock? = null, holds: Map<String, com.kbhatiya999.jarvis.domain.ItemMoment.Hold> = emptyMap()): List<Entry> {
         if (plan.reason == WakeReason.NIGHT_SORT) return emptyList()
         if (plan.reason == WakeReason.RETRY) return listOf(Entry(Candidate(retryAbout ?: "look:retry", Origin.RETRY, title = "the talk that could not be spoken")))
         val out = ArrayList<Entry>()
@@ -150,7 +153,7 @@ object WakeCandidates {
                 val parked = CheckInScore.isParkedMilestone(null, d.waitingOn, d.parkedUntilMs, d.nextNudgeMs, d.dueMs, blockerCount, 1, now)
                 !deferredHard && !parked && !NowPicker.isStaleUndatedNudge(d, now) && u >= 1 && out.none { it.candidate.id == d.id } &&
                     ContainmentGate.checkById(d.id, catById, now, d.title).show &&
-                    (clock == null || com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.checkDeadline(d, catById[d.id], clock, now).allowSpeechAndContext)
+                    (clock == null || com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.checkDeadline(d, catById[d.id], clock, now, hold = holds[d.id]).allowSpeechAndContext)
             }.forEach { d ->
                 val fast = d.hard && d.dueMs != null && d.dueMs >= now && d.dueMs - now <= AttentionPacer.FAST_LANE_MS
                 val neverBackOff = NudgePolicy.neverBacksOff(hasDate = d.dueMs != null, important = d.hard || d.criticality >= NudgePolicy.IMPORTANT_CRITICALITY, title = d.title)

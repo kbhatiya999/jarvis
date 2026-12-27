@@ -56,7 +56,9 @@ import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.DistressCheck
+import com.kbhatiya999.jarvis.domain.ChangeRule
 import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.domain.KeyError
 import com.kbhatiya999.jarvis.domain.KeyErrorKind
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
@@ -298,7 +300,9 @@ object CoachVoiceRunner {
         }
         val jarvis = AndroidPlatform.jarvis(app)
         val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
-        val momentDec = ItemMomentGate.checkReminder(reminder, catById, jarvis.agent.clock, System.currentTimeMillis())
+        val momentDec = ItemMomentGate.checkReminder(
+            reminder, catById, jarvis.agent.clock, System.currentTimeMillis(), holds = TurnBookBox.holds(app),
+        )
         if (!momentDec.allowSpeechAndContext) {
             JarvisLog.i(TAG, "skip retry id=$reminderId reason=moment_${momentDec.state.name.lowercase()}")
             return
@@ -874,6 +878,7 @@ object CoachVoiceRunner {
                             isFirm = deadline?.hard == true || entry?.dueKind?.trim()?.lowercase() == "hard",
                             isBill = entry?.isBill == true,
                             isAppointment = entry != null && "Appointment" in entry.kinds,
+                            hold = TurnBookBox.holds(app)[realAboutId],
                         )
                         if (dec.allowSpeechAndContext) {
                             append("- Due: ").append(formatWhenLabel(dueMs, nowMs)).append('\n')
@@ -914,6 +919,7 @@ object CoachVoiceRunner {
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
         val effectiveToday = ItemMoment.effectiveDayIso(clock.localDate(nowMs), clock.hour(nowMs))
         val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
+        val holds = TurnBookBox.holds(app)
         val reminders = jarvis.agent.timedReminders.items.value
             .filter { r ->
                 if (r.id == excludeReminderId ||
@@ -923,7 +929,7 @@ object CoachVoiceRunner {
                         TimedReminders.Status.MISSED,
                     )
                 ) return@filter false
-                val dec = ItemMomentGate.checkReminder(r, catById, clock, nowMs, treatOnTimeAsLive = true)
+                val dec = ItemMomentGate.checkReminder(r, catById, clock, nowMs, treatOnTimeAsLive = true, holds = holds)
                 dec.allowSpeechAndContext &&
                     (dec.state == ItemMoment.State.OWED ||
                         ItemMoment.effectiveDayIso(clock.localDate(r.at), clock.hour(r.at)) == effectiveToday)
@@ -935,7 +941,7 @@ object CoachVoiceRunner {
             .filter { d ->
                 val dm = d.dueMs ?: return@filter false
                 !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(today) &&
-                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs).allowSpeechAndContext
+                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs, hold = holds[d.id]).allowSpeechAndContext
             }
             .take(6)
         val appts = ws?.appointments.orEmpty()
@@ -1006,7 +1012,7 @@ object CoachVoiceRunner {
             val weekDeadlines = ws?.deadlines.orEmpty().count { d ->
                 val dm = d.dueMs ?: return@count false
                 !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(weekEnd) &&
-                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs).allowSpeechAndContext
+                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs, hold = TurnBookBox.holds(app)[d.id]).allowSpeechAndContext
             }
             val routinesTotal = ws?.routines.orEmpty().size
             val routinesDone = ws?.routines.orEmpty().count { it.reported == "done" }
@@ -1594,6 +1600,8 @@ class CoachVoiceService : Service() {
         private var keptId: String? = null
         private var turnActed = false
         private var turnHadWords = false
+        /** 148/3.1 The book entry made in this talk, while it is still the newest change. */
+        private var bookTurnId: String? = null
 
         /** 148/1.1 Saves what has been heard of this turn straight away; takes it out again when it was only an answer or exactly the instruction carried out. */
         private fun refreshKept() {
@@ -1609,6 +1617,7 @@ class CoachVoiceService : Service() {
         }
 
         private fun actedOnTurn() {
+            bookTurnId = null
             turnActed = true
             refreshKept()
         }
@@ -1720,7 +1729,32 @@ class CoachVoiceService : Service() {
                     return
                 }
 
+                /** 148/3.1 The phone's own rules read the person's words. False when they changed and asked nothing. */
+                fun settle(only: Set<Turn.Kind>? = null): Boolean {
+                    val turn = TurnBookBox.say(
+                        this@CoachVoiceService, lastUserUtterance, KeptWords.thingOfReminder(reminderId, aboutId), only,
+                    ) ?: return false
+                    if (turn.state == Turn.State.APPLIED && (turn.kind == Turn.Kind.WEEK || turn.kind == Turn.Kind.DAY)) {
+                        appliedClose = true
+                        userAnsweredKeepOpen = false
+                        actedOnTurn()
+                        realToolResults += turn.reply.trimEnd('.')
+                    } else {
+                        userAnsweredKeepOpen = true
+                    }
+                    bookTurnId = turn.id.takeIf { turn.state == Turn.State.APPLIED && turn.kind != Turn.Kind.TOLD }
+                    JarvisLog.i(TAG, "tool id=$reminderId name=settle_words kind=${turn.kind.name.lowercase()}")
+                    reply(toolResult("Say exactly this and claim nothing more: ${turn.reply}"))
+                    return true
+                }
+
                 when (name) {
+                    "settle_words" -> {
+                        if (!settle()) {
+                            JarvisLog.i(TAG, "tool id=$reminderId name=settle_words kind=none")
+                            reply(toolError("Nothing was changed. The words are saved. Do not say anything was done."))
+                        }
+                    }
                     "mark_done" -> {
                         val out = CoachVoiceRunner.applyDone(this@CoachVoiceService, reminderId)
                         if (out.applied) {
@@ -1756,6 +1790,8 @@ class CoachVoiceService : Service() {
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
                     }
                     "skip_today" -> {
+                        // "not today, this week" is not "tomorrow"
+                        if (settle(only = setOf(Turn.Kind.WEEK))) return
                         val out = CoachVoiceRunner.applyTomorrow(this@CoachVoiceService, reminderId)
                         if (out.applied) {
                             appliedClose = true
@@ -1772,6 +1808,8 @@ class CoachVoiceService : Service() {
                         if (!confirmed) {
                             JarvisLog.i(TAG, "tool id=$reminderId name=drop_for_good applied=false result=needs_confirm")
                             reply(toolError("Confirm with the user first (\"Just today, or drop it for good?\"), then call drop_for_good with confirmed=\"true\"."))
+                        } else if (lockedForDelete()) {
+                            reply(toolError(DELETE_NEEDS_UNLOCK))
                         } else {
                             val out = CoachVoiceRunner.applyDone(this@CoachVoiceService, reminderId, actionName = "drop_for_good")
                             if (out.applied) {
@@ -1804,6 +1842,15 @@ class CoachVoiceService : Service() {
                         reply(toolResult(today))
                     }
                     "undo_last_change" -> {
+                        val book = bookTurnId
+                        if (book != null && TurnBookBox.undo(this@CoachVoiceService, book)) {
+                            bookTurnId = null
+                            appliedClose = false
+                            userAnsweredKeepOpen = true
+                            realToolResults += "undid the last change"
+                            reply(toolResult(CoachTurn.UNDONE_REPLY))
+                            return
+                        }
                         val out = CoachVoiceRunner.applyUndo(this@CoachVoiceService)
                         if (out.applied) {
                             appliedClose = false
@@ -2402,6 +2449,7 @@ class CoachVoiceService : Service() {
                         kind = "main",
                         preBuiltRecognizer = mainRecognizer,
                         ears = ears,
+                        settle = true,
                     )
                     when (raw) {
                         is RawListen.Refused -> {
@@ -2420,6 +2468,16 @@ class CoachVoiceService : Service() {
                             return
                         }
                         is RawListen.Heard -> {
+                            val said = ears.settled
+                            if (said != null) {
+                                ears.settled = null
+                                val stands = followBookTurn(am, model, said, reminderId, liveGate, ears)
+                                leaveOpenSilent = true
+                                // put off by their own words: no retry, no notice, nothing recorded as skipped
+                                appliedAction = stands.state == Turn.State.APPLIED &&
+                                    (stands.kind == Turn.Kind.WEEK || stands.kind == Turn.Kind.DAY)
+                                return
+                            }
                             val ans = CoachTurn.parseMainAnswer(raw.text)
                             if (ans != null) {
                                 JarvisLog.i(TAG, "heard id=$reminderId kind=main value=${ans.name.lowercase()} peak=${raw.peakRms}")
@@ -2589,6 +2647,11 @@ class CoachVoiceService : Service() {
         }
     }
 
+    /** 148/3.1 Deleting waits for an unlocked phone: anyone in the room can answer a locked one. */
+    private fun lockedForDelete(): Boolean =
+        ChangeRule.gate(ChangeRule.Change.DELETE) == ChangeRule.Gate.UNLOCK &&
+            getSystemService(android.app.KeyguardManager::class.java)?.isDeviceLocked == true
+
     private fun handleDropFollowUp(
         am: AudioManager?,
         model: Model,
@@ -2631,7 +2694,11 @@ class CoachVoiceService : Service() {
                             CoachTurn.DropAnswer.JUST_TODAY ->
                                 return CoachVoiceRunner.applyTomorrow(this, reminderId)
                             CoachTurn.DropAnswer.FOR_GOOD ->
-                                return CoachVoiceRunner.applyDone(this, reminderId, actionName = "drop_for_good")
+                                return if (lockedForDelete()) {
+                                    CoachVoiceRunner.ApplyOutcome(false, DELETE_NEEDS_UNLOCK)
+                                } else {
+                                    CoachVoiceRunner.applyDone(this, reminderId, actionName = "drop_for_good")
+                                }
                             CoachTurn.DropAnswer.KEEP_OPEN ->
                                 return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
                             CoachTurn.DropAnswer.UNDO ->
@@ -2707,10 +2774,15 @@ class CoachVoiceService : Service() {
         return !CallPath.active
     }
 
+    private val DELETE_NEEDS_UNLOCK = "That waits until you unlock. Nothing is deleted."
+
     /** 148/1.1 What one offline turn keeps between its listens: the reminder's name for "To sort", and whether help was opened. */
     private class TurnEars(val about: String?, val thing: String) {
         var helpOpened = false
         var recorded = false
+
+        /** 148/3.1 What the last listening window settled, waiting to be said. */
+        var settled: Turn? = null
     }
 
     /**
@@ -2767,6 +2839,8 @@ class CoachVoiceService : Service() {
         reminderId: String = "?",
         kind: String = "listen",
         preBuiltRecognizer: Recognizer? = null,
+        /** 148/3.1 Whether a sentence heard here may be settled in the book of turns. */
+        settle: Boolean = false,
     ): RawListen {
         val free = runCatching { Recognizer(model, MicHub.RATE.toFloat()) }.getOrNull()
         try {
@@ -2786,14 +2860,22 @@ class CoachVoiceService : Service() {
             }
             // a listen that was held, cancelled or refused still keeps a real sentence, without saying so
             val heard = raw as? RawListen.Heard
-            keepSaid(words, heard?.text?.takeIf(isMatch), audio, ears, reminderId, kind, announce = heard != null, shouldContinue)
+            val command = heard?.text?.takeIf(isMatch)
+            // words are saved before anything is settled
+            val keptLine = keepSaid(words, command, audio, ears, reminderId, kind, announce = heard != null)
+            // a command is only overruled by a longer sentence that puts the thing off
+            if (settle && heard != null && (command == null || KeptWords.count(words) > KeptWords.count(command))) {
+                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY)
+                ears.settled = TurnBookBox.say(this, words, ears.thing, only = plans.takeIf { command != null })
+            }
+            if (ears.settled == null) keptLine?.let { speakLine(it, "coachk", shouldContinue) }
             return raw
         } finally {
             runCatching { free?.close() }
         }
     }
 
-    /** Keeps what was said beyond [command] (the word-list match, or null), and says so. Noise alone is neither kept nor announced. */
+    /** Keeps what was said beyond [command] (the word-list match, or null). Returns the line to say about it; noise alone is neither kept nor announced. */
     private fun keepSaid(
         words: String,
         command: String?,
@@ -2802,14 +2884,13 @@ class CoachVoiceService : Service() {
         reminderId: String,
         kind: String,
         announce: Boolean,
-        shouldContinue: () -> Boolean,
-    ) {
+    ): String? {
         val real = KeptWords.hasRealWords(words)
         // no longer than the command itself: the command, perhaps misread
         val onlyCommand = command != null && KeptWords.count(words) <= KeptWords.count(command)
         val sentence = real && !KeptWords.isOnlyAnswer(words) && !onlyCommand
         val strongVoiceOnly = announce && !real && command == null && audio.strongChunks >= MIN_STRONG_CHUNKS && !ears.recorded
-        if (!sentence && !strongVoiceOnly) return
+        if (!sentence && !strongVoiceOnly) return null
         val pcm = if (ears.recorded) null else audio.pcm.toByteArray()
         val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), if (sentence) words else "", ears.about, pcm, ears.thing)
         if (saved?.recording != null) ears.recorded = true
@@ -2819,7 +2900,57 @@ class CoachVoiceService : Service() {
             saved.text.isBlank() -> KeptWords.RECORDING_LINE
             else -> KeptWords.SAVED_LINE
         }
-        if (announce) speakLine(line, "coachk", shouldContinue)
+        return line.takeIf { announce }
+    }
+
+    /**
+     * 148/3.1 Says what a sentence did, then listens briefly for an answer, a correction ("no, Thursday") or "undo".
+     * Returns the entry that stands at the end.
+     */
+    private fun followBookTurn(
+        am: AudioManager?,
+        model: Model,
+        first: Turn,
+        reminderId: String,
+        liveGate: () -> Boolean,
+        ears: TurnEars,
+    ): Turn {
+        var turn = first
+        fun say(t: Turn) {
+            val applied = t.state == Turn.State.APPLIED && t.kind != Turn.Kind.TOLD
+            speakLine(if (applied) "${t.reply} Say undo to take it back." else t.reply, "coachb", liveGate)
+        }
+        say(turn)
+        for (round in 1..CoachTurn.MAX_ATTEMPTS) {
+            if (!liveGate()) break
+            val raw = listenWithGrammar(
+                am = am,
+                model = model,
+                grammarJson = CoachTurn.UNDO_GRAMMAR_JSON,
+                windowMs = if (turn.state == Turn.State.ASKING) CoachTurn.LISTEN_WINDOW_MS else CoachTurn.UNDO_LISTEN_WINDOW_MS,
+                shouldContinue = liveGate,
+                isMatch = { CoachTurn.parseUndoAnswer(it) != null },
+                reminderId = reminderId,
+                kind = "book",
+                ears = ears,
+                settle = true,
+            )
+            val next = ears.settled
+            ears.settled = null
+            if (next != null) {
+                turn = next
+                say(turn)
+                continue
+            }
+            if (raw is RawListen.Heard && CoachTurn.parseUndoAnswer(raw.text) == CoachTurn.UndoAnswer.UNDO &&
+                TurnBookBox.undo(this, turn.id)
+            ) {
+                speakLine(CoachTurn.UNDONE_REPLY, "coachbu", liveGate)
+                return turn.copy(state = Turn.State.UNDONE)
+            }
+            break
+        }
+        return turn
     }
 
     @SuppressLint("MissingPermission")
@@ -3158,6 +3289,13 @@ class CoachVoiceService : Service() {
             list += fnDecl(
                 "undo_last_change",
                 "Undo the last reminder change made in the last 2 minutes.",
+            )
+            list += fnDecl(
+                "settle_words",
+                "Call this, before answering, when the user says they will not do it today but this week, names another day " +
+                    "(for example 'no, Thursday'), says someone else may have paid, mentions another task or a changed number, " +
+                    "answers yes or no to what this tool asked, or asks what you changed. The phone reads their own words and " +
+                    "returns exactly what to say.",
             )
             list += fnDecl(
                 "stay_silent",

@@ -462,3 +462,11 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 **Why:** losing a sentence is worse than keeping it privately, and the app must never pretend it understood.
 
 **Cost:** private speech sits on the phone until the person decides. There is no automatic expiry; adding one needs the owner's word.
+
+## ADR-055 · A put-off is read from the book, never written into the item (`148/3.1`, 2026-12-28)
+
+- The first entries in the book of turns (ADR-053) are "this week", a named day, waiting-for and a new task. A hold is applied when reading (`ItemMoment.Hold`), so one Undo reverses it and no old store changes.
+- The person's own reminders keep ringing. Money, medicine, firm dates and appointments ignore holds.
+- Understanding is on-phone rules. The live model may only pass the person's words to them; it cannot write an entry of its own.
+
+**Cost:** surfaces that do not ask the book (the "what's now" brief, the Waiting for list) do not show it yet; 4.1 makes the book the one record.

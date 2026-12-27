@@ -38,6 +38,8 @@ import com.kbhatiya999.jarvis.AndroidPlatform
 import com.kbhatiya999.jarvis.HeavyMomentStore
 import com.kbhatiya999.jarvis.KeptWordsBox
 import com.kbhatiya999.jarvis.LockScreenNotifications
+import com.kbhatiya999.jarvis.TurnBookBox
+import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.Ui
 import com.kbhatiya999.jarvis.domain.KeptWords
 
@@ -50,8 +52,8 @@ private const val NOT_CAUGHT = "I did not catch that. Type it."
 private val drafts = mutableStateMapOf<String, String>()
 
 /**
- * 148/2.1 A sentence said or typed on a card or a notice. It changes nothing: danger words go to help first, everything else is kept with
- * the thing it was said about. No key and no network are needed.
+ * 148/2.1 A sentence said or typed on a card or a notice: danger words go to help first, everything else is kept with the thing it was said
+ * about. 148/3.1 Then, when the book of turns understands it, it is settled. No key and no network are needed.
  */
 internal object CardWords {
     enum class Said { SAVED, NOT_SAVED, HELP }
@@ -75,7 +77,9 @@ internal object CardWords {
             onContinue = { keep(app, it, thing, about) },
         )
         if (help) return Said.HELP
-        return if (keep(app, clean, thing, about)) Said.SAVED else Said.NOT_SAVED
+        if (!keep(app, clean, thing, about)) return Said.NOT_SAVED
+        TurnBookBox.say(app, clean, thing)
+        return Said.SAVED
     }
 
     private fun keep(context: Context, words: String, thing: String, about: String?): Boolean = KeptWordsBox.keep(
@@ -86,6 +90,33 @@ internal object CardWords {
         about = about?.takeUnless { it.isBlank() || LockScreenNotifications.isItemSensitive(context, thing, it) },
         thing = thing,
     ) != null
+}
+
+/**
+ * 148/3.1 What the last sentence did, with its own buttons: one Undo for everything it changed, or Yes and No while it waits.
+ * It stays when the card it was said on has gone, and after a restart, until it is dealt with.
+ */
+@Composable
+internal fun TurnNotice() {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    val turn = remember(TurnBookBox.revision) { TurnBookBox.open(context) } ?: return
+    LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+        Text(turn.reply, style = LivingType.body, color = look.text)
+        LivingButtons {
+            when {
+                turn.state == Turn.State.ASKING -> {
+                    LivingButton("Yes", primary = true) { TurnBookBox.answer(context, turn.id, true) }
+                    LivingButton("No") { TurnBookBox.answer(context, turn.id, false) }
+                }
+                turn.state == Turn.State.APPLIED && turn.kind != Turn.Kind.TOLD -> {
+                    LivingButton("Undo") { TurnBookBox.undo(context, turn.id) }
+                    LivingButton("OK") { TurnBookBox.seen(context, turn.id) }
+                }
+                else -> LivingButton("OK") { TurnBookBox.seen(context, turn.id) }
+            }
+        }
+    }
 }
 
 /** 148/2.1 What was said on this card, and the two small ways to say more. */
@@ -213,7 +244,8 @@ class CardSayActivity : ComponentActivity() {
         val about = intent.getStringExtra(EXTRA_ABOUT) ?: nameOf(thing)
         when (CardWords.say(this, words, thing, about, fromVoice = fromVoice, launchHelp = true)) {
             CardWords.Said.SAVED -> {
-                Toast.makeText(applicationContext, SAVED, Toast.LENGTH_SHORT).show()
+                val reply = TurnBookBox.open(this)?.takeIf { it.thing == thing }?.reply
+                Toast.makeText(applicationContext, reply ?: SAVED, Toast.LENGTH_LONG).show()
                 finish()
             }
             CardWords.Said.HELP -> finish()

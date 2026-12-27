@@ -149,6 +149,8 @@ internal class WakeLifecycleUseCase(
     private val recordTalks: (Boolean, String?) -> String?,
     private val queueOnce: (String, String) -> Boolean,
     private val copyWaiting: (interactive: Boolean) -> String,
+    /** 148/3.1 What the person put off, from the phone's book of turns. */
+    private val holds: () -> Map<String, com.kbhatiya999.jarvis.domain.ItemMoment.Hold> = { emptyMap() },
 ) {
     private var digestJob: Job? = null
 
@@ -261,8 +263,8 @@ internal class WakeLifecycleUseCase(
             val replay = log.pendingTalk?.takeIf { plan.reason == WakeReason.RETRY && now() - log.pendingTalkAt < RETRY_TALK_MAX_AGE_MS }
             val talkStillWaiting = log.waitTries > 0 && (log.retryAt > 0 || plan.reason == WakeReason.RETRY) // 79/review: retryAt was already zeroed on a RETRY wake
             val catById = projectedCatalogue().associateBy { it.id }
-            val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now(), settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws), catById = catById, clock = c), dm)
-            val rawEntries = WakeCandidates.entries(plan, ws, now(), steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD), catById = catById, clock = c)
+            val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now(), settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws), catById = catById, clock = c, holds = holds()), dm)
+            val rawEntries = WakeCandidates.entries(plan, ws, now(), steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD), catById = catById, clock = c, holds = holds())
             val entries = if (plan.reason == WakeReason.RETRY && log.pendingTalkTag == MORNING_TAG) {
                 rawEntries.map { it.copy(candidate = it.candidate.copy(origin = SpeakPolicy.Origin.RHYTHM)) }
             } else {

@@ -78,6 +78,8 @@ internal class AttentionUseCase(
         spec: DirectKnob.Spec,
         fromVoice: Boolean,
     ) -> String,
+    /** 148/3.1 What the person put off, from the phone's book of turns. */
+    private val holds: () -> Map<String, com.kbhatiya999.jarvis.domain.ItemMoment.Hold> = { emptyMap() },
 ) {
     /**
      * 30/4.3 The one quiet notification a day about what waits for Gemini, at the sort time (the evening wake). Not posted when nothing waits, when it was posted today already (or refused: the gate may keep
@@ -176,9 +178,9 @@ internal class AttentionUseCase(
         val dm = currentDayMode()
         val slots = todaySlots(ws)
         val catById = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associateBy { it.id }
-        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, at, settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger, dayMode = dm, catById = catById, clock = c), dm)
+        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, at, settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger, dayMode = dm, catById = catById, clock = c, holds = holds()), dm)
         val urgent = Batch.order(
-            WakeCandidates.entries(WakePlan(at, WakeReason.MORNING), ws, at, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null, catById = catById, clock = c)
+            WakeCandidates.entries(WakePlan(at, WakeReason.MORNING), ws, at, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null, catById = catById, clock = c, holds = holds())
                 .map { it.candidate }.filter { it.origin.kind == SpeakPolicy.Kind.ITEM && it.urgency >= budget.voiceFromUrgency },
         ).take((maxItems - passed.size).coerceAtLeast(1))
         val openNormalRoutines = slots.any { it.open && it.visibility == "normal" }
@@ -214,6 +216,7 @@ internal class AttentionUseCase(
             agent.timedReminders.exactMoveIds(), exactTimers = agent.timedReminders.exactTimers(), talkedAbout = settings.talkAbout(),
             ledger = settings.ledger(), derived = derivedRaises(ws),
             catById = catById,
+            holds = holds(),
         )
         nightSortAt(ws)?.let { night -> if (plan == null || night < plan!!.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         val next = plan

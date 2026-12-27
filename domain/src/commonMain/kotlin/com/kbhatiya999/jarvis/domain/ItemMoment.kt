@@ -46,7 +46,20 @@ object ItemMoment {
         val textHint: String = "",
         /** True for a standalone typed reminder (`aboutId == null`): unsure day-old ones stay on Still-to-do without "Overdue" or speech. */
         val isTypedReminder: Boolean = false,
+        /** 148/3.1 What the person said about when ([TurnBook.holds]). Ignored for protected items. */
+        val hold: Hold? = null,
     )
+
+    /** 148/3.1 "Not today, this week": off the card and the voice, still listed, never overdue. On [dayIso] it is back for that day. */
+    data class Hold(
+        /** Last day of the hold; after it the item stays quiet unless its own date is later than this. */
+        val untilIso: String,
+        /** The day the person named, if any. */
+        val dayIso: String? = null,
+    )
+
+    /** [Decision.reason] of a held item. */
+    const val HELD_REASON = "held"
 
     data class Now(
         /** Local calendar date (`YYYY-MM-DD`). */
@@ -92,10 +105,26 @@ object ItemMoment {
             return LIVE_TIMED
         }
 
+        val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
+        val hold = item.hold
+        if (hold != null && !isProtected(item) && (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)) {
+            val picked = hold.dayIso == currentEffectiveDay
+            return Decision(
+                state = if (picked) State.LIVE else State.QUIET,
+                showOnCard = picked,
+                showOnTodoList = true,
+                showOnReminderCard = picked || item.isTypedReminder,
+                countInGreeting = picked,
+                allowSpeechAndContext = picked,
+                allowOverdueLabel = false,
+                isDueToday = picked,
+                reason = if (picked) "named day" else HELD_REASON,
+            )
+        }
+
         val itemDate = item.itemDateIso?.trim()?.takeIf { it.length == 10 }
             ?: return LIVE_UNDATED
 
-        val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
         val itemEffectiveDay = if (item.itemHour != null && item.itemHour < now.dayEndHour) {
             previousDayIso(itemDate)
         } else {
@@ -200,6 +229,12 @@ object ItemMoment {
             reason = if (dayEndedByBed) "day ended for bed" else "chosen date passed",
         )
     }
+
+    /** 148/3.1 Money, medicine, firm dates and appointments: words alone never take these off the screen. */
+    fun isProtected(item: Item): Boolean = protectedReason(
+        item,
+        (if (item.textHint.isBlank()) item.title else "${item.title} ${item.textHint}").lowercase(),
+    ) != null
 
     /** Action button labels for a Next card, keeping the same underlying actions named for what the item is (148/1.2). */
     data class CardLabels(

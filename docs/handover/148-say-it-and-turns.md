@@ -1,6 +1,6 @@
 # 148 Say it your way, one book of turns, slipping goals
 
-Plan written 2026-12-28. **Items 148/1.1, 1.2 and 2.1 are built (2.1 not compiled or tested in its session); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1 and 3.1 are built, 3.1 in part (2.1 and 3.1 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
 [30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
 before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
 
@@ -102,15 +102,35 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
 
 ## Wave 3: plain words act
 
-### 148/3.1 "Not today, this week" settles itself (planned)
+### 148/3.1 "Not today, this week" settles itself (built in part, not yet compiled or run)
 
-- **Why:** understanding free sentences, not keywords. First use of the book of turns (ADR-053).
-- **Done when:** the soup sentence, on a card or in the talk: "Okay, soup stays for this week", with Undo; no date made; never "Overdue"; after
-  Sunday it is quiet, still findable and never recorded "skipped". "No, Thursday" corrects it. One Undo reverses all one sentence did. Unsure: one
-  question. "Partner may have paid" keeps the bill open and offers waiting-for, with who and since. A new task or a changed number waits for yes;
-  delete, send and pay wait for unlock. "What did you change?" is answered.
-- **Files:** new `domain/TurnBook.kt`, `domain/ChangeRule.kt` (do, ask, unlock), their phone store, `ItemMoment.kt`, `ItemMomentGate.kt`,
-  `CoachVoice.kt`, `JarvisViewModel.kt`, `living/CardReply.kt`, `RedrawDay.kt`, `TodayNext.kt`, the typed router in `shared/`.
+Built 2026-12-28. Not compiled, tested or tried on a phone.
+
+- **Why:** understanding free sentences, not keywords. First use of the book of turns (ADR-053, ADR-055).
+- **Rules (pure, `:domain`):** `TurnBook.kt` reads a sentence with no key and no network and writes one entry per sentence; `ChangeRule.kt`
+  says do, ask or unlock. `ItemMoment.Hold` is applied when reading: off the card, the greeting, "Still to do" (item reminders), the coach's
+  context, its retry and planned talks; never "Overdue"; still on To do; a named day brings it back for that day. No old store is rewritten.
+- **Store:** `shared/.../TurnBookStore.kt` (`turn-book.json`, damaged file copied aside), `app/.../TurnBookBox.kt` (lock, redraw).
+- **Understood:** "not today ... this week" ("Okay, soup stays for this week."); "no, Thursday" or a weekday or tomorrow; "partner may have
+  paid" or "I think Sam paid" (asks to note waiting-for, with who and since); "I need to buy ..." or "add ..." (asks, then lists it in To sort);
+  a changed number (says it cannot change one yet); delete, send, pay (says it waits for unlock, does nothing); "not today" and the like (one
+  question); "what did you change?". Anything else is kept as before. Money, medicine, firm dates and appointments are never taken off screen.
+- **Where:** **Say it** / **Type** on cards and notices, then the reply shows at the top of home with **Undo** / **OK** or **Yes** / **No**.
+  In the offline talk the same rules run on what was heard, then it listens for a correction or "undo". In the live talk the model calls
+  `settle_words`, which runs the same rules; if it does not, nothing changes and the words are kept. `skip_today` is turned into the week hold
+  when the words say so. Voice "drop for good" on a locked phone now says it waits for unlock.
+- **Cut or not covered:**
+  - A reminder the person set still rings; the hold never moves or cancels it.
+  - Waiting-for is noted in the book and read back only. It is not moved to the Waiting for list.
+  - A changed number changes nothing (no goal numbers until 5.1).
+  - A sentence typed in the home box, with no card, settles nothing; only "what did you change?" is answered there.
+  - "What did you change?" covers the book only, not Done or Move made by buttons or the older voice tools (4.1).
+  - The "what's now" brief (`NowBriefUseCase`) does not read the book yet.
+  - On a Sunday "this week" means to the end of that day.
+  - "Bring back the soup" is 4.1; until then use **Undo** while the message is showing.
+- **Files:** as planned, except `TodayNext.kt`, `CoachHomePane.kt`, `TurnBookStore.kt`, `TurnBookBox.kt`, and `core-coach` `Wake.kt`,
+  `WakeCandidates.kt`, `shared` `AttentionUseCase.kt`, `WakeLifecycleUseCase.kt`, `Memory.kt`. No typed-router change was needed.
+- **Tests:** `TurnBookTest`, `TurnBookStoreTest`.
 - **Depends:** 2.1. **Builder:** Claude agent.
 
 ## Wave 4: one record
