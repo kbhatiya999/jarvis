@@ -1,0 +1,176 @@
+# 148 Say it your way, one book of turns, slipping goals
+
+Plan written 2026-12-28. **Every item is planned; nothing here is built.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+[30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
+before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
+
+Number `x.y`: x is the wave. Items in one wave share no file and can be built at the same time. A wave starts when the one before is merged.
+**Each wave ends in a release with something to try on the phone in under a minute.** Nothing is merged without the owner's yes. File names are a
+guide; a builder who needs another file says so before editing it. `CoachVoice.kt` is why most waves hold one item.
+
+## Now: only the owner or a phone can do these
+
+- One working Gemini key from a free account, until its row says "Works". The keys screen and key rotation in the live talk are in the code,
+  not tried on a phone. No key must not stall waves 1 to 4.
+- Trial on the locked phone (V2 in [the to-do path](../low-level/9-todo-path.md)): test speaking and hearing separately, with listening Off,
+  Active and Hyper; at once, after one hour, after two, with battery saver on. **If it cannot speak first, fixing that jumps the queue.** If only
+  hearing fails, spoken answers still go ahead.
+
+## Rules for every item
+
+- A passed item is never shown or spoken.
+- Words are saved before anything else, and the app never pretends it understood.
+- Danger words (self-harm, medical emergency, abuse) are checked before saving or replying.
+- Money, medicine and promises never go quiet by guesswork.
+- Every release re-proves that the coach still speaks first on the locked phone.
+- Waves 1 to 4 stay small, so the gym is not delayed. Gym reminders that ring today keep ringing until 5.1.
+
+## Wave 1: nothing lost, nothing stale
+
+### 148/1.1 The coach talk never drops a sentence (planned)
+
+- **Why:** offline, only fixed phrases are understood; anything else is thrown away.
+- **Done when:** while the coach asks about a reminder, say any sentence. With and without internet, even when the model does nothing with it, it
+  is in To sort until you decide (the reminder itself shows it from 2.1). If only a recording could be kept, it says so, not "kept as text". With the offline
+  speech model missing it says it cannot hear. "I can't breathe" and "someone at home is hurting me" go to help, not
+  to a list.
+- **Files:** new words-kept port in `:domain` and phone store in `shared/`, `CoachVoice.kt`, `domain/.../CoachTurn.kt`,
+  `domain/.../DistressCheck.kt`.
+- **Depends:** nothing. **Builder:** Claude agent.
+- **Risk:** the offline recogniser is limited to a word list. Try a second recogniser without the list first; a kept recording (private, on the
+  phone) is the fallback.
+
+### 148/1.2 Last night's dinner stays gone (planned)
+
+- **Why:** what the owner saw, and the gaps the review of `145/40.145` found.
+- **Done when:** a planned nudge about a meal whose time has passed never arrives or is spoken; "have lunch with Sam" is not a meal to cook;
+  tapping a rung reminder's line opens it; a dinner card says "Made it / Another day / Not making it" and a bill "Paid" (the same actions as
+  today, named properly).
+- **Files:** `domain/.../ItemMoment.kt`, `ItemMomentGate.kt`, `core-coach/.../WakeCandidates.kt`, `Wake.kt` and their callers,
+  `living/RedrawDay.kt`, `TodayNext.kt`. The nudge uses the item's date, not the step's.
+- **Depends:** nothing. **Builder:** agy. If its allowance runs out, a Claude agent finishes.
+
+## Wave 2: say anything, anywhere
+
+### 148/2.1 Answer any card in your own words (planned)
+
+- **Why:** cards have buttons only.
+- **Done when:** every card and coach question has a mic and a keyboard; so has the notification shown when the coach cannot speak. You say
+  "couldn't today, let's try this week"; the words show on that card, are there after closing the app, and you get an answer or "Saved", with or
+  without key and network. Words not acted on, from a card or the talk, also stay in To sort until you decide. Until 3.1 a sentence from a card changes nothing by itself.
+- **Files:** new `living/CardReply.kt`, `living/RedrawDay.kt`, `TodayNext.kt`, `NeedsYouCard.kt`, `CoachHomePane.kt`, `JarvisViewModel.kt` (the
+  sentence carries its thing), `TypedReminderActions.kt`, `ReminderActionReceiver.kt`, `CoachVoice.kt`.
+- **Depends:** 1.1, 1.2. **Builder:** Claude agent.
+
+## Wave 3: plain words act
+
+### 148/3.1 "Not today, this week" settles itself (planned)
+
+- **Why:** understanding free sentences, not keywords. First use of the book of turns (ADR-053).
+- **Done when:** the soup sentence, on a card or in the talk: "Okay, soup stays for this week", with Undo; no date made; never "Overdue"; after
+  Sunday it is quiet, still findable and never recorded "skipped". "No, Thursday" corrects it. One Undo reverses all one sentence did. Unsure: one
+  question. "Partner may have paid" keeps the bill open and offers waiting-for, with who and since. A new task or a changed number waits for yes;
+  delete, send and pay wait for unlock. "What did you change?" is answered.
+- **Files:** new `domain/TurnBook.kt`, `domain/ChangeRule.kt` (do, ask, unlock), their phone store, `ItemMoment.kt`, `ItemMomentGate.kt`,
+  `CoachVoice.kt`, `JarvisViewModel.kt`, `living/CardReply.kt`, `RedrawDay.kt`, `TodayNext.kt`, the typed router in `shared/`.
+- **Depends:** 2.1. **Builder:** Claude agent.
+
+## Wave 4: one record
+
+### 148/4.1 Every answer goes in the one book (planned)
+
+- **Why:** two places must never disagree.
+- **Done when:** "done" on a ring, a card or by voice stops every other ask about that thing. "Going to bed" ends the day; 3 am does if you never
+  say it. "Bring back the soup" works. No answer is "unknown", never "missed". Reminders ring as before.
+- **Files:** `TurnBook.kt`, `CoachVoice.kt`, `CalendarAlarms.kt`, `core-coach/.../TimedReminders.kt`, `living/NeedsYouCard.kt`,
+  `CoachHomePane.kt`, `RedrawDay.kt`, `TodayNext.kt`, `ItemMoment.kt`.
+- **Depends:** 3.1. **Builder:** Claude agent.
+
+### 148/4.2 No key: take it to Gemini yourself (planned)
+
+- **Done when:** with no key or no quota, a sentence that needs thought shows "Open in Gemini (needs one unlock)"; Gemini opens with your words;
+  the app never says it asked before you send. Gemini only proposes; nothing is filed from it without your yes.
+- **Files:** `core-coach/.../HandOff.kt`, `GeminiHandOff.kt`, `living/CardReply.kt`.
+- **Depends:** 3.1. **Builder:** agy when its allowance is back.
+
+## Wave 5: repeats
+
+### 148/5.1 Say a repeating thing (planned)
+
+- **Why:** ADR-050. Without it there is no gym goal.
+- **Done when:** "gym six days a week" is read back with its one area, with Undo, before saving. It asks your usual day off once, and once: "If it
+  gets tight, shall I push harder?" (silence or an unclear answer is not a yes; it asks once more). It asks "how did it go?" from the first day and never twice beside an old gym reminder. With no fixed days any
+  six count; going unasked or late counts. "Three days now" and "pause gym" work. It is visible on the home screen and never "overdue".
+- **Files:** new rhythm rule in `:domain` and its phone store, `shared/.../VoiceToolsUseCase.kt`, `Memory.kt`, `CoachVoice.kt`, `TurnBook.kt`,
+  `living/RedrawDay.kt`.
+- **Depends:** 4.1. **Builder:** Claude agent.
+
+## Wave 6: it pushes
+
+### 148/6.1 A slipping goal gets more urgent (planned)
+
+- **Why:** the owner: a miss raises urgency, the coach is more intrusive, and once the full goal is impossible it gets as much as it can.
+- **Done when,** for a goal you said yes to pushing:
+  - after a "no" it asks once more that day; with three wanted and three days left it asks for times; out of reach it says "Two still fit this
+    week. Both, one, or leave it?";
+  - at most two asks a goal a day, retry included; two refusals or two silences end it for the day; after three such days in a row it stops and asks at
+    the weekly talk;
+  - it says only what is left, never misses or "you should"; it never fills your day off or adds a second session in a day;
+  - "ease off" lowers it, "stop for today" ends it; after pain or illness it waits for your word; quiet hours, calls and bedtime hold it;
+  - the lock screen does not name a health goal; next week starts fresh.
+- **Files:** urgency rule in `:domain` over the book, `WakeCandidates.kt`, `Wake.kt`, `CoachTurn.kt`, `CoachVoice.kt`.
+- **Depends:** 5.1, the trial. **Builder:** Claude agent.
+
+## Wave 7: it thinks and comes back
+
+### 148/7.1 Hard sentences are thought through, and the answer finds you (planned)
+
+- **Why:** design 30 slices 2 and 3, in one release: no thinking without an answer back.
+- **Done when:** "gym, odd knee, Thursday's full": the card says it has your words and is thinking; then one question, spoken when allowed,
+  otherwise a notification. Answer by voice if the microphone service is already running, else one tap. Restart the app: the question is still
+  there. A change shows before and after and waits for yes; one Undo takes it back. Offline or out of quota: "Saved", and it retries. The answer is
+  marked as AI. Unanswered, it ends at the week's end, changes nothing, never nags, and your words appear in the weekly look-back.
+- **Files:** `shared/.../GeminiHandoverSession.kt`, `HandoverSessionUseCase.kt`, `domain/HandoverSession.kt`, new thread store (on the phone;
+  history is memory-only today), its foreground-service caller, `freellm` (thinking depth), `CoachVoice.kt`, `JarvisViewModel.kt`,
+  `living/CardReply.kt`. Only filtered words leave the phone.
+- **Depends:** 3.1, a working key. **Builder:** Claude agent.
+
+## Wave 8: later
+
+### 148/8.1 Gemini web round trip (planned)
+
+- **Done when:** Gemini's own question is shown and spoken on the phone, and your answer goes back to it. It only proposes.
+- **Files:** `SkillParts.kt`, `CardsUseCase.kt`, graph read; the owner pastes the new skill.
+- **Depends:** 7.1.
+
+### 148/8.2 Looking back and moving old items (planned)
+
+- **Done when:** "how often did I go last month?" is answered; the weekly talk names what passed last week, once, the soup included; one late
+  birthday offer; old day plans and reminders are offered a few at a time and move only on a yes; an old reminder you did not answer still rings.
+- **Files:** `:domain` week view, weekly talk, the old stores' readers. Nothing is deleted without the owner's yes.
+- **Depends:** 4.1.
+
+## Low-level to-do path items
+
+V2 is the trial above. V3 (one gate for every sound) is assumed by 6.1 and 7.1: they use the existing gate and add no second one. 3.1 covers the
+read-back, yes and undo of V5 for these changes only. V7 (the whole memory on the phone) is not needed: the book is a new phone record.
+
+## Agy allowance
+
+16% of the week left (read 2026-12-28), reset 2026-12-29 evening. Wave 1: agy takes 1.2 only; its cost is not known in advance. Each build is read
+by `reviewer` and judged by `human`.
+
+## Review
+
+Read twice on 2026-12-28 by `reviewer` (against the code), `methods`, `wellbeing`, `designer`, `ai-voice` and `human` (proxy). All agree after the
+changes above; the last small fixes from the second reading were applied without a third. What still differs:
+
+| Point | Views | Taken |
+|---|---|---|
+| Urgency on by default | proxy: on; wellbeing and methods: breaks W8, a Must, without a yes | one question when the goal is made; only the owner can change W8 |
+| Asks a day | designer: three; wellbeing: two; owner: more intrusive | two |
+| Names on the card buttons | designer: wave 1 | wave 1, over today's actions |
+| Gym | proxy put it third | fifth: it must not be asked twice beside old reminders, so the book (3.1, 4.1) comes first |
+
+**For the owner:** you wanted the coach more intrusive. The plan asks one yes per goal first (W8) and at most two asks a day. Keep that, or change
+W8? Should saying "push harder" raise it to three?
