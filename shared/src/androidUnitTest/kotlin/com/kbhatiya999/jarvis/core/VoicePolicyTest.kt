@@ -46,7 +46,9 @@ class VoicePolicyTest {
             Triple(true, ActiveMode.PRIVATE_NEVER, true) to false,
             Triple(true, ActiveMode.PRIVATE_HEADPHONES, true) to true,
             Triple(true, ActiveMode.PRIVATE_HEADPHONES, false) to false,
-            Triple(true, ActiveMode.PRIVATE_ALWAYS, false) to true,
+            // T14 (145/5.1, BEHAVIOR_SPEC §3, ADR-028 #10): private items are never spoken aloud without headphones.
+            Triple(true, ActiveMode.PRIVATE_ALWAYS, false) to false,
+            Triple(true, ActiveMode.PRIVATE_ALWAYS, true) to true,
             Triple(false, ActiveMode.PRIVATE_NEVER, false) to true,
         )
         for ((input, expected) in cases) {

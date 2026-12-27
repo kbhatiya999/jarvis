@@ -75,7 +75,8 @@ class RestsTest {
 
     @Test fun aLimitPerMinuteOnOneGroqModelLeavesTheOtherModelsAndTheKey() = runBlocking {
         val chat = FakeChat(perMinute(groqA), say("Done, kb."))
-        val (clock, m) = memory(chat) { setKey(Provider.GROQ, "gsk_test"); geminiQuotaUntil = Long.MAX_VALUE / 2 }
+        // T60 (145/10.1, BEHAVIOR_SPEC §3): third-party Groq receives typed talk only when explicitly allowed.
+        val (clock, m) = memory(chat) { setKey(Provider.GROQ, "gsk_test"); setAllowPrivate(Provider.GROQ, true); geminiQuotaUntil = Long.MAX_VALUE / 2 }
         assertEquals(Answer.Replied("Done, kb.", false), m.ask("jarvis today", Source.TEXT))
         assertEquals(2, chat.models.size)
         assertTrue(chat.models.all { it.provider == Provider.GROQ } && chat.models[0] != chat.models[1])

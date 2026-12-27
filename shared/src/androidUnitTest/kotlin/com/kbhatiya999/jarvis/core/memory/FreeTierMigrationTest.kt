@@ -72,6 +72,8 @@ class FreeTierMigrationTest {
             powerful = false; geminiQuotaUntil = 0L; offloadFirst = false; clearWaiting()
             for (k in keyEntries(Provider.GROQ)) removeKey(Provider.GROQ, k.id)
             addKey(Provider.GROQ, "Work", "gsk_test")
+            // T60 (145/10.1, BEHAVIOR_SPEC §3): third-party providers receive talk only when explicitly allowed.
+            setAllowPrivate(Provider.GROQ, true)
             for (k in keyEntries(Provider.GEMINI)) removeKey(Provider.GEMINI, k.id)
             addKey(Provider.GEMINI, "Gemini key", "gemini-test-key")
             for (p in ModelPool.PROVIDERS) activeKey(p)?.let { wakeKey(p, it.id) }

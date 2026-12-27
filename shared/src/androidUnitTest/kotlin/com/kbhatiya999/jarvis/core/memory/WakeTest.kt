@@ -219,7 +219,9 @@ class WakeTest {
         assertFalse(off.voiceOk)
         assertEquals("Something private for you. Tap Talk to hear it.", off.notifyText)
         assertTrue(run(ActiveMode.PRIVATE_HEADPHONES, true).voiceOk)
-        assertTrue(run(ActiveMode.PRIVATE_ALWAYS, false).voiceOk)
+        // T14 (145/5.1, BEHAVIOR_SPEC §3, ADR-028 #10): private talk is never spoken aloud without headphones.
+        assertFalse(run(ActiveMode.PRIVATE_ALWAYS, false).voiceOk)
+        assertTrue(run(ActiveMode.PRIVATE_ALWAYS, true).voiceOk)
         assertFalse(run(ActiveMode.PRIVATE_NEVER, true).voiceOk)
     }
 
@@ -351,7 +353,9 @@ class WakeTest {
         m.talkInterrupted(spoken)
         assertEquals(TimedReminders.Status.SAID, jarvis.agent.timedReminders.items.value.first { it.id == reminder.id }.status)
         assertFalse(m.settings.ledger().rows.any { it.origin == SpeakPolicy.Origin.TIMER && it.item == "timer:${reminder.id}" })
-        assertEquals(listOf("Call the dentist"), host.offered)
+        // 145/40.117 + 145/40.123: interrupted person-set reminders route to notifyTypedReminder/notifyReminder, never proactiveHost.
+        assertEquals(emptyList(), host.offered)
+        assertEquals(listOf("Reminder" to "Call the dentist"), platform.notifications)
     }
 
     @Test fun exactTimerAndNoticeGatingRespectBudgetAndHourlyLimit() = runBlocking<Unit> {

@@ -133,7 +133,8 @@ class MemoryTest {
         val gemini = ModelRef(Provider.GEMINI, "gemini-3.8-flash")
         val tooBig = LlmException("Groq: Request too large for model `qwen/qwen3.8-27b` in organization `org_abc` on tokens per minute", status = 413, tooLarge = true)
         val chat = FakeChat(tooBig, say("Done, kb."))
-        val (jarvis, m) = memory(chat) { setKey(Provider.GROQ, "gsk_test"); powerful = true }
+        // T60 (145/10.1, BEHAVIOR_SPEC §3): third-party Groq receives typed talk only when explicitly allowed.
+        val (jarvis, m) = memory(chat) { setKey(Provider.GROQ, "gsk_test"); setAllowPrivate(Provider.GROQ, true); powerful = true }
         val now = (jarvis.platform as FakePlatform).now
         m.tokenLimit = { null }
         m.settings.noteModelOutcome(groqA, ModelOutcome(now, true, PingKind.OK, 400, test = true))
