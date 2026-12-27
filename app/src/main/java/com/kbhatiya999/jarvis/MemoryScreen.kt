@@ -594,6 +594,29 @@ internal fun writeDraftAsync(
     }
 }
 
+/** Clears only the saved draft's password field off the main thread, keeping any edited address, user, or database. */
+internal fun clearLoginDraftPasswordAsync(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
+    val seq = draftSeq.incrementAndGet()
+    draftIoScope.launch {
+        synchronized(draftWriteLock) {
+            if (draftSeq.get() != seq) return@synchronized
+            val wasPending = CredFileSession.hasPendingDraft
+            val current = if (wasPending) CredFileSession.pendingDraft else settings.neo4jLoginDraft
+            if (current == null) {
+                if (wasPending) {
+                    settings.neo4jLoginDraft = null
+                    CredFileSession.clearPendingDraft()
+                }
+                return@synchronized
+            }
+            if (current.password.isEmpty() && !wasPending) return@synchronized
+            val updated = current.copy(password = "").takeUnless { it.isEmpty }
+            settings.neo4jLoginDraft = updated
+            CredFileSession.clearPendingDraft()
+        }
+    }
+}
+
 private fun cancelAndClearDraftAsync(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
     writeDraftAsync(settings, null, draftSeq.incrementAndGet())
 }

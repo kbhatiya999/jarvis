@@ -54,6 +54,7 @@ fun MemoryScreen(vm: JarvisViewModel) {
     val state = settings.memoryState
     val hasConfig = settings.hasSavedMemoryConfig
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
+    val hasPasswordLogin = !oauth && settings.neo4jConfigured
     val copyStatus = passwordCopyStatusLine(context)
 
     fun check() {
@@ -90,6 +91,10 @@ fun MemoryScreen(vm: JarvisViewModel) {
             } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
                 CopyBlock("Database address", settings.neo4jUrl)
                 Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
+                if (hasPasswordLogin) {
+                    Note(copyStatus)
+                    AppButton(AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, compact = true) { login() }
+                }
             }
             if (state == MemoryState.NO_LOGIN) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
@@ -164,17 +169,19 @@ fun MemoryScreen(vm: JarvisViewModel) {
             FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory") }
         }
 
-        // Password actions stay clearly separated from downloading memory.
-        Group("Your password") {
-            PrefRow(
-                "Change memory password",
-                copyStatus,
-                onClick = { changePasswordOpen = !changePasswordOpen },
-                last = true,
-            )
-        }
-        if (changePasswordOpen) {
-            ChangePasswordBlock(vm, copyStatus = copyStatus, onOpenLogin = { login() })
+        // Password actions appear only for a saved database-password login, kept apart from downloading memory.
+        if (hasPasswordLogin) {
+            Group("Your password") {
+                PrefRow(
+                    "Change memory password",
+                    "Change it on the database website, then put the new one here",
+                    onClick = { changePasswordOpen = !changePasswordOpen },
+                    last = true,
+                )
+            }
+            if (changePasswordOpen) {
+                ChangePasswordBlock(vm, copyStatus = copyStatus, onOpenLogin = { login() })
+            }
         }
 
         // Database tools surfaced directly instead of hidden in an overflow menu
@@ -350,7 +357,7 @@ private fun ChangePasswordBlock(
                         focusTick++
                     } else {
                         settings.neo4jPassword = newPassword
-                        writeDraftAsync(settings, null)
+                        clearLoginDraftPasswordAsync(settings)
                         newPassword = ""
                         pwFailed = false
                         pwRawError = null
