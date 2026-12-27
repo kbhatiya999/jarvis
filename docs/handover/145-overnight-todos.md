@@ -1485,3 +1485,5 @@ Triaged all 30 failing unit tests from the main checkout XML results (`testDebug
   - `GeminiSkillTest.theDocumentInTheRepoIsTheOneTheCodeGenerates`: `docs/archive/2026-12-05/v3/gemini-skill.md` is stale (v26 vs generated v28); regenerate in the main session with `JARVIS_WRITE_GEMINI_SKILL=1 mise exec -- ./gradlew :shared:testDebugUnitTest --tests '*GeminiSkillTest'`.
 
 - **145/40.143** Journal entries stay out of the talk log (search and models never see them). Version code now comes from the commit, so dev and release builds install over each other.
+
+- **145/40.144** The voice follows the persona; the Martin James voice setting is gone; Play speaks in the persona's own voice. Dev builds keep build-time numbers until a release numbered by commit exists.

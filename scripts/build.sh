@@ -12,9 +12,15 @@ export APP_VERSION
 # time; a dev build takes the latest release tag's, so it never outranks that release ("can't install older version").
 if [ -z "${APP_VERSION_CODE:-}" ]; then
   if [ -s .tilt-inputs/version ]; then ref=HEAD
-  else ref="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || echo HEAD)"; fi
-  APP_VERSION_CODE=$(( $(git log -1 --format=%ct "$ref^{commit}") / 60 - 26297280 ))
-  export APP_VERSION_CODE
+  else
+    ref="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+    # A release made before this rule was numbered by build time: keep doing that until a newer release exists.
+    [ -n "$ref" ] && git grep -q 'APP_VERSION_CODE=' "$ref" -- scripts/build.sh || ref=""
+  fi
+  if [ -n "$ref" ]; then
+    APP_VERSION_CODE=$(( $(git log -1 --format=%ct "$ref^{commit}") / 60 - 26297280 ))
+    export APP_VERSION_CODE
+  fi
 fi
 # How much the app logs by default (the user can change it in Settings > Logs). From LOG_LEVEL, else
 # .tilt-inputs/log-level (tilt:release --log-level); else info for a release, debug for a dev build.

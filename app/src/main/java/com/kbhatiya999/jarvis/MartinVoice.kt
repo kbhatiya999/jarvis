@@ -34,7 +34,6 @@ import java.util.concurrent.atomic.AtomicLong
 object MartinVoice : SpeechBackend {
     private const val TAG = "MartinVoice"
     private const val PREFS = "jarvis_voice"
-    private const val KEY_ENABLED = "martin_voice"
     private const val MAX_SENTENCE_CHARS = 200
     private const val FALLBACK_SPEAK_TIMEOUT_MS = 45_000L
     private const val MIN_BUSY_MS = 1_500L
@@ -122,14 +121,10 @@ object MartinVoice : SpeechBackend {
         var hasFocus = false
     }
 
-    fun enabled(context: Context): Boolean =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY_ENABLED, false)
-
-    fun setEnabled(context: Context, value: Boolean) {
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .edit().putBoolean(KEY_ENABLED, value).apply()
-    }
+    /** 145/40.144 The voice follows the persona: ours only for Martin James, the phone's own voice for every other persona. */
+    fun enabled(context: Context, personaId: String? = null): Boolean =
+        (personaId ?: AndroidPlatform.jarvis(context.applicationContext).app.choices.activePersonaPluginId) ==
+            com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry.MJ_ID
 
     /**
      * Starts a streaming speech turn. Text deltas fed via [enqueue] are cut at sentence

@@ -140,7 +140,7 @@ private fun PersonaPick(vm: JarvisViewModel) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope() // outlives the menu, so closing it does not cancel the greeting
     var greeting by remember { mutableStateOf(false) }
-    fun play(name: String, style: String) {
+    fun play(personaId: String, name: String, style: String) {
         if (greeting || AndroidPlatform.paymentOn(context)) return
         greeting = true
         Toast.makeText(context, "Getting a greeting…", Toast.LENGTH_SHORT).show()
@@ -148,7 +148,7 @@ private fun PersonaPick(vm: JarvisViewModel) {
             val made = vm.jarvis.memory.greetAs(name, style)
             greeting = false
             made.exceptionOrNull()?.let { Toast.makeText(context, "Plain greeting: ${it.message}", Toast.LENGTH_LONG).show() }
-            SystemVoice.speak(context, made.getOrNull() ?: "Hello, this is $name. Ready when you are.", usage = AudioAttributes.USAGE_MEDIA)
+            Speaker.say(context, made.getOrNull() ?: "Hello, this is $name. Ready when you are.", usage = AudioAttributes.USAGE_MEDIA, personaId = personaId)
         }
     }
     Box {
@@ -157,7 +157,7 @@ private fun PersonaPick(vm: JarvisViewModel) {
             PersonaPluginRegistry.all(choices.personaPluginPacks()).forEach { p ->
                 DropdownMenuItem(
                     text = { Text(if (p.id == active.id) "✓ ${p.displayName}" else p.displayName) },
-                    trailingIcon = { AppButton("▶ Play", ButtonKind.Open, enabled = !greeting, compact = true) { play(p.displayName, p.prompt?.styleInstructions ?: p.subtitle) } },
+                    trailingIcon = { AppButton("▶ Play", ButtonKind.Open, enabled = !greeting, compact = true) { play(p.id, p.displayName, p.prompt?.styleInstructions ?: p.subtitle) } },
                     onClick = {
                         open = false
                         choices.activePersonaPluginId = p.id

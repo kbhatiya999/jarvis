@@ -49,8 +49,8 @@ object Speaker {
     }
 
     /** Returns the custom [SpeechBackend] to use right now, or null for [SystemVoice]. */
-    fun selectedBackend(context: Context): SpeechBackend? {
-        if (!MartinVoice.enabled(context)) return null
+    fun selectedBackend(context: Context, personaId: String? = null): SpeechBackend? {
+        if (!MartinVoice.enabled(context, personaId)) return null
         if (mode(context) == MODE_DIRECT && DirectVoice.available(context)) return DirectVoice
         if (RvcEngine.available(context)) return MartinVoice
         return null
@@ -72,6 +72,7 @@ object Speaker {
         usage: Int = AudioAttributes.USAGE_ASSISTANT,
         timeoutMs: Long = SystemVoice.DEFAULT_SPEAK_TIMEOUT_MS,
         holdListener: Boolean = false,
+        personaId: String? = null,
         onDone: (Boolean, String) -> Unit = { _, _ -> },
     ) {
         if (text.isBlank()) {
@@ -80,7 +81,7 @@ object Speaker {
         }
         stop()
 
-        val backend = selectedBackend(context)
+        val backend = selectedBackend(context, personaId)
         val token = synchronized(lock) {
             val t = tokenGen.incrementAndGet()
             activeToken = t
