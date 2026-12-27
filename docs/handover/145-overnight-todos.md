@@ -1302,3 +1302,7 @@ Built batch G (to-do 16) following the **Agreed (2026-12-27)** section of `docs/
 - **`app/HelpScreen.kt` & `app/MainActivity.kt`:** Added a collapsed **For whoever is fixing this** row (`rememberSaveable`, wrapped in `kept.SaveableStateProvider("help")` in `MainActivity` so expansion survives navigating away and pressing Back) inside the everyday list (`scenario == null`), expanding `TechnicalSettingsRows(vm, origin = "help")` inline. Kept **Support** (**Help now**, **Trusted person**, **Remove trusted person**) unchanged in **Help**.
 - **Docs:** Updated `docs/ui-design/requirements.md`.
 - **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb`, tests, or new tests run). `ios/` untouched.
+
+### 145/40.133 What still bothered the proxy (memory page, pause line, waiting line, one question at a time)
+
+> IN PROGRESS
