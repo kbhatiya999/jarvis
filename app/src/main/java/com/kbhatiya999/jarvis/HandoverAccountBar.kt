@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
@@ -70,6 +71,7 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
+            PersonaPick(vm)
             Box {
                 AppButton(if (current == null) "Set ▾" else "Change ▾", ButtonKind.Open, compact = true) { open = true }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -119,5 +121,29 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
             },
             dismissButton = { AppButton("Cancel", ButtonKind.Open, compact = true) { typing = false } },
         )
+    }
+}
+
+/** The persona on stage, changed in one tap from the same row (owner, 2026-12-27). */
+@Composable
+private fun PersonaPick(vm: JarvisViewModel) {
+    val choices = vm.jarvis.app.choices
+    choices.live()
+    var open by remember { mutableStateOf(false) }
+    val active = choices.activePersonaPlugin()
+    Box {
+        AppButton("${active.displayName.take(14)} ▾", ButtonKind.Open, compact = true) { open = true }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            PersonaPluginRegistry.all(choices.personaPluginPacks()).forEach { p ->
+                DropdownMenuItem(
+                    text = { Text(if (p.id == active.id) "✓ ${p.displayName}" else p.displayName) },
+                    onClick = {
+                        open = false
+                        choices.activePersonaPluginId = p.id
+                        ThemeStore.applyPersonaTheme(p.theme?.toThemeSpec())
+                    },
+                )
+            }
+        }
     }
 }

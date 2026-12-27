@@ -1454,3 +1454,5 @@ Owner order (2026-12-27, final revision — no trial, no countdown, no lock-out,
 `HandoverAccountBar.kt`, pinned by `MainActivity` under the sign-in bar: the default Google email (`webEmail()`) or "not set", a dropdown of saved ones, Android's account chooser or typing to add one (which becomes the default). Trap: only the web hand-over can be pointed at an account; the Gemini app uses its own.
 
 - Follow-up: each saved email in that dropdown has Remove, behind a confirm (`removeGoogleEmail`; keys keep working, unlabelled).
+
+- Follow-up: the same row has a persona dropdown (`PersonaPick`), switching as the Persona plugins screen does.
