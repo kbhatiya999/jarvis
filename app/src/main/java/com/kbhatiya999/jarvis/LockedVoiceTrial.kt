@@ -602,8 +602,16 @@ class LockedVoiceTrialService : Service() {
     ) {
         if (!runningExchange.compareAndSet(false, true)) return
         updateNotification("Running locked-phone voice trial…")
+        // Taken before the thread starts: the alarm's own wake lock ends when onReceive returns, and a locked idle phone can
+        // suspend in that gap. Held only for this short exchange, released in executeExchange.
+        val wakeLock = runCatching {
+            getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:t1_exchange")?.apply {
+                setReferenceCounted(false)
+                acquire(WAKE_LOCK_TIMEOUT_MS)
+            }
+        }.getOrNull()
         exchangeThread = Thread({
-            executeExchange(trialId, plannedAtMs, actualAtMs, locked, charging, batteryStart)
+            executeExchange(trialId, plannedAtMs, actualAtMs, locked, charging, batteryStart, wakeLock)
         }, "jarvis-t1-exchange").apply { start() }
     }
 
@@ -614,8 +622,8 @@ class LockedVoiceTrialService : Service() {
         locked: Boolean,
         charging: Boolean,
         batteryStart: Int,
+        wakeLock: PowerManager.WakeLock?,
     ) {
-        var wakeLock: PowerManager.WakeLock? = null
         var heldActiveListener = false
         var model: Model? = null
         var recognizer: Recognizer? = null
@@ -626,15 +634,6 @@ class LockedVoiceTrialService : Service() {
         var alertText: String? = null
 
         try {
-            // Partial wake lock held ONLY for the duration of this short exchange.
-            val pm = getSystemService(PowerManager::class.java)
-            wakeLock = runCatching {
-                pm?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "jarvis:t1_exchange")?.apply {
-                    setReferenceCounted(false)
-                    acquire(WAKE_LOCK_TIMEOUT_MS)
-                }
-            }.getOrNull()
-
             if (cancelled) return
 
             val initialHold = LockedVoiceTrialRunner.currentHoldReason(this)
@@ -837,6 +836,8 @@ class LockedVoiceTrialService : Service() {
             runningExchange.set(false)
             exchangeThread = null
             main.post {
+                // A run started during this one keeps the service.
+                if (LockedVoiceTrialRunner.armedPlannedAtMs(this) > 0) return@post
                 ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
                 stopSelf()
             }
