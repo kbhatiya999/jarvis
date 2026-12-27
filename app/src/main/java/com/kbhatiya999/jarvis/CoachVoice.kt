@@ -2783,7 +2783,9 @@ class CoachVoiceService : Service() {
                 ears.helpOpened = true
                 return RawListen.Cancelled
             }
-            if (raw is RawListen.Heard) keepSaid(words, raw.text.takeIf(isMatch), audio, ears, reminderId, kind, shouldContinue)
+            // a listen that was held, cancelled or refused still keeps a real sentence, without saying so
+            val heard = raw as? RawListen.Heard
+            keepSaid(words, heard?.text?.takeIf(isMatch), audio, ears, reminderId, kind, announce = heard != null, shouldContinue)
             return raw
         } finally {
             runCatching { free?.close() }
@@ -2798,13 +2800,14 @@ class CoachVoiceService : Service() {
         ears: TurnEars,
         reminderId: String,
         kind: String,
+        announce: Boolean,
         shouldContinue: () -> Boolean,
     ) {
         val real = KeptWords.hasRealWords(words)
         // no longer than the command itself: the command, perhaps misread
         val onlyCommand = command != null && KeptWords.count(words) <= KeptWords.count(command)
         val sentence = real && !KeptWords.isOnlyAnswer(words) && !onlyCommand
-        val strongVoiceOnly = !real && command == null && audio.strongChunks >= MIN_STRONG_CHUNKS && !ears.recorded
+        val strongVoiceOnly = announce && !real && command == null && audio.strongChunks >= MIN_STRONG_CHUNKS && !ears.recorded
         if (!sentence && !strongVoiceOnly) return
         val pcm = if (ears.recorded) null else audio.pcm.toByteArray()
         val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), if (sentence) words else "", ears.about, pcm)
@@ -2815,7 +2818,7 @@ class CoachVoiceService : Service() {
             saved.text.isBlank() -> KeptWords.RECORDING_LINE
             else -> KeptWords.SAVED_LINE
         }
-        speakLine(line, "coachk", shouldContinue)
+        if (announce) speakLine(line, "coachk", shouldContinue)
     }
 
     @SuppressLint("MissingPermission")
@@ -2951,6 +2954,7 @@ class CoachVoiceService : Service() {
                         it.clientAudioSessionId == rec.audioSessionId && it.isClientSilenced
                     } == true
                     if (silenced) {
+                        if (heardText != null) break // the answer is already in: apply it
                         JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=true saw_text=$sawAnyText reason=mic_silenced")
                         return RawListen.Refused("mic silenced by Android")
                     }
@@ -2967,7 +2971,8 @@ class CoachVoiceService : Service() {
                 // 148/1.1 after a match keep listening until about 1.5 s of quiet: the rest of the sentence matters
                 if (heardText != null) {
                     val quietSince = if (audio.lastSpeechMs > 0L) audio.lastSpeechMs else matchedAtMs
-                    if (nowMs - quietSince >= QUIET_AFTER_MS) break
+                    // and never long after it: a TV keeps talking
+                    if (nowMs - quietSince >= QUIET_AFTER_MS || nowMs - matchedAtMs >= MAX_AFTER_MATCH_MS) break
                 }
             }
             if (heardText == null && !sawBytes) {
@@ -3034,6 +3039,7 @@ class CoachVoiceService : Service() {
         private const val STRONG_VOICE_RMS = VOICE_RMS * 1.5
         private const val MIN_STRONG_CHUNKS = 10 // one second
         private const val QUIET_AFTER_MS = 1_500L
+        private const val MAX_AFTER_MATCH_MS = 6_000L
         private const val MAX_LISTEN_MS = 30_000L
         const val ACTION_STANDBY = "com.kbhatiya999.jarvis.action.COACH_STANDBY"
         const val ACTION_STOP = "com.kbhatiya999.jarvis.action.COACH_STOP"

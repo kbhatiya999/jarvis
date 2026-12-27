@@ -196,7 +196,7 @@ object HeavyMomentStore {
         isOpen = true
 
         if (fromVoice) {
-            speakDeviceTts(app, HeavyMoment.message(found, supportLines(app).emergencyNumber))
+            speakDeviceTts(app, HeavyMoment.spokenMessage(found, supportLines(app).emergencyNumber))
         }
         if (launchActivity) {
             postSupportNotification(app)

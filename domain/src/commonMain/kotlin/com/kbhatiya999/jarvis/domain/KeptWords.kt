@@ -47,7 +47,7 @@ object KeptWords {
     private val STRAY_WORDS = setOf("the", "a", "and", "uh", "um", "huh", "hmm", "mm", "ah", "eh", "oh", "er")
 
     /** What a carried-out instruction is made of; a sentence with any other word says something more. */
-    private val INSTRUCTION_WORDS = ANSWER_WORDS + STRAY_WORDS + setOf(
+    private val INSTRUCTION_WORDS = ANSWER_WORDS + setOf(
         "i", "im", "ive", "have", "did", "it", "its", "that", "this", "mark", "as", "finished", "finish", "complete",
         "move", "push", "snooze", "remind", "me", "to", "in", "at", "by", "for", "an", "half", "hour", "hours",
         "minute", "minutes", "today", "tonight", "tomorrow", "morning", "afternoon", "evening", "pm", "not", "skip",
@@ -79,7 +79,7 @@ object KeptWords {
     }
 
     /** True when [text] holds something beyond noise readings and stray filler. */
-    fun hasRealWords(text: String?): Boolean = words(text).any { it !in STRAY_WORDS }
+    fun hasRealWords(text: String?): Boolean = words(text).isNotEmpty()
 
     /** True when [text] is nothing but the instruction that was just carried out. */
     fun isOnlyInstruction(text: String?): Boolean =
@@ -93,7 +93,7 @@ object KeptWords {
             .replace("'", "")
             .replace("’", "")
             .split(SEPARATORS)
-            .filter { it.isNotEmpty() }
+            .filter { it.isNotEmpty() && it !in STRAY_WORDS }
 
     private val SEPARATORS = Regex("""[\s.,!?;:"()\[\]\-]+""")
 }

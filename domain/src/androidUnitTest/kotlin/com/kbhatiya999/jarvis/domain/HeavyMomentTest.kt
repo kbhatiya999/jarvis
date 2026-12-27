@@ -112,6 +112,8 @@ class HeavyMomentTest {
         assertNull(DistressCheck.kindOf("buy milk"))
         assertEquals("This sounds urgent. Call 112 now.", HeavyMoment.message(HelpKind.MEDICAL, "112"))
         assertEquals("Call 911", HeavyMoment.callEmergencyLabel("911"))
+        assertEquals(HeavyMoment.ABUSE_SPOKEN_LINE, HeavyMoment.spokenMessage(HelpKind.ABUSE, "112"))
+        assertEquals("This sounds urgent. Call 112 now.", HeavyMoment.spokenMessage(HelpKind.MEDICAL, "112"))
         assertFalse(HeavyMoment.pausesCoaching(HelpKind.MEDICAL))
         assertFalse(HeavyMoment.pausesCoaching(HelpKind.ABUSE))
         assertTrue(HeavyMoment.pausesCoaching(HelpKind.SELF_HARM))

@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 /** 148/1.1 What counts as a sentence to keep, and how it is listed. */
 class KeptWordsTest {
     @Test fun answersAndFillerAreNotKept() {
-        listOf("", null, "done", "Done.", "yes", "okay, thanks", "half an hour", "not today", "coach off", "[unk] [unk]")
+        listOf("", null, "done", "Done.", "yes", "okay, thanks", "half an hour", "the done", "uh yes", "not today", "coach off", "[unk] [unk]")
             .forEach { assertTrue(KeptWords.isOnlyAnswer(it), "not kept: $it") }
     }
 

@@ -45,7 +45,13 @@ object HeavyMoment {
 
     fun isUrgent(kind: HelpKind?): Boolean = kind == HelpKind.MEDICAL || kind == HelpKind.ABUSE
 
-    /** The line shown and spoken first; [emergency] is the local emergency number. */
+    const val ABUSE_SPOKEN_LINE = "I've put something on your screen."
+
+    /** What may be said aloud: for abuse nothing that gives the screen away, since the other person may hear it. */
+    fun spokenMessage(kind: HelpKind?, emergency: String): String =
+        if (kind == HelpKind.ABUSE) ABUSE_SPOKEN_LINE else message(kind, emergency)
+
+    /** The line shown first; [emergency] is the local emergency number. */
     fun message(kind: HelpKind?, emergency: String): String = when (kind) {
         HelpKind.MEDICAL -> "This sounds urgent. Call $emergency now."
         HelpKind.ABUSE -> "Your safety comes first. If you are in danger, call $emergency."

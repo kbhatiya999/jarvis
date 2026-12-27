@@ -38,13 +38,14 @@ Built 2026-12-28. Not compiled, tested or tried on a phone yet.
 - **Live talk (`CoachVoice.kt`):** the turn is saved on every transcript delta; taken out again for a bare answer, noise, exactly the instruction
   a tool carried out, or words that open help.
 - **Offline talk:** `listenWithGrammar` runs a second recogniser without the word list over the same audio as it arrives, so a command is not
-  slowed by a second pass. After a match it waits for about 1.5 s of quiet. It checks danger before returning, then keeps words (one recording a
-  turn) and says so. Nothing is kept from a held or cancelled listen. A missing speech model is spoken; `VoicePolicy` now lets the coach speak
+  slowed by a second pass. After a match it waits for about 1.5 s of quiet, 6 s at most. It checks danger before returning, then keeps words (one recording a
+  turn) and says so. A held, cancelled or refused listen keeps a real
+  sentence silently. A missing speech model is spoken; `VoicePolicy` now lets the coach speak
   with no model and no key, and standby no longer needs either.
 - **To sort:** `LivingPhoneData.inboxRows` lists kept words; `HorizonsPane.kt` shows Play, Add to inbox, Bin it (asks first), Skip; a recording
   stays after Add to inbox; `LivingShell.kt` redraws. ADR-054 covers keeping the audio.
 - **Danger words:** `DistressCheck.kindOf` gives self-harm, medical or abuse; `HeavyMoment`, `HeavyMomentStore` and `HeavyMomentScreen` word
-  each one. Medical and abuse show the emergency number first and do not pause coaching.
+  each one. Medical and abuse show the emergency number first and do not pause coaching; abuse is never spoken aloud.
 - **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`, `HeavyMomentTest`.
 - **Not covered:** a live talk keeps no audio, so speech the service never transcribes (connection lost mid-sentence) is lost. The unrestricted
   reading's quality, and two recognisers at once, are untried on the phone. The reminder itself does not show the words until 2.1. Words added to
