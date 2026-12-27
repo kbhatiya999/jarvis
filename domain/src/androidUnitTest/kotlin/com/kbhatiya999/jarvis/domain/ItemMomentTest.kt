@@ -267,12 +267,29 @@ class ItemMomentTest {
         }
 
         val nextMorning = ItemMoment.Now(dateIso = "2026-12-29", hour = 9, minute = 0)
-        for (title in listOf("Have lunch with Sam", "Have quick lunch with Sam", "Grab breakfast with Mom", "Eat dinner with friends")) {
+        for (title in listOf(
+            "Have lunch with Sam",
+            "Have quick lunch with Sam",
+            "Grab breakfast with Mom",
+            "Eat dinner with friends",
+            "Prep team lunch presentation",
+            "Make farewell lunch booking",
+            "Grab charger from lunch room",
+            "Have the car serviced over lunch",
+            "Serve eviction notice on lunch",
+        )) {
             val item = ItemMoment.Item(title = title, itemDateIso = "2026-12-28", itemHour = 13)
             assertEquals(ItemMoment.State.LIVE, ItemMoment.evaluate(item, afterLunch).state, "$title must not expire as a meal")
             assertEquals(ItemMoment.State.QUIET, ItemMoment.evaluate(item, nextMorning).state, "$title must stay QUIET, not PASSED")
             assertTrue(ItemMoment.evaluate(item, nextMorning).showOnTodoList, "$title must stay on To do")
         }
+
+        val soupInstantPot = ItemMoment.Item(
+            title = "Make soothing tomato soup in instant pot today",
+            itemDateIso = "2026-12-28",
+            itemHour = 19,
+        )
+        assertEquals(ItemMoment.State.PASSED, ItemMoment.evaluate(soupInstantPot, nextMorning).state)
     }
 
     @Test fun cardLabelsNameDinnerAndBillActionsClearly() {
@@ -281,24 +298,38 @@ class ItemMomentTest {
         assertEquals("Another day", dinner.later)
         assertEquals("Not making it", dinner.drop)
         assertEquals("Not making it", dinner.dropLocal)
-        assertEquals("Not making it?", dinner.dropPrompt)
-        assertEquals("Yes, not making it", dinner.dropConfirm)
-        assertTrue(dinner.showDirectDrop)
+        assertEquals("Drop this for good?", dinner.dropPrompt)
+        assertEquals("Yes, drop it", dinner.dropConfirm)
+        assertTrue(dinner.isMeal)
 
-        val bill = ItemMoment.cardLabels("Pay electricity bill")
-        assertEquals("Paid", bill.done)
-        assertEquals("Not now", bill.later)
-        assertFalse(bill.showDirectDrop)
+        for (title in listOf("Pay electricity bill", "Pay school fee", "Recharge phone bill")) {
+            val bill = ItemMoment.cardLabels(title)
+            assertEquals("Paid", bill.done, title)
+            assertEquals("Not now", bill.later, title)
+            assertFalse(bill.isMeal, title)
+        }
 
         val flaggedBill = ItemMoment.cardLabels("Power co", isBill = true)
         assertEquals("Paid", flaggedBill.done)
 
-        for (title in listOf("Renew passport", "Take medicine after dinner", "Iron with dinner", "Split dinner with friends", "Have lunch with Sam", "Call Alex")) {
+        for (title in listOf(
+            "Renew passport",
+            "File tax return",
+            "Collect rent",
+            "Cancel premium subscription",
+            "Pay a visit to grandma",
+            "Take medicine after dinner",
+            "Iron with dinner",
+            "Split dinner with friends",
+            "Have lunch with Sam",
+            "Prep team lunch presentation",
+            "Call Alex",
+        )) {
             val labels = ItemMoment.cardLabels(title)
             assertEquals("Done", labels.done, title)
             assertEquals("Not now", labels.later, title)
             assertEquals("Drop", labels.drop, title)
-            assertFalse(labels.showDirectDrop, title)
+            assertFalse(labels.isMeal, title)
         }
     }
 }

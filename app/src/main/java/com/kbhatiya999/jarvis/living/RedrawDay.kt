@@ -322,22 +322,31 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                         Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
                         if (prev != null) {
                             LivingButton(KeptPlan.UNDO_LABEL) {
-                                when (vm.jarvis.agent.timedReminders.restorePending(prev)) {
-                                    TimedReminders.RestoreResult.RESTORED -> {
+                                if (prev.status == TimedReminders.Status.PENDING) {
+                                    when (vm.jarvis.agent.timedReminders.restorePending(prev)) {
+                                        TimedReminders.RestoreResult.RESTORED -> {
+                                            val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                            vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
+                                            Redraw.stoppedRemUndo = null
+                                            acted++
+                                        }
+                                        TimedReminders.RestoreResult.RESTORED_AS_MISSED -> {
+                                            val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                            vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored (no timer): ${prev.text}.")
+                                            Redraw.stoppedRemUndo = KeptPlan.BACK_NO_REMINDER_PASSED to null
+                                            acted++
+                                        }
+                                        TimedReminders.RestoreResult.NOT_RESTORED -> {
+                                            Redraw.stoppedRemUndo = null
+                                        }
+                                    }
+                                } else {
+                                    if (vm.jarvis.agent.timedReminders.restore(prev)) {
                                         val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
                                         vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
-                                        Redraw.stoppedRemUndo = null
                                         acted++
                                     }
-                                    TimedReminders.RestoreResult.RESTORED_AS_MISSED -> {
-                                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
-                                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored (no timer): ${prev.text}.")
-                                        Redraw.stoppedRemUndo = KeptPlan.BACK_NO_REMINDER_PASSED to null
-                                        acted++
-                                    }
-                                    TimedReminders.RestoreResult.NOT_RESTORED -> {
-                                        Redraw.stoppedRemUndo = null
-                                    }
+                                    Redraw.stoppedRemUndo = null
                                 }
                             }
                         } else {
@@ -591,18 +600,33 @@ private fun RemindedShape(
                         host.note(Outcome.NOT_SAVED)
                     }
                 } else {
+                    val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull { it.id == s.id }
                     val dismissed = vm.jarvis.agent.timedReminders.dismiss(s.id)
                     if (dismissed) {
                         com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, s.id)
                         val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
                         vm.jarvis.chats.add(tid, Message.DECISION, "Reminder stopped: ${s.words}.")
+                        onStopped(prev)
                     } else {
                         host.note(Outcome.NOT_SAVED)
                     }
                 }
                 Redraw.shape = Redraw.Shape.Day
             }
-            LivingButton("Done") { Redraw.shape = Redraw.Shape.Day }
+            LivingButton("Done") {
+                if (!isPending && (liveRem?.status == TimedReminders.Status.SAID || liveRem?.status == TimedReminders.Status.MISSED)) {
+                    val prev = liveRem
+                    if (vm.jarvis.agent.timedReminders.dismiss(s.id)) {
+                        com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, s.id)
+                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder dismissed: ${s.words}.")
+                        onStopped(prev)
+                    } else {
+                        host.note(Outcome.NOT_SAVED)
+                    }
+                }
+                Redraw.shape = Redraw.Shape.Day
+            }
         }
         if (picking) {
             DateWordsField(s.atMs, 9 * 60) { newMs ->

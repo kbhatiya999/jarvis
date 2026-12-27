@@ -70,14 +70,15 @@ object WakeCandidates {
                     !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
                     (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in staleUndatedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode))) &&
                     ContainmentGate.checkById(it.aboutId, catById, now, it.about).show &&
-                    (clock == null || ItemMomentGate.checkStep(
+                    (clock == null || ItemMomentGate.allowsStep(
                         intention = it,
                         deadline = ws?.deadlines?.firstOrNull { d -> d.id == it.aboutId },
                         entry = catById[it.aboutId],
                         clock = clock,
                         nowMs = now,
+                        isOwn = isOwn(it),
                         isSlot = it.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true,
-                    ).allowSpeechAndContext)
+                    ))
             }
     }
 

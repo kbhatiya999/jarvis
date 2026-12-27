@@ -144,7 +144,7 @@ object ItemMoment {
         }
 
         // Meals end with their mealtime (and always after midnight on the next calendar date).
-        val meal = detectMeal(hay)
+        val meal = detectMeal(item.title, item.textHint)
         if (meal != null && isMealEnded(meal, itemDate, now)) {
             return Decision(
                 state = State.PASSED,
@@ -209,7 +209,7 @@ object ItemMoment {
         val dropLocal: String = "Not needed",
         val dropPrompt: String = "Drop this for good?",
         val dropConfirm: String = "Yes, drop it",
-        val showDirectDrop: Boolean = false,
+        val isMeal: Boolean = false,
     )
 
     /** Choose plain button names for a Next card without changing the underlying actions (148/1.2). */
@@ -220,6 +220,7 @@ object ItemMoment {
         isFirm: Boolean = false,
         isAppointment: Boolean = false,
     ): CardLabels {
+        val cleanTitle = title.trim().lowercase()
         val hay = buildString {
             append(title)
             if (textHint.isNotBlank()) {
@@ -227,22 +228,20 @@ object ItemMoment {
                 append(textHint)
             }
         }.lowercase()
-        if (isBill || BILL_CARD_RE.containsMatchIn(hay)) {
+        if (isBill || PAY_BILL_CARD_RE.containsMatchIn(cleanTitle)) {
             return CardLabels(done = "Paid")
         }
         val isProtected = protectedReason(
             Item(title = title, isFirm = isFirm, isBill = isBill, isAppointment = isAppointment, textHint = textHint),
             hay,
         ) != null
-        if (!isProtected && detectMeal(hay) != null) {
+        if (!isProtected && detectMeal(title, textHint) != null) {
             return CardLabels(
                 done = "Made it",
                 later = "Another day",
                 drop = "Not making it",
                 dropLocal = "Not making it",
-                dropPrompt = "Not making it?",
-                dropConfirm = "Yes, not making it",
-                showDirectDrop = true,
+                isMeal = true,
             )
         }
         return CardLabels()
@@ -309,15 +308,19 @@ object ItemMoment {
         DINNER("dinner", DINNER_END_HOUR),
     }
 
-    private fun detectMeal(hay: String): Meal? {
-        val clean = hay.trim()
-        if (SOCIAL_MEAL_RE.containsMatchIn(clean)) return null
-        return when {
-            EXPLICIT_BREAKFAST_RE.containsMatchIn(clean) -> Meal.BREAKFAST
-            EXPLICIT_LUNCH_RE.containsMatchIn(clean) -> Meal.LUNCH
-            EXPLICIT_DINNER_RE.containsMatchIn(clean) -> Meal.DINNER
-            else -> null
-        }
+    private fun detectMeal(title: String, textHint: String = ""): Meal? {
+        val cleanTitle = title.trim().lowercase()
+        val cleanHint = textHint.trim().lowercase()
+        val combined = if (cleanHint.isEmpty()) cleanTitle else "$cleanTitle $cleanHint"
+        if (SOCIAL_MEAL_RE.containsMatchIn(combined)) return null
+        return detectSingleMeal(cleanTitle) ?: cleanHint.takeIf { it.isNotEmpty() }?.let(::detectSingleMeal)
+    }
+
+    private fun detectSingleMeal(clean: String): Meal? = when {
+        EXPLICIT_BREAKFAST_RE.containsMatchIn(clean) -> Meal.BREAKFAST
+        EXPLICIT_LUNCH_RE.containsMatchIn(clean) -> Meal.LUNCH
+        EXPLICIT_DINNER_RE.containsMatchIn(clean) -> Meal.DINNER
+        else -> null
     }
 
     private fun isMealEnded(meal: Meal, itemDateIso: String, now: Now): Boolean =
@@ -360,24 +363,30 @@ object ItemMoment {
     private val EXTRA_MONEY_RE = Regex(
         """\b(split|transfer|loans?|credit\s+card|debit\s+card|tax|taxes|gst|tds|itr|upi|neft|rtgs|imps|repay)\b""",
     )
-    private const val MEAL_DESC_WORDS = """(?:(?!(?:for|after|before|with|to|about)\b)[a-z'-]+\s+){0,4}"""
-    private val BILL_CARD_RE = Regex(
-        """\b(?:pay|bill|bills|fee|fees|rent|recharge|emi|instalment|installment|premium|credit\s+card|tax|taxes|gst|tds|itr|loan|loans)\b""",
+    private const val MEAL_DESC_WORDS =
+        """(?:(?!(?:for|after|before|with|to|about|over|from|at|on|during|by|into|under|near)\b)[a-z'-]+\s+){0,4}"""
+    private const val MEAL_TIME_TAIL = """(?:today|tonight|now|this\s+morning|this\s+afternoon|this\s+evening|please)"""
+    private const val MEAL_COOK_TAIL =
+        """in\s+(?:the\s+)?(?:instant\s+pot|slow\s+cooker|crock\s*pot|air\s+fryer|oven|pan|pot|microwave|skillet|pressure\s+cooker|cooker|kadhai|kadai|wok|tawa)(?:\s+$MEAL_TIME_TAIL)?"""
+    private const val MEAL_TAIL =
+        """(?:\s+(?:$MEAL_COOK_TAIL|$MEAL_TIME_TAIL|with\s+(?:[a-z'-]+\s+){0,3}[a-z'-]+|for\s+(?:breakfast|brunch|lunch|dinner|supper|us|me|everyone|guests|family|the\s+family|the\s+kids)(?:\s+$MEAL_TIME_TAIL)?))?[.!?]*$"""
+    private val PAY_BILL_CARD_RE = Regex(
+        """^(?:pay|recharge)\b.*\b(?:bill|bills|fee|fees)\b""",
     )
     private val SOCIAL_MEAL_RE = Regex(
         """\b(?:have|having|eat|eating|grab|grabbing)\s+$MEAL_DESC_WORDS(?:breakfast|brunch|lunch|dinner|supper|meal)\s+with\b""",
     )
     private val EXPLICIT_BREAKFAST_RE = Regex(
-        // A few describing words may sit between the verb and the meal ("make warm quick oats breakfast").
-        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:breakfast|brunch)\b|^(breakfast|brunch)(\s+(today|now|this\s+morning))?$""",
+        // A few describing words may sit before the meal, and only time/cooking tails may follow it.
+        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:breakfast|brunch)$MEAL_TAIL|^(breakfast|brunch)(\s+(today|now|this\s+morning))?[.!?]*$""",
     )
     private val EXPLICIT_LUNCH_RE = Regex(
-        // A few describing words may sit between the verb and the meal ("cook light veggie lunch today").
-        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:lunch)\b|^lunch(\s+(today|now))?$""",
+        // A few describing words may sit before the meal, and only time/cooking tails may follow it.
+        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:lunch)$MEAL_TAIL|^lunch(\s+(today|now))?[.!?]*$""",
     )
     private val EXPLICIT_DINNER_RE = Regex(
         // A few describing words may sit between the verb and the dish ("make soothing tomato soup in instant pot today").
-        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:dinner|supper|soup|meal)\b|^(dinner|supper|soup)(\s+(today|now|tonight|for\s+dinner))?$|\b(soup|curry|khichdi)\s+for\s+(dinner|supper)(\s+(today|tonight))?$""",
+        """\b(?:make|making|cook|eat|have|serve|grab|prep)\s+$MEAL_DESC_WORDS(?:dinner|supper|soup|meal)$MEAL_TAIL|^(dinner|supper|soup)(\s+(today|now|tonight|for\s+dinner))?[.!?]*$|\b(soup|curry|khichdi)\s+for\s+(dinner|supper)(\s+(today|tonight))?[.!?]*$""",
     )
     private val OTHER_MOMENT_RE = Regex(
         """\b(gym|workout|yoga|run|jog|swim|walk|class|lecture|session|match|game|concert|movie|film|good luck|wish .{1,24} luck)\b""",

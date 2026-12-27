@@ -98,6 +98,8 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
     var skipped by rememberSaveable { mutableStateOf("") }
     var choosing by remember { mutableStateOf<String?>(null) } // "later", "drop" or "cancel"
     var moved by remember { mutableStateOf<List<String>>(emptyList()) }
+    var undoRem by remember { mutableStateOf<com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder?>(null) }
+    var undoDate by remember { mutableStateOf<Pair<String, Long>?>(null) }
     var told by remember { mutableStateOf<String?>(null) }
 
     val day = remember(stamp, tick) { host.reads.calendarDay(todayIso()) }
@@ -147,6 +149,17 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         onActed()
     }
 
+    fun dismissLocalRem(rid: String, line: String): Boolean {
+        val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull { it.id == rid }
+        if (!vm.jarvis.agent.timedReminders.dismiss(rid)) return false
+        com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, rid)
+        moved = emptyList()
+        undoDate = null
+        undoRem = prev
+        after(line)
+        return true
+    }
+
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LivingCard(highlight = true) {
             Text("Next", style = LivingType.small, color = look.muted)
@@ -156,11 +169,16 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
             val localRemId = id?.takeIf { it.startsWith("local-rem:") }?.removePrefix("local-rem:")
             val pickEntry = id?.let { catById[it] }
             val pickRow = id?.let { pid -> rows.firstOrNull { it.id == pid } }
+            val pickLocalRem = localRemId?.let { rid -> vm.jarvis.agent.timedReminders.items.value.firstOrNull { it.id == rid } }
+            val pickDueMs = pickRow?.dueMs
+                ?: pickEntry?.dueMs
+                ?: day.appointments.firstOrNull { it.id == id }?.occurrenceStartMs
+                ?: pickLocalRem?.at
             val pickIsBill = id?.let { pid ->
                 pickRow?.isBill == true ||
                     day.appointments.any { it.id == pid && it.isBill } ||
                     pickEntry?.isBill == true ||
-                    (localRemId != null && vm.jarvis.agent.timedReminders.items.value.any { it.id == localRemId && it.billFollowUp })
+                    pickLocalRem?.billFollowUp == true
             } == true
             val pickIsFirm = pickRow?.dueKind?.trim()?.lowercase() == "hard" ||
                 pickEntry?.dueKind?.trim()?.lowercase() == "hard" ||
@@ -175,20 +193,45 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
             )
             when {
                 choosing == "later" && localRemId != null -> LivingButtons {
-                    LivingButton(labels.dropLocal, tone = LivingTone.DESTRUCTIVE) {
-                        if (vm.jarvis.agent.timedReminders.dismiss(localRemId)) {
-                            com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, localRemId)
+                    val movedTitle = pick.title
+                    LivingButton("Tomorrow") {
+                        val prev = pickLocalRem
+                        val targetMs = tomorrowAtSameTimeMs(prev?.at, now)
+                        when (val res = vm.jarvis.agent.timedReminders.moveById(localRemId, targetMs, includeRung = true)) {
+                            is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
+                                moved = emptyList()
+                                undoDate = null
+                                undoRem = prev
+                                after("\"$movedTitle\" moved to tomorrow.")
+                            }
+                            is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> after(res.message)
                         }
-                        after(null)
                     }
+                    LivingButton(labels.dropLocal, tone = LivingTone.DESTRUCTIVE) { choosing = "drop" }
                     LivingButton("Keep it") { choosing = null }
                 }
                 choosing == "later" && id != null -> LivingButtons {
                     val movedTitle = pick.title
                     LivingButton("Tomorrow") {
-                        val out = host.actions.swapForToday(id)
-                        host.note(out)
-                        if (out != Outcome.NOT_SAVED) after("\"$movedTitle\" comes back tomorrow.") else choosing = null
+                        if (labels.isMeal && pickDueMs != null) {
+                            val out = host.actions.pickDate(id, tomorrowAtSameTimeMs(pickDueMs, now))
+                            host.note(out)
+                            if (out != Outcome.NOT_SAVED) {
+                                moved = emptyList()
+                                undoRem = null
+                                undoDate = id to pickDueMs
+                                after("\"$movedTitle\" moved to tomorrow.")
+                            } else choosing = null
+                        } else {
+                            val out = host.actions.swapForToday(id)
+                            host.note(out)
+                            if (out != Outcome.NOT_SAVED) {
+                                undoRem = null
+                                undoDate = null
+                                moved = listOf(id)
+                                after("\"$movedTitle\" comes back tomorrow.")
+                            } else choosing = null
+                        }
                     }
                     LivingButton("Waiting on someone") {
                         val out = host.actions.waiting(id)
@@ -208,13 +251,11 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                     LivingButtons {
                         LivingButton(if (choosing == "drop") labels.dropConfirm else "Yes, cancel it", tone = LivingTone.DESTRUCTIVE) {
                             if (localRemId != null) {
-                                if (vm.jarvis.agent.timedReminders.dismiss(localRemId)) {
-                                    com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, localRemId)
-                                }
+                                if (!dismissLocalRem(localRemId, "\"${pick.title}\" dismissed.")) after(null)
                             } else {
                                 host.note(if (choosing == "drop") host.actions.drop(id) else host.actions.cancelAppointment(id))
+                                after(null)
                             }
-                            after(null)
                         }
                         LivingButton("Keep it") { choosing = null }
                     }
@@ -230,31 +271,27 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         NextStep.Kind.TODO -> {
                             LivingButton(labels.done, primary = true) {
                                 if (localRemId != null) {
-                                    if (vm.jarvis.agent.timedReminders.dismiss(localRemId)) {
-                                        com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, localRemId)
-                                    }
+                                    val doneOk = dismissLocalRem(localRemId, "\"${pick.title}\" done.")
                                     onDone(pick.title)
+                                    if (!doneOk) after(null)
                                 } else {
                                     id?.let { host.done(TaskRow(it, pick.title)); onDone(pick.title) }
+                                    after(null)
                                 }
-                                after(null)
                             }
                             LivingButton(labels.later) { choosing = "later" }
-                            if (labels.showDirectDrop && id != null) {
-                                LivingButton(labels.drop, tone = LivingTone.DESTRUCTIVE) { choosing = "drop" }
-                            }
                         }
                         NextStep.Kind.APPOINTMENT -> {
                             if (localRemId != null) {
                                 LivingButton(labels.done, primary = true) {
-                                    if (vm.jarvis.agent.timedReminders.dismiss(localRemId)) {
-                                        com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, localRemId)
-                                    }
+                                    val doneOk = dismissLocalRem(localRemId, "\"${pick.title}\" done.")
                                     onDone(pick.title)
-                                    after(null)
+                                    if (!doneOk) after(null)
                                 }
-                                LivingButton(if (labels.showDirectDrop) labels.drop else "Cancel") {
-                                    choosing = if (labels.showDirectDrop) "drop" else "cancel"
+                                if (labels.isMeal) {
+                                    LivingButton(labels.later) { choosing = "later" }
+                                } else {
+                                    LivingButton("Cancel") { choosing = "cancel" }
                                 }
                             } else {
                                 LivingButton("Move", primary = true) { id?.let { host.open(LivingRoute.Item(it)) } }
@@ -296,16 +333,53 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         told?.let { line ->
             Text(line, style = LivingType.small, color = look.text)
             LivingButtons {
-                if (moved.isNotEmpty()) {
-                    LivingButton("Undo") {
-                        moved.forEach { host.actions.bringBack(it) }
-                        moved = emptyList()
-                        after(null)
+                when {
+                    moved.isNotEmpty() -> {
+                        LivingButton("Undo") {
+                            moved.forEach { host.actions.bringBack(it) }
+                            moved = emptyList()
+                            after(null)
+                        }
                     }
-                } else {
-                    LivingButton("Got it") { told = null }
+                    undoRem != null -> {
+                        LivingButton("Undo") {
+                            val prev = undoRem!!
+                            vm.jarvis.agent.timedReminders.restoreSnapshot(prev)
+                            undoRem = null
+                            after(null)
+                        }
+                    }
+                    undoDate != null -> {
+                        LivingButton("Undo") {
+                            val (oldId, oldMs) = undoDate!!
+                            host.note(host.actions.pickDate(oldId, oldMs))
+                            undoDate = null
+                            after(null)
+                        }
+                    }
+                    else -> {
+                        LivingButton("Got it") { told = null }
+                    }
                 }
             }
         }
     }
+}
+
+private fun tomorrowAtSameTimeMs(baseMs: Long?, nowMs: Long): Long {
+    val target = Calendar.getInstance().apply {
+        timeInMillis = nowMs
+        add(Calendar.DAY_OF_YEAR, 1)
+        if (baseMs != null) {
+            val src = Calendar.getInstance().apply { timeInMillis = baseMs }
+            set(Calendar.HOUR_OF_DAY, src.get(Calendar.HOUR_OF_DAY))
+            set(Calendar.MINUTE, src.get(Calendar.MINUTE))
+        } else {
+            set(Calendar.HOUR_OF_DAY, 9)
+            set(Calendar.MINUTE, 0)
+        }
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return target.timeInMillis
 }

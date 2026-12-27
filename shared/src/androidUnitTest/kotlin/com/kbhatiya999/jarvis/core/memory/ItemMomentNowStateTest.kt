@@ -220,5 +220,43 @@ class ItemMomentNowStateTest {
         )
         val lunchSteps = WakeCandidates.steps(lunchWs, emptyList(), lunchNow, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, clock = clock)
         assertEquals(listOf("d-lunch"), lunchSteps.map { it.aboutId })
+
+        // 148/1.2 On QUIET items, keep steps when isOwn or when the step's local date is after the item's date.
+        val quietNow = clock.parseLocal("2026-12-28T09:00")!!
+        val quietItemDue = clock.parseLocal("2026-12-27T10:00")!!
+        val quietStepSameDay = clock.parseLocal("2026-12-27T22:00")!!
+        val quietStepNextDay = clock.parseLocal("2026-12-28T10:00")!!
+        val quietWs = ws.copy(
+            intentions = listOf(
+                Intention("q-same", "Sort photos", quietStepSameDay, moveId = "m-q1", by = "gemini:24"),
+                Intention("q-next", "Sort books", quietStepNextDay, moveId = "m-q2", by = "gemini:24"),
+                Intention("q-own", "Sort receipts", quietStepSameDay, moveId = "m-q3", action = "remind", by = Contract.PHONE_BY),
+            ),
+            sections = JsonObject(
+                mapOf(
+                    "deadlines" to JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", JsonPrimitive("q-same")); put("title", JsonPrimitive("Sort photos"))
+                                put("due_ms", JsonPrimitive(quietItemDue)); put("hard", JsonPrimitive(false))
+                                put("vis", JsonPrimitive("normal")); put("horizon", JsonPrimitive("today")); put("due_kind", JsonPrimitive("soft"))
+                            },
+                            buildJsonObject {
+                                put("id", JsonPrimitive("q-next")); put("title", JsonPrimitive("Sort books"))
+                                put("due_ms", JsonPrimitive(quietItemDue)); put("hard", JsonPrimitive(false))
+                                put("vis", JsonPrimitive("normal")); put("horizon", JsonPrimitive("today")); put("due_kind", JsonPrimitive("soft"))
+                            },
+                            buildJsonObject {
+                                put("id", JsonPrimitive("q-own")); put("title", JsonPrimitive("Sort receipts"))
+                                put("due_ms", JsonPrimitive(quietItemDue)); put("hard", JsonPrimitive(false))
+                                put("vis", JsonPrimitive("normal")); put("horizon", JsonPrimitive("today")); put("due_kind", JsonPrimitive("soft"))
+                            },
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val quietSteps = WakeCandidates.steps(quietWs, emptyList(), quietNow, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, clock = clock)
+        assertEquals(listOf("q-next", "q-own"), quietSteps.map { it.aboutId })
     }
 }

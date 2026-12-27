@@ -254,10 +254,9 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 - **Today in lines:** bills and dated things due today or missed (amber, first), the next timed thing, "N things on your list", who you are
   waiting for, "N notes to sort" only above zero. Each line opens its page. Not repeated when today's page stands beside it (unfolded).
 - **One bright card, "Next":** the thing, one short reason, and buttons by kind. A to-do: **Done**, **Not now** (Tomorrow, Waiting on someone,
-  Maybe later, Drop, which asks). For a dinner/meal card those same actions say **Made it**, **Another day**, and **Not making it** (with
-  **Yes, not making it** to confirm); for a bill card **Done** says **Paid** (`148/1.2`, `ItemMoment.cardLabels`). An appointment: **Move**, **Cancel** (asks); a local meal reminder card says **Made it** and **Not making it**. **Not this one** shows the next; **I'm swamped today** moves the
+  Maybe later, Drop, which asks). For a dinner/meal card **Done** says **Made it**, **Not now** says **Another day** (with **Tomorrow** moving the date and **Not making it** inside confirming **"Drop this for good?"** / **"Yes, drop it"** — no direct permanent drop on the card); for a bill card **Done** says **Paid** (`148/1.2`, `ItemMoment.cardLabels`). An appointment: **Move**, **Cancel** (asks); a local meal reminder card says **Made it** and **Another day** (with a real **Tomorrow**, confirmable **Not making it**, and **Undo**). **Not this one** shows the next; **I'm swamped today** moves the
   other to-dos with no date to tomorrow, with Undo. Order: missing notification permission, a question for you, a timed thing today, the best
-  to-do, else "Add something" (`domain/NextStep.kt`). Tapping a rung reminder's line on My day opens that reminder so it can be changed or stopped (`148/1.2`).
+  to-do, else "Add something" (`domain/NextStep.kt`). Tapping a rung reminder's line on My day opens that reminder so it can be changed, dismissed with **Done** (with Undo), or stopped (with Undo) (`148/1.2`).
 - Then the one box (9g), and a quiet "N more" that opens the other things that need you.
 - The "Full talk" and "Calendar" buttons are gone (ADR-029 (2)).
 - No model names, tool calls, or private items on a locked screen; nothing beyond the current payment chip in Payment mode.

@@ -132,6 +132,30 @@ object ItemMomentGate {
         )
     }
 
+    /**
+     * 148/1.2 Gate a planned step against its item's date:
+     * drop only on [ItemMoment.State.PASSED]; on [ItemMoment.State.QUIET] keep when [isOwn]
+     * or when the step's local date is after the item's local date.
+     */
+    fun allowsStep(
+        intention: Intention,
+        deadline: WorkingSet.Deadline?,
+        entry: CatalogueEntry?,
+        clock: AgentClock,
+        nowMs: Long,
+        isOwn: Boolean,
+        isSlot: Boolean = false,
+        bedEndedDayIso: String? = null,
+    ): Boolean {
+        val itemDueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
+        val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso)
+        return when (dec.state) {
+            ItemMoment.State.PASSED -> false
+            ItemMoment.State.QUIET -> isOwn || clock.localDate(intention.dueMs) > clock.localDate(itemDueMs)
+            ItemMoment.State.LIVE, ItemMoment.State.OWED -> true
+        }
+    }
+
     fun checkReminder(
         reminder: TimedReminders.Reminder,
         meta: Meta?,
