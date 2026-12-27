@@ -11,6 +11,7 @@ import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.memory.local.KeptWordsStore
 import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.KeptWord
+import com.kbhatiya999.jarvis.domain.KeptWords
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -29,7 +30,7 @@ object KeptWordsBox {
     var revision by mutableIntStateOf(0)
         private set
 
-    fun newId(): String = "${com.kbhatiya999.jarvis.domain.KeptWords.ID_PREFIX}${UUID.randomUUID()}"
+    fun newId(): String = "${KeptWords.ID_PREFIX}${UUID.randomUUID()}"
 
     private fun store(context: Context) = KeptWordsStore(AndroidPlatform.filesOnly(context))
 
@@ -38,18 +39,32 @@ object KeptWordsBox {
     fun get(context: Context, id: String): KeptWord? = synchronized(lock) { store(context).all().firstOrNull { it.id == id } }
 
     /** Saves [text] and, when given, the 16 kHz mono 16-bit [pcm] as a recording. Null when neither could be kept. */
-    fun keep(context: Context, id: String, text: String, about: String?, pcm: ByteArray? = null): KeptWord? {
+    fun keep(context: Context, id: String, text: String, about: String?, pcm: ByteArray? = null, thing: String? = null): KeptWord? {
         val saved = synchronized(lock) {
             val recording = pcm?.takeIf { it.isNotEmpty() }?.let { writeWav(context, id.substringAfter(':') + ".wav", it) }
             val clean = text.trim()
             if (clean.isEmpty() && recording == null) return@synchronized null
             val s = store(context)
             val before = s.all().firstOrNull { it.id == id }
-            val word = KeptWord(id, before?.atMs ?: System.currentTimeMillis(), clean, recording ?: before?.recording, about)
+            val word = KeptWord(id, before?.atMs ?: System.currentTimeMillis(), clean, recording ?: before?.recording, about, thing = thing ?: before?.thing)
             word.takeIf { s.keep(it) }
         }
         if (saved != null) changed() else JarvisLog.w(CoachTurn.LOG_TAG, "could not keep said words")
         return saved
+    }
+
+    /** 148/2.1 The sentences to show on the card about [thing], oldest first. */
+    fun onThing(context: Context, thing: String): List<KeptWord> =
+        synchronized(lock) { KeptWords.onThing(store(context).all(), thing) }
+
+    /** 148/2.1 A reminder moved to a new id keeps its sentences on its card. */
+    fun follow(context: Context, from: String, to: String) {
+        if (from == to) return
+        val moved = synchronized(lock) {
+            val s = store(context)
+            s.all().filter { it.thing == from }.onEach { s.keep(it.copy(thing = to)) }.isNotEmpty()
+        }
+        if (moved) changed()
     }
 
     /** After "Add to inbox": the recording is kept until the person bins it. */

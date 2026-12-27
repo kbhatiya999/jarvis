@@ -34,6 +34,7 @@ import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.FreeWords
 import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
+import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.MorningScreen
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.NextStep
@@ -308,6 +309,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                         }
                     }
                 }
+                CardReply("card:talk-stopped")
             }
         }
         Redraw.why()?.let { Text(it, style = LivingType.small, color = look.muted) }
@@ -383,6 +385,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                             LivingButtons { LivingButton("and ${shown.upcoming.size - 3} more coming up") { allUpcoming = true } }
                         }
                     }
+                    CardReply("card:day")
                 }
                 GeminiTalkHomeSection(vm)
                 if (FirstPiece.on(context)) LivingButtons { LivingButton("Note") { host.open(LivingRoute.Note) } }
@@ -491,6 +494,7 @@ private fun KeptShape(vm: JarvisViewModel, words: String, needsTime: Boolean = f
             LivingButton("No date, just keep it") { Redraw.shape = Redraw.Shape.Day }
         }
         if (picking) DateWordsField(System.currentTimeMillis(), 9 * 60) { ms -> remind(ms) }
+        CardReply("card:kept:${words.hashCode()}", words)
     }
 }
 
@@ -643,6 +647,7 @@ private fun RemindedShape(
                 }
             }
         }
+        CardReply(KeptWords.thingOfReminder(s.id, liveRem?.aboutId), s.words)
     }
 }
 
@@ -669,6 +674,7 @@ private fun FoundShape(host: LivingHost, topic: String) {
                 }
             }
         }
+        CardReply("card:found:$topic")
     }
 }
 
@@ -729,6 +735,7 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
             }
             LivingButton("Open the talk") { host.open(LivingRoute.Coach) }
         }
+        CardReply("card:talk:${userText.hashCode()}", userText)
     }
 }
 
@@ -773,6 +780,7 @@ internal fun PlainActionCard(
                 onKeptWords()
             }
         }
+        CardReply("card:plain:${action.heading.hashCode()}", action.heading)
     }
 }
 

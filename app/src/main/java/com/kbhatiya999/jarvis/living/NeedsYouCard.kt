@@ -31,6 +31,7 @@ import com.kbhatiya999.jarvis.BillFollowUps
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.KeptWordsBox
 import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.TypedReminderActions
 import com.kbhatiya999.jarvis.VoiceSnapshot
@@ -40,6 +41,7 @@ import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
+import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.ReminderAsk
 import com.kbhatiya999.jarvis.observe
@@ -177,6 +179,12 @@ internal fun ReminderConfirmCard(
                 }
                 GeminiTalkController.ConfirmResult.NeedsTime -> Unit
             }
+            when (result) {
+                is GeminiTalkController.ConfirmResult.Armed ->
+                    CardReply(result.coachItemId?.let { "coach:$it" } ?: "card:reminder-set", result.words)
+                is GeminiTalkController.ConfirmResult.CannotAlert -> CardReply("card:reminder-not-set")
+                GeminiTalkController.ConfirmResult.NeedsTime -> Unit
+            }
         }
     }
 }
@@ -220,6 +228,7 @@ internal fun MemorySaveNoticeCard(
                     }
                 }
             }
+            CardReply("card:save-notice")
         }
     }
 }
@@ -403,6 +412,11 @@ internal fun NeedsYouCard(
                                 billFollowUpAt = carriedBillAt,
                             )) {
                                 is TimedReminders.Result.Ok -> {
+                                    KeptWordsBox.follow(
+                                        context,
+                                        KeptWords.thingOfReminder(r.id, r.aboutId),
+                                        KeptWords.thingOfReminder(res.reminder.id, res.reminder.aboutId),
+                                    )
                                     if (res.reminder.id != r.id) tr.dismiss(r.id)
                                     TypedReminderActions.cancelNotice(context, r.id)
                                     if (pickingStillId == r.id) pickingStillId = null
@@ -442,6 +456,11 @@ internal fun NeedsYouCard(
                                 billFollowUpAt = carriedBillAt,
                             )) {
                                 is TimedReminders.Result.Ok -> {
+                                    KeptWordsBox.follow(
+                                        context,
+                                        KeptWords.thingOfReminder(r.id, r.aboutId),
+                                        KeptWords.thingOfReminder(res.reminder.id, res.reminder.aboutId),
+                                    )
                                     if (res.reminder.id != r.id) tr.dismiss(r.id)
                                     TypedReminderActions.cancelNotice(context, r.id)
                                     pickingStillId = null
@@ -794,6 +813,7 @@ internal fun NeedsYouCard(
                             }
                         }
                     }
+                    CardReply(KeptWords.thingOfCard(item.key), item.detail)
                 }
             }
 
@@ -961,6 +981,7 @@ private fun StillToDoRow(
             }
             DateWordsField(baseMs = System.currentTimeMillis(), defaultMinute = defaultMinute, onPick = onPickTime)
         }
+        CardReply(KeptWords.thingOfReminder(reminder.id, reminder.aboutId), reminder.text)
     }
 }
 

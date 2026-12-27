@@ -99,6 +99,14 @@
                 <data android:host="oauth" android:scheme="com.kbhatiya999.jarvis" />
             </intent-filter>
         </activity>
+        <!-- 148/2.1 Say or type an answer to a card or a notice; a small box over whatever is open. -->
+        <activity
+            android:name=".living.CardSayActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

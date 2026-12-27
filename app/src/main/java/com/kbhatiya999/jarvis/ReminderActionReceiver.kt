@@ -11,7 +11,9 @@ import com.kbhatiya999.jarvis.core.Capability
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.domain.KeptPlan
+import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
+import com.kbhatiya999.jarvis.living.CardSayActivity
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +40,7 @@ internal object ReminderActions {
         return listOf(
             action(context, cleanId, notificationId, ACTION_DONE, "Done", requestOffset = 1),
             action(context, cleanId, notificationId, ACTION_NOT_NOW, "Not now", requestOffset = 2),
+            CardSayActivity.action(context, cleanId, notificationId),
         )
     }
 
@@ -102,6 +105,7 @@ internal object TypedReminderActions {
     fun build(context: Context, reminderId: String, notificationId: Int): List<NotificationCompat.Action> = listOf(
         action(context, reminderId, notificationId, ACTION_DONE, "Done", requestOffset = 1),
         action(context, reminderId, notificationId, ACTION_LATER, "Later", requestOffset = 2),
+        CardSayActivity.action(context, KeptWords.thingOfReminder(reminderId, null), notificationId),
     )
 
     fun activeNotificationTitle(context: Context, notifId: Int): String? {
@@ -325,6 +329,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
                         billFollowUpAt = carriedBillAt,
                     )) {
                         is TimedReminders.Result.Ok -> {
+                            KeptWordsBox.follow(
+                                app,
+                                KeptWords.thingOfReminder(reminderId, reminder.aboutId),
+                                KeptWords.thingOfReminder(res.reminder.id, res.reminder.aboutId),
+                            )
                             if (res.reminder.id != reminderId) {
                                 jarvis.agent.timedReminders.dismiss(reminderId)
                             }

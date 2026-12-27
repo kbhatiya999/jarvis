@@ -1,6 +1,6 @@
 # 148 Say it your way, one book of turns, slipping goals
 
-Plan written 2026-12-28. **Item 148/1.2 is built (not compiled/tested in that session); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+Plan written 2026-12-28. **Items 148/1.1, 1.2 and 2.1 are built (2.1 not compiled or tested in its session); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
 [30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
 before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
 
@@ -66,14 +66,27 @@ Built 2026-12-28. Not compiled, tested or tried on a phone yet.
 
 ## Wave 2: say anything, anywhere
 
-### 148/2.1 Answer any card in your own words (planned)
+### 148/2.1 Answer any card in your own words (built, not yet run)
 
-- **Why:** cards have buttons only.
-- **Done when:** every card and coach question has a mic and a keyboard; so has the notification shown when the coach cannot speak. You say
-  "couldn't today, let's try this week"; the words show on that card, are there after closing the app, and you get an answer or "Saved", with or
-  without key and network. Words not acted on, from a card or the talk, also stay in To sort until you decide. Until 3.1 a sentence from a card changes nothing by itself.
-- **Files:** new `living/CardReply.kt`, `living/RedrawDay.kt`, `TodayNext.kt`, `NeedsYouCard.kt`, `CoachHomePane.kt`, `JarvisViewModel.kt` (the
-  sentence carries its thing), `TypedReminderActions.kt`, `ReminderActionReceiver.kt`, `CoachVoice.kt`.
+Built 2026-12-28. Not compiled, tested or tried on a phone.
+
+- **Why:** cards had buttons only.
+- **On a card:** `living/CardReply.kt` adds **Say it** and **Type** under the home cards: the next thing and the swamped proposal, My day, each
+  "Needs you" item and each "Still to do" reminder, the reminder set / kept / found / talk answer / "do this?" cards, and the hearing, volume,
+  speak-up and trusted-person cards. The card shows "You said: ..." (the last two, then a count) and **Saved**, after a restart too.
+- **The sentence:** `CardWords.say` sends danger words to help first, by kind, and does not keep them ("I didn't mean that" keeps them). The rest goes
+  into 1.1's store with a new `KeptWord.thing` (an item id, `local-rem:<id>` or `card:<name>`) and is listed in **To sort**. It changes nothing.
+  The answer is always "Saved": no model is asked, so it is the same with or without key and network. Words said in a reminder talk carry the same
+  thing and show on its card. A reminder that moves to a new id takes its words along.
+- **Notices:** typed and item reminders, including the ones shown when the coach cannot speak, have **Say or type**, which opens a small box
+  (`CardSayActivity`) with a keyboard and a mic. A locked phone asks to be unlocked first. The box carries no private words.
+- **Mic:** the phone's own speech recogniser. Offline it may not work on every phone; typing always does. Audio is not kept.
+- **Files:** `living/CardReply.kt`, `RedrawDay.kt`, `TodayNext.kt`, `NeedsYouCard.kt`, `CoachHomePane.kt`, `ReminderActionReceiver.kt`
+  (`TypedReminderActions` lives there), `CoachVoice.kt`. Beyond the planned list: `domain/KeptWords.kt`, `KeptWordsStore.kt`, `KeptWordsBox.kt`,
+  `AndroidPlatform.kt` (`postReminder`), `AndroidManifest.xml`. `JarvisViewModel.kt` needed no change.
+- **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`.
+- **Not covered:** the Gemini talk cards on home (`GeminiTalkUi.kt`), the step plan and day plan screens, the cards on the Coach page (which has
+  its own box), coaching plan alarms (`GeminiCoachAlarms`) and the full-screen alert have no Say it / Type yet.
 - **Depends:** 1.1, 1.2. **Builder:** Claude agent.
 
 ## Wave 3: plain words act

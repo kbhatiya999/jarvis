@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.domain.ItemMoment
+import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.NextStep
 import java.util.Calendar
 
@@ -302,6 +303,11 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                 if (given == null) LivingButton("Not this one") { skipped = "$skipped|$id"; told = null }
                 if (NextStep.swamped(todos, id).isNotEmpty()) LivingButton("I'm swamped today") { kept = emptySet(); choosing = "swamped" }
             }
+            val replyThing = when {
+                localRemId != null -> KeptWords.thingOfReminder(localRemId, pickLocalRem?.aboutId)
+                else -> id ?: "card:next:${pick.kind}"
+            }
+            CardReply(replyThing, pick.title)
         }
         // T107 it shows what would move before anything moves; dated and timed things are never in the list
         if (choosing == "swamped") {
@@ -324,6 +330,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                     }
                     LivingButton("Leave it all") { choosing = null }
                 }
+                CardReply("card:swamped")
             }
         }
         told?.let { line ->

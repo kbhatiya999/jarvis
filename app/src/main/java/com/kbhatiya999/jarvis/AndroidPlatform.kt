@@ -133,7 +133,10 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     override fun notifyPrivate(title: String, text: String) = post(title, text, true)
 
     /** 145/40.117 Person-set timed reminder: uses main's original CHANNEL/importance so it matches pre-feature audio/DND/call behaviour. */
-    override fun notifyReminder(title: String, text: String, sensitive: Boolean) {
+    override fun notifyReminder(title: String, text: String, sensitive: Boolean) = postReminder(title, text, sensitive, null)
+
+    /** 148/2.1 With [aboutId], the notice also offers "Say or type". */
+    fun postReminder(title: String, text: String, sensitive: Boolean, aboutId: String?) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))
@@ -145,8 +148,10 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
-        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive)
-        nm.notify((System.currentTimeMillis() % 100_000).toInt() + 100, builder.build())
+        val notifId = (System.currentTimeMillis() % 100_000).toInt() + 100
+        val actions = listOfNotNull(aboutId?.let { com.kbhatiya999.jarvis.living.CardSayActivity.action(context, it, notifId) })
+        LockScreenNotifications.apply(context, builder, CHANNEL, sensitive, actions = actions)
+        nm.notify(notifId, builder.build())
     }
 
     /** 145/40.123 Android posts a Done/Later notice even when a typed reminder was spoken. */

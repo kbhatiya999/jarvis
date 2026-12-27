@@ -1,0 +1,253 @@
+package com.kbhatiya999.jarvis.living
+
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationCompat
+import com.kbhatiya999.jarvis.AndroidPlatform
+import com.kbhatiya999.jarvis.HeavyMomentStore
+import com.kbhatiya999.jarvis.KeptWordsBox
+import com.kbhatiya999.jarvis.Ui
+import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
+
+private const val SAVED = "Saved"
+private const val NO_SPEECH = "This phone has no speech input. Type it instead."
+private const val HINT = "Say it your way"
+
+/**
+ * 148/2.1 A sentence said or typed on a card or a notice. It changes nothing: danger words go to help first, everything else is kept with
+ * the thing it was said about. No key and no network are needed.
+ */
+internal object CardWords {
+    enum class Said { SAVED, NOT_SAVED, HELP }
+
+    fun say(
+        context: Context,
+        words: String,
+        thing: String,
+        about: String?,
+        fromVoice: Boolean = false,
+        launchHelp: Boolean = false,
+    ): Said {
+        val clean = words.trim()
+        if (clean.isEmpty()) return Said.NOT_SAVED
+        val app = context.applicationContext
+        val help = HeavyMomentStore.triggerIfHeavy(
+            context = app,
+            rawWords = clean,
+            fromVoice = fromVoice,
+            launchActivity = launchHelp,
+            onContinue = { keep(app, it, thing, about) },
+        )
+        if (help) return Said.HELP
+        return if (keep(app, clean, thing, about)) Said.SAVED else Said.NOT_SAVED
+    }
+
+    private fun keep(context: Context, words: String, thing: String, about: String?): Boolean = KeptWordsBox.keep(
+        context = context,
+        id = KeptWordsBox.newId(),
+        text = words,
+        // a private thing's name is not stored with the words (148/1.1)
+        about = about?.takeUnless { it.isBlank() || PrivacyPolicy.isSensitive(null, it) },
+        thing = thing,
+    ) != null
+}
+
+/** 148/2.1 What was said on this card, and the two small ways to say more. */
+@Composable
+internal fun CardReply(thing: String, about: String? = null) {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    val said = remember(thing, KeptWordsBox.revision) { KeptWordsBox.onThing(context, thing) }
+    var typing by rememberSaveable(thing) { mutableStateOf(false) }
+    var draft by rememberSaveable(thing) { mutableStateOf("") }
+    var failed by remember(thing) { mutableStateOf(false) }
+    // also clears the box when the words were kept from the help screen ("I didn't mean that")
+    LaunchedEffect(said.lastOrNull()?.id) {
+        if (draft.isNotBlank() && said.lastOrNull()?.text == draft.trim()) {
+            draft = ""
+            typing = false
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (said.isNotEmpty()) {
+            if (said.size > 2) Text("${said.size - 2} more in To sort", style = LivingType.small, color = look.muted)
+            said.takeLast(2).forEach { Text("You said: ${it.text}", style = LivingType.small, color = look.text) }
+            Text(SAVED, style = LivingType.small, color = look.go)
+        }
+        if (typing) {
+            LivingField(draft, { draft = it; failed = false }, HINT)
+            LivingButtons {
+                LivingButton("Save", primary = true, enabled = draft.isNotBlank()) {
+                    when (CardWords.say(context, draft, thing, about)) {
+                        CardWords.Said.SAVED -> { draft = ""; typing = false }
+                        CardWords.Said.NOT_SAVED -> failed = true
+                        CardWords.Said.HELP -> Unit
+                    }
+                }
+                SmallQuietAction("Close") { typing = false }
+            }
+            if (failed) Text(KeptWords.NOT_SAVED_LINE, style = LivingType.small, color = look.amber)
+        } else {
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                SmallQuietAction("Say it") { context.startActivity(CardSayActivity.intent(context, thing, about, listen = true)) }
+                SmallQuietAction("Type") { typing = true }
+            }
+        }
+    }
+}
+
+/**
+ * 148/2.1 The microphone for every card (it listens at once and closes), and the box a notice opens to say or type an answer. An activity of
+ * its own, so what was heard is saved even if the card has gone by then.
+ */
+class CardSayActivity : ComponentActivity() {
+    private var draft by mutableStateOf("")
+    private var line by mutableStateOf<String?>(null)
+    private var showBox by mutableStateOf(false)
+
+    private val speech = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val heard = if (result.resultCode == Activity.RESULT_OK) {
+            result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        } else {
+            null
+        }
+        if (!heard.isNullOrBlank()) save(heard, fromVoice = true) else if (!showBox) finish()
+    }
+
+    private val thing: String get() = intent.getStringExtra(EXTRA_THING).orEmpty()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (thing.isEmpty()) {
+            finish()
+            return
+        }
+        val listen = intent.getBooleanExtra(EXTRA_LISTEN, false)
+        showBox = !listen || savedInstanceState?.getBoolean(STATE_BOX) == true
+        draft = savedInstanceState?.getString(STATE_DRAFT).orEmpty()
+        setContent {
+            CompositionLocalProvider(LocalLook provides LivingLook.plain()) {
+                MaterialTheme(colorScheme = Ui.palette.colorScheme()) {
+                    if (showBox) AnswerBox()
+                }
+            }
+        }
+        if (listen && savedInstanceState == null) ask()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_BOX, showBox)
+        outState.putString(STATE_DRAFT, draft)
+    }
+
+    @Composable
+    private fun AnswerBox() {
+        val look = LocalLook.current
+        Box(Modifier.fillMaxSize().imePadding().padding(16.dp), contentAlignment = Alignment.BottomCenter) {
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Text(HINT, style = LivingType.body, color = look.text)
+                LivingField(draft, { draft = it; line = null }, "Type here")
+                line?.let { Text(it, style = LivingType.small, color = look.amber) }
+                LivingButtons {
+                    LivingButton("Save", primary = true, enabled = draft.isNotBlank()) { save(draft, fromVoice = false) }
+                    LivingButton("Say it") { ask() }
+                    LivingButton("Close") { finish() }
+                }
+            }
+        }
+    }
+
+    private fun ask() {
+        val request = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, HINT)
+        if (runCatching { speech.launch(request) }.isFailure) {
+            line = NO_SPEECH
+            showBox = true
+        }
+    }
+
+    private fun save(words: String, fromVoice: Boolean) {
+        val about = intent.getStringExtra(EXTRA_ABOUT) ?: nameOf(thing)
+        when (CardWords.say(this, words, thing, about, fromVoice = fromVoice, launchHelp = true)) {
+            CardWords.Said.SAVED -> {
+                Toast.makeText(applicationContext, SAVED, Toast.LENGTH_SHORT).show()
+                finish()
+            }
+            CardWords.Said.HELP -> finish()
+            // the words stay in the box so they are not lost
+            CardWords.Said.NOT_SAVED -> {
+                draft = words
+                line = KeptWords.NOT_SAVED_LINE
+                showBox = true
+            }
+        }
+    }
+
+    /** A notice carries only the thing's id, never its words. */
+    private fun nameOf(thing: String): String? = runCatching {
+        val jarvis = AndroidPlatform.jarvis(this)
+        if (thing.startsWith("local-rem:")) {
+            jarvis.agent.timedReminders.items.value.firstOrNull { it.id == thing.removePrefix("local-rem:") }?.text
+        } else {
+            jarvis.memory.livingCatalogue().firstOrNull { it.id == thing }?.title
+        }
+    }.getOrNull()
+
+    companion object {
+        private const val EXTRA_THING = "thing"
+        private const val EXTRA_ABOUT = "about"
+        private const val EXTRA_LISTEN = "listen"
+        private const val STATE_BOX = "box"
+        private const val STATE_DRAFT = "draft"
+
+        fun intent(context: Context, thing: String, about: String? = null, listen: Boolean = false): Intent =
+            Intent(context, CardSayActivity::class.java)
+                .putExtra(EXTRA_THING, thing)
+                .putExtra(EXTRA_ABOUT, about)
+                .putExtra(EXTRA_LISTEN, listen)
+
+        /** The "Say or type" button on a notice. */
+        fun action(context: Context, thing: String, notificationId: Int): NotificationCompat.Action {
+            val open = PendingIntent.getActivity(
+                context,
+                notificationId * 4 + 3,
+                intent(context, thing).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            return NotificationCompat.Action.Builder(0, "Say or type", open).build()
+        }
+    }
+}

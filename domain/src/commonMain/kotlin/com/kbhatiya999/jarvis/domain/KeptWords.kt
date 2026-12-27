@@ -13,6 +13,8 @@ data class KeptWord(
     val about: String? = null,
     /** Already added to the inbox: the entry stays only so the recording can still be played, until it is binned. */
     val sent: Boolean = false,
+    /** 148/2.1 What it was said about (an item id, `local-rem:<id>`, or `card:<name>`), so it shows on that card. */
+    val thing: String? = null,
 )
 
 /** The phone's own list of kept sentences. Nothing here is capped or expires: only the person removes an entry. */
@@ -54,6 +56,20 @@ object KeptWords {
         "drop", "delete", "cancel", "remove", "good", "forever", "one", "two", "three", "four", "five", "six", "seven",
         "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty", "thirty", "forty", "fifty",
     )
+
+    /** 148/2.1 A typed reminder's thing: the item it is about, else the reminder itself. */
+    fun thingOfReminder(reminderId: String, aboutId: String?): String =
+        aboutId?.takeIf { it.isNotBlank() } ?: "local-rem:$reminderId"
+
+    /** 148/2.1 The thing behind a "Needs you" card, the same before and after its time passes. */
+    fun thingOfCard(key: String): String = when (key.substringBefore(':')) {
+        "ask", "ask_passed" -> "ask:${key.substringAfter(':')}"
+        "coach_missed", "cant_alert" -> "coach:${key.substringAfter(':')}"
+        else -> "card:$key"
+    }
+
+    /** 148/2.1 What a card shows: its own sentences that are still waiting to be decided. */
+    fun onThing(words: List<KeptWord>, thing: String): List<KeptWord> = words.filter { it.thing == thing && !it.sent }
 
     fun title(word: KeptWord): String = word.text.ifBlank { RECORDING_TITLE }
 

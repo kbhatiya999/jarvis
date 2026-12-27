@@ -531,6 +531,7 @@ fun CoachHomePane(
                             }
                         }
                     }
+                    CardReply("card:hearing")
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -543,6 +544,7 @@ fun CoachHomePane(
                         LivingButton("Turn up volume", primary = true) { PhoneAbilitiesController.raiseMediaVolume(context) }
                         LivingButton("Dismiss") { PhoneAbilitiesController.dismissNotice() }
                     }
+                    CardReply("card:volume")
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -637,6 +639,7 @@ fun CoachHomePane(
                             memSettings.answerProactiveResetCard(keepOn = true)
                         }
                     }
+                    CardReply("card:speak-up")
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -660,6 +663,7 @@ fun CoachHomePane(
                             com.kbhatiya999.jarvis.HeavyMomentStore.markTrustedCardDone(context)
                         }
                     }
+                    CardReply("card:trusted-person")
                 }
             }
             Spacer(Modifier.height(8.dp))

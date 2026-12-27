@@ -394,7 +394,9 @@ object CoachVoiceRunner {
         if (aboutId == null) {
             platform.notifyTypedReminder(reminderId, text, sensitive)
         } else {
-            platform.notifyReminder("Reminder", text, sensitive)
+            // 148/2.1 the notice shown when the coach cannot speak can be answered
+            (platform as? AndroidPlatform)?.postReminder("Reminder", text, sensitive, aboutId)
+                ?: platform.notifyReminder("Reminder", text, sensitive)
         }
     }
 
@@ -1604,7 +1606,7 @@ class CoachVoiceService : Service() {
                 return
             }
             val id = keptId ?: KeptWordsBox.newId().also { keptId = it }
-            KeptWordsBox.keep(app, id, words, about = text.takeUnless { sensitive })
+            KeptWordsBox.keep(app, id, words, about = text.takeUnless { sensitive }, thing = KeptWords.thingOfReminder(reminderId, aboutId))
         }
 
         private fun actedOnTurn() {
@@ -2145,7 +2147,7 @@ class CoachVoiceService : Service() {
         var endReason = "completed"
         var keyPrefacePending = offlineKeyPreface
         var prefaceSpoken = false
-        val ears = TurnEars(about = text.takeUnless { sensitive })
+        val ears = TurnEars(about = text.takeUnless { sensitive }, thing = KeptWords.thingOfReminder(reminderId, aboutId))
 
         try {
             if (cancelled) {
@@ -2707,7 +2709,7 @@ class CoachVoiceService : Service() {
     }
 
     /** 148/1.1 What one offline turn keeps between its listens: the reminder's name for "To sort", and whether help was opened. */
-    private class TurnEars(val about: String?) {
+    private class TurnEars(val about: String?, val thing: String) {
         var helpOpened = false
         var recorded = false
     }
@@ -2810,7 +2812,7 @@ class CoachVoiceService : Service() {
         val strongVoiceOnly = announce && !real && command == null && audio.strongChunks >= MIN_STRONG_CHUNKS && !ears.recorded
         if (!sentence && !strongVoiceOnly) return
         val pcm = if (ears.recorded) null else audio.pcm.toByteArray()
-        val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), if (sentence) words else "", ears.about, pcm)
+        val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), if (sentence) words else "", ears.about, pcm, ears.thing)
         if (saved?.recording != null) ears.recorded = true
         JarvisLog.i(TAG, "kept id=$reminderId kind=$kind saved=${saved != null} text=$sentence")
         val line = when {

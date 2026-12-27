@@ -28,6 +28,11 @@ class KeptWordsStoreTest {
         assertEquals(listOf("kept:b"), reopened.all().map { it.id })
     }
 
+    @Test fun theThingItWasSaidAboutSurvivesARestart() {
+        assertTrue(KeptWordsStore(platform).keep(KeptWord("kept:d", 4L, "this week", thing = "local-rem:r1")))
+        assertEquals("local-rem:r1", KeptWordsStore(platform).all().single().thing)
+    }
+
     @Test fun aDamagedFileIsSetAsideNotOverwritten() {
         platform.files[KeptWordsStore.FILE] = "{broken"
         assertTrue(KeptWordsStore(platform).keep(KeptWord("kept:c", 3L, "new words")))

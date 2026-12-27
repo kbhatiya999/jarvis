@@ -43,6 +43,7 @@ class KeptWordsStore(private val platform: Platform) : KeptWordsPort {
                     recording = str("recording"),
                     about = str("about"),
                     sent = str("sent") == "true",
+                    thing = str("thing"),
                 )
             }
         } catch (_: Exception) {
@@ -67,6 +68,7 @@ class KeptWordsStore(private val platform: Platform) : KeptWordsPort {
                         w.recording?.let { put("recording", JsonPrimitive(it)) }
                         w.about?.let { put("about", JsonPrimitive(it)) }
                         if (w.sent) put("sent", JsonPrimitive("true"))
+                        w.thing?.let { put("thing", JsonPrimitive(it)) }
                     },
                 )
             },

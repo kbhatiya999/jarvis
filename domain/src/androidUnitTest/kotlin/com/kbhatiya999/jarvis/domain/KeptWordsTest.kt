@@ -35,6 +35,24 @@ class KeptWordsTest {
         assertTrue(KeptWords.hasRealWords("the plumber"))
     }
 
+    @Test fun aCardShowsOnlyItsOwnWaitingSentences() {
+        val all = listOf(
+            KeptWord("kept:1", 1L, "couldn't today, let's try this week", thing = "soup"),
+            KeptWord("kept:2", 2L, "added", sent = true, thing = "soup"),
+            KeptWord("kept:3", 3L, "other", thing = "gym"),
+            KeptWord("kept:4", 4L, "from the talk"),
+        )
+        assertEquals(listOf("kept:1"), KeptWords.onThing(all, "soup").map { it.id })
+    }
+
+    @Test fun aCardKeepsItsThingAsItChanges() {
+        assertEquals(KeptWords.thingOfCard("ask:7"), KeptWords.thingOfCard("ask_passed:7"))
+        assertEquals(KeptWords.thingOfCard("cant_alert:7"), KeptWords.thingOfCard("coach_missed:7"))
+        assertEquals("card:save_unconfirmed", KeptWords.thingOfCard("save_unconfirmed"))
+        assertEquals("soup", KeptWords.thingOfReminder("r1", "soup"))
+        assertEquals("local-rem:r1", KeptWords.thingOfReminder("r1", null))
+    }
+
     @Test fun aRecordingIsNeverShownAsText() {
         val word = KeptWord(id = "kept:1", atMs = 0L, text = "", recording = "1.wav")
         assertEquals(KeptWords.RECORDING_TITLE, KeptWords.title(word))
