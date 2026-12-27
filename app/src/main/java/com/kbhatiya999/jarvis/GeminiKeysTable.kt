@@ -51,6 +51,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.kbhatiya999.jarvis.core.app.ModelsFacade
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.core.memory.KeyHealth
 import com.kbhatiya999.jarvis.core.memory.MAX_KEYS
 import com.kbhatiya999.jarvis.core.memory.MemorySettings
 import com.kbhatiya999.jarvis.core.memory.PageTweak
@@ -127,6 +128,23 @@ private fun isGeminiKeyLike(text: String): Boolean {
     return ProviderLinks.looksRight(Provider.GEMINI, trimmed)
 }
 
+private fun geminiFailureReason(health: KeyHealth?): String? {
+    if (health == null) return null
+    val ok = health.ok
+    if (ok) return null
+    val kind = health.kind
+    val note = health.note
+    val lower = note.lowercase()
+    val cleanNote = KeyError.stripTech(note).takeIf { it.isNotBlank() }
+    return when {
+        kind == PingKind.KEY -> "Your Gemini key was not accepted."
+        kind == PingKind.QUOTA && "credit" in lower -> "This key is out of credit."
+        kind == PingKind.QUOTA -> "Free limit reached."
+        cleanNote != null -> cleanNote
+        else -> "This key failed."
+    }
+}
+
 private fun geminiRowStatus(
     settings: ModelsFacade,
     entry: MemorySettings.KeyEntry?,
@@ -141,20 +159,22 @@ private fun geminiRowStatus(
     val healthOk = health?.ok == true
     val healthKind = health?.kind
     val healthNote = health?.note.orEmpty()
+    val healthLower = healthNote.lowercase()
     val healthPartial = health?.partial == true
     val cleanNote = KeyError.stripTech(healthNote).takeIf { it.isNotBlank() }
+    val failReason = geminiFailureReason(health)
 
     if (health != null && !healthOk && healthKind == PingKind.KEY) {
-        return GeminiRowStatus("Refused", ChipKind.Bad, detail = cleanNote)
+        return GeminiRowStatus("Refused", ChipKind.Bad, detail = failReason)
     }
-    if (health != null && !healthOk && healthKind == PingKind.QUOTA && "credit" in healthNote.lowercase()) {
-        return GeminiRowStatus("Out of credit", ChipKind.Bad)
+    if (health != null && !healthOk && healthKind == PingKind.QUOTA && "credit" in healthLower) {
+        return GeminiRowStatus("Out of credit", ChipKind.Bad, detail = failReason)
     }
     if (restUntil > 0L) {
-        return GeminiRowStatus("Resting until ${describeTime(restUntil)}", ChipKind.Warn)
+        return GeminiRowStatus("Resting until ${describeTime(restUntil)}", ChipKind.Warn, detail = failReason)
     }
     if (health != null && !healthOk && healthKind == PingKind.QUOTA) {
-        return GeminiRowStatus("Out of credit", ChipKind.Bad)
+        return GeminiRowStatus("Limit reached", ChipKind.Bad, detail = failReason)
     }
     if (health == null) {
         return GeminiRowStatus("Not tested", ChipKind.Neutral)
@@ -167,7 +187,7 @@ private fun geminiRowStatus(
             detail = if (healthPartial) cleanNote else null,
         )
     }
-    return GeminiRowStatus("Refused", ChipKind.Bad, detail = cleanNote)
+    return GeminiRowStatus("Failed", ChipKind.Bad, detail = failReason)
 }
 
 private fun geminiSummaryLine(working: Int, total: Int): String {
@@ -333,6 +353,15 @@ internal fun GeminiAccountsKeyPanel(vm: JarvisViewModel, tabs: @Composable () ->
         row.rowKey to geminiRowStatus(settings, entry, secret, clock::describe)
     }
     val workingCount = statuses.values.count { it.working }
+    val failedAccountLines = rows.mapNotNull { row ->
+        if (row.entry == null) return@mapNotNull null
+        val status = statuses[row.rowKey] ?: return@mapNotNull null
+        if (status.working || status.label == "No key yet" || status.label == "Not tested") return@mapNotNull null
+        if (status.chipKind != ChipKind.Bad && status.detail.isNullOrBlank()) return@mapNotNull null
+        val who = row.email ?: "Email not set"
+        val why = status.detail ?: status.label
+        "$who: $why"
+    }
 
     val testingMap = remember { mutableStateMapOf<String, String>() }
     var actionError by remember { mutableStateOf<String?>(null) }
@@ -463,6 +492,9 @@ internal fun GeminiAccountsKeyPanel(vm: JarvisViewModel, tabs: @Composable () ->
 
         pickerError?.let { Hint(it, look.amber) }
         actionError?.let { Hint(it, look.red) }
+        if (failedAccountLines.isNotEmpty()) {
+            Hint(failedAccountLines.joinToString("\n"), look.red)
+        }
 
         val clipKey = pendingClipboardKey
         if (clipKey != null) {

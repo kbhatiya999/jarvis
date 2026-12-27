@@ -39,6 +39,7 @@ object CoachTurn {
     const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
     const val OFFLINE_PREFACE = "I can only take short answers right now."
+    const val LIVE_OFF_NO_KEY = "Live talk is off: no Gemini key is saved."
     const val ALLOWANCE_OUT_SPEECH = KeyError.LIVE_ALLOWANCE_EXHAUSTED
     const val MIC_BLOCKED_SPEECH =
         "I can't hear you right now because the microphone is blocked. I'll keep this reminder open."
@@ -119,13 +120,22 @@ object CoachTurn {
 
     data class LaterSpec(val delayMs: Long, val spokenPhrase: String)
 
-    fun reminderQuestion(text: String, attempt: Int = 1): String {
+    fun reminderQuestion(text: String, attempt: Int = 1, includePreface: Boolean = true): String {
         val clean = text.trim().trimEnd('.', '?', '!')
         return if (attempt <= 1) {
-            "$OFFLINE_PREFACE It's time for $clean. Did you do it, want it moved, or should I drop it?"
+            val base = "It's time for $clean. Did you do it, want it moved, or should I drop it?"
+            if (includePreface) "$OFFLINE_PREFACE $base" else base
         } else {
             "$RETRY_PREFIX For $clean: is it done, move it later, or drop it?"
         }
+    }
+
+    /** Plain-word reason spoken once before [OFFLINE_PREFACE] when live talk cannot start due to the Gemini key. Never includes an email. */
+    fun liveOffKeyLine(kind: KeyErrorKind?): String? = when (kind) {
+        KeyErrorKind.KEY -> "Live talk is off: your Gemini key was not accepted."
+        KeyErrorKind.CREDITS_DEPLETED -> "Live talk is off: your Gemini key is out of credit."
+        KeyErrorKind.LIMIT -> "Live talk is off: your Gemini free limit was reached."
+        null, KeyErrorKind.MODEL, KeyErrorKind.NETWORK, KeyErrorKind.BUSY, KeyErrorKind.OTHER -> null
     }
 
     fun offlineFallbackReason(kind: KeyErrorKind?): String = when (kind) {

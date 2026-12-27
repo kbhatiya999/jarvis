@@ -49,14 +49,18 @@ import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.DateWords
 import com.kbhatiya999.jarvis.core.memory.DirectKnob
+import com.kbhatiya999.jarvis.core.memory.GeminiLinks
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.domain.CoachTurn
+import com.kbhatiya999.jarvis.domain.KeyError
 import com.kbhatiya999.jarvis.domain.KeyErrorKind
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.living.LivingData
 import com.kbhatiya999.jarvis.living.LivingPhoneData
 import com.kbhatiya999.jarvis.living.Outcome as LivingOutcome
+import dev.freellm.PingKind
+import dev.freellm.Provider
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -1415,18 +1419,27 @@ class CoachVoiceService : Service() {
             }.getOrDefault(Jarvis.LiveKeyState.MISSING)
             val hasNetwork = GeminiTalkController.hasNetwork(this)
 
+            val restingKind = if (keyState == Jarvis.LiveKeyState.ALL_RESTING) {
+                LiveKeyAlerts.readRestingKind(this)
+            } else {
+                null
+            }
             val liveSkipReason = when {
                 keyState == Jarvis.LiveKeyState.MISSING -> "no API key"
-                keyState == Jarvis.LiveKeyState.ALL_RESTING -> "credits depleted"
+                keyState == Jarvis.LiveKeyState.ALL_RESTING -> CoachTurn.offlineFallbackReason(restingKind)
                 !hasNetwork -> "no network"
+                else -> null
+            }
+            val offlineKeyPreface = when {
+                keyState == Jarvis.LiveKeyState.MISSING -> CoachTurn.LIVE_OFF_NO_KEY
+                keyState == Jarvis.LiveKeyState.ALL_RESTING -> CoachTurn.liveOffKeyLine(restingKind)
                 else -> null
             }
 
             if (liveSkipReason != null) {
                 JarvisLog.i(TAG, "fallback id=$reminderId reason=$liveSkipReason")
-                if (keyState == Jarvis.LiveKeyState.ALL_RESTING) {
-                    LiveKeyAlerts.notifyExhausted(this, KeyErrorKind.CREDITS_DEPLETED, speakNow = false)
-                    speakNoticeBlocking(reminderId, sensitive, text, CoachTurn.ALLOWANCE_OUT_SPEECH, "allowance", markAllowanceSpoken = true)
+                if (keyState == Jarvis.LiveKeyState.ALL_RESTING && restingKind != null) {
+                    LiveKeyAlerts.notifyExhausted(this, restingKind, speakNow = false)
                 }
                 executeTurn(
                     reminderId = reminderId,
@@ -1438,6 +1451,7 @@ class CoachVoiceService : Service() {
                     wakeLock = wakeLock,
                     preHeldActiveListener = heldActiveListener,
                     fallbackReason = liveSkipReason,
+                    offlineKeyPreface = offlineKeyPreface,
                 )
                 return
             }
@@ -1845,7 +1859,8 @@ class CoachVoiceService : Service() {
                 val errKind = activeSession?.lastErrorKind
                 val errReason = CoachTurn.offlineFallbackReason(errKind)
                 val exhausted = activeSession?.allKeysExhausted == true
-                if (exhausted) {
+                val keyLine = CoachTurn.liveOffKeyLine(errKind)
+                if (exhausted || errKind == KeyErrorKind.KEY || errKind == KeyErrorKind.CREDITS_DEPLETED) {
                     LiveKeyAlerts.notifyExhausted(
                         this@CoachVoiceService,
                         errKind ?: KeyErrorKind.CREDITS_DEPLETED,
@@ -1860,12 +1875,18 @@ class CoachVoiceService : Service() {
                             fallbackReason = errReason,
                             suppressDigest = true,
                             speakAllowanceOnce = exhausted,
+                            offlineKeyPreface = keyLine,
                         )
                     }
                     !jarvisSpoke && !userSpoke && !appliedClose && !userAnsweredKeepOpen -> {
                         val why = if (errKind != null) errReason else "live closed before speaking"
                         JarvisLog.i(TAG, "fallback id=$reminderId reason=$why")
-                        finish(reason = why, fallbackReason = why, suppressDigest = true)
+                        finish(
+                            reason = why,
+                            fallbackReason = why,
+                            suppressDigest = true,
+                            offlineKeyPreface = keyLine,
+                        )
                     }
                     else -> {
                         val closeWhy = if (errKind != null) errReason else (reason ?: "closed by Gemini")
@@ -1940,6 +1961,7 @@ class CoachVoiceService : Service() {
             skipRetry: Boolean = false,
             speakReceipt: Boolean = false,
             speakAllowanceOnce: Boolean = false,
+            offlineKeyPreface: String? = null,
         ) {
             if (done) return
             done = true
@@ -1982,7 +2004,7 @@ class CoachVoiceService : Service() {
 
             if (fallbackReason != null && !cancelled && !AndroidPlatform.paymentOn(this@CoachVoiceService)) {
                 turnThread = Thread({
-                    if (shouldSpeakAllowance) {
+                    if (shouldSpeakAllowance && offlineKeyPreface == null) {
                         speakNoticeBlocking(reminderId, sensitive, text, CoachTurn.ALLOWANCE_OUT_SPEECH, "allowance", markAllowanceSpoken = true)
                     }
                     executeTurn(
@@ -1995,6 +2017,7 @@ class CoachVoiceService : Service() {
                         wakeLock = wakeLock,
                         preHeldActiveListener = heldActiveListener,
                         fallbackReason = fallbackReason,
+                        offlineKeyPreface = offlineKeyPreface,
                     )
                 }, "jarvis-coach-offline").apply { start() }
                 return
@@ -2035,6 +2058,7 @@ class CoachVoiceService : Service() {
         wakeLock: PowerManager.WakeLock?,
         preHeldActiveListener: Boolean = false,
         fallbackReason: String = "offline",
+        offlineKeyPreface: String? = null,
     ) {
         var heldActiveListener = preHeldActiveListener
         var focusAcquired = false
@@ -2047,6 +2071,8 @@ class CoachVoiceService : Service() {
         var appliedAction = false
         var coachTurnedOff = false
         var endReason = "completed"
+        var keyPrefacePending = offlineKeyPreface
+        var prefaceSpoken = false
 
         try {
             if (cancelled) {
@@ -2073,8 +2099,14 @@ class CoachVoiceService : Service() {
 
             if (!heldActiveListener) {
                 heldActiveListener = acquireActiveListenerHoldOnMain()
-                MicHub.waitUntilIdle(1_500L)
             }
+            // Always wait for MicHub and CallPath after any live close (AndroidAudio releases asynchronously).
+            val micIdle = MicHub.waitUntilIdle(1_500L)
+            val callPathIdle = waitForCallPathIdle(1_000L)
+            JarvisLog.i(
+                TAG,
+                "mic_ready id=$reminderId held_listener=$heldActiveListener wake_held=${ActiveModeService.wakeHeld} wake_alive=${ActiveModeService.wakeAlive} mic_hub_idle=$micIdle call_path_idle=$callPathIdle",
+            )
             if (cancelled) {
                 endReason = "cancelled"
                 leaveOpenSilent = true
@@ -2107,7 +2139,134 @@ class CoachVoiceService : Service() {
             // 1. Privacy check first for any sensitive reminder (never read private text before "yes").
             if (sensitive) {
                 var privacyOk = false
-                for (attempt in 1..CoachTurn.MAX_ATTEMPTS) {
+                val privacyRecognizer = runCatching {
+                    Recognizer(model, MicHub.RATE.toFloat(), CoachTurn.PRIVACY_GRAMMAR_JSON)
+                }.getOrNull()
+                try {
+                    for (attempt in 1..CoachTurn.MAX_ATTEMPTS) {
+                        if (!liveGate()) {
+                            if (!spokeAny) {
+                                notifiedFallback = true
+                                CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "gate closed before speaking", isRetry)
+                            } else {
+                                leaveOpenSilent = true
+                                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                            }
+                            return
+                        }
+                        if (attempt == 1) {
+                            Chime.playBlocking(Chime.Kind.TRIAL_OPEN, usage = AudioAttributes.USAGE_MEDIA)
+                        }
+                        val q = if (attempt == 1 && keyPrefacePending != null) {
+                            val lead = "$keyPrefacePending ${CoachTurn.OFFLINE_PREFACE} "
+                            keyPrefacePending = null
+                            prefaceSpoken = true
+                            "$lead${CoachTurn.privacyQuestion(attempt)}"
+                        } else {
+                            CoachTurn.privacyQuestion(attempt)
+                        }
+                        val ok = speakLine(q, "coachp", liveGate)
+                        if (!ok) {
+                            if (!spokeAny) {
+                                notifiedFallback = true
+                                CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "speech failed", isRetry)
+                            } else {
+                                leaveOpenSilent = true
+                                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                            }
+                            return
+                        }
+                        spokeAny = true
+                        JarvisLog.i(TAG, "spoke id=$reminderId kind=privacy attempt=$attempt")
+
+                        if (!heldActiveListener && !ActiveModeService.wakeHeld && !CoachVoiceRunner.isAnotherTalkActive()) {
+                            heldActiveListener = acquireActiveListenerHoldOnMain()
+                        }
+                        val raw = listenWithGrammar(
+                            am = am,
+                            model = model,
+                            grammarJson = CoachTurn.PRIVACY_GRAMMAR_JSON,
+                            windowMs = CoachTurn.LISTEN_WINDOW_MS,
+                            shouldContinue = liveGate,
+                            isMatch = { CoachTurn.parsePrivacyAnswer(it) != null },
+                            reminderId = reminderId,
+                            kind = "privacy",
+                            preBuiltRecognizer = privacyRecognizer,
+                        )
+                        when (raw) {
+                            is RawListen.Refused -> {
+                                if (!spokeAny) {
+                                    notifiedFallback = true
+                                    CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
+                                } else {
+                                    leaveOpenSilent = true
+                                    scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                                }
+                                return
+                            }
+                            is RawListen.Cancelled, is RawListen.Held -> {
+                                leaveOpenSilent = true
+                                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                                return
+                            }
+                            is RawListen.Heard -> {
+                                val ans = CoachTurn.parsePrivacyAnswer(raw.text)
+                                if (ans != null) {
+                                    JarvisLog.i(TAG, "heard id=$reminderId kind=privacy value=${ans.name.lowercase()} peak=${raw.peakRms}")
+                                } else {
+                                    JarvisLog.i(TAG, "heard id=$reminderId kind=privacy unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()} peak=${raw.peakRms}")
+                                }
+                                when (ans) {
+                                    CoachTurn.PrivacyAnswer.YES -> {
+                                        privacyOk = true
+                                        break
+                                    }
+                                    CoachTurn.PrivacyAnswer.NO -> {
+                                        privacyDeclined = true
+                                        leaveOpenSilent = true
+                                        speakLine(CoachTurn.PRIVACY_NO_REPLY, "coachpr", liveGate)
+                                        JarvisLog.i(TAG, "applied id=$reminderId action=privacy_declined")
+                                        return
+                                    }
+                                    CoachTurn.PrivacyAnswer.QUIET -> {
+                                        leaveOpenSilent = true
+                                        speakLine(CoachTurn.QUIET_REPLY, "coachq", liveGate)
+                                        JarvisLog.i(TAG, "applied id=$reminderId action=quiet")
+                                        return
+                                    }
+                                    CoachTurn.PrivacyAnswer.COACH_OFF -> {
+                                        coachTurnedOff = true
+                                        leaveOpenSilent = true
+                                        val out = CoachVoiceRunner.applyCoachOff(this, reminderId)
+                                        speakLine(out.reply, "coachoff", { !cancelled && !AndroidPlatform.paymentOn(this) })
+                                        return
+                                    }
+                                    null -> Unit
+                                }
+                            }
+                        }
+                    }
+                } finally {
+                    runCatching { privacyRecognizer?.close() }
+                }
+                if (!privacyOk) {
+                    // Unanswered privacy check: never read it out; keep open and allow at most one later try.
+                    leaveOpenSilent = true
+                    scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                    return
+                }
+            }
+
+            // 2. Main reminder question: 8 s window, one repeat (plus explicit "repeat" up to MAX_REPEATS).
+            var attempt = 1
+            var repeats = 0
+            var mainMatched: CoachTurn.MainAnswer? = null
+            // Pre-build Vosk recognizer before speaking (matching LockedVoiceTrial) so the mic opens immediately after TTS settles.
+            val mainRecognizer = runCatching {
+                Recognizer(model, MicHub.RATE.toFloat(), CoachTurn.MAIN_GRAMMAR_JSON)
+            }.getOrNull()
+            try {
+                while (attempt <= CoachTurn.MAX_ATTEMPTS) {
                     if (!liveGate()) {
                         if (!spokeAny) {
                             notifiedFallback = true
@@ -2118,11 +2277,24 @@ class CoachVoiceService : Service() {
                         }
                         return
                     }
-                    if (attempt == 1) {
+                    if (!sensitive && attempt == 1 && repeats == 0) {
                         Chime.playBlocking(Chime.Kind.TRIAL_OPEN, usage = AudioAttributes.USAGE_MEDIA)
                     }
-                    val q = CoachTurn.privacyQuestion(attempt)
-                    val ok = speakLine(q, "coachp", liveGate)
+                    val q = if (attempt == 1 && repeats == 0) {
+                        if (keyPrefacePending != null) {
+                            val lead = "$keyPrefacePending ${CoachTurn.OFFLINE_PREFACE} "
+                            keyPrefacePending = null
+                            prefaceSpoken = true
+                            "$lead${CoachTurn.reminderQuestion(text, 1, includePreface = false)}"
+                        } else {
+                            val includePref = !prefaceSpoken
+                            prefaceSpoken = true
+                            CoachTurn.reminderQuestion(text, 1, includePreface = includePref)
+                        }
+                    } else {
+                        CoachTurn.reminderQuestion(text, if (repeats > 0) 1 else attempt, includePreface = false)
+                    }
+                    val ok = speakLine(q, "coachq", liveGate)
                     if (!ok) {
                         if (!spokeAny) {
                             notifiedFallback = true
@@ -2134,11 +2306,22 @@ class CoachVoiceService : Service() {
                         return
                     }
                     spokeAny = true
-                    JarvisLog.i(TAG, "spoke id=$reminderId kind=privacy attempt=$attempt")
+                    JarvisLog.i(TAG, "spoke id=$reminderId kind=question attempt=$attempt")
 
-                    val raw = listenWithGrammar(am, model, CoachTurn.PRIVACY_GRAMMAR_JSON, CoachTurn.LISTEN_WINDOW_MS, liveGate) {
-                        CoachTurn.parsePrivacyAnswer(it) != null
+                    if (!heldActiveListener && !ActiveModeService.wakeHeld && !CoachVoiceRunner.isAnotherTalkActive()) {
+                        heldActiveListener = acquireActiveListenerHoldOnMain()
                     }
+                    val raw = listenWithGrammar(
+                        am = am,
+                        model = model,
+                        grammarJson = CoachTurn.MAIN_GRAMMAR_JSON,
+                        windowMs = CoachTurn.LISTEN_WINDOW_MS,
+                        shouldContinue = liveGate,
+                        isMatch = { CoachTurn.parseMainAnswer(it) != null },
+                        reminderId = reminderId,
+                        kind = "main",
+                        preBuiltRecognizer = mainRecognizer,
+                    )
                     when (raw) {
                         is RawListen.Refused -> {
                             if (!spokeAny) {
@@ -2156,134 +2339,40 @@ class CoachVoiceService : Service() {
                             return
                         }
                         is RawListen.Heard -> {
-                            val ans = CoachTurn.parsePrivacyAnswer(raw.text)
+                            val ans = CoachTurn.parseMainAnswer(raw.text)
                             if (ans != null) {
-                                JarvisLog.i(TAG, "heard id=$reminderId kind=privacy value=${ans.name.lowercase()}")
+                                JarvisLog.i(TAG, "heard id=$reminderId kind=main value=${ans.name.lowercase()} peak=${raw.peakRms}")
                             } else {
-                                JarvisLog.i(TAG, "heard id=$reminderId kind=privacy unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()}")
+                                JarvisLog.i(TAG, "heard id=$reminderId kind=main unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()} peak=${raw.peakRms}")
                             }
-                            when (ans) {
-                                CoachTurn.PrivacyAnswer.YES -> {
-                                    privacyOk = true
+                            if (ans == CoachTurn.MainAnswer.REPEAT) {
+                                if (repeats < CoachTurn.MAX_REPEATS) {
+                                    repeats++
+                                    continue
+                                } else {
                                     break
                                 }
-                                CoachTurn.PrivacyAnswer.NO -> {
-                                    privacyDeclined = true
-                                    leaveOpenSilent = true
-                                    speakLine(CoachTurn.PRIVACY_NO_REPLY, "coachpr", liveGate)
-                                    JarvisLog.i(TAG, "applied id=$reminderId action=privacy_declined")
-                                    return
-                                }
-                                CoachTurn.PrivacyAnswer.QUIET -> {
-                                    leaveOpenSilent = true
-                                    speakLine(CoachTurn.QUIET_REPLY, "coachq", liveGate)
-                                    JarvisLog.i(TAG, "applied id=$reminderId action=quiet")
-                                    return
-                                }
-                                CoachTurn.PrivacyAnswer.COACH_OFF -> {
-                                    coachTurnedOff = true
-                                    leaveOpenSilent = true
-                                    val out = CoachVoiceRunner.applyCoachOff(this, reminderId)
-                                    speakLine(out.reply, "coachoff", { !cancelled && !AndroidPlatform.paymentOn(this) })
-                                    return
-                                }
-                                null -> Unit
                             }
-                        }
-                    }
-                }
-                if (!privacyOk) {
-                    // Unanswered privacy check: never read it out; keep open and allow at most one later try.
-                    leaveOpenSilent = true
-                    scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
-                    return
-                }
-            }
-
-            // 2. Main reminder question: 8 s window, one repeat (plus explicit "repeat" up to MAX_REPEATS).
-            var attempt = 1
-            var repeats = 0
-            var mainMatched: CoachTurn.MainAnswer? = null
-            while (attempt <= CoachTurn.MAX_ATTEMPTS) {
-                if (!liveGate()) {
-                    if (!spokeAny) {
-                        notifiedFallback = true
-                        CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "gate closed before speaking", isRetry)
-                    } else {
-                        leaveOpenSilent = true
-                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
-                    }
-                    return
-                }
-                if (!sensitive && attempt == 1 && repeats == 0) {
-                    Chime.playBlocking(Chime.Kind.TRIAL_OPEN, usage = AudioAttributes.USAGE_MEDIA)
-                }
-                val q = CoachTurn.reminderQuestion(text, if (repeats > 0) 1 else attempt)
-                val ok = speakLine(q, "coachq", liveGate)
-                if (!ok) {
-                    if (!spokeAny) {
-                        notifiedFallback = true
-                        CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "speech failed", isRetry)
-                    } else {
-                        leaveOpenSilent = true
-                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
-                    }
-                    return
-                }
-                spokeAny = true
-                JarvisLog.i(TAG, "spoke id=$reminderId kind=question attempt=$attempt")
-
-                val raw = listenWithGrammar(am, model, CoachTurn.MAIN_GRAMMAR_JSON, CoachTurn.LISTEN_WINDOW_MS, liveGate) {
-                    CoachTurn.parseMainAnswer(it) != null
-                }
-                when (raw) {
-                    is RawListen.Refused -> {
-                        if (!spokeAny) {
-                            notifiedFallback = true
-                            CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
-                        } else {
-                            leaveOpenSilent = true
-                            scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
-                        }
-                        return
-                    }
-                    is RawListen.Cancelled, is RawListen.Held -> {
-                        leaveOpenSilent = true
-                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
-                        return
-                    }
-                    is RawListen.Heard -> {
-                        val ans = CoachTurn.parseMainAnswer(raw.text)
-                        if (ans != null) {
-                            JarvisLog.i(TAG, "heard id=$reminderId kind=main value=${ans.name.lowercase()}")
-                        } else {
-                            JarvisLog.i(TAG, "heard id=$reminderId kind=main unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()}")
-                        }
-                        if (ans == CoachTurn.MainAnswer.REPEAT) {
-                            if (repeats < CoachTurn.MAX_REPEATS) {
-                                repeats++
+                            if (ans == CoachTurn.MainAnswer.UNDO) {
+                                val undoOut = CoachVoiceRunner.applyUndo(this)
+                                speakLine(undoOut.reply, "coachu", liveGate)
+                                if (undoOut.applied) {
+                                    leaveOpenSilent = true
+                                    return
+                                }
+                                attempt++
                                 continue
-                            } else {
+                            }
+                            if (ans != null) {
+                                mainMatched = ans
                                 break
                             }
-                        }
-                        if (ans == CoachTurn.MainAnswer.UNDO) {
-                            val undoOut = CoachVoiceRunner.applyUndo(this)
-                            speakLine(undoOut.reply, "coachu", liveGate)
-                            if (undoOut.applied) {
-                                leaveOpenSilent = true
-                                return
-                            }
                             attempt++
-                            continue
                         }
-                        if (ans != null) {
-                            mainMatched = ans
-                            break
-                        }
-                        attempt++
                     }
                 }
+            } finally {
+                runCatching { mainRecognizer?.close() }
             }
 
             val answer = mainMatched
@@ -2352,13 +2441,15 @@ class CoachVoiceService : Service() {
                     windowMs = CoachTurn.UNDO_LISTEN_WINDOW_MS,
                     shouldContinue = liveGate,
                     isMatch = { CoachTurn.parseUndoAnswer(it) != null },
+                    reminderId = reminderId,
+                    kind = "undo",
                 )
                 if (undoRaw is RawListen.Heard) {
                     val undoAns = CoachTurn.parseUndoAnswer(undoRaw.text)
                     if (undoAns != null) {
-                        JarvisLog.i(TAG, "heard id=$reminderId kind=undo value=${undoAns.name.lowercase()}")
+                        JarvisLog.i(TAG, "heard id=$reminderId kind=undo value=${undoAns.name.lowercase()} peak=${undoRaw.peakRms}")
                     } else {
-                        JarvisLog.i(TAG, "heard id=$reminderId kind=undo unmatched=true had_speech=${undoRaw.hadVoice || !undoRaw.text.isNullOrBlank()}")
+                        JarvisLog.i(TAG, "heard id=$reminderId kind=undo unmatched=true had_speech=${undoRaw.hadVoice || !undoRaw.text.isNullOrBlank()} peak=${undoRaw.peakRms}")
                     }
                     when (undoAns) {
                         CoachTurn.UndoAnswer.UNDO -> {
@@ -2422,46 +2513,61 @@ class CoachVoiceService : Service() {
         reminderId: String,
         liveGate: () -> Boolean,
     ): CoachVoiceRunner.ApplyOutcome? {
-        for (attempt in 1..CoachTurn.MAX_ATTEMPTS) {
-            if (!liveGate()) return null
-            val ok = speakLine(CoachTurn.dropQuestion(attempt), "coachd", liveGate)
-            if (!ok) return null
-            JarvisLog.i(TAG, "spoke id=$reminderId kind=drop attempt=$attempt")
+        val dropRecognizer = runCatching {
+            Recognizer(model, MicHub.RATE.toFloat(), CoachTurn.DROP_GRAMMAR_JSON)
+        }.getOrNull()
+        try {
+            for (attempt in 1..CoachTurn.MAX_ATTEMPTS) {
+                if (!liveGate()) return null
+                val ok = speakLine(CoachTurn.dropQuestion(attempt), "coachd", liveGate)
+                if (!ok) return null
+                JarvisLog.i(TAG, "spoke id=$reminderId kind=drop attempt=$attempt")
 
-            val raw = listenWithGrammar(am, model, CoachTurn.DROP_GRAMMAR_JSON, CoachTurn.LISTEN_WINDOW_MS, liveGate) {
-                CoachTurn.parseDropAnswer(it) != null
-            }
-            when (raw) {
-                is RawListen.Refused, is RawListen.Cancelled, is RawListen.Held -> return null
-                is RawListen.Heard -> {
-                    val ans = CoachTurn.parseDropAnswer(raw.text)
-                    if (ans != null) {
-                        JarvisLog.i(TAG, "heard id=$reminderId kind=drop value=${ans.name.lowercase()}")
-                    } else {
-                        JarvisLog.i(TAG, "heard id=$reminderId kind=drop unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()}")
-                    }
-                    when (ans) {
-                        CoachTurn.DropAnswer.JUST_TODAY ->
-                            return CoachVoiceRunner.applyTomorrow(this, reminderId)
-                        CoachTurn.DropAnswer.FOR_GOOD ->
-                            return CoachVoiceRunner.applyDone(this, reminderId, actionName = "drop_for_good")
-                        CoachTurn.DropAnswer.KEEP_OPEN ->
-                            return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
-                        CoachTurn.DropAnswer.UNDO ->
-                            // Cancel dropping the current reminder without reverting an earlier one.
-                            return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
-                        CoachTurn.DropAnswer.QUIET -> {
-                            JarvisLog.i(TAG, "applied id=$reminderId action=quiet")
-                            return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.QUIET_REPLY)
+                val raw = listenWithGrammar(
+                    am = am,
+                    model = model,
+                    grammarJson = CoachTurn.DROP_GRAMMAR_JSON,
+                    windowMs = CoachTurn.LISTEN_WINDOW_MS,
+                    shouldContinue = liveGate,
+                    isMatch = { CoachTurn.parseDropAnswer(it) != null },
+                    reminderId = reminderId,
+                    kind = "drop",
+                    preBuiltRecognizer = dropRecognizer,
+                )
+                when (raw) {
+                    is RawListen.Refused, is RawListen.Cancelled, is RawListen.Held -> return null
+                    is RawListen.Heard -> {
+                        val ans = CoachTurn.parseDropAnswer(raw.text)
+                        if (ans != null) {
+                            JarvisLog.i(TAG, "heard id=$reminderId kind=drop value=${ans.name.lowercase()} peak=${raw.peakRms}")
+                        } else {
+                            JarvisLog.i(TAG, "heard id=$reminderId kind=drop unmatched=true had_speech=${raw.hadVoice || !raw.text.isNullOrBlank()} peak=${raw.peakRms}")
                         }
-                        CoachTurn.DropAnswer.COACH_OFF ->
-                            return CoachVoiceRunner.applyCoachOff(this, reminderId)
-                        null -> Unit
+                        when (ans) {
+                            CoachTurn.DropAnswer.JUST_TODAY ->
+                                return CoachVoiceRunner.applyTomorrow(this, reminderId)
+                            CoachTurn.DropAnswer.FOR_GOOD ->
+                                return CoachVoiceRunner.applyDone(this, reminderId, actionName = "drop_for_good")
+                            CoachTurn.DropAnswer.KEEP_OPEN ->
+                                return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
+                            CoachTurn.DropAnswer.UNDO ->
+                                // Cancel dropping the current reminder without reverting an earlier one.
+                                return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
+                            CoachTurn.DropAnswer.QUIET -> {
+                                JarvisLog.i(TAG, "applied id=$reminderId action=quiet")
+                                return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.QUIET_REPLY)
+                            }
+                            CoachTurn.DropAnswer.COACH_OFF ->
+                                return CoachVoiceRunner.applyCoachOff(this, reminderId)
+                            null -> Unit
+                        }
                     }
                 }
             }
+            return null
+        } finally {
+            runCatching { dropRecognizer?.close() }
         }
-        return null
     }
 
     private fun speakNoticeBlocking(
@@ -2499,10 +2605,22 @@ class CoachVoiceService : Service() {
     }
 
     private sealed interface RawListen {
-        data class Heard(val text: String?, val hadVoice: Boolean = false) : RawListen
+        data class Heard(val text: String?, val hadVoice: Boolean = false, val peakRms: Int = 0) : RawListen
         data class Refused(val reason: String) : RawListen
         data object Held : RawListen
         data object Cancelled : RawListen
+    }
+
+    private fun waitForCallPathIdle(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (CallPath.active && System.currentTimeMillis() < deadline) {
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                return false
+            }
+        }
+        return !CallPath.active
     }
 
     @SuppressLint("MissingPermission")
@@ -2513,18 +2631,41 @@ class CoachVoiceService : Service() {
         windowMs: Long,
         shouldContinue: () -> Boolean,
         isMatch: (String?) -> Boolean,
+        reminderId: String = "?",
+        kind: String = "listen",
+        preBuiltRecognizer: Recognizer? = null,
     ): RawListen {
+        val openStartMs = System.currentTimeMillis()
+        if (MicHub.recording || MicHub.starting) MicHub.waitUntilIdle(1_000L)
+        if (CallPath.active) waitForCallPathIdle(1_000L)
+        val audioMode = am?.mode ?: -1
+        val micMute = am?.isMicrophoneMute == true
+        val micHubBusy = MicHub.recording || MicHub.starting
+        val ownsRecognizer = preBuiltRecognizer == null
         var recognizer: Recognizer? = null
         var rec: AudioRecord? = null
+        var started = false
+        var totalBytes = 0L
+        var maxRms = 0.0
+        var silenced = false
+        var sawAnyText = false
         try {
-            recognizer = Recognizer(model, MicHub.RATE.toFloat(), grammarJson)
+            recognizer = if (preBuiltRecognizer != null) {
+                preBuiltRecognizer.reset()
+                preBuiltRecognizer
+            } else {
+                Recognizer(model, MicHub.RATE.toFloat(), grammarJson)
+            }
             val chunkBytes = 3200 // 100 ms of 16 kHz mono 16-bit PCM
             val minBuf = AudioRecord.getMinBufferSize(
                 MicHub.RATE,
                 AudioFormat.CHANNEL_IN_MONO,
                 AudioFormat.ENCODING_PCM_16BIT,
             )
-            if (minBuf <= 0) return RawListen.Refused("mic buffer unavailable")
+            if (minBuf <= 0) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false reason=min_buf audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
+                return RawListen.Refused("mic buffer unavailable")
+            }
 
             rec = try {
                 AudioRecord.Builder()
@@ -2540,52 +2681,77 @@ class CoachVoiceService : Service() {
                     .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setPrivacySensitive(false) }
                     .build()
             } catch (_: SecurityException) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false reason=permission_refused audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
                 return RawListen.Refused("permission refused")
             } catch (_: Throwable) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false reason=open_failed audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
                 return RawListen.Refused("mic open failed")
             }
 
             if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false reason=not_initialized audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
                 return RawListen.Refused("mic not initialized")
             }
             try {
                 rec.startRecording()
             } catch (_: IllegalStateException) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false reason=start_refused audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
                 return RawListen.Refused("mic start refused")
             }
             if (rec.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                JarvisLog.w(TAG, "listen id=$reminderId kind=$kind started=false rec_state=${rec.recordingState} reason=not_recording audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy")
                 return RawListen.Refused("mic did not start recording")
             }
+            started = true
 
             val buf = ByteArray(chunkBytes)
             val startMs = System.currentTimeMillis()
+            val openMs = startMs - openStartMs
             val deadlineMs = startMs + windowMs
-            var checkedSilence = false
+            var nextSilenceCheckMs = 500L
             var sawBytes = false
-            var maxRms = 0.0
             var heardText: String? = null
+            JarvisLog.i(
+                TAG,
+                "listen id=$reminderId kind=$kind started=true rec_state=${rec.recordingState} audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy mic_mute=$micMute open_ms=$openMs window_ms=$windowMs",
+            )
 
             while (System.currentTimeMillis() < deadlineMs) {
-                if (cancelled || Thread.currentThread().isInterrupted) return RawListen.Cancelled
-                if (!shouldContinue()) return RawListen.Held
+                if (cancelled || Thread.currentThread().isInterrupted) {
+                    JarvisLog.i(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=cancelled")
+                    return RawListen.Cancelled
+                }
+                if (!shouldContinue()) {
+                    JarvisLog.i(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=held")
+                    return RawListen.Held
+                }
 
                 val n = rec.read(buf, 0, buf.size)
-                if (n < 0) return RawListen.Refused("mic read failed ($n)")
+                if (n < 0) {
+                    JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=read_err_$n")
+                    return RawListen.Refused("mic read failed ($n)")
+                }
                 if (n == 0) continue
                 sawBytes = true
+                totalBytes += n
                 val chunkRms = MicHub.rms(if (n == buf.size) buf else buf.copyOf(n))
                 if (chunkRms > maxRms) maxRms = chunkRms
 
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !checkedSilence && System.currentTimeMillis() - startMs >= 500L) {
-                    checkedSilence = true
-                    val silenced = am?.activeRecordingConfigurations?.any {
+                val elapsedMs = System.currentTimeMillis() - startMs
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && elapsedMs >= nextSilenceCheckMs) {
+                    nextSilenceCheckMs = elapsedMs + 1_000L
+                    silenced = am?.activeRecordingConfigurations?.any {
                         it.clientAudioSessionId == rec.audioSessionId && it.isClientSilenced
                     } == true
-                    if (silenced) return RawListen.Refused("mic silenced by Android")
+                    if (silenced) {
+                        JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=true saw_text=$sawAnyText reason=mic_silenced")
+                        return RawListen.Refused("mic silenced by Android")
+                    }
                 }
 
                 if (recognizer.acceptWaveForm(buf, n)) {
                     val txt = JSONObject(recognizer.result).optString("text")
+                    if (txt.isNotBlank()) sawAnyText = true
                     if (isMatch(txt)) {
                         heardText = txt
                         break
@@ -2593,21 +2759,33 @@ class CoachVoiceService : Service() {
                 }
             }
             if (heardText == null && !sawBytes) {
+                JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=true peak=0 bytes=0 silenced=$silenced saw_text=false reason=no_audio")
                 return RawListen.Refused("no audio received")
             }
             if (heardText == null) {
                 heardText = JSONObject(recognizer.finalResult).optString("text")
+                if (!heardText.isNullOrBlank()) sawAnyText = true
             }
+            val hadVoice = maxRms >= VOICE_RMS || sawAnyText
+            val peakInt = maxRms.toInt()
+            JarvisLog.i(
+                TAG,
+                "listen_end id=$reminderId kind=$kind started=true peak=$peakInt bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText had_speech=$hadVoice",
+            )
+            runCatching { rec.stop() }
+            runCatching { rec.release() }
+            rec = null
             if (!cancelled) {
                 Chime.playBlocking(Chime.Kind.TRIAL_CLOSE, usage = AudioAttributes.USAGE_MEDIA)
             }
-            return RawListen.Heard(heardText, hadVoice = maxRms >= VOICE_RMS || !heardText.isNullOrBlank())
+            return RawListen.Heard(heardText, hadVoice = hadVoice, peakRms = peakInt)
         } catch (_: Throwable) {
+            JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=$started peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=exception")
             return RawListen.Refused("mic read error")
         } finally {
             runCatching { rec?.stop() }
             runCatching { rec?.release() }
-            runCatching { recognizer?.close() }
+            if (ownsRecognizer) runCatching { recognizer?.close() }
         }
     }
 
@@ -2827,11 +3005,147 @@ internal object LiveKeyAlerts {
         }
     }
 
-    /** Posts the tap-to-open-API-keys notification and optionally speaks the single line once. */
+    data class KeyFailureEntry(
+        val email: String?,
+        val reason: String,
+        val kind: KeyErrorKind,
+    )
+
+    private fun runOnMainSync(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+            return
+        }
+        val latch = CountDownLatch(1)
+        Handler(Looper.getMainLooper()).post {
+            try {
+                block()
+            } finally {
+                latch.countDown()
+            }
+        }
+        try {
+            latch.await(1_000L, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+        }
+    }
+
+    /** Reads the actual failure kind for resting Gemini keys so rejected keys are never misreported as out of credit. */
+    fun readRestingKind(context: Context): KeyErrorKind {
+        val app = context.applicationContext
+        var result = KeyErrorKind.CREDITS_DEPLETED
+        runOnMainSync {
+            runCatching {
+                val settings = AndroidPlatform.jarvis(app).memory.settings
+                val entries = settings.keyEntries(Provider.GEMINI).filter { it.hasKey }
+                val active = settings.activeKey(Provider.GEMINI)
+                val target = active?.takeIf { it.hasKey } ?: entries.firstOrNull()
+                if (target != null) {
+                    val refused = settings.keyRefused(Provider.GEMINI, target.id)
+                    val health = settings.keyHealth(Provider.GEMINI, target.id)
+                    val hKind = health?.kind
+                    val hNote = health?.note.orEmpty().lowercase()
+                    result = when {
+                        refused || hKind == PingKind.KEY -> KeyErrorKind.KEY
+                        hKind == PingKind.QUOTA && "credit" in hNote -> KeyErrorKind.CREDITS_DEPLETED
+                        hKind == PingKind.QUOTA -> KeyErrorKind.LIMIT
+                        entries.any { settings.keyRefused(Provider.GEMINI, it.id) || settings.keyHealth(Provider.GEMINI, it.id)?.kind == PingKind.KEY } -> KeyErrorKind.KEY
+                        else -> KeyErrorKind.CREDITS_DEPLETED
+                    }
+                }
+            }
+        }
+        return result
+    }
+
+    private fun readGeminiKeyFailures(app: Context, fallbackKind: KeyErrorKind): List<KeyFailureEntry> {
+        val out = mutableListOf<KeyFailureEntry>()
+        runOnMainSync {
+            runCatching {
+                val settings = AndroidPlatform.jarvis(app).memory.settings
+                val entries = settings.keyEntries(Provider.GEMINI).filter { it.hasKey }
+                val now = System.currentTimeMillis()
+                for (entry in entries) {
+                    val id = entry.id
+                    val rawEmail = entry.page.email
+                    val email = rawEmail?.trim()?.lowercase()?.takeIf { GeminiLinks.isEmail(it) }
+                    val health = settings.keyHealth(Provider.GEMINI, id)
+                    val hOk = health?.ok == true
+                    val hKind = health?.kind
+                    val hNote = health?.note.orEmpty()
+                    val hLower = hNote.lowercase()
+                    val refused = settings.keyRefused(Provider.GEMINI, id)
+                    val restUntil = settings.keyRestUntil(Provider.GEMINI, id, now)
+                    val isFailed = refused || (health != null && !hOk) || restUntil > 0L
+                    if (!isFailed) continue
+                    val entryKind: KeyErrorKind
+                    val reason: String
+                    when {
+                        refused || hKind == PingKind.KEY -> {
+                            entryKind = KeyErrorKind.KEY
+                            reason = "key was not accepted"
+                        }
+                        hKind == PingKind.QUOTA && "credit" in hLower -> {
+                            entryKind = KeyErrorKind.CREDITS_DEPLETED
+                            reason = "out of credit"
+                        }
+                        hKind == PingKind.QUOTA -> {
+                            entryKind = KeyErrorKind.LIMIT
+                            reason = "free limit reached"
+                        }
+                        else -> {
+                            entryKind = fallbackKind
+                            val cleaned = KeyError.stripTech(hNote)
+                            reason = when {
+                                cleaned.isNotBlank() && "prepayment" !in cleaned.lowercase() -> cleaned
+                                fallbackKind == KeyErrorKind.KEY -> "key was not accepted"
+                                fallbackKind == KeyErrorKind.CREDITS_DEPLETED -> "out of credit"
+                                fallbackKind == KeyErrorKind.LIMIT -> "free limit reached"
+                                else -> "key failed"
+                            }
+                        }
+                    }
+                    out += KeyFailureEntry(email = email, reason = reason, kind = entryKind)
+                }
+            }
+        }
+        return out
+    }
+
+    /** Posts the tap-to-open-API-keys notification (email unlocked only, never lock screen) and optionally speaks once (no email). */
     fun notifyExhausted(context: Context, kind: KeyErrorKind, speakNow: Boolean) {
         val app = context.applicationContext
         if (AndroidPlatform.paymentOn(app)) return
         CoachVoiceRunner.ensureChannels(app)
+        val failures = readGeminiKeyFailures(app, kind)
+        val effectiveKind = when {
+            kind == KeyErrorKind.KEY || kind == KeyErrorKind.CREDITS_DEPLETED || kind == KeyErrorKind.LIMIT -> kind
+            failures.isNotEmpty() -> failures.first().kind
+            else -> kind
+        }
+        val title = when (effectiveKind) {
+            KeyErrorKind.KEY -> "Gemini key was not accepted"
+            KeyErrorKind.CREDITS_DEPLETED -> "Gemini key is out of credit"
+            KeyErrorKind.LIMIT -> "Gemini free limit was reached"
+            else -> "Talking allowance ran out"
+        }
+        // Account emails appear only in the unlocked shade (VISIBILITY_PRIVATE), never on the lock screen or in speech/logs.
+        val compactText = if (failures.isNotEmpty()) {
+            failures.joinToString("; ") { "${it.email ?: "Email not set"}: ${it.reason}" } + ". Tap to open API keys."
+        } else {
+            val why = when (effectiveKind) {
+                KeyErrorKind.KEY -> "Your Gemini key was not accepted."
+                KeyErrorKind.CREDITS_DEPLETED -> "Your Gemini key is out of credit."
+                KeyErrorKind.LIMIT -> "Your Gemini free limit was reached."
+                else -> "Unlock later and add another Gemini key to keep talking."
+            }
+            "$why Tap to open API keys."
+        }
+        val bigText = if (failures.isNotEmpty()) {
+            failures.joinToString("\n") { "${it.email ?: "Email not set"}: ${it.reason}" } + "\nTap to open API keys."
+        } else {
+            compactText
+        }
         val openKeys = PendingIntent.getActivity(
             app,
             NOTIF_ID,
@@ -2840,15 +3154,23 @@ internal object LiveKeyAlerts {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = "Unlock later and add another Gemini key to keep talking."
-        val n = NotificationCompat.Builder(app, CoachVoiceRunner.ALERT_CHANNEL)
+        val publicVersion = NotificationCompat.Builder(app, CoachVoiceRunner.ALERT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("Talking allowance ran out")
-            .setContentText(text)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setContentTitle(title)
+            .setContentText("Unlock to see details and open API keys.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_STATUS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setAutoCancel(true)
+            .build()
+        val n = NotificationCompat.Builder(app, CoachVoiceRunner.ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(title)
+            .setContentText(compactText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bigText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setContentIntent(openKeys)
             .setAutoCancel(true)
             .build()
@@ -2857,16 +3179,17 @@ internal object LiveKeyAlerts {
         } catch (e: SecurityException) {
             JarvisLog.w(TAG, "cannot post allowance notification", e)
         }
-        JarvisLog.w(TAG, "all Gemini keys exhausted kind=${kind.name.lowercase()} notified=true")
+        JarvisLog.w(TAG, "all Gemini keys exhausted kind=${effectiveKind.name.lowercase()} count=${failures.size} notified=true")
         if (speakNow && claimSpeak(app)) {
             val decision = VoicePolicy.decide(
                 VoiceRequest(kind = VoiceKind.AGENT_REPLY, needActive = false),
                 VoiceSnapshot.of(app, needActive = false),
             )
             if (decision.allowed) {
+                val spoken = CoachTurn.liveOffKeyLine(effectiveKind) ?: CoachTurn.ALLOWANCE_OUT_SPEECH
                 SystemVoice.speak(
                     context = app,
-                    text = CoachTurn.ALLOWANCE_OUT_SPEECH,
+                    text = spoken,
                     utteranceId = SystemVoice.nextId("allowance"),
                     usage = AudioAttributes.USAGE_MEDIA,
                 )
