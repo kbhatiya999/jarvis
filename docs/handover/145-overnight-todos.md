@@ -1332,3 +1332,7 @@ the next hand-off. `FreeWords.Want.MoveReminder` now reads move / change / shift
 `JarvisViewModel.buildPlainAction` matches X against pending reminders and ones that rang in the last 7 days with no answer, and offers one **Move: <name>, <new time>** button; nothing moves without the tap
 (`timedReminders.moveById`). A time alone keeps the reminder's day (the next day if that has passed), a day alone keeps its time. Words that are no time, or
 match no typed reminder, go to the model as before. Saved plans and memory items are not moved this way.
+
+### 145/40.136 V1: one list of what this phone can do, and "Listening" only when it can hear (ADR-046)
+
+> IN PROGRESS
