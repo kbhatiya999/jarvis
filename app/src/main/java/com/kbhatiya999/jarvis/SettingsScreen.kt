@@ -141,7 +141,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
             )
             PrefRow(
                 "My memory and password",
-                memorySummary(choices),
+                "${memorySummary(choices)} · data and privacy",
                 onClick = { vm.open("memory", "settings") },
             ) { MemoryChip(choices) }
             PrefRow(
@@ -151,7 +151,7 @@ fun SettingsScreen(vm: JarvisViewModel) {
             )
             PrefRow(
                 "Help",
-                "Everyday guide, data, and tools for fixing",
+                "Everyday guide and tools for fixing",
                 onClick = { vm.open("help", "settings") },
                 last = true,
             )

@@ -172,7 +172,6 @@ internal fun TechnicalSettingsRows(vm: JarvisViewModel, origin: String) {
     Group("Search & repair") {
         if (inHelp) {
             PrefRow("Something is not working", "Search settings and fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", origin) })
-            PrefRow("Your data & privacy", "Recordings, clear chats, voice notice, and phone copy", onClick = { vm.open("privacy", origin) })
         }
         PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", origin) }) { PermissionsChip() }
         PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", origin) })

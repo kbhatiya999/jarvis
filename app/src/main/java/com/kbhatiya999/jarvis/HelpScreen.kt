@@ -68,7 +68,7 @@ fun HelpScreen(vm: JarvisViewModel) {
             Group {
                 PrefRow(
                     "For whoever is fixing this",
-                    if (showTech) "Tap to hide" else "Search, repair, data, keys, models, logs, tools",
+                    if (showTech) "Tap to hide" else "Search, repair, keys, models, logs, tools",
                     onClick = { showTech = !showTech },
                     last = true,
                 )
