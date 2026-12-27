@@ -112,8 +112,15 @@ internal class PhoneEdits(
             capture()
             return EditWrites.Applied("Did you mean to set a reminder for that? I did not arm an alarm yet.", ok = false)
         }
-        val text = DateWords.stripReminderWords(rawText)
         val at = timeOf(PhoneTools.arg(call, "at"))
+        val nowMs = now()
+        val text = DateWords.stripReminderWords(
+            rawText,
+            today = RoutineSchedule.Day.parse(clock.localDate(nowMs)),
+            target = DateWords.saidAt(clock, at),
+            targetAtMs = at,
+            nowMs = nowMs,
+        )
         val about = byId[PhoneTools.arg(call, "about")]?.takeIf { it.kind != "said" }
         val cutoffMs = about?.dueMs ?: at
         val isHard = PhoneTools.arg(call, "due_kind").equals("hard", ignoreCase = true) ||

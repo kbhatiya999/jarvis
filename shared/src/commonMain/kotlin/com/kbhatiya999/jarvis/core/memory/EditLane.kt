@@ -446,8 +446,15 @@ class EditWrites(
         require(rawText.isNotEmpty()) { "what should I remind you about" }
         // 14/5.1 a reminder always says what it is for: "remind me in 5 minutes" alone is asked about, and nothing is planned.
         if (ReminderFollowUp.subjectless(rawText)) return Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
-        val text = DateWords.stripReminderWords(rawText)
         val at = timeOf(PhoneTools.arg(call, "at"))
+        val nowMs = now()
+        val text = DateWords.stripReminderWords(
+            rawText,
+            today = RoutineSchedule.Day.parse(clock.localDate(nowMs)),
+            target = DateWords.saidAt(clock, at),
+            targetAtMs = at,
+            nowMs = nowMs,
+        )
         val about = byId[PhoneTools.arg(call, "about")]
         var queued = false
         val want: String

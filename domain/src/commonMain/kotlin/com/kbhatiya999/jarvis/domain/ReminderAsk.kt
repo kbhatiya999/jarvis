@@ -36,9 +36,8 @@ object ReminderAsk {
         RegexOption.IGNORE_CASE,
     )
 
-    private val LEADING_TIME_PIECE_RE = Regex(
-        """^(?:""" +
-            """(?:in|after)\s+(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|week|month)s?|""" +
+    private val TIME_PIECE_CORE =
+        """(?:in|after)\s+(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|week|month)s?|""" +
             """(?:(?:on|by|for|this|next)\s+)?(?:day\s+after\s+tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj)|""" +
             """next\s+(?:week|month)|""" +
             """(?:(?:on|by|for|this|next)\s+)?(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
@@ -49,17 +48,18 @@ object ReminderAsk {
             """(?:(?:at|by)\s+)?\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|""" +
             """(?:(?:at|by)\s+)?\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)|""" +
             """at\s+\d{1,2}|""" +
-            """(?:(?:this|in\s+the|at)\s+)?(?:noon|morning|afternoon|evening)""" +
-            """)(?=\s)""",
-        RegexOption.IGNORE_CASE,
-    )
+            """(?:(?:this|in\s+the|at)\s+)?(?:noon|morning|afternoon|evening|night)"""
+
+    private val LEADING_TIME_PIECE_RE = Regex("""^(?:$TIME_PIECE_CORE)(?=\s)""", RegexOption.IGNORE_CASE)
+    private val STARTS_WITH_TIME_WORD_RE = Regex("""^(?:$TIME_PIECE_CORE)(?=\s|$|[.,;:!?])""", RegexOption.IGNORE_CASE)
     private val LEADING_TO_RE = Regex("""^\s+to\s+""", RegexOption.IGNORE_CASE)
 
     /**
      * 145/40.125 Strips one or more leading time phrases followed by `"to "` (e.g.
      * `"in 1 minute to feed the fish"` -> `"feed the fish"`, `"tomorrow at 9 to call"` -> `"call"`).
-     * Leaves phrases without `"to "` untouched (e.g. `"in 2 weeks of leave forms"`).
-     * If unsure or nothing usable remains, returns the trimmed words unchanged.
+     * Leaves phrases without `"to "` untouched (e.g. `"in 2 weeks of leave forms"`), and leaves ranges
+     * where `"to "` is followed by another time word untouched (e.g. `"Monday to Friday timesheet"`,
+     * `"morning to evening fast"`). If unsure or nothing usable remains, returns the trimmed words unchanged.
      */
     fun stripLeadingTimeTo(words: String): String {
         val clean = words.trim()
@@ -72,7 +72,9 @@ object ReminderAsk {
             val toMatch = LEADING_TO_RE.find(rest)
             if (toMatch != null) {
                 val afterTo = rest.substring(toMatch.range.last + 1).trim()
-                return if (afterTo.length >= 2) afterTo else clean
+                if (afterTo.length < 2) return clean
+                if (STARTS_WITH_TIME_WORD_RE.containsMatchIn(afterTo)) return clean
+                return afterTo
             }
             rest = rest.trimStart()
             count++
@@ -94,13 +96,19 @@ object ReminderAsk {
     /**
      * W72 + 145/40.125: Compact display name for single-line headings/confirmations.
      * Strips a leading `"remind me (to|about|for|that) "` and any leading time phrase followed by `"to "`.
+     * Capitalises the first letter only when a leading time phrase was stripped (keeping existing W72 casing intact).
      * Falls back to the short title if stripping would leave blank text.
      */
     fun displayName(words: String, maxChars: Int = 80): String {
         val short = KeptPlan.shortTitle(words, maxChars)
         val stripped = short.replace(LEADING_REMIND_RE, "").trim()
         val base = if (stripped.isNotEmpty()) stripped else short
-        return stripLeadingTimeTo(base)
+        val withoutLeadingTime = stripLeadingTimeTo(base)
+        return if (withoutLeadingTime != base) {
+            withoutLeadingTime.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        } else {
+            withoutLeadingTime
+        }
     }
 
     /** W72 agreed: Exact confirmation shown only once the phone accepted the alarm. */

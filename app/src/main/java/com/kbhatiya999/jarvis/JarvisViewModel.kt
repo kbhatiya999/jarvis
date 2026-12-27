@@ -530,8 +530,19 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         // W2/W6: handle "remind me" here so EVERY input (RedrawDay, CoachPane, CoachBox) works with no key, network, or model.
         val want = com.kbhatiya999.jarvis.domain.FreeWords.of(t)
         if (want is com.kbhatiya999.jarvis.domain.FreeWords.Want.Remind) {
-            val title = com.kbhatiya999.jarvis.core.memory.DateWords.stripReminderWords(want.body)
-            return when (val parsed = parseReminderAt(want.body, System.currentTimeMillis())) {
+            val nowMs = System.currentTimeMillis()
+            val parsed = parseReminderAt(want.body, nowMs)
+            val title = when (parsed) {
+                is RemindParse.At -> com.kbhatiya999.jarvis.core.memory.DateWords.stripReminderWords(
+                    want.body,
+                    today = com.kbhatiya999.jarvis.core.memory.RoutineSchedule.Day.parse(PhoneClock.localDate(nowMs)),
+                    target = com.kbhatiya999.jarvis.core.memory.DateWords.saidAt(PhoneClock, parsed.ms),
+                    targetAtMs = parsed.ms,
+                    nowMs = nowMs,
+                )
+                else -> com.kbhatiya999.jarvis.core.memory.DateWords.stripReminderWords(want.body)
+            }
+            return when (parsed) {
                 is RemindParse.At -> {
                     when (val res = jarvis.agent.timedReminders.addAt(title, parsed.ms)) {
                         is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
