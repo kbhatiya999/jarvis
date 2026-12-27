@@ -1368,6 +1368,7 @@ object GeminiTalkController {
             val closed = entry.archived || entry.status?.trim()?.lowercase() in setOf("done", "dropped", "declined", "lapsed")
             if (closed) {
                 GeminiCoachAlarms.cancel(app, item.id)
+                BillFollowUps.cancelCoach(app, item.id)
                 GeminiTalkStore.updateCoachItem(app, item.id) {
                     it.copy(
                         answer = "closed",
@@ -1375,6 +1376,8 @@ object GeminiTalkController {
                         pendingRepeatAtMs = null,
                         repeatCount = KeptPlan.MAX_KEEP_REPEATS,
                         answeredAtMs = now,
+                        billFollowUpAtMs = null,
+                        billLastRangAtMs = null,
                     )
                 }
                 continue
@@ -1392,6 +1395,7 @@ object GeminiTalkController {
                 if (hadScheduledReminder) {
                     // Cancel old alarm and ask before arming at the new date so no unstated time ever rings.
                     GeminiCoachAlarms.cancel(app, item.id)
+                    BillFollowUps.cancelCoach(app, item.id)
                     val proposed = if (newDue > now) {
                         GeminiTalk.singleReminderTimeMs(newDue, now, adjustOutOfQuiet = adjustQuiet)
                             ?: adjustQuiet(newDue).takeIf { it > now }
@@ -1412,12 +1416,19 @@ object GeminiTalkController {
                             repeatBaseMs = null,
                             pendingRepeatAtMs = null,
                             armError = null,
+                            billFollowUpAtMs = null,
+                            billLastRangAtMs = null,
                         )
                     }
                 } else {
                     // "No reminder", already reminded, or awaiting confirm: only update the date, never arm or re-ring.
+                    BillFollowUps.cancelCoach(app, item.id)
                     GeminiTalkStore.updateCoachItem(app, item.id) { c ->
-                        c.copy(dueMs = newDue)
+                        c.copy(
+                            dueMs = newDue,
+                            billFollowUpAtMs = null,
+                            billLastRangAtMs = null,
+                        )
                     }
                 }
             }
@@ -2172,10 +2183,15 @@ object GeminiTalkController {
                 remindersUndone = false,
                 armError = null,
                 answeredAtMs = null,
+                billFollowUpAtMs = null,
+                billLastRangAtMs = null,
             )
         } ?: return
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiCoachAlarms.arm(app, updated)
+        if (updated.billFollowUp) {
+            BillFollowUps.syncCoachItem(app, updated)
+        }
     }
 
     /** Fix #3: person tapped "No thanks" on "Remind me?". */
@@ -2206,6 +2222,7 @@ object GeminiTalkController {
             nowMs = now,
         )
         GeminiCoachAlarms.cancel(app, itemId)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         if (hadScheduled) {
             val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
@@ -2232,6 +2249,8 @@ object GeminiTalkController {
                     pendingRepeatAtMs = null,
                     armError = null,
                     answeredAtMs = null,
+                    billFollowUpAtMs = null,
+                    billLastRangAtMs = null,
                 )
             }
         } else {
@@ -2240,6 +2259,8 @@ object GeminiTalkController {
                     dueMs = dueMs,
                     postAskAtMs = null,
                     remindersAnnounced = false,
+                    billFollowUpAtMs = null,
+                    billLastRangAtMs = null,
                 )
             }
         }

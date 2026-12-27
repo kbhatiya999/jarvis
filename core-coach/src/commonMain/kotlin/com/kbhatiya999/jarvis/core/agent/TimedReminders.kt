@@ -23,6 +23,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     /**
      * [moveId] and [aboutId] (12/4.1) tie a reminder to the memory step the edit lane planned for it, so the wake planner leaves that step to this exact timer.
      * [billFollowUp]..[billLastRangAt] (145/40.130) track the optional one-time next-morning silent bill note.
+     * [trackUnanswered] (145/40.130) marks linked (`aboutId != null`) reminders that fired/missed after this change so old pre-update entries do not flood home.
      */
     data class Reminder(
         val id: String,
@@ -36,6 +37,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val billFollowUpSent: Boolean = false,
         val billFollowUpAt: Long? = null,
         val billLastRangAt: Long? = null,
+        val trackUnanswered: Boolean = false,
     )
 
     val items = Watchable(load())
@@ -82,15 +84,20 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     fun armForStep(text: String, atMs: Long, moveId: String?, aboutId: String): Reminder? {
         if (atMs <= agent.now || text.isBlank()) return null
         val t = text.trim()
-        val replaced = pending().filter { it.aboutId == aboutId || (it.aboutId == null && sameReminder(it, t, atMs)) }
+        val dismissOldForAbout = aboutId !in SHARED_SNOOZE_IDS
+        val shouldReplace: (Reminder) -> Boolean = { it ->
+            (it.status == Status.PENDING && (it.aboutId == aboutId || (it.aboutId == null && sameReminder(it, t, atMs)))) ||
+                (dismissOldForAbout && (it.status == Status.SAID || it.status == Status.MISSED) && it.aboutId == aboutId)
+        }
+        val replaced = items.value.filter(shouldReplace)
         replaced.forEach { agent.cancel(timerId(it.id)) }
         val carryBill = replaced.any { it.billFollowUp }
         val carryBillSent = replaced.any { it.billFollowUpSent }
         val carryBillAt = if (carryBill && !carryBillSent) nextMorningAfter?.invoke(atMs) else null
-        val cancelledList = replaced.map { it.copy(status = Status.CANCELLED) }
+        val cancelledList = replaced.map { it.copy(status = Status.CANCELLED, heldUntil = null) }
         val kept = items.value.map {
-            if (it.status == Status.PENDING && (it.aboutId == aboutId || (it.aboutId == null && sameReminder(it, t, atMs)))) {
-                it.copy(status = Status.CANCELLED)
+            if (shouldReplace(it)) {
+                it.copy(status = Status.CANCELLED, heldUntil = null)
             } else it
         }
         if (kept.count { it.status == Status.PENDING } >= MAX_PENDING) {
@@ -117,24 +124,30 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return r
     }
 
-    /** The step about [aboutId] ended (done, cancelled): its exact timer ends too. */
+    /** The step about [aboutId] ended (done, cancelled): its pending, said, and missed timers end too. */
     fun cancelForAbout(aboutId: String) {
-        val mine = pending().filter { it.aboutId == aboutId }
+        val mine = items.value.filter {
+            it.aboutId == aboutId && (it.status == Status.PENDING || it.status == Status.SAID || it.status == Status.MISSED)
+        }
         if (mine.isEmpty()) return
+        val mineIds = mine.map { it.id }.toSet()
         mine.forEach { agent.cancel(timerId(it.id)) }
-        val cancelledBills = mine.filter { it.billFollowUp }.map { it.copy(status = Status.CANCELLED) }
-        save(items.value.map { if (it.aboutId == aboutId && it.status == Status.PENDING) it.copy(status = Status.CANCELLED) else it })
+        val cancelledBills = mine.filter { it.billFollowUp }.map { it.copy(status = Status.CANCELLED, heldUntil = null) }
+        save(items.value.map { if (it.id in mineIds) it.copy(status = Status.CANCELLED, heldUntil = null) else it })
         cancelledBills.forEach { onBillFollowUpChanged?.invoke(it) }
     }
 
-    /** Quick Win Patch: Cancels stale pending OS alarms for [aboutId] scheduled before a shifted future [minAtMs]. */
+    /** Quick Win Patch: Cancels stale pending, said, and missed timers for [aboutId] scheduled before a shifted future [minAtMs]. */
     fun cancelBefore(aboutId: String, minAtMs: Long): Int {
-        val stale = pending().filter { it.aboutId == aboutId && it.at < minAtMs }
+        val stale = items.value.filter {
+            it.aboutId == aboutId && it.at < minAtMs &&
+                (it.status == Status.PENDING || it.status == Status.SAID || it.status == Status.MISSED)
+        }
         if (stale.isEmpty()) return 0
         val staleIds = stale.map { it.id }.toSet()
         stale.forEach { agent.cancel(timerId(it.id)) }
-        val cancelledBills = stale.filter { it.billFollowUp }.map { it.copy(status = Status.CANCELLED) }
-        save(items.value.map { if (it.id in staleIds) it.copy(status = Status.CANCELLED) else it })
+        val cancelledBills = stale.filter { it.billFollowUp }.map { it.copy(status = Status.CANCELLED, heldUntil = null) }
+        save(items.value.map { if (it.id in staleIds) it.copy(status = Status.CANCELLED, heldUntil = null) else it })
         cancelledBills.forEach { onBillFollowUpChanged?.invoke(it) }
         com.kbhatiya999.jarvis.core.JarvisLog.i("Reminder", "cancelled ${stale.size} stale alarm(s) for $aboutId before ${agent.clock.describe(minAtMs)}")
         return stale.size
@@ -382,7 +395,8 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         r.aboutId == null && isUnanswered(r)
 
     private fun isUnanswered(r: Reminder): Boolean =
-        r.status == Status.SAID || r.status == Status.MISSED
+        (r.status == Status.SAID || r.status == Status.MISSED) &&
+            (r.aboutId == null || r.trackUnanswered)
 
     /** Moves the reminder matching [what] to [whenLocal]. */
     fun move(what: String, whenLocal: String): Result {
@@ -448,6 +462,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val saidReminder = r.copy(
             status = Status.SAID,
             heldUntil = null,
+            trackUnanswered = if (r.aboutId != null) true else r.trackUnanswered,
             billLastRangAt = rangAt,
             billFollowUpAt = if (r.billFollowUp && !r.billFollowUpSent) {
                 nextMorningAfter?.invoke(rangAt) ?: r.billFollowUpAt
@@ -525,6 +540,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val updated = current.copy(
             status = Status.SAID,
             heldUntil = null,
+            trackUnanswered = if (current.aboutId != null) true else current.trackUnanswered,
             billLastRangAt = current.billLastRangAt ?: rangAt,
             billFollowUpAt = if (current.billFollowUp && !current.billFollowUpSent) {
                 nextMorningAfter?.invoke(current.billLastRangAt ?: rangAt) ?: current.billFollowUpAt
@@ -540,13 +556,14 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     override fun missed(id: String, at: Long): Boolean {
         val rid = id.removePrefix(PREFIX)
         val gone = items.value.firstOrNull { it.id == rid && it.status == Status.PENDING }
+        val missedAt = agent.now
         val missedItem = gone?.let { r ->
-            val anchor = r.billLastRangAt ?: r.at
             r.copy(
                 status = Status.MISSED,
-                billLastRangAt = anchor,
+                trackUnanswered = if (r.aboutId != null) true else r.trackUnanswered,
+                billLastRangAt = missedAt,
                 billFollowUpAt = if (r.billFollowUp && !r.billFollowUpSent) {
-                    nextMorningAfter?.invoke(anchor) ?: r.billFollowUpAt
+                    nextMorningAfter?.invoke(missedAt) ?: r.billFollowUpAt
                 } else {
                     r.billFollowUpAt
                 },
@@ -597,6 +614,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
             if (it.billFollowUpSent) fields["billSent"] = JsonPrimitive(true)
             it.billFollowUpAt?.let { b -> fields["billAt"] = JsonPrimitive(b) }
             it.billLastRangAt?.let { l -> fields["billRang"] = JsonPrimitive(l) }
+            if (it.trackUnanswered) fields["track"] = JsonPrimitive(true)
             JsonObject(fields)
         }).toString())
     }
@@ -613,6 +631,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
                 billFollowUpSent = o["billSent"]?.jsonPrimitive?.content == "true",
                 billFollowUpAt = o["billAt"]?.jsonPrimitive?.long,
                 billLastRangAt = o["billRang"]?.jsonPrimitive?.long,
+                trackUnanswered = o["track"]?.jsonPrimitive?.content == "true",
             )
         }
     } catch (e: Exception) {
@@ -628,6 +647,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         const val MAX_TEXT = 300
         private const val KEEP_DONE = 20
         const val SEVEN_DAYS_MS = 7L * 24L * 60L * 60L * 1000L
+
+        /** Shared placeholder aboutIds reused across multiple unrelated snoozes/nudges. */
+        val SHARED_SNOOZE_IDS = setOf("card-snooze", "stage-snooze", "notice-snooze", "waiting-nudge")
 
         fun timerId(id: String) = PREFIX + id
     }
