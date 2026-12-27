@@ -1354,3 +1354,9 @@ Review fixes (`145/40.136`, same step):
 - Added `listenerStarting` (`WakeListener.isLoading` + `MicHub.starting`) and `listenerHeld` (`heldForSpeech || heldForLaunch`) so loading Vosk or intentional pauses (speaking, locked trial, Gemini hand-off) never show or speak `"microphone isn't recording"`.
 
 After the proxy judged it: the idle header says "Not listening for your name" instead of "Ready", and the Active mode text says you start the talk.
+
+### 145/40.137 The coach speaks first and takes an answer, slice 1
+
+> IN PROGRESS
+
+On a locked phone, a due reminder is spoken and the answer acted on: done, later, not today, drop it, undo, coach off.
