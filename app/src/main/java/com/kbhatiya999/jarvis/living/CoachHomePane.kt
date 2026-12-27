@@ -670,7 +670,7 @@ fun CoachHomePane(
         LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
             // T78a a short written hello, different by day; never spoken
             Text(remember { hello() }, style = LivingType.title, color = look.text)
-            if (showToday) TodayLines(host, Modifier.padding(top = 4.dp))
+            if (showToday) TodayLines(vm, host, Modifier.padding(top = 4.dp))
         }
 
         // Subtitles from ConversationFeed: last 3 lines, newest brightest.

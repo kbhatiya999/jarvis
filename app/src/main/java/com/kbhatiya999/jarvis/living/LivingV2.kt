@@ -20,6 +20,7 @@ enum class Pillar(val label: String, val plain: String) {
 data class EngageRow(
     val id: String, val title: String, val context: String?, val projectId: String?, val project: String?,
     val minutes: Int? = null, val energy: String? = null, val priority: Int = 0, val dueMs: Long? = null,
+    val dueKind: String? = null, val isBill: Boolean = false, val kinds: Set<String> = emptySet(),
 )
 
 data class WaitingItem(val id: String, val title: String, val who: String?, val sinceMs: Long?)
@@ -169,7 +170,11 @@ class V2Phone(private val jarvis: Jarvis) : V2Reads, V2Actions {
                 val e = byId[r.id]
                 if (e != null && hiddenByTickler(e)) return@mapNotNull null
                 val home = e?.homeId?.let(byId::get)?.takeIf { "Project" in it.kinds }
-                EngageRow(r.id, r.title, e?.fit ?: section, home?.id, home?.title, e?.minutes, e?.energy, e?.criticality ?: 0, e?.dueMs)
+                EngageRow(
+                    r.id, r.title, e?.fit ?: section, home?.id, home?.title,
+                    e?.minutes, e?.energy, e?.criticality ?: 0, e?.dueMs,
+                    dueKind = e?.dueKind, isBill = e?.isBill == true, kinds = e?.kinds?.toSet().orEmpty(),
+                )
             }
     }
 

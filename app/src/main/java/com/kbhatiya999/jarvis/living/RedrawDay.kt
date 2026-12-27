@@ -26,6 +26,7 @@ import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.core.Message
 import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.BillFollowUp
@@ -155,19 +156,68 @@ private fun screenOf(vm: JarvisViewModel, host: LivingHost, fix: String?, questi
     val now = System.currentTimeMillis()
     val today = redrawToday()
     val day = host.reads.calendarDay(today)
+    val catById = vm.jarvis.memory.livingCatalogue().associateBy { it.id }
     val best = vm.jarvis.app.today.nowState().let { listOfNotNull(it.primary) + it.alternates }.map { it.id }
-    val todos = LivingV2.reads.engageRows().sortedBy { best.indexOf(it.id).let { i -> if (i < 0) best.size else i } }.map {
-        val due = it.dueMs
-        NextStep.Todo(it.id, it.title, overdue = due != null && due < now && clock.localDate(due) != today, dueToday = due != null && clock.localDate(due) == today, movable = due == null)
+    val engageTodos = LivingV2.reads.engageRows()
+        .sortedBy { best.indexOf(it.id).let { i -> if (i < 0) best.size else i } }
+        .mapNotNull {
+            val dec = ItemMomentGate.check(
+                title = it.title,
+                dueMs = it.dueMs,
+                clock = clock,
+                nowMs = now,
+                isFirm = it.dueKind?.trim()?.lowercase() == "hard",
+                isBill = it.isBill,
+                isAppointment = "Appointment" in it.kinds,
+            )
+            if (!dec.showOnCard) return@mapNotNull null
+            NextStep.Todo(it.id, it.title, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = it.dueMs == null)
+        }
+    val seenIds = engageTodos.mapTo(HashSet()) { it.id }
+    // Ensure overdue firm bills/deadlines (even Projects) and unanswered owed/medicine reminders keep "Nothing needs you now" honest.
+    val missedFirm = day.missedHardDeadlines.mapNotNull { d ->
+        if (d.id in seenIds) return@mapNotNull null
+        val ce = catById[d.id]
+        val dec = ItemMomentGate.check(
+            title = d.title,
+            dueMs = d.dueMs,
+            clock = clock,
+            nowMs = now,
+            isFirm = d.hard,
+            isBill = ce?.isBill == true,
+            isAppointment = ce?.let { "Appointment" in it.kinds } == true,
+        )
+        if (!dec.showOnCard) return@mapNotNull null
+        seenIds += d.id
+        NextStep.Todo(d.id, d.title, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = false)
     }
-    val minute = nowMinute()
+    val unansweredOwed = vm.jarvis.agent.timedReminders.unanswered(now).recent.mapNotNull { r ->
+        val key = r.aboutId ?: "local-rem:${r.id}"
+        if (key in seenIds) return@mapNotNull null
+        val dec = ItemMomentGate.checkReminder(r, catById, clock, now)
+        if (!dec.showOnCard) return@mapNotNull null
+        seenIds += key
+        NextStep.Todo(key, r.text, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = false)
+    }
+    val todos = missedFirm + engageTodos + unansweredOwed
     val timed = day.appointments
-        .filter { it.startMin >= minute || it.id.startsWith("local-rem:") }
+        .filter {
+            val isLocalRem = it.id.startsWith("local-rem:")
+            (it.occurrenceStartMs >= now || isLocalRem) &&
+                ItemMomentGate.check(
+                    title = it.title,
+                    dueMs = it.occurrenceStartMs,
+                    clock = clock,
+                    nowMs = now,
+                    isBill = it.isBill,
+                    isFuturePendingAlarm = it.occurrenceStartMs > now,
+                    isAppointment = !isLocalRem,
+                ).showOnCard
+        }
         .sortedBy { it.startMin }
         .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
     val soonFmt = SimpleDateFormat("EEE, h:mm a", Locale.getDefault())
     val laterFmt = SimpleDateFormat("d MMM, h:mm a", Locale.getDefault())
-    val catById = vm.jarvis.memory.livingCatalogue().associateBy { it.id }
     val upcoming = com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter.visible(
         reminders = vm.jarvis.agent.timedReminders.pending(),
         catById = catById,

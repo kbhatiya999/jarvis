@@ -43,6 +43,8 @@ import com.kbhatiya999.jarvis.core.VOICE_RMS
 import com.kbhatiya999.jarvis.core.VoiceDecision
 import com.kbhatiya999.jarvis.core.VoiceKind
 import com.kbhatiya999.jarvis.core.VoicePolicy
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
+import com.kbhatiya999.jarvis.domain.ItemMoment
 import com.kbhatiya999.jarvis.core.VoiceRequest
 import com.kbhatiya999.jarvis.core.VoiceTools
 import com.kbhatiya999.jarvis.core.agent.Outcome
@@ -265,9 +267,17 @@ object CoachVoiceRunner {
             ?.takeIf { it.isNotEmpty() }
             ?: return false
         val sensitive = outcome.sensitive || LockScreenNotifications.isItemSensitive(app, outcome.aboutId, outcome.fallbackText)
-        val reminderAtMs = runCatching {
-            AndroidPlatform.jarvis(app).agent.timedReminders.items.value.firstOrNull { it.id == reminderId }?.at ?: 0L
-        }.getOrDefault(0L)
+        val jarvis = runCatching { AndroidPlatform.jarvis(app) }.getOrNull()
+        val reminder = jarvis?.agent?.timedReminders?.items?.value?.firstOrNull { it.id == reminderId }
+        val reminderAtMs = reminder?.at ?: 0L
+        if (jarvis != null && reminder != null) {
+            val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
+            val momentDec = ItemMomentGate.checkReminder(reminder, catById, jarvis.agent.clock, System.currentTimeMillis(), treatOnTimeAsLive = true)
+            if (!momentDec.allowSpeechAndContext) {
+                JarvisLog.i(TAG, "skip due id=$reminderId reason=moment_${momentDec.state.name.lowercase()}")
+                return true
+            }
+        }
         return tryStartTurn(
             app = app,
             reminderId = reminderId,
@@ -287,9 +297,16 @@ object CoachVoiceRunner {
         val reminder = runCatching {
             AndroidPlatform.jarvis(app).agent.timedReminders.items.value.firstOrNull { it.id == reminderId }
         }.getOrNull() ?: return
-        // Only voice again if the reminder is still open/unanswered.
+        // Only voice again if the reminder is still open/unanswered and its moment has not passed.
         if (reminder.status != TimedReminders.Status.SAID) {
             JarvisLog.i(TAG, "skip retry id=$reminderId status=${reminder.status.name.lowercase()}")
+            return
+        }
+        val jarvis = AndroidPlatform.jarvis(app)
+        val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
+        val momentDec = ItemMomentGate.checkReminder(reminder, catById, jarvis.agent.clock, System.currentTimeMillis())
+        if (!momentDec.allowSpeechAndContext) {
+            JarvisLog.i(TAG, "skip retry id=$reminderId reason=moment_${momentDec.state.name.lowercase()}")
             return
         }
         val sensitive = LockScreenNotifications.isItemSensitive(app, reminder.aboutId, reminder.text)
@@ -853,8 +870,19 @@ object CoachVoiceRunner {
                     (entry?.status ?: if (routine?.reported != null) routine.reported else null)
                         ?.takeIf { it.isNotBlank() }
                         ?.let { append("- Status: ").append(it).append('\n') }
-                    (deadline?.dueMs ?: entry?.dueMs)?.let {
-                        append("- Due: ").append(formatWhenLabel(it, nowMs)).append('\n')
+                    (deadline?.dueMs ?: entry?.dueMs)?.let { dueMs ->
+                        val dec = ItemMomentGate.check(
+                            title = entry?.title ?: text,
+                            dueMs = dueMs,
+                            clock = jarvis.agent.clock,
+                            nowMs = nowMs,
+                            isFirm = deadline?.hard == true || entry?.dueKind?.trim()?.lowercase() == "hard",
+                            isBill = entry?.isBill == true,
+                            isAppointment = entry != null && "Appointment" in entry.kinds,
+                        )
+                        if (dec.allowSpeechAndContext) {
+                            append("- Due: ").append(formatWhenLabel(dueMs, nowMs)).append('\n')
+                        }
                     }
                     (appt?.repeat ?: entry?.repeat)?.takeIf { it.isNotBlank() }
                         ?.let { append("- Repeats: ").append(it).append('\n') }
@@ -886,17 +914,24 @@ object CoachVoiceRunner {
         excludeReminderId: String,
         nowMs: Long,
     ): String {
+        val clock = jarvis.agent.clock
         val zone = ZoneId.systemDefault()
         val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+        val effectiveToday = ItemMoment.effectiveDayIso(clock.localDate(nowMs), clock.hour(nowMs))
+        val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
         val reminders = jarvis.agent.timedReminders.items.value
-            .filter {
-                it.id != excludeReminderId &&
-                    it.status in setOf(
+            .filter { r ->
+                if (r.id == excludeReminderId ||
+                    r.status !in setOf(
                         TimedReminders.Status.PENDING,
                         TimedReminders.Status.SAID,
                         TimedReminders.Status.MISSED,
-                    ) &&
-                    Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate() == today
+                    )
+                ) return@filter false
+                val dec = ItemMomentGate.checkReminder(r, catById, clock, nowMs, treatOnTimeAsLive = true)
+                dec.allowSpeechAndContext &&
+                    (dec.state == ItemMoment.State.OWED ||
+                        ItemMoment.effectiveDayIso(clock.localDate(r.at), clock.hour(r.at)) == effectiveToday)
             }
             .sortedBy { it.at }
             .take(8)
@@ -904,13 +939,15 @@ object CoachVoiceRunner {
         val deadlines = ws?.deadlines.orEmpty()
             .filter { d ->
                 val dm = d.dueMs ?: return@filter false
-                !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(today)
+                !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(today) &&
+                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs).allowSpeechAndContext
             }
             .take(6)
         val appts = ws?.appointments.orEmpty()
             .filter { a ->
                 val am = a.atMs ?: return@filter false
-                Instant.ofEpochMilli(am).atZone(zone).toLocalDate() == today
+                ItemMoment.effectiveDayIso(clock.localDate(am), clock.hour(am)) == effectiveToday &&
+                    ItemMomentGate.check(a.title, am, clock, nowMs, isBill = a.isBill, isAppointment = true).allowSpeechAndContext
             }
             .sortedBy { it.atMs }
             .take(6)
@@ -968,10 +1005,13 @@ object CoachVoiceRunner {
                 val d = Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate()
                 !d.isAfter(weekEnd)
             }
+            val clock = jarvis.agent.clock
+            val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
             val ws = jarvis.memory.currentWorkingSet()
             val weekDeadlines = ws?.deadlines.orEmpty().count { d ->
                 val dm = d.dueMs ?: return@count false
-                !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(weekEnd)
+                !Instant.ofEpochMilli(dm).atZone(zone).toLocalDate().isAfter(weekEnd) &&
+                    ItemMomentGate.checkDeadline(d, catById[d.id], clock, nowMs).allowSpeechAndContext
             }
             val routinesTotal = ws?.routines.orEmpty().size
             val routinesDone = ws?.routines.orEmpty().count { it.reported == "done" }

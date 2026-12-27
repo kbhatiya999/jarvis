@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.domain.NextStep
 import java.util.Calendar
 
@@ -30,10 +31,13 @@ internal fun hhmm(min: Int) = "%02d:%02d".format(min / 60, min % 60)
 
 /** T78b Today in a few lines, what matters first; each line opens its list. */
 @Composable
-internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
+internal fun TodayLines(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifier) {
     val look = LocalLook.current
     val stamp = LocalDataStamp.current
+    val clock = vm.jarvis.agent.clock
+    val nowMs = System.currentTimeMillis()
     val day = remember(stamp) { host.reads.calendarDay(todayIso()) }
+    val catById = remember(stamp) { vm.jarvis.memory.livingCatalogue().associateBy { it.id } }
     val waiting = remember(stamp) { LivingV2.reads.waitingItems() }
     val notes = remember(stamp) { host.reads.inboxCount() }
     val now = nowMinute()
@@ -49,7 +53,23 @@ internal fun TodayLines(host: LivingHost, modifier: Modifier = Modifier) {
 
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth()) {
         // a bill or a dated thing due today (or missed) stands out, above everything else
-        (day.missedHardDeadlines + day.hardDeadlines).take(2).forEach { line("${it.title} · ${if (it in day.missedHardDeadlines) "overdue" else "today"}", LivingRoute.Calendar, strong = true) }
+        (day.missedHardDeadlines + day.hardDeadlines)
+            .mapNotNull { d ->
+                val dec = ItemMomentGate.check(
+                    title = d.title,
+                    dueMs = d.dueMs,
+                    clock = clock,
+                    nowMs = nowMs,
+                    isFirm = d.hard,
+                    isBill = catById[d.id]?.isBill == true,
+                    isAppointment = catById[d.id]?.let { "Appointment" in it.kinds } == true,
+                )
+                if (dec.showOnCard) d to dec else null
+            }
+            .take(2)
+            .forEach { (d, dec) ->
+                line("${d.title} · ${if (dec.allowOverdueLabel) "overdue" else "today"}", LivingRoute.Calendar, strong = true)
+            }
         if (next != null) line("${hhmm(next.startMin)}  ${next.title}", LivingRoute.Calendar, strong = next.isBill)
         else line("Nothing at a set time", LivingRoute.Calendar)
         if (waiting.isNotEmpty()) {
@@ -81,16 +101,38 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
     val day = remember(stamp, tick) { host.reads.calendarDay(todayIso()) }
     val rows = remember(stamp, tick) { LivingV2.reads.engageRows() }
     val best = remember(stamp, tick) { vm.jarvis.app.today.nowState().let { listOfNotNull(it.primary) + it.alternates } }
-    val today = todayIso()
     val now = System.currentTimeMillis()
-    // the app's own best picks first, then the rest of the list in its order
+    // the app's own best picks first, then the rest of the list in its order; ItemMoment decides what stays on the card
     val order = best.map { it.id }
-    val todos = rows.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) order.size else i } }.map {
+    val todos = rows.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) order.size else i } }.mapNotNull {
         val due = it.dueMs
-        NextStep.Todo(it.id, it.title, overdue = due != null && due < now && clock.localDate(due) != today, dueToday = due != null && clock.localDate(due) == today, movable = due == null)
+        val dec = ItemMomentGate.check(
+            title = it.title,
+            dueMs = due,
+            clock = clock,
+            nowMs = now,
+            isFirm = it.dueKind?.trim()?.lowercase() == "hard",
+            isBill = it.isBill,
+            isAppointment = "Appointment" in it.kinds,
+        )
+        if (!dec.showOnCard) return@mapNotNull null
+        NextStep.Todo(it.id, it.title, overdue = dec.allowOverdueLabel, dueToday = dec.isDueToday, movable = due == null)
     }
-    val minute = nowMinute()
-    val timed = day.appointments.filter { it.startMin >= minute }.sortedBy { it.startMin }.map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
+    val timed = day.appointments
+        .filter {
+            it.occurrenceStartMs >= now &&
+                ItemMomentGate.check(
+                    title = it.title,
+                    dueMs = it.occurrenceStartMs,
+                    clock = clock,
+                    nowMs = now,
+                    isBill = it.isBill,
+                    isFuturePendingAlarm = it.occurrenceStartMs > now,
+                    isAppointment = !it.id.startsWith("local-rem:"),
+                ).showOnCard
+        }
+        .sortedBy { it.startMin }
+        .map { NextStep.Timed(it.id, it.title, hhmm(it.startMin)) }
     val pick = given ?: NextStep.pick(fix, questions, timed, todos, skipped.split('|').toSet())
     var kept by remember { mutableStateOf(setOf<String>()) } // T107 "Keep today" on the proposal
     androidx.compose.runtime.LaunchedEffect(swampAsked) { if (swampAsked > 0) { kept = emptySet(); choosing = "swamped" } }
@@ -110,9 +152,22 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
             val id = pick.id
             when {
                 choosing == "later" && id != null -> LivingButtons {
-                    LivingButton("Tomorrow") { host.actions.swapForToday(id); after("It comes back tomorrow.") }
-                    LivingButton("Waiting on someone") { host.note(host.actions.waiting(id)); after("Moved to Waiting for.") }
-                    LivingButton("Maybe later") { host.note(host.actions.move(id, "future")); after("Kept under Maybe later.") }
+                    val movedTitle = pick.title
+                    LivingButton("Tomorrow") {
+                        val out = host.actions.swapForToday(id)
+                        host.note(out)
+                        if (out != Outcome.NOT_SAVED) after("\"$movedTitle\" comes back tomorrow.") else choosing = null
+                    }
+                    LivingButton("Waiting on someone") {
+                        val out = host.actions.waiting(id)
+                        host.note(out)
+                        if (out != Outcome.NOT_SAVED) after("\"$movedTitle\" moved to Waiting for.") else choosing = null
+                    }
+                    LivingButton("Maybe later") {
+                        val out = host.actions.move(id, "future")
+                        host.note(out)
+                        if (out != Outcome.NOT_SAVED) after("\"$movedTitle\" kept under Maybe later.") else choosing = null
+                    }
                     LivingButton("Drop", tone = LivingTone.DESTRUCTIVE) { choosing = "drop" }
                     LivingButton("Keep it") { choosing = null }
                 }
@@ -177,11 +232,15 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         }
         told?.let { line ->
             Text(line, style = LivingType.small, color = look.text)
-            if (moved.isNotEmpty()) LivingButtons {
-                LivingButton("Undo") {
-                    moved.forEach { host.actions.bringBack(it) }
-                    moved = emptyList()
-                    after(null)
+            LivingButtons {
+                if (moved.isNotEmpty()) {
+                    LivingButton("Undo") {
+                        moved.forEach { host.actions.bringBack(it) }
+                        moved = emptyList()
+                        after(null)
+                    }
+                } else {
+                    LivingButton("Got it") { told = null }
                 }
             }
         }
