@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis
 
 import android.accounts.AccountManager
 import android.app.Activity
+import android.media.AudioAttributes
+import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -25,15 +27,19 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.core.memory.greetAs
 import com.kbhatiya999.jarvis.core.persona.PersonaPluginRegistry
 import com.kbhatiya999.jarvis.living.LocalLook
+import kotlinx.coroutines.launch
 
 /**
  * Which Google account hand-over uses, pinned on every screen (owner, 2026-12-27): shows it or "not set", switches between
@@ -131,12 +137,27 @@ private fun PersonaPick(vm: JarvisViewModel) {
     choices.live()
     var open by remember { mutableStateOf(false) }
     val active = choices.activePersonaPlugin()
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope() // outlives the menu, so closing it does not cancel the greeting
+    var greeting by remember { mutableStateOf(false) }
+    fun play(name: String, style: String) {
+        if (greeting || AndroidPlatform.paymentOn(context)) return
+        greeting = true
+        Toast.makeText(context, "Getting a greeting…", Toast.LENGTH_SHORT).show()
+        scope.launch {
+            val made = vm.jarvis.memory.greetAs(name, style)
+            greeting = false
+            made.exceptionOrNull()?.let { Toast.makeText(context, "Plain greeting: ${it.message}", Toast.LENGTH_LONG).show() }
+            SystemVoice.speak(context, made.getOrNull() ?: "Hello, this is $name. Ready when you are.", usage = AudioAttributes.USAGE_MEDIA)
+        }
+    }
     Box {
         AppButton("${active.displayName.take(14)} ▾", ButtonKind.Open, compact = true) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             PersonaPluginRegistry.all(choices.personaPluginPacks()).forEach { p ->
                 DropdownMenuItem(
                     text = { Text(if (p.id == active.id) "✓ ${p.displayName}" else p.displayName) },
+                    trailingIcon = { AppButton("▶ Play", ButtonKind.Open, enabled = !greeting, compact = true) { play(p.displayName, p.prompt?.styleInstructions ?: p.subtitle) } },
                     onClick = {
                         open = false
                         choices.activePersonaPluginId = p.id

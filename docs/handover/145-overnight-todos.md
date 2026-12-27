@@ -1456,3 +1456,5 @@ Owner order (2026-12-27, final revision — no trial, no countdown, no lock-out,
 - Follow-up: each saved email in that dropdown has Remove, behind a confirm (`removeGoogleEmail`; keys keep working, unlabelled).
 
 - Follow-up: the same row has a persona dropdown (`PersonaPick`), switching as the Persona plugins screen does.
+
+- Follow-up: each persona in that dropdown has Play: `Memory.greetAs` (persona name and style only go to the model), spoken by the phone's voice, not a persona voice.

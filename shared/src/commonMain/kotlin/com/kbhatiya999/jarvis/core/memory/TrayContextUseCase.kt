@@ -41,11 +41,17 @@ internal class TrayContextUseCase(
         return ask(TrayContext.promptItem(d, localDateNow()))
     }
 
-    private suspend fun ask(ask: String): Result<String> {
+    /** The persona dropdown's play button (owner, 2026-12-27): one short spoken greeting. Sends the persona's name and style only, nothing of the person's. */
+    suspend fun greetAs(name: String, style: String): Result<String> = ask(
+        "Say hello as this coach, ready to start: \"$name\". Style: ${style.take(600)}\nOne or two short spoken sentences, under 30 words, no emoji, no quotes, no song lyrics or quotations from anyone.",
+        system = "You write the words a voice assistant says aloud. Reply with only those words.",
+    )
+
+    private suspend fun ask(ask: String, system: String = "You summarise one item of a personal task system. Plain words, no markdown."): Result<String> {
         return try {
             val answer = llm().chat(
                 LlmRequest(
-                    messages = listOf(ChatMessage.System("You summarise one item of a personal task system. Plain words, no markdown."), ChatMessage.User(ask)),
+                    messages = listOf(ChatMessage.System(system), ChatMessage.User(ask)),
                     duty = Duty.LIGHT, needsTools = false, background = false, providers = RoutingPolicy.providersForTalk(usableProviders(), allowPrivate),
                 ),
             )
@@ -62,6 +68,8 @@ internal class TrayContextUseCase(
 
 /** Public top-level forwarders kept so `app/` imports (`LivingV2.kt`) stay unchanged. */
 fun Memory.trayContext(text: String): TrayContext.Result = trayContextUseCase.trayContext(text)
+
+suspend fun Memory.greetAs(name: String, style: String): Result<String> = trayContextUseCase.greetAs(name, style)
 
 suspend fun Memory.summariseTray(text: String): Result<String> = trayContextUseCase.summariseTray(text)
 
