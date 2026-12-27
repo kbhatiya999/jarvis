@@ -356,6 +356,38 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return RestoreResult.RESTORED_AS_MISSED
     }
 
+    /**
+     * 145/40.137 Restores a reminder to the exact snapshot saved before a coach voice action
+     * ("done", "later", "not today", "drop for good"). Cancels any newly armed alarm first.
+     * If [snapshot] was [Status.PENDING] and still in the future, re-arms it; otherwise restores
+     * it as [Status.SAID] (or [Status.MISSED] if it was missed) with no new alarm and no double ring.
+     */
+    fun restoreSnapshot(snapshot: Reminder): RestoreResult {
+        val current = items.value.firstOrNull { it.id == snapshot.id }
+        agent.cancel(timerId(snapshot.id))
+        val futurePending = snapshot.status == Status.PENDING && snapshot.at > agent.now
+        val targetStatus = when {
+            futurePending -> Status.PENDING
+            snapshot.status == Status.MISSED -> Status.MISSED
+            snapshot.status == Status.PENDING -> Status.SAID
+            else -> snapshot.status
+        }
+        val restored = snapshot.copy(status = targetStatus, heldUntil = null)
+        val updated = if (current != null) {
+            items.value.map { if (it.id == snapshot.id) restored else it }
+        } else {
+            items.value + restored
+        }
+        save(updated)
+        if (restored.billFollowUp) onBillFollowUpChanged?.invoke(restored)
+        return if (futurePending) {
+            agent.schedule(timerId(restored.id), restored.at)
+            RestoreResult.RESTORED
+        } else {
+            RestoreResult.RESTORED_AS_MISSED
+        }
+    }
+
     /** 145/40.124 Restores multiple previously dismissed [Status.SAID] or [Status.MISSED] reminders in one save without re-scheduling or re-posting. */
     fun restoreAll(reminders: List<Reminder>): Int {
         val valid = reminders.filter { it.status == Status.SAID || it.status == Status.MISSED }

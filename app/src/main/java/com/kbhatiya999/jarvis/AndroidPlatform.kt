@@ -152,6 +152,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     /** 145/40.123 Android posts a Done/Later notice even when a typed reminder was spoken. */
     override val postsTypedReminderNotices: Boolean = true
 
+    /** 145/40.137 Suppress duplicate high-priority notice when the spoken coach turn already owns it. */
+    override fun coachHandlesReminder(id: String): Boolean = CoachVoiceRunner.ownsNotice(id)
+
     /** 145/40.123 Typed reminder (`aboutId == null`): high-importance notification with Done and Later actions, masked on the lock screen. */
     override fun notifyTypedReminder(id: String, text: String, sensitive: Boolean) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode

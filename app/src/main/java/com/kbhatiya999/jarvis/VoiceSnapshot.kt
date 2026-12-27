@@ -1,13 +1,16 @@
 package com.kbhatiya999.jarvis
 
+import android.Manifest
 import android.app.KeyguardManager
 import android.app.NotificationManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
 import android.os.PowerManager
 import android.telecom.TelecomManager
+import androidx.core.content.ContextCompat
 import com.kbhatiya999.jarvis.core.VoiceContext
 import java.time.Instant
 import java.time.ZoneId
@@ -77,6 +80,11 @@ object VoiceSnapshot {
             locked = locked,
             headphones = headphones,
             dialerOpen = pkg.isNotEmpty() && pkg == dialer,
+            coachSpeaksFirst = active.coachSpeaksFirst,
+            micPermission = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED,
+            speechModelReady = WakeListener.Models.ready(context) && PhoneAbilitiesController.savedLoadFailure(context) == null,
+            mediaVolumeZero = audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0,
+            coachServiceRunning = CoachVoiceService.activeInstance() != null,
         )
     }
 

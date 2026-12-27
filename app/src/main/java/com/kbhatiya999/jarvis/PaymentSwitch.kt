@@ -43,6 +43,7 @@ internal object PaymentSwitch {
         jarvis.active.enabled = false
         ActiveModeService.stopForPayment(app)
         LockedVoiceTrialRunner.holdForPayment(app)
+        CoachVoiceRunner.stopForPayment(app)
         MicHub.stopAll()
         GeminiAccountWatcher.onEnterPayment()
         SongPlaybackService.stopIfPaymentMode(app)

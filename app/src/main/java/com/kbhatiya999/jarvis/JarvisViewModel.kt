@@ -563,6 +563,13 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val tid = writer?.threadId ?: typedTarget()
         lastTypedThreadId = tid
         jarvis.chats.add(tid, Message.USER, t)
+        // 145/40.137 Slice 1: offline "coach on" / "coach off" toggle (no key, network, or model).
+        com.kbhatiya999.jarvis.domain.CoachTurn.parseCoachToggle(t)?.let { on ->
+            CoachVoiceRunner.setEnabled(getApplication(), on)
+            val reply = if (on) com.kbhatiya999.jarvis.domain.CoachTurn.COACH_ON_REPLY else com.kbhatiya999.jarvis.domain.CoachTurn.COACH_OFF_REPLY
+            jarvis.chats.add(tid, Message.DECISION, reply)
+            return TextOutcome.SavedLocally(reply)
+        }
         // W2/W6: handle "remind me" here so EVERY input (RedrawDay, CoachPane, CoachBox) works with no key, network, or model.
         val want = com.kbhatiya999.jarvis.domain.FreeWords.of(t)
         if (want is com.kbhatiya999.jarvis.domain.FreeWords.Want.Remind) {

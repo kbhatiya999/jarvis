@@ -59,6 +59,11 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         get() = speakOnCallsTest ?: (false)
         set(v) { speakOnCallsTest = v }
 
+    /** 145/40.137 Coach speaks first: reads due reminders aloud (even locked) and listens offline for an answer. On by default. */
+    var coachSpeaksFirst: Boolean
+        get() = store.get(COACH_SPEAKS_FIRST) != "false"
+        set(v) = store.set(COACH_SPEAKS_FIRST, v.toString())
+
     /** Seconds Jarvis waits for an answer once it has finished speaking, in every talk (Android). Fixed to [DEFAULT_LISTEN]. */
     val listenSeconds: Int get() = DEFAULT_LISTEN
 
@@ -274,6 +279,7 @@ class ActiveMode internal constructor(private val jarvis: Jarvis) {
         private const val LIMITS_RESET_VERSION = "1"
         private const val QUIET_RANGES = "quiet_ranges"
         private const val SPEAK_ON_CALLS = "speak_on_calls"
+        private const val COACH_SPEAKS_FIRST = "coach_speaks_first"
         private const val LAST = "last_prompt_at"
     }
 }

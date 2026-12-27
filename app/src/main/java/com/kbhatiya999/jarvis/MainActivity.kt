@@ -284,6 +284,8 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
+        // 145/40.137 Slice 1: resume quiet standby for due reminders whenever the app is visible (or reboot notice tapped).
+        CoachVoiceRunner.ensureStandby(this)
         val talkPending = (talkOnResume || rantOnResume) && mic
         if (talkPending) PhoneAbilitiesController.setTalkLaunchPending(true)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
