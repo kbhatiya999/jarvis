@@ -81,7 +81,11 @@ fun MemoryDataScreen(vm: JarvisViewModel) {
         Group {
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "set-memory") }) { MemoryChip(settings) }
             PrefRow("Sync", "Waiting for Gemini, Reconnect, and Test", onClick = { vm.open("gemini", "set-memory") })
-            PrefRow("Export your memory", "A copy you can keep", onClick = { vm.open("memory-export", "set-memory") })
+            PrefRow(
+                com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+                com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_NOTE,
+                onClick = { vm.open("memory-export", "set-memory") },
+            )
             PrefRow("Phone copy snapshot", "What the phone's copy of your memory holds", onClick = { vm.open("advanced", "set-memory") }, last = true)
         }
         PhoneCopyRows(vm)

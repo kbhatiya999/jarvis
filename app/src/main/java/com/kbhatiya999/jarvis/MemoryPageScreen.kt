@@ -6,19 +6,32 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.AuraCredentials
 import com.kbhatiya999.jarvis.core.memory.ConnectionMode
 import com.kbhatiya999.jarvis.core.memory.MemoryState
+import com.kbhatiya999.jarvis.core.memory.Neo4jConnection
+import com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
@@ -37,9 +50,12 @@ fun MemoryScreen(vm: JarvisViewModel) {
     var result by remember { mutableStateOf<String?>(null) }
     var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var changePasswordOpen by remember { mutableStateOf(false) }
     val state = settings.memoryState
     val hasConfig = settings.hasSavedMemoryConfig
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
+    val hasPasswordLogin = !oauth && settings.neo4jConfigured
+    val copyStatus = passwordCopyStatusLine(context)
 
     fun check() {
         busy = true; resultOk = null; result = "Checking…"
@@ -75,6 +91,10 @@ fun MemoryScreen(vm: JarvisViewModel) {
             } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
                 CopyBlock("Database address", settings.neo4jUrl)
                 Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
+                if (hasPasswordLogin) {
+                    Note(copyStatus)
+                    AppButton(AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, compact = true) { login() }
+                }
             }
             if (state == MemoryState.NO_LOGIN) {
                 if (oauth && settings.mcpUrl.isNotBlank()) {
@@ -149,6 +169,21 @@ fun MemoryScreen(vm: JarvisViewModel) {
             FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory") }
         }
 
+        // Password actions appear only for a saved database-password login, kept apart from downloading memory.
+        if (hasPasswordLogin) {
+            Group("Your password") {
+                PrefRow(
+                    "Change memory password",
+                    "Change it on the database website, then put the new one here",
+                    onClick = { changePasswordOpen = !changePasswordOpen },
+                    last = true,
+                )
+            }
+            if (changePasswordOpen) {
+                ChangePasswordBlock(vm, copyStatus = copyStatus, onOpenLogin = { login() })
+            }
+        }
+
         // Database tools surfaced directly instead of hidden in an overflow menu
         Group("Database tools") {
             if (state != MemoryState.NO_LOGIN) {
@@ -159,12 +194,200 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 if (settings.connectionMode == ConnectionMode.OAUTH) "Inspect, copy, edit, or verify your MCP address and Aura sign-in" else "Edit database login or switch to Aura OAuth",
                 onClick = { login() },
             )
-            PrefRow("Export memory", "Write your whole graph to a JSON file in Downloads", onClick = { vm.open("memory-export", "memory") })
             PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
             PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
+        }
+
+        // Kept apart from the password so neither is mistaken for the other.
+        Group("Your memory copy") {
+            PrefRow(
+                AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+                AuraCredentials.DOWNLOAD_MEMORY_NOTE,
+                onClick = { vm.open("memory-export", "memory") },
+                last = true,
+            )
         }
         if (hasConfig) {
             FirstTimeSetupGuide(startOpen = false) { vm.open("setup", "memory") }
         }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChangePasswordBlock(
+    vm: JarvisViewModel,
+    copyStatus: String,
+    onOpenLogin: () -> Unit,
+) {
+    val look = LocalLook.current
+    val context = LocalContext.current
+    val setup = vm.jarvis.app.setup
+    val settings = vm.jarvis.app.choices.live()
+    var newPassword by remember { mutableStateOf("") }
+    var showPassword by remember { mutableStateOf(false) }
+    var pwBusy by remember { mutableStateOf(false) }
+    var pwMsg by remember { mutableStateOf<String?>(null) }
+    var pwRawError by remember { mutableStateOf<String?>(null) }
+    var pwOk by remember { mutableStateOf<Boolean?>(null) }
+    var pwFailed by remember { mutableStateOf(false) }
+    var pwMissingConfig by remember { mutableStateOf(false) }
+    var pwSavedOk by remember { mutableStateOf(false) }
+    val passwordFocus = remember { FocusRequester() }
+    var focusTick by remember { mutableStateOf(1) }
+
+    LaunchedEffect(focusTick) {
+        runCatching { passwordFocus.requestFocus() }
+    }
+
+    fun clearStatus() {
+        pwMsg = null
+        pwRawError = null
+        pwOk = null
+        pwFailed = false
+        pwMissingConfig = false
+        pwSavedOk = false
+    }
+
+    fun savePassword() {
+        if (AuraCredentials.isPlaceholderPassword(newPassword)) {
+            pwOk = false
+            pwFailed = false
+            pwMissingConfig = false
+            pwSavedOk = false
+            pwRawError = null
+            pwMsg = "Type the new password first."
+            focusTick++
+            return
+        }
+        if (settings.neo4jUrl.isBlank() || settings.neo4jUser.isBlank()) {
+            val base = settings.neo4jLoginDraft
+            writeDraftAsync(
+                settings,
+                Neo4jLoginDraft(
+                    url = base?.url?.ifBlank { settings.neo4jUrl } ?: settings.neo4jUrl,
+                    user = base?.user?.ifBlank { settings.neo4jUser } ?: settings.neo4jUser,
+                    password = newPassword,
+                    database = base?.database?.ifBlank { settings.neo4jDatabase } ?: settings.neo4jDatabase,
+                ),
+            )
+            pwOk = null
+            pwFailed = false
+            pwMissingConfig = true
+            pwSavedOk = false
+            pwRawError = null
+            pwMsg = "Add your database address and user first to check this password. Your password is kept in the draft."
+            return
+        }
+        val candidate = Neo4jConnection(
+            settings.neo4jUrl.trim(),
+            settings.neo4jUser.trim(),
+            newPassword,
+            settings.neo4jDatabase.trim().ifBlank { "neo4j" },
+        )
+        pwBusy = true
+        clearStatus()
+        setup.testPasswordConnection(candidate) { state, error, _ ->
+            pwBusy = false
+            when {
+                error != null || state == null -> {
+                    pwOk = false
+                    pwFailed = true
+                    pwRawError = error
+                    pwMsg = plainTestErrorCause(error)
+                }
+                state.ready -> {
+                    pwOk = true
+                    pwSavedOk = true
+                    newPassword = ""
+                    pwMsg = "Done. Password saved and connected."
+                }
+                state.foreign -> {
+                    pwOk = null
+                    pwSavedOk = true
+                    newPassword = ""
+                    pwMsg = "Connected and saved, but this database uses a different layout."
+                }
+                else -> {
+                    pwOk = null
+                    pwSavedOk = true
+                    newPassword = ""
+                    pwMsg = "Connected and saved. This database is empty."
+                }
+            }
+        }
+    }
+
+    Block("Change memory password") {
+        Note("Change it on the database website first, then put the new one here.")
+        AppButton("Open the website", ButtonKind.Secondary, compact = true) {
+            if (AndroidPlatform.paymentOn(context)) {
+                pwOk = null
+                pwMsg = "Payment mode is on. Exit it to open the website."
+            } else {
+                openPage(context, AURA_CONSOLE_URL)
+            }
+        }
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            OutlinedTextField(
+                value = newPassword,
+                onValueChange = { if (it != newPassword) { newPassword = it; clearStatus() } },
+                label = { Text("New password") },
+                singleLine = true,
+                enabled = !pwBusy,
+                visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                colors = monolithFieldColors(),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.weight(1f).focusRequester(passwordFocus),
+            )
+            AppButton(if (showPassword) "Hide" else "Show", ButtonKind.Secondary, compact = true) { showPassword = !showPassword }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            AppButton(if (pwBusy) "Saving…" else "Save", ButtonKind.Primary, enabled = !pwBusy, compact = true) { savePassword() }
+            if (pwFailed) {
+                AppButton("Save without testing", ButtonKind.Text, enabled = !pwBusy, compact = true) {
+                    if (AuraCredentials.isPlaceholderPassword(newPassword)) {
+                        pwOk = false
+                        pwMsg = "Type the new password first."
+                        focusTick++
+                    } else {
+                        settings.neo4jPassword = newPassword
+                        clearLoginDraftPasswordAsync(settings)
+                        newPassword = ""
+                        pwFailed = false
+                        pwRawError = null
+                        pwOk = true
+                        pwSavedOk = true
+                        pwMsg = "Saved, not tested yet."
+                    }
+                }
+            }
+            if (pwMissingConfig) {
+                AppButton("Open login details", ButtonKind.Secondary, compact = true) { onOpenLogin() }
+            }
+            if (pwSavedOk) {
+                AppButton(AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, compact = true) { onOpenLogin() }
+            }
+        }
+        pwMsg?.let { msg ->
+            Text(
+                msg,
+                fontSize = 13.sp,
+                color = when (pwOk) {
+                    true -> look.go
+                    false -> if (pwFailed) look.red else look.amber
+                    null -> look.muted
+                },
+            )
+        }
+        pwRawError?.takeIf { it.isNotBlank() }?.let { Note(it) }
+        if (pwFailed) Note("Nothing was saved.")
+        if (pwSavedOk) Note("Save a new copy of your password so you have a spare.")
+        Note(copyStatus)
     }
 }

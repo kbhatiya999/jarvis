@@ -92,11 +92,11 @@ fun MemoryLoginScreen(vm: JarvisViewModel) = DetailPage(
     "View, copy, edit, or verify your Neo4j connection, and sign in.",
 ) { intro -> NeoSection(vm, intro) }
 
-/** Settings, Export memory: the whole graph to a file in Downloads, read-only. */
+/** Settings, Download all my memory: the whole graph to a file in Downloads, read-only. */
 @Composable
 fun MemoryExportScreen(vm: JarvisViewModel) = DetailPage(
-    vm, "Export memory",
-    "Writes your whole memory to a file in Downloads: a backup, or what you upload elsewhere to move it into the new layout. It only reads; nothing in your database changes.",
+    vm, com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+    com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_NOTE,
 ) { intro -> ExportSection(vm, intro) }
 
 @Composable
@@ -111,8 +111,9 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
     var error by remember { mutableStateOf<String?>(null) }
     var saved by remember { mutableStateOf<android.net.Uri?>(null) }
 
-    Block("Export memory") {
+    Block(com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE) {
         Hint(intro)
+        Note("It only reads and saves a file in Downloads; nothing in your database changes.")
         val look = LocalLook.current
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f).padding(end = 12.dp)) {
@@ -121,7 +122,11 @@ private fun ExportSection(vm: JarvisViewModel, intro: String) {
             }
             androidx.compose.material3.Switch(checked = includePrivate, onCheckedChange = { includePrivate = it }, colors = monolithSwitchColors())
         }
-        AppButton(if (busy) "Exporting…" else "Export to Downloads", ButtonKind.Primary, enabled = settings.neo4jConfigured && !busy) {
+        AppButton(
+            if (busy) "Downloading…" else com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+            ButtonKind.Primary,
+            enabled = settings.neo4jConfigured && !busy,
+        ) {
                 busy = true; error = null; saved = null; status = "Reading…"
                 setup.exportAsync(includePrivate, progress = { status = it }) { result, problem ->
                     busy = false
@@ -293,7 +298,11 @@ private fun NeoSection(vm: JarvisViewModel, intro: String) {
             }
         }
     } else {
+        if (oauth) HadSavedCopyBlock(context)
         FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory-login") }
+    }
+    if (hasConfig && oauth && !settings.neo4jConfigured) {
+        HadSavedCopyBlock(context)
     }
     Block("How Jarvis reaches your memory") {
         Hint(intro)
@@ -494,7 +503,7 @@ private sealed class PasswordStep {
     data class Foreign(val nodes: Long) : PasswordStep()
 }
 
-private fun plainTestErrorCause(error: String?): String {
+internal fun plainTestErrorCause(error: String?): String {
     if (error.isNullOrBlank()) return "Could not connect."
     val lower = error.lowercase()
     return when {
@@ -568,7 +577,7 @@ private val draftIoScope = kotlinx.coroutines.CoroutineScope(
 private val draftWriteLock = Any()
 private val draftSeq = java.util.concurrent.atomic.AtomicLong(0L)
 
-private fun writeDraftAsync(
+internal fun writeDraftAsync(
     settings: com.kbhatiya999.jarvis.core.app.AppChoices,
     draft: com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft?,
     seq: Long = draftSeq.incrementAndGet(),
@@ -581,6 +590,29 @@ private fun writeDraftAsync(
                 settings.neo4jLoginDraft = draft
                 CredFileSession.clearPendingDraft()
             }
+        }
+    }
+}
+
+/** Clears only the saved draft's password field off the main thread, keeping any edited address, user, or database. */
+internal fun clearLoginDraftPasswordAsync(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
+    val seq = draftSeq.incrementAndGet()
+    draftIoScope.launch {
+        synchronized(draftWriteLock) {
+            if (draftSeq.get() != seq) return@synchronized
+            val wasPending = CredFileSession.hasPendingDraft
+            val current = if (wasPending) CredFileSession.pendingDraft else settings.neo4jLoginDraft
+            if (current == null) {
+                if (wasPending) {
+                    settings.neo4jLoginDraft = null
+                    CredFileSession.clearPendingDraft()
+                }
+                return@synchronized
+            }
+            if (current.password.isEmpty() && !wasPending) return@synchronized
+            val updated = current.copy(password = "").takeUnless { it.isEmpty }
+            settings.neo4jLoginDraft = updated
+            CredFileSession.clearPendingDraft()
         }
     }
 }
@@ -625,7 +657,7 @@ private fun saveDriveSharePending(context: android.content.Context, pending: Boo
         .apply()
 }
 
-private fun loadDriveSavedAtMs(context: android.content.Context): Long =
+internal fun loadDriveSavedAtMs(context: android.content.Context): Long =
     context.applicationContext
         .getSharedPreferences(CRED_FILE_PREFS, android.content.Context.MODE_PRIVATE)
         .getLong(CRED_DRIVE_SAVED_AT_KEY, 0L)
@@ -638,8 +670,95 @@ private fun saveDriveSavedAtMs(context: android.content.Context, atMs: Long) {
         .apply()
 }
 
-private fun formatDriveSavedDate(atMs: Long): String =
+internal fun formatDriveSavedDate(atMs: Long): String =
     java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.util.Date(atMs))
+
+internal fun passwordCopyStatusLine(context: android.content.Context): String {
+    val savedAt = loadDriveSavedAtMs(context)
+    return if (savedAt > 0L) {
+        com.kbhatiya999.jarvis.core.memory.AuraCredentials.passwordCopySavedLine(formatDriveSavedDate(savedAt))
+    } else {
+        com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_NONE_YET
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DriveSearchDialog(
+    onDismiss: () -> Unit,
+    onMessage: (String, Boolean) -> Unit,
+) {
+    val look = LocalLook.current
+    val context = LocalContext.current
+    val driveInstalled = remember { context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE) != null }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
+        title = { Text("Open Google Drive?") },
+        text = { Text("Searches for $CREDENTIALS_FILE_NAME. This file is your database password, so keep it private.") },
+        confirmButton = {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (driveInstalled) {
+                    AppButton("Drive app", ButtonKind.Primary, compact = true) {
+                        onDismiss()
+                        if (AndroidPlatform.paymentOn(context)) {
+                            onMessage("Payment mode is on. Exit it to open Google Drive.", false)
+                            return@AppButton
+                        }
+                        val opened = runCatching {
+                            val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(DRIVE_SEARCH_URL))
+                                .setPackage(DRIVE_PACKAGE)
+                                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            context.startActivity(intent)
+                        }.isSuccess
+                        if (!opened) {
+                            onMessage("The Drive app could not open that search. Try Drive web.", true)
+                        }
+                    }
+                }
+                AppButton("Drive web", if (driveInstalled) ButtonKind.Secondary else ButtonKind.Primary, compact = true) {
+                    onDismiss()
+                    if (AndroidPlatform.paymentOn(context)) {
+                        onMessage("Payment mode is on. Exit it to open Google Drive.", false)
+                        return@AppButton
+                    }
+                    runCatching { GeminiHandOff.openInBrowser(context, DRIVE_SEARCH_URL) }
+                        .onFailure { onMessage("Could not open the browser.", true) }
+                }
+            }
+        },
+        dismissButton = { AppButton("Not now", ButtonKind.Text, compact = true, onClick = onDismiss) },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HadSavedCopyBlock(context: android.content.Context) {
+    val look = LocalLook.current
+    var askDrive by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var msgError by remember { mutableStateOf(false) }
+    Block("Had a saved copy?") {
+        Note(passwordCopyStatusLine(context))
+        AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.SEARCH_DRIVE_BUTTON, ButtonKind.Secondary, compact = true) {
+            if (AndroidPlatform.paymentOn(context)) {
+                msg = "Payment mode is on. Exit it to open Google Drive."
+                msgError = false
+            } else {
+                msg = null
+                askDrive = true
+            }
+        }
+        msg?.let { Text(it, fontSize = 13.sp, color = if (msgError) look.red else look.muted) }
+        Note("Your saved $CREDENTIALS_FILE_NAME file is your database password. Keep it private.")
+    }
+    if (askDrive) {
+        DriveSearchDialog(
+            onDismiss = { askDrive = false },
+            onMessage = { text, isError -> msg = text; msgError = isError },
+        )
+    }
+}
 
 private val credShareLock = Any()
 
@@ -910,7 +1029,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 setLoadedFile(uri, text, applied)
             } else {
                 setLoadedFile(null, null, null)
-                filled = (filled ?: "") + " This file is too large to edit in place; use Save a copy."
+                filled = (filled ?: "") + " This file is too large to edit in place; use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON}."
             }
         } else {
             setLoadedFile(null, null, null)
@@ -961,7 +1080,9 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         loadFromUri(uri, fromSaved = false) {}
     }
     var askDrive by remember { mutableStateOf(false) }
-    val driveInstalled = remember(askDrive) { context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE) != null }
+    if (!settings.neo4jConfigured) {
+        Text("Had a saved copy?", fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = LocalLook.current.text)
+    }
     Note("Easiest: open Aura's credentials .txt file (Neo4j-…-Created-….txt) or copy its text, then use a button below. The form fills itself.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         rememberedUri?.let { savedUri ->
@@ -982,7 +1103,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             setLoadedFile(null, null, null)
             fill(clip)
         }
-        AppButton("Search Drive for file", ButtonKind.Secondary, compact = true) {
+        AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.SEARCH_DRIVE_BUTTON, ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
                 filled = "Payment mode is on. Exit it to open Google Drive."
                 filledTone = FilledTone.Muted
@@ -1009,56 +1130,18 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         )
     }
     if (askDrive) {
-        val look = LocalLook.current
-        AlertDialog(
-            onDismissRequest = { askDrive = false },
-            containerColor = look.sheet, titleContentColor = look.text, textContentColor = look.text,
-            title = { Text("Open Google Drive?") },
-            text = { Text("Searches for $CREDENTIALS_FILE_NAME. This file is your database password, so keep it private.") },
-            confirmButton = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (driveInstalled) {
-                        AppButton("Drive app", ButtonKind.Primary, compact = true) {
-                            askDrive = false
-                            if (AndroidPlatform.paymentOn(context)) {
-                                filled = "Payment mode is on. Exit it to open Google Drive."
-                                filledTone = FilledTone.Muted
-                                return@AppButton
-                            }
-                            val opened = runCatching {
-                                val intent = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(DRIVE_SEARCH_URL))
-                                    .setPackage(DRIVE_PACKAGE)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                                context.startActivity(intent)
-                            }.isSuccess
-                            if (!opened) {
-                                filled = "The Drive app could not open that search. Try Drive web."
-                                filledTone = FilledTone.Error
-                            }
-                        }
-                    }
-                    AppButton("Drive web", if (driveInstalled) ButtonKind.Secondary else ButtonKind.Primary, compact = true) {
-                        askDrive = false
-                        if (AndroidPlatform.paymentOn(context)) {
-                            filled = "Payment mode is on. Exit it to open Google Drive."
-                            filledTone = FilledTone.Muted
-                            return@AppButton
-                        }
-                        runCatching { GeminiHandOff.openInBrowser(context, DRIVE_SEARCH_URL) }
-                            .onFailure {
-                                filled = "Could not open the browser."
-                                filledTone = FilledTone.Error
-                            }
-                    }
-                }
+        DriveSearchDialog(
+            onDismiss = { askDrive = false },
+            onMessage = { text, isError ->
+                filled = text
+                filledTone = if (isError) FilledTone.Error else FilledTone.Muted
             },
-            dismissButton = { AppButton("Not now", ButtonKind.Text, compact = true) { askDrive = false } },
         )
     }
     val passwordValid = !com.kbhatiya999.jarvis.core.memory.AuraCredentials.isPlaceholderPassword(password)
     if (writeIncomplete) {
         Text(
-            "Writing failed partway, so your saved file may be incomplete. Use Save a copy now to keep the full file.",
+            "Writing failed partway, so your saved file may be incomplete. Use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON} now to keep the full file.",
             fontSize = 13.sp,
             color = LocalLook.current.red,
         )
@@ -1074,7 +1157,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         Text(it, fontSize = 13.sp, color = msgColor)
     }
     if (saveFileFailed && (loadedFileText != null || (url.isNotBlank() && passwordValid))) {
-        AppButton("Save a copy", ButtonKind.Primary, enabled = !savingFile, compact = true) { askSave = true }
+        AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Primary, enabled = !savingFile, compact = true) { askSave = true }
     }
     Note("The address is on the AuraDB page. The password stays encrypted on this phone. It is the database's own login, with full control of it.")
     if (hasDraft) {
@@ -1441,7 +1524,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             ) { askOverwrite = true }
         }
         if (showSaveCopy) {
-            AppButton("Save a copy (Google Drive)…", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
+            AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, enabled = !savingFile, compact = true) {
                 if (filled == SAVED_COPY_MSG) filled = null
                 if (AndroidPlatform.paymentOn(context)) {
                     filled = "Payment mode is on. Exit it to open Google Drive."
@@ -1512,7 +1595,9 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             }
         }
     } else if (driveSavedAtMs > 0L) {
-        Note("You told us you saved a copy on ${formatDriveSavedDate(driveSavedAtMs)}.")
+        Note(com.kbhatiya999.jarvis.core.memory.AuraCredentials.passwordCopySavedLine(formatDriveSavedDate(driveSavedAtMs)))
+    } else {
+        Note(com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_NONE_YET)
     }
     if (askOverwrite) {
         val look = LocalLook.current
@@ -1550,19 +1635,19 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                         when (currentRead) {
                             is ReadUriResult.Lost -> {
                                 savingFile = false
-                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Use Save a copy instead."
+                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON} instead."
                                 filledTone = FilledTone.Error
                                 return@launch
                             }
                             is ReadUriResult.Failed -> {
                                 savingFile = false
-                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Try again or use Save a copy."
+                                filled = "Your saved file could not be re-read before saving, so nothing was changed. Try again or use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON}."
                                 filledTone = FilledTone.Error
                                 return@launch
                             }
                             is ReadUriResult.Ok -> if (currentRead.text != original) {
                                 savingFile = false
-                                filled = "The file changed since you loaded it, so nothing was overwritten. Tap Open my saved file to reload, or use Save a copy."
+                                filled = "The file changed since you loaded it, so nothing was overwritten. Tap Open my saved file to reload, or use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON}."
                                 filledTone = FilledTone.Warn
                                 return@launch
                             }
@@ -1580,13 +1665,13 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                             WriteUriResult.NotOpened -> {
                                 // Keep the full original text intact so Save a copy always has it.
                                 setLoadedFile(targetUri, original, loadedSnapshot, failed = true, incomplete = false)
-                                filled = "This file could not be written (it may be read-only). Use Save a copy instead."
+                                filled = "This file could not be written (it may be read-only). Use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON} instead."
                                 filledTone = FilledTone.Error
                             }
                             WriteUriResult.FailedAfterOpen -> {
                                 // Keep the full original text intact so Save a copy can recover it.
                                 setLoadedFile(targetUri, original, loadedSnapshot, failed = true, incomplete = true)
-                                filled = "Writing failed partway, so your saved file may be incomplete. Use Save a copy now to keep the full file."
+                                filled = "Writing failed partway, so your saved file may be incomplete. Use ${com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON} now to keep the full file."
                                 filledTone = FilledTone.Error
                             }
                         }
