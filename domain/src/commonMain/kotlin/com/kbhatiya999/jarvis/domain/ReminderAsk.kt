@@ -358,6 +358,26 @@ object ReminderAsk {
     }
 
     /**
+     * 145/40.130 True when a reminder tied to a saved plan has either fired (including swiped away)
+     * or passed its scheduled time without being answered, stopped, or dismissed.
+     */
+    fun isUnansweredSavedPlanReminder(
+        preNudgeAtMs: Long?,
+        preNudgeSent: Boolean,
+        preNudgeDismissed: Boolean,
+        remindersUndone: Boolean,
+        needsConfirm: Boolean,
+        answer: String?,
+        nowMs: Long,
+    ): Boolean {
+        if (preNudgeDismissed || remindersUndone || needsConfirm || answer != null) {
+            return false
+        }
+        val preAt = preNudgeAtMs ?: return false
+        return preNudgeSent || preAt <= nowMs
+    }
+
+    /**
      * W65 (Agreed 2026-12-25): "Not now" NEVER hides a reminder past its time.
      * - Ahead dated ask: hides until `snoozeReturnAtMs` (`dueMs - 1h`), then returns once quietly.
      * - Undated ask: hides until the next calendar day.

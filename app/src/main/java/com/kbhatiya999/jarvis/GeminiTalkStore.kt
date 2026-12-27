@@ -1507,7 +1507,12 @@ object GeminiTalkController {
 
     /** Blocker 4 + W72: Explicit outcome when arming a reminder from a W57 ask or passed/did-not-ring item. */
     sealed interface ConfirmResult {
-        data class Armed(val message: String, val undo: UndoSnapshot? = null) : ConfirmResult
+        data class Armed(
+            val message: String,
+            val undo: UndoSnapshot? = null,
+            val coachItemId: String? = null,
+            val words: String? = null,
+        ) : ConfirmResult
         data class CannotAlert(val error: String, val undo: UndoSnapshot? = null) : ConfirmResult
         data object NeedsTime : ConfirmResult
     }
@@ -1657,6 +1662,10 @@ object GeminiTalkController {
                     repeatBaseMs = null,
                     pendingRepeatAtMs = null,
                     answeredAtMs = null,
+                    billFollowUp = existingCoach?.billFollowUp ?: false,
+                    billFollowUpSent = existingCoach?.billFollowUpSent ?: false,
+                    billFollowUpAtMs = null,
+                    billLastRangAtMs = existingCoach?.billLastRangAtMs,
                 )
             }
             ReminderMode.SET -> {
@@ -1667,6 +1676,13 @@ object GeminiTalkController {
                         chosenAtMs = remindAtMs,
                         adjustOutOfQuiet = adjustQuiet,
                     )
+                } else {
+                    null
+                }
+                val carryBill = existingCoach?.billFollowUp ?: false
+                val carryBillSent = existingCoach?.billFollowUpSent ?: false
+                val nextBillAt = if (carryBill && !carryBillSent && safeRemindMs != null) {
+                    BillFollowUps.nextMorningAfter(app, safeRemindMs)
                 } else {
                     null
                 }
@@ -1694,6 +1710,10 @@ object GeminiTalkController {
                     repeatBaseMs = null,
                     pendingRepeatAtMs = null,
                     answeredAtMs = null,
+                    billFollowUp = carryBill,
+                    billFollowUpSent = carryBillSent,
+                    billFollowUpAtMs = nextBillAt,
+                    billLastRangAtMs = null,
                 )
             }
         }
@@ -1704,19 +1724,23 @@ object GeminiTalkController {
         val armError: String? = when (reminderMode) {
             ReminderMode.SET -> {
                 val targetPre = coachItem.preNudgeAtMs
-                if (targetPre != null) GeminiCoachAlarms.arm(app, coachItem)
+                val err = if (targetPre != null) GeminiCoachAlarms.arm(app, coachItem)
                 else {
                     GeminiCoachAlarms.cancel(app, coachItem.id, cancelNotification = true)
                     "Did not schedule: chosen time has passed."
                 }
+                if (coachItem.billFollowUp) BillFollowUps.syncCoachItem(app, coachItem)
+                err
             }
             ReminderMode.NONE -> {
                 GeminiCoachAlarms.cancel(app, coachItem.id, cancelNotification = true)
+                BillFollowUps.cancelCoach(app, coachItem.id)
                 null
             }
             ReminderMode.KEEP -> {
                 // D-139: Changing the plan cancels pending repeats; changing only the level re-arms the pending reminder.
                 if (planChanged) GeminiCoachAlarms.cancelRepeats(app, coachItem.id)
+                if (coachItem.billFollowUp) BillFollowUps.syncCoachItem(app, coachItem)
                 if (levelChangedWhilePending) GeminiCoachAlarms.arm(app, coachItem) else null
             }
         }
@@ -1768,6 +1792,12 @@ object GeminiTalkController {
                     repeatBaseMs = null,
                     pendingRepeatAtMs = null,
                     answeredAtMs = null,
+                    billFollowUpAtMs = if (c.billFollowUp && !c.billFollowUpSent) {
+                        BillFollowUps.nextMorningAfter(app, safeRemind)
+                    } else {
+                        null
+                    },
+                    billLastRangAtMs = null,
                 )
             }
         } else if (faint != null) {
@@ -1798,7 +1828,9 @@ object GeminiTalkController {
         }) ?: return "Could not find that reminder."
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
-        return GeminiCoachAlarms.arm(app, updated)
+        val err = GeminiCoachAlarms.arm(app, updated)
+        if (updated.billFollowUp) BillFollowUps.syncCoachItem(app, updated)
+        return err
     }
 
     /** 145/40.127 Action kind recorded so Undo restores the exact pre-action state. */
@@ -1846,6 +1878,7 @@ object GeminiTalkController {
         val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
         val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -1877,6 +1910,7 @@ object GeminiTalkController {
         val now = System.currentTimeMillis()
         val laterAt = VoiceSnapshot.nextQuietEndMs(app, now + KeptPlan.LATER_MS)
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         val updated = GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -1894,9 +1928,16 @@ object GeminiTalkController {
                 repeatBaseMs = null,
                 pendingRepeatAtMs = null,
                 answeredAtMs = null,
+                billFollowUpAtMs = if (item.billFollowUp && !item.billFollowUpSent) {
+                    BillFollowUps.nextMorningAfter(app, laterAt)
+                } else {
+                    null
+                },
+                billLastRangAtMs = null,
             )
         } ?: return
         GeminiCoachAlarms.arm(app, updated)
+        if (updated.billFollowUp) BillFollowUps.syncCoachItem(app, updated)
         val label = if (laterAt - now > 12 * 60 * 60_000L) {
             PhoneFaint.formatDateLabel(laterAt)
         } else {
@@ -1926,6 +1967,7 @@ object GeminiTalkController {
         val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
         val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -1986,6 +2028,7 @@ object GeminiTalkController {
                 )
             )
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.removeCoachItem(app, itemId)
         PhoneFaint.delete(app, itemId)
@@ -2061,6 +2104,7 @@ object GeminiTalkController {
                 -> {
                     GeminiTalkStore.upsertCoachItem(app, prevCoach)
                     armError = GeminiCoachAlarms.arm(app, prevCoach)
+                    if (prevCoach.billFollowUp) BillFollowUps.syncCoachItem(app, prevCoach)
                 }
                 KeptPlan.RestoreReminderState.PASSED -> {
                     timePassed = true
@@ -2070,11 +2114,14 @@ object GeminiTalkController {
                         remindersUndone = false,
                         remindersAnnounced = false,
                         armError = null,
+                        billFollowUpAtMs = null,
                     )
                     GeminiTalkStore.upsertCoachItem(app, cleared)
+                    BillFollowUps.cancelCoach(app, cleared.id)
                 }
                 KeptPlan.RestoreReminderState.NONE -> {
                     GeminiTalkStore.upsertCoachItem(app, prevCoach)
+                    if (prevCoach.billFollowUp) BillFollowUps.syncCoachItem(app, prevCoach)
                 }
             }
         }
@@ -2203,6 +2250,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(
@@ -2219,6 +2267,7 @@ object GeminiTalkController {
     fun onKeptBroughtBack(context: Context, itemId: String) {
         val app = context.applicationContext
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(
@@ -2232,6 +2281,7 @@ object GeminiTalkController {
                 pendingRepeatAtMs = null,
                 armError = null,
                 answeredAtMs = null,
+                billFollowUpAtMs = null,
             )
         }
     }
@@ -2240,6 +2290,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -2269,6 +2320,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -2599,6 +2651,8 @@ object GeminiTalkController {
         return ConfirmResult.Armed(
             message = ReminderAsk.willRingLine(ask.words, ringLabel),
             undo = undoSnapshot,
+            coachItemId = saved.id,
+            words = ask.words,
         )
     }
 
@@ -2610,6 +2664,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val coachId = undo.coachItemId
         GeminiCoachAlarms.cancel(app, coachId, cancelNotification = true)
+        BillFollowUps.cancelCoach(app, coachId)
         val prevCoach = undo.prevCoachItem
         if (prevCoach != null) {
             GeminiTalkStore.upsertCoachItem(app, prevCoach)
@@ -2621,6 +2676,9 @@ object GeminiTalkController {
         }
         if (prevCoach != null && undo.hadScheduledAlarmBefore) {
             GeminiCoachAlarms.arm(app, prevCoach)
+        }
+        if (prevCoach != null && prevCoach.billFollowUp) {
+            BillFollowUps.syncCoachItem(app, prevCoach)
         }
         val prevAsk = undo.ask
         if (prevAsk != null) {
@@ -2731,6 +2789,9 @@ object GeminiTalkController {
         GeminiTalkStore.upsertCoachItem(context, prevCoach)
         if (state == KeptPlan.RestoreReminderState.REARM_INITIAL || state == KeptPlan.RestoreReminderState.REARM_REPEAT) {
             GeminiCoachAlarms.arm(context, prevCoach)
+        }
+        if (prevCoach.billFollowUp) {
+            BillFollowUps.syncCoachItem(context, prevCoach)
         }
     }
 
@@ -2859,15 +2920,27 @@ object GeminiTalkController {
         }
     }
 
-    /** W65 + Blocker 4: Only coach reminders whose scheduled time actually passed without firing. */
+    /** W65 + Blocker 4 + 145/40.130: Unanswered coach reminders — unfired passed ones, plus fired/swiped ones tied to a saved plan. */
     fun passedCoachItems(
         context: Context,
         nowMs: Long,
         excludeIds: Set<String> = emptySet(),
+        savedPlanIds: Set<String> = emptySet(),
     ): List<GeminiTalk.CoachItem> =
         GeminiTalkStore.coachItems(context)
             .filter { item ->
-                item.id !in excludeIds &&
+                if (item.id in excludeIds) return@filter false
+                if (item.id in savedPlanIds) {
+                    ReminderAsk.isUnansweredSavedPlanReminder(
+                        preNudgeAtMs = item.preNudgeAtMs,
+                        preNudgeSent = item.preNudgeSent,
+                        preNudgeDismissed = item.preNudgeDismissed,
+                        remindersUndone = item.remindersUndone,
+                        needsConfirm = item.needsConfirm,
+                        answer = item.answer,
+                        nowMs = nowMs,
+                    )
+                } else {
                     ReminderAsk.isPassedCoachReminder(
                         preNudgeAtMs = item.preNudgeAtMs,
                         preNudgeSent = item.preNudgeSent,
@@ -2877,6 +2950,7 @@ object GeminiTalkController {
                         answer = item.answer,
                         nowMs = nowMs,
                     )
+                }
             }
             .sortedBy { it.preNudgeAtMs ?: it.dueMs ?: Long.MAX_VALUE }
 
@@ -2948,6 +3022,8 @@ object GeminiTalkController {
             ConfirmResult.Armed(
                 message = ReminderAsk.willRingLine(title, PhoneFaint.formatDateLabel(safeRemind)),
                 undo = undoSnapshot,
+                coachItemId = itemId,
+                words = title,
             )
         }
     }

@@ -622,6 +622,14 @@ object GeminiTalk {
         val pendingRepeatAtMs: Long? = null,
         /** W57 (Blocker 3): When this item was answered, stopped, refused, done, or closed. Null on older records. */
         val answeredAtMs: Long? = null,
+        /** 145/40.130 True when the person opted in ("Yes, once") to one silent next-morning bill follow-up. */
+        val billFollowUp: Boolean = false,
+        /** 145/40.130 True once the single bill follow-up notice has been posted (never sent twice). */
+        val billFollowUpSent: Boolean = false,
+        /** 145/40.130 Persisted epoch ms when the next-morning bill notice is scheduled (after quiet hours). */
+        val billFollowUpAtMs: Long? = null,
+        /** 145/40.130 Epoch ms when the reminder last rang (anchors the morning-after follow-up). */
+        val billLastRangAtMs: Long? = null,
     )
 
     data class CoachContext(
@@ -759,7 +767,8 @@ object GeminiTalk {
                 preNudgeDismissed = item.preNudgeDismissed,
                 answer = item.answer,
             )
-            pendingInitial || pendingRepeat
+            val pendingBill = item.billFollowUp && !item.billFollowUpSent && !item.remindersUndone && item.answer == null
+            pendingInitial || pendingRepeat || pendingBill
         }
         return (pending + inactive.sortedByDescending { it.createdMs }.take(maxInactive))
             .sortedByDescending { it.createdMs }
@@ -832,6 +841,10 @@ object GeminiTalk {
             item.repeatBaseMs?.toString().orEmpty(),
             item.pendingRepeatAtMs?.toString().orEmpty(),
             item.answeredAtMs?.toString().orEmpty(),
+            if (item.billFollowUp) "1" else "0",
+            if (item.billFollowUpSent) "1" else "0",
+            item.billFollowUpAtMs?.toString().orEmpty(),
+            item.billLastRangAtMs?.toString().orEmpty(),
         ).joinToString("\t")
     }
 
@@ -868,6 +881,10 @@ object GeminiTalk {
                 repeatBaseMs = p.getOrNull(21)?.toLongOrNull(),
                 pendingRepeatAtMs = p.getOrNull(22)?.toLongOrNull(),
                 answeredAtMs = p.getOrNull(23)?.toLongOrNull(),
+                billFollowUp = p.getOrNull(24) == "1",
+                billFollowUpSent = p.getOrNull(25) == "1",
+                billFollowUpAtMs = p.getOrNull(26)?.toLongOrNull(),
+                billLastRangAtMs = p.getOrNull(27)?.toLongOrNull(),
             )
         }.toList()
     }

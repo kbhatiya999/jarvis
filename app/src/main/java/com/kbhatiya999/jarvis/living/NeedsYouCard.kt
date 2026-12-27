@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kbhatiya999.jarvis.BillFollowUps
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
@@ -34,11 +35,14 @@ import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.TypedReminderActions
 import com.kbhatiya999.jarvis.VoiceSnapshot
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.domain.BillFollowUp
+import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.ReminderAsk
+import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.openNotificationSettings
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -90,17 +94,60 @@ internal fun ReminderConfirmCard(
     onGotIt: () -> Unit,
     onUndo: (GeminiTalkController.UndoSnapshot) -> Unit,
     onAllow: (String) -> Unit,
+    inTalk: Boolean = false,
+    inHeavyMoment: Boolean = false,
+    heavyPaused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val look = LocalLook.current
+    val talkRev = GeminiTalkStore.revision.observe()
+    var billDeclinedForId by remember { mutableStateOf<String?>(null) }
     LivingCard(modifier = modifier.widthIn(max = 520.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             when (result) {
                 is GeminiTalkController.ConfirmResult.Armed -> {
                     val undo = result.undo
+                    val coachId = result.coachItemId
+                    val liveCoach = remember(coachId, talkRev) {
+                        coachId?.let { id -> GeminiTalkStore.coachItems(context).firstOrNull { it.id == id } }
+                    }
+                    val billWords = result.words ?: liveCoach?.title.orEmpty()
+                    val billNotifsOff = remember(coachId, talkRev) { BillFollowUps.notificationsOff(context) }
+                    val askBill = coachId != null && billDeclinedForId != coachId && BillFollowUp.shouldAsk(
+                        words = billWords,
+                        alreadyOptedIn = liveCoach?.billFollowUp == true,
+                        alreadySent = liveCoach?.billFollowUpSent == true,
+                        inTalk = inTalk,
+                        inHeavyMoment = inHeavyMoment || DistressCheck.isHeavy(billWords),
+                        heavyPaused = heavyPaused,
+                        notificationsOff = billNotifsOff,
+                    )
                     Text(result.message, style = LivingType.title, color = look.go)
+                    if (liveCoach?.billFollowUp == true && !liveCoach.billFollowUpSent) {
+                        val anchor = liveCoach.billLastRangAtMs ?: liveCoach.preNudgeAtMs ?: liveCoach.dueMs ?: System.currentTimeMillis()
+                        val nextAt = liveCoach.billFollowUpAtMs ?: BillFollowUps.nextMorningAfter(context, anchor)
+                        Text(
+                            BillFollowUp.confirmedLine(PhoneFaint.formatDateLabel(nextAt)),
+                            style = LivingType.small,
+                            color = look.muted,
+                        )
+                    } else if (askBill && coachId != null) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(BillFollowUp.QUESTION, style = LivingType.body, color = look.text)
+                            LivingButtons {
+                                LivingButton(BillFollowUp.ACTION_YES, primary = true, tone = LivingTone.GO) {
+                                    BillFollowUps.enableForCoach(context, coachId, true)
+                                }
+                                LivingButton(BillFollowUp.ACTION_NO) {
+                                    billDeclinedForId = coachId
+                                    BillFollowUps.enableForCoach(context, coachId, false)
+                                }
+                            }
+                        }
+                    }
                     LivingButtons {
-                        LivingButton(ReminderAsk.ACTION_GOT_IT, primary = true, tone = LivingTone.GO) {
+                        LivingButton(ReminderAsk.ACTION_GOT_IT, primary = !askBill, tone = if (askBill) LivingTone.NEUTRAL else LivingTone.GO) {
                             onGotIt()
                         }
                         if (undo != null) {
@@ -342,7 +389,19 @@ internal fun NeedsYouCard(
                             val tr = vm.jarvis.agent.timedReminders
                             val now = System.currentTimeMillis()
                             val laterAt = VoiceSnapshot.nextQuietEndMs(context, now + KeptPlan.LATER_MS)
-                            when (val res = tr.addAt(r.text, laterAt)) {
+                            val carriedBillAt = if (r.billFollowUp && !r.billFollowUpSent) {
+                                BillFollowUps.nextMorningAfter(context, laterAt)
+                            } else {
+                                null
+                            }
+                            when (val res = tr.addAt(
+                                text = r.text,
+                                atMs = laterAt,
+                                aboutId = r.aboutId,
+                                billFollowUp = r.billFollowUp,
+                                billFollowUpSent = r.billFollowUpSent,
+                                billFollowUpAt = carriedBillAt,
+                            )) {
                                 is TimedReminders.Result.Ok -> {
                                     if (res.reminder.id != r.id) tr.dismiss(r.id)
                                     TypedReminderActions.cancelNotice(context, r.id)
@@ -369,7 +428,19 @@ internal fun NeedsYouCard(
                         onChangeTime = { r, newMs ->
                             val tr = vm.jarvis.agent.timedReminders
                             val now = System.currentTimeMillis()
-                            when (val res = tr.addAt(r.text, newMs)) {
+                            val carriedBillAt = if (r.billFollowUp && !r.billFollowUpSent) {
+                                BillFollowUps.nextMorningAfter(context, newMs)
+                            } else {
+                                null
+                            }
+                            when (val res = tr.addAt(
+                                text = r.text,
+                                atMs = newMs,
+                                aboutId = r.aboutId,
+                                billFollowUp = r.billFollowUp,
+                                billFollowUpSent = r.billFollowUpSent,
+                                billFollowUpAt = carriedBillAt,
+                            )) {
                                 is TimedReminders.Result.Ok -> {
                                     if (res.reminder.id != r.id) tr.dismiss(r.id)
                                     TypedReminderActions.cancelNotice(context, r.id)
@@ -686,6 +757,8 @@ internal fun NeedsYouCard(
                                                 GeminiTalkController.ConfirmResult.Armed(
                                                     message = ReminderAsk.willRingLine(pendingTalk.words, PhoneFaint.formatDateLabel(safePicked)),
                                                     undo = undoSnap,
+                                                    coachItemId = saved.id,
+                                                    words = pendingTalk.words,
                                                 )
                                             }
                                         } else {
