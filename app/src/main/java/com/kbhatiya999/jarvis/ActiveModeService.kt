@@ -157,7 +157,7 @@ class ActiveModeService : Service() {
     }
     private var streaming = false
     private var listenMs = ActiveMode.DEFAULT_LISTEN * 1000L
-    private var wake: WakeListener? = null
+    @Volatile private var wake: WakeListener? = null
     /** 13/6.3 Jarvis is saying a request into Gemini Live: its own "Jarvis" listener is off meanwhile, so it does not wake itself (the request may contain the name). */
     private var heldForSpeech = false
     /** 42/1.3 Jarvis is handing over to Gemini: hold the wake listener & stop mic capture until the session ends cleanly. */
@@ -1252,6 +1252,22 @@ class ActiveModeService : Service() {
 
         fun stop(context: Context) {
             context.stopService(Intent(context, ActiveModeService::class.java))
+        }
+
+        /** 145/40.128 Stops the wake-word listener, clears pending wake checks, releases the wake lock, and stops the service immediately. */
+        fun stopForPayment(context: Context) {
+            instance?.let { svc ->
+                svc.wake?.stop()
+                val clear = {
+                    svc.main.removeCallbacks(svc.recheckWake)
+                    svc.main.removeCallbacks(svc.routineWait)
+                    svc.wake?.stop()
+                    svc.wake = null
+                    svc.holdWake(false)
+                }
+                if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) clear() else svc.main.post(clear)
+            }
+            stop(context)
         }
 
         /** 15/3.1: stops active mode once the talk that is going ends (at once when none is): the voice model's "turn it off" must not cut its own goodbye. */

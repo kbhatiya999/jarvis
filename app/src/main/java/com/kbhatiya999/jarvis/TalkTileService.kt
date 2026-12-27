@@ -17,7 +17,7 @@ class TalkTileService : TileService() {
         if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
             qsTile?.apply {
                 state = Tile.STATE_UNAVAILABLE
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = "Payment mode"
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) subtitle = "Stopped while paying"
                 updateTile()
             }
             return

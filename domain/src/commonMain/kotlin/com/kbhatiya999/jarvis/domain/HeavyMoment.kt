@@ -95,6 +95,11 @@ object HeavyMoment {
 
     fun callTrustedLabel(name: String): String = "Call ${name.trim()}"
 
+    const val TEXT_TRUSTED_BODY = "Can you call me?"
+    const val COULDNT_OPEN_MESSAGES = "Couldn't open messages. You can still call."
+
+    fun textTrustedLabel(name: String): String = "Text ${name.trim()}"
+
     fun trustedPersonSummary(name: String, number: String): String = "$name ($number) · tap to change"
 
     fun heavyAskQuestion(title: String, readable: Boolean = true): String =

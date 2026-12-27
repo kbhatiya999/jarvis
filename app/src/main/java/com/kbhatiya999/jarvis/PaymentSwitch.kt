@@ -41,7 +41,10 @@ internal object PaymentSwitch {
         // listening stops at once, not after the talk
         jarvis.active.hyper = false
         jarvis.active.enabled = false
-        ActiveModeService.stop(app)
+        ActiveModeService.stopForPayment(app)
+        MicHub.stopAll()
+        GeminiAccountWatcher.onEnterPayment()
+        SongPlaybackService.stopIfPaymentMode(app)
         if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
             VoiceChatService.onStopRequested?.invoke()
         } else {
@@ -98,8 +101,8 @@ internal object PaymentSwitch {
         val saved = PaymentMode.decode(s.paymentSavedListen)
         s.paymentOverPending = saved != ListenMode.OFF
         app.getSystemService(NotificationManager::class.java).cancel(NOTICE_ID)
-        val b = base(app, "Payment mode is over").setContentText(if (saved == ListenMode.OFF) "Jarvis is back." else "Want me back?").setAutoCancel(true)
-        if (saved != ListenMode.OFF) b.addAction(0, "Turn back on", action(app, ACTION_BACK_ON))
+        val b = base(app, "Ready to start again").setContentText(if (saved == ListenMode.OFF) "Jarvis is back." else "Start listening again?").setAutoCancel(true)
+        if (saved != ListenMode.OFF) b.addAction(0, PaymentMode.START_AGAIN, action(app, ACTION_BACK_ON))
         app.getSystemService(NotificationManager::class.java).notify(OVER_ID, b.build())
         MissedReminders.afterPayment(app) // 144/1.1
         LeaveAlarms.afterPayment(app) // D-126
@@ -154,7 +157,7 @@ internal object PaymentSwitch {
     }
 
     private fun channel(app: Context) {
-        val c = NotificationChannel(CHANNEL, "Payment mode", NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) }
+        val c = NotificationChannel(CHANNEL, PaymentMode.TITLE, NotificationManager.IMPORTANCE_LOW).apply { setSound(null, null); enableVibration(false) }
         app.getSystemService(NotificationManager::class.java).createNotificationChannel(c)
     }
 
@@ -168,8 +171,13 @@ internal object PaymentSwitch {
         PendingIntent.getBroadcast(app, action.hashCode(), Intent(app, PaymentReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
     private fun showNotice(app: Context, untilMs: Long) {
-        val b = base(app, "Payment mode is on").setContentText("Jarvis is not listening, posting or reading anything.").setOngoing(true)
-            .addAction(0, "Exit", action(app, ACTION_EXIT)).addAction(0, "+30 min", action(app, ACTION_PLUS))
+        val detail = PaymentMode.stoppedLine(com.kbhatiya999.jarvis.living.FirstPiece.on(app))
+        val b = base(app, PaymentMode.TITLE_ON)
+            .setContentText(PaymentMode.STOPPED_SHORT)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(detail))
+            .setOngoing(true)
+            .addAction(0, PaymentMode.START_AGAIN, action(app, ACTION_EXIT))
+            .addAction(0, "+30 min", action(app, ACTION_PLUS))
         if (untilMs > 0) b.setWhen(untilMs).setUsesChronometer(true).setChronometerCountDown(true).setShowWhen(true)
         app.getSystemService(NotificationManager::class.java).notify(NOTICE_ID, b.build())
     }

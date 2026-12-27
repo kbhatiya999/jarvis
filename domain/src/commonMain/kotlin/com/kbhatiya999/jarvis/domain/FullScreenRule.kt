@@ -46,7 +46,7 @@ object FullScreenRule {
     /** Why the plain card or notification is used instead, or null when the full screen may appear. */
     fun whyPlain(kind: Kind, now: Now, afterFinished: Boolean = false): String? = when {
         !now.extrasOn -> "Fan extras are off"
-        now.paymentMode -> "Payment mode"
+        now.paymentMode -> "Stopped while paying"
         now.inCall -> "A call"
         now.carMode -> "Car mode"
         kind == Kind.ASKED -> null // you asked for it; it opens over whatever you are doing

@@ -114,7 +114,10 @@ internal fun OrbPanel(
             EverythingRow("Hand over", "review and send to Gemini") {
                 leave { host.open(LivingRoute.Handover) }
             }
-            EverythingRow("Payment mode", if (paymentOn) "on — Jarvis is paused" else "pause for banking or paying") {
+            EverythingRow(
+                com.kbhatiya999.jarvis.core.PaymentMode.TITLE,
+                if (paymentOn) "stopped — not listening or reading the screen" else "stop for banking or paying",
+            ) {
                 leave { onPayment() }
             }
             EverythingRow("Fan corner", "clips, songs and persona extras") {

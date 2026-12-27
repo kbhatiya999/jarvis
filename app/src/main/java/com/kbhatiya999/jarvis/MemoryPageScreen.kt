@@ -323,7 +323,7 @@ private fun ChangePasswordBlock(
         AppButton("Open the website", ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
                 pwOk = null
-                pwMsg = "Payment mode is on. Exit it to open the website."
+                pwMsg = "Stopped while paying. Start again to open the website."
             } else {
                 openPage(context, AURA_CONSOLE_URL)
             }

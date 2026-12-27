@@ -16,7 +16,7 @@ class ShareReceiverActivity : Activity() {
         super.onCreate(savedInstanceState)
         val app = applicationContext
         if (AndroidPlatform.paymentOn(app)) { // 115/1.1 Payment mode: refuse explicitly so nothing is lost silently
-            Toast.makeText(app, "Payment mode is on: shared text was not saved.", Toast.LENGTH_LONG).show()
+            Toast.makeText(app, "Stopped while paying: shared text was not saved.", Toast.LENGTH_LONG).show()
             finish()
             return
         }

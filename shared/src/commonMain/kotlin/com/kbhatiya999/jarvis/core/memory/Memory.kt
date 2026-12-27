@@ -2009,7 +2009,7 @@ class Memory internal constructor(
      */
     fun admit(origin: SpeakPolicy.Origin, id: String = origin.name.lowercase().replace('_', '-'), title: String = id): SpeakPolicy.Decision =
         // 107/1.1 Payment mode: nothing is posted
-        if (settings.paymentMode) SpeakPolicy.Decision.Drop("payment mode") else livingDayUseCase.admit(origin, id, title)
+        if (settings.paymentMode) SpeakPolicy.Decision.Drop("stopped while paying") else livingDayUseCase.admit(origin, id, title)
 
     /** 30/3.2 The exact timer said its reminder: a ledger row, so the day's list of what was raised is complete and the same step is not raised again by the planner. A timer is the person's own: it is never refused or counted in the budget. */
     internal fun recordTimerSaid(aboutId: String?, text: String, atMs: Long, timerId: String) = livingDayUseCase.recordTimerSaid(aboutId, text, atMs, timerId)

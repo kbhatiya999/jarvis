@@ -243,7 +243,7 @@ class GeminiHandoverSession(
     }
 
     companion object {
-        const val PAYMENT_MODE_BLOCK = "Payment mode is on: nothing was sent."
+        const val PAYMENT_MODE_BLOCK = "Stopped while paying: nothing was sent."
         const val TOOL_SEARCH = "search_memory"
         const val TOOL_CAPTURE = "capture_to_inbox"
         const val MAX_TOOL_ROUNDS = 4

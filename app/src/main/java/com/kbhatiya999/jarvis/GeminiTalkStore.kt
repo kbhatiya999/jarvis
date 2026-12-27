@@ -880,7 +880,7 @@ object GeminiTalkController {
             return
         }
         if (AndroidPlatform.paymentOn(app)) {
-            onResult(LaunchResult(ok = false, message = "Payment mode is on. Exit it to talk with Gemini."))
+            onResult(LaunchResult(ok = false, message = "Stopped while paying. Start again to talk with Gemini."))
             return
         }
         if (rememberChoice) GeminiTalkStore.setPreferredChannel(app, preferred)
@@ -891,7 +891,7 @@ object GeminiTalkController {
             try {
                 if (AndroidPlatform.paymentOn(app)) {
                     withContext(Dispatchers.Main) {
-                        onResult(LaunchResult(ok = false, message = "Payment mode is on. Exit it to talk with Gemini."))
+                        onResult(LaunchResult(ok = false, message = "Stopped while paying. Start again to talk with Gemini."))
                     }
                     return@launch
                 }
@@ -972,7 +972,7 @@ object GeminiTalkController {
                 val host = memory.handOffHost
                 val rawLaunchMsg = withContext(Dispatchers.Main) {
                     if (AndroidPlatform.paymentOn(app)) {
-                        "Payment mode is on. Exit it to talk with Gemini."
+                        "Stopped while paying. Start again to talk with Gemini."
                     } else if (host == null) {
                         "This device cannot open Gemini."
                     } else {
@@ -2372,7 +2372,7 @@ object GeminiTalkController {
     /** W59 (Agreed): Opens Gemini directly from "Can't tell" without losing the saved words or pending talk. */
     fun openGeminiOnly(context: Context): String {
         val app = context.applicationContext
-        if (AndroidPlatform.paymentOn(app)) return "Payment mode is on. Exit it to open Gemini."
+        if (AndroidPlatform.paymentOn(app)) return "Stopped while paying. Start again to open Gemini."
         val preferred = GeminiTalkStore.preferredChannel(app) ?: GeminiTalkStore.pending(app).channel
         val decision = GeminiTalk.resolveChannel(preferred, GeminiHandOff.installed(app))
         val target = if (decision.chosen == GeminiTalk.Channel.APP) GeminiTarget.APP else GeminiTarget.WEB

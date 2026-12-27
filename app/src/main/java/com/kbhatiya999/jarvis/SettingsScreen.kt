@@ -249,7 +249,7 @@ private fun SettingsSearchResults(
         Triple("Memory & data", "Memory, sync, export and the phone copy", "set-memory"),
         Triple("Gemini & accounts", geminiHubSummary(settings), "set-gemini"),
         Triple("Advanced", "Keys, models, logs, permissions, tools", "set-advanced"),
-        Triple("Stop everything now", "Payment mode: pauses listening, speaking, notices and reading the screen", "settings"),
+        Triple(com.kbhatiya999.jarvis.core.PaymentMode.TITLE, "Stops listening, speaking, notices and reading the screen while you pay", "settings"),
         Triple("Memory", memorySummary(settings), "memory"),
         Triple("Sync", "Waiting for Gemini, Reconnect, and Test", "gemini"),
         Triple(

@@ -702,7 +702,7 @@ private fun DriveSearchDialog(
                     AppButton("Drive app", ButtonKind.Primary, compact = true) {
                         onDismiss()
                         if (AndroidPlatform.paymentOn(context)) {
-                            onMessage("Payment mode is on. Exit it to open Google Drive.", false)
+                            onMessage("Stopped while paying. Start again to open Google Drive.", false)
                             return@AppButton
                         }
                         val opened = runCatching {
@@ -719,7 +719,7 @@ private fun DriveSearchDialog(
                 AppButton("Drive web", if (driveInstalled) ButtonKind.Secondary else ButtonKind.Primary, compact = true) {
                     onDismiss()
                     if (AndroidPlatform.paymentOn(context)) {
-                        onMessage("Payment mode is on. Exit it to open Google Drive.", false)
+                        onMessage("Stopped while paying. Start again to open Google Drive.", false)
                         return@AppButton
                     }
                     runCatching { GeminiHandOff.openInBrowser(context, DRIVE_SEARCH_URL) }
@@ -742,7 +742,7 @@ private fun HadSavedCopyBlock(context: android.content.Context) {
         Note(passwordCopyStatusLine(context))
         AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.SEARCH_DRIVE_BUTTON, ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
-                msg = "Payment mode is on. Exit it to open Google Drive."
+                msg = "Stopped while paying. Start again to open Google Drive."
                 msgError = false
             } else {
                 msg = null
@@ -1105,7 +1105,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         }
         AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.SEARCH_DRIVE_BUTTON, ButtonKind.Secondary, compact = true) {
             if (AndroidPlatform.paymentOn(context)) {
-                filled = "Payment mode is on. Exit it to open Google Drive."
+                filled = "Stopped while paying. Start again to open Google Drive."
                 filledTone = FilledTone.Muted
             } else {
                 askDrive = true
@@ -1455,7 +1455,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
         CredFileSession.driveDidNotWork = false
         driveDidNotWork = false
         if (AndroidPlatform.paymentOn(context)) {
-            filled = "Payment mode is on. Exit it to open Google Drive."
+            filled = "Stopped while paying. Start again to open Google Drive."
             filledTone = FilledTone.Muted
             return
         }
@@ -1481,7 +1481,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             }
             if (AndroidPlatform.paymentOn(context)) {
                 draftIoScope.launch { deleteCredShareFiles(context) }
-                filled = "Payment mode is on. Exit it to open Google Drive."
+                filled = "Stopped while paying. Start again to open Google Drive."
                 filledTone = FilledTone.Muted
                 return@launch
             }
@@ -1527,7 +1527,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
             AppButton(com.kbhatiya999.jarvis.core.memory.AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, enabled = !savingFile, compact = true) {
                 if (filled == SAVED_COPY_MSG) filled = null
                 if (AndroidPlatform.paymentOn(context)) {
-                    filled = "Payment mode is on. Exit it to open Google Drive."
+                    filled = "Stopped while paying. Start again to open Google Drive."
                     filledTone = FilledTone.Muted
                 } else {
                     askDriveSave = true
@@ -1577,7 +1577,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 AppButton("Open the Drive app", ButtonKind.Secondary, compact = true) {
                     val open = context.packageManager.getLaunchIntentForPackage(DRIVE_PACKAGE)
                     if (AndroidPlatform.paymentOn(context)) {
-                        filled = "Payment mode is on. Exit it to open Google Drive."
+                        filled = "Stopped while paying. Start again to open Google Drive."
                         filledTone = FilledTone.Muted
                     } else if (open == null || runCatching { context.startActivity(open) }.isFailure) {
                         filled = "The Drive app could not be opened."
@@ -1586,7 +1586,7 @@ private fun PasswordBlock(vm: JarvisViewModel) {
                 }
                 AppButton("Try again", ButtonKind.Secondary, enabled = !savingFile, compact = true) {
                     if (AndroidPlatform.paymentOn(context)) {
-                        filled = "Payment mode is on. Exit it to open Google Drive."
+                        filled = "Stopped while paying. Start again to open Google Drive."
                         filledTone = FilledTone.Muted
                     } else {
                         askDriveSave = true

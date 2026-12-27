@@ -51,7 +51,7 @@ internal object GoogleHomeRoutineSetupAutomator {
 
     /** 108/1.1 What is missing for [start] to run, in a short plain sentence, or null when it can. */
     fun blocker(context: Context): String? = when {
-        AndroidPlatform.paymentOn(context) -> "Payment mode is on."
+        AndroidPlatform.paymentOn(context) -> "Stopped while paying."
         !GeminiAccountWatcher.isEnabled(context) -> "Setup help needs Accessibility turned on."
         context.packageManager.getLaunchIntentForPackage(HOME_PKG) == null -> "Google Home is not installed."
         else -> null

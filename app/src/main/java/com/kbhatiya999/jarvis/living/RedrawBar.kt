@@ -49,11 +49,15 @@ import com.kbhatiya999.jarvis.rememberActiveSwitch
 
 /** T102 A word at the top that is always there; a tap stops listening, another starts it. */
 @Composable
-internal fun ListeningWord(vm: JarvisViewModel) {
+internal fun ListeningWord(
+    vm: JarvisViewModel,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    horizontalArrangement: Arrangement.Horizontal = Arrangement.End,
+) {
     val look = LocalLook.current
     val listening = rememberActiveSwitch(vm)
     val off = listening.mode == ListenMode.OFF
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+    Row(modifier, horizontalArrangement = horizontalArrangement) {
         Text(
             if (off) "Not listening" else "\u25cf Listening", style = LivingType.small, color = if (off) look.muted else look.text,
             modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = if (off) "Start listening" else "Stop listening") {
