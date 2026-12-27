@@ -188,4 +188,56 @@ class ItemMomentTest {
         assertEquals("2026-02-28", ItemMoment.previousDayIso("2026-03-01"))
         assertEquals("2026-04-30", ItemMoment.previousDayIso("2026-05-01"))
     }
+
+    @Test fun ironWithDinnerAndMedicineAndMoneyNeverDropped() {
+        val nextDay = ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0)
+        val protectedTitles = listOf(
+            "Iron with dinner",
+            "Take vitamin after lunch",
+            "Eye drops before breakfast",
+            "Thyroxine",
+            "Take tab after dinner",
+            "Take calcium with meal",
+            "Split dinner with friends",
+            "Transfer rent",
+            "Loan due",
+            "Credit card",
+            "Tax",
+        )
+        for (title in protectedTitles) {
+            val dec = ItemMoment.evaluate(
+                ItemMoment.Item(title = title, itemDateIso = "2026-12-27", itemHour = 20),
+                nextDay,
+            )
+            assertEquals(ItemMoment.State.OWED, dec.state, "$title must stay OWED")
+            assertTrue(dec.showOnCard, "$title must stay on card")
+            assertTrue(dec.showOnReminderCard, "$title must stay on reminder card")
+            assertTrue(dec.allowSpeechAndContext, "$title must stay allowed in context")
+        }
+    }
+
+    @Test fun mealWordReminderWithoutCookMakeEatDoesNotExpireAtMealtime() {
+        val packLunch = ItemMoment.Item(
+            title = "Pack lunch for tomorrow",
+            itemDateIso = "2026-12-27",
+            itemHour = 21,
+        )
+        val at2100 = ItemMoment.evaluate(packLunch, ItemMoment.Now(dateIso = "2026-12-27", hour = 21, minute = 0))
+        assertEquals(ItemMoment.State.LIVE, at2100.state)
+        assertTrue(at2100.showOnCard)
+        assertTrue(at2100.allowSpeechAndContext)
+
+        val dayOldTyped = ItemMoment.Item(
+            title = "Call Alex",
+            itemDateIso = "2026-12-27",
+            itemHour = 19,
+            isTypedReminder = true,
+        )
+        val nextMorning = ItemMoment.evaluate(dayOldTyped, ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0))
+        assertEquals(ItemMoment.State.QUIET, nextMorning.state)
+        assertTrue(nextMorning.showOnReminderCard)
+        assertFalse(nextMorning.allowOverdueLabel)
+        assertFalse(nextMorning.allowSpeechAndContext)
+        assertFalse(nextMorning.showOnCard)
+    }
 }

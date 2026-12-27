@@ -44,6 +44,8 @@ object ItemMoment {
         val isAppointment: Boolean = false,
         /** Optional extra hint text (for example a linked item's title when evaluating a reminder). */
         val textHint: String = "",
+        /** True for a standalone typed reminder (`aboutId == null`): unsure day-old ones stay on Still-to-do without "Overdue" or speech. */
+        val isTypedReminder: Boolean = false,
     )
 
     data class Now(
@@ -185,12 +187,12 @@ object ItemMoment {
             )
         }
 
-        // Soft or unsure chosen date after its day ends: leaves cards/voice quietly, stays on To do without "Overdue".
+        // Soft or unsure chosen date after its day ends: leaves cards/voice quietly, stays on To do (and Still-to-do for typed reminders) without "Overdue".
         return Decision(
             state = State.QUIET,
             showOnCard = false,
             showOnTodoList = true,
-            showOnReminderCard = false,
+            showOnReminderCard = item.isTypedReminder,
             countInGreeting = false,
             allowSpeechAndContext = false,
             allowOverdueLabel = false,
@@ -247,8 +249,8 @@ object ItemMoment {
         item.isBill -> "bill"
         item.isFirm -> "firm date"
         item.isAppointment -> "appointment"
-        Containment.isMedicineOrHealth(hay) -> "medicine"
-        BillFollowUp.isBillWords(hay) -> "bill"
+        Containment.isMedicineOrHealth(hay) || EXTRA_MEDICINE_RE.containsMatchIn(hay) || MEAL_DOSE_RE.containsMatchIn(hay) -> "medicine"
+        BillFollowUp.isBillWords(hay) || EXTRA_MONEY_RE.containsMatchIn(hay) -> "bill"
         Containment.isMoneyOrLegal(hay) -> "money or legal"
         Containment.isFormOrExpiry(hay) -> "form or expiry"
         else -> null
@@ -261,11 +263,11 @@ object ItemMoment {
     }
 
     private fun detectMeal(hay: String): Meal? {
-        if (NON_MEAL_GUARD_RE.containsMatchIn(hay) && !MEAL_VERB_RE.containsMatchIn(hay)) return null
+        val clean = hay.trim()
         return when {
-            BREAKFAST_RE.containsMatchIn(hay) -> Meal.BREAKFAST
-            LUNCH_RE.containsMatchIn(hay) -> Meal.LUNCH
-            DINNER_RE.containsMatchIn(hay) -> Meal.DINNER
+            EXPLICIT_BREAKFAST_RE.containsMatchIn(clean) -> Meal.BREAKFAST
+            EXPLICIT_LUNCH_RE.containsMatchIn(clean) -> Meal.LUNCH
+            EXPLICIT_DINNER_RE.containsMatchIn(clean) -> Meal.DINNER
             else -> null
         }
     }
@@ -301,11 +303,24 @@ object ItemMoment {
         reason = "pending alarm",
     )
 
-    private val BREAKFAST_RE = Regex("""\b(breakfast|brunch)\b""")
-    private val LUNCH_RE = Regex("""\blunch\b""")
-    private val DINNER_RE = Regex("""\b(dinner|supper|soup|meal|cook)\b""")
-    private val NON_MEAL_GUARD_RE = Regex("""\b(buy|shop|shopping|groceries|grocery|recipe|recipes|ingredient|ingredients|freeze|store)\b""")
-    private val MEAL_VERB_RE = Regex("""\b(make|cook|eat|have|serve)\b""")
+    private val EXTRA_MEDICINE_RE = Regex(
+        """\b(vitamins?|iron|calcium|zinc|supplements?|eye\s*drops?|thyroxine|levothyroxine|tabs?|capsules?|syrup|ointment|injection|bp|thyroid)\b""",
+    )
+    private val MEAL_DOSE_RE = Regex(
+        """\btake\b.{0,30}\b(with|after|before)\b.{0,20}\b(breakfast|brunch|lunch|dinner|supper|meal|food)\b""",
+    )
+    private val EXTRA_MONEY_RE = Regex(
+        """\b(split|transfer|loans?|credit\s+card|debit\s+card|tax|taxes|gst|tds|itr|upi|neft|rtgs|imps|repay)\b""",
+    )
+    private val EXPLICIT_BREAKFAST_RE = Regex(
+        """\b(make|cook|eat|have|serve|grab|prep)\s+(?:my\s+|some\s+|a\s+|the\s+|our\s+|this\s+morning'?s\s+)?(breakfast|brunch)\b|^(breakfast|brunch)(\s+(today|now|this\s+morning))?$""",
+    )
+    private val EXPLICIT_LUNCH_RE = Regex(
+        """\b(make|cook|eat|have|serve|grab)\s+(?:my\s+|some\s+|a\s+|the\s+|our\s+)?lunch\b|^lunch(\s+(today|now))?$""",
+    )
+    private val EXPLICIT_DINNER_RE = Regex(
+        """\b(make|cook|eat|have|serve|grab)\s+(?:my\s+|some\s+|a\s+|the\s+|our\s+|tonight'?s\s+)?(dinner|supper|soup|meal)\b|^(dinner|supper|soup)(\s+(today|now|tonight|for\s+dinner))?$""",
+    )
     private val OTHER_MOMENT_RE = Regex(
         """\b(gym|workout|yoga|run|jog|swim|walk|class|lecture|session|match|game|concert|movie|film|good luck|wish .{1,24} luck)\b""",
     )
