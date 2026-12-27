@@ -337,23 +337,35 @@ private fun KeptWordCard(item: TrayItem, left: Int, host: LivingHost, onSkip: ()
     val look = LocalLook.current
     val context = LocalContext.current
     val word = remember(item.id, KeptWordsBox.revision) { KeptWordsBox.get(context, item.id) }
+    var confirmBin by remember(item.id) { mutableStateOf(false) }
     Text("$left to sort", style = LivingType.small, color = look.muted)
     LivingCard {
         Text(item.title, style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp))
         item.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
         if (word?.recording != null && word.text.isNotBlank()) Text("The words may be misheard. Play it to check.", style = LivingType.small, color = look.muted)
     }
+    if (confirmBin) {
+        Text(if (word?.recording != null) "Bin it and its recording?" else "Bin it?", style = LivingType.title, color = look.text)
+        LivingButtons {
+            LivingButton("Yes, bin it", primary = true, tone = LivingTone.DESTRUCTIVE) { KeptWordsBox.remove(context, item.id); onDecided() }
+            LivingButton("Keep it") { confirmBin = false }
+        }
+        return
+    }
     LivingButtons {
         if (word?.recording != null) LivingButton("Play") { KeptWordsBox.play(context, item.id) }
         val text = word?.text.orEmpty()
-        if (text.isNotBlank()) {
+        if (text.isNotBlank() && word?.sent != true) {
             LivingButton("Add to inbox", primary = true, tone = LivingTone.GO) {
                 val outcome = host.actions.capture(text)
                 host.note(outcome)
-                if (outcome != Outcome.NOT_SAVED) { KeptWordsBox.remove(context, item.id); onDecided() }
+                if (outcome != Outcome.NOT_SAVED) {
+                    if (word?.recording == null) KeptWordsBox.remove(context, item.id) else KeptWordsBox.markSent(context, item.id)
+                    onDecided()
+                }
             }
         }
-        LivingButton("Bin it", tone = LivingTone.DESTRUCTIVE) { KeptWordsBox.remove(context, item.id); onDecided() }
+        LivingButton("Bin it", tone = LivingTone.DESTRUCTIVE) { confirmBin = true }
         LivingButton("Skip") { onSkip() }
     }
 }

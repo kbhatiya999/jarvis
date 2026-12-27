@@ -23,9 +23,16 @@ class KeptWordsTest {
         ).forEach { assertFalse(KeptWords.isOnlyAnswer(it), "kept: $it") }
     }
 
-    @Test fun onlyAShortSentenceCanBeTheWholeInstruction() {
-        assertTrue(KeptWords.isShortInstruction("move it to six please"))
-        assertFalse(KeptWords.isShortInstruction("done and also the plumber is coming on Friday morning"))
+    @Test fun onlyTheExactInstructionIsDroppedAfterAnAction() {
+        listOf("done", "move it to six please", "i did it", "skip it today", "push it to 6:30")
+            .forEach { assertTrue(KeptWords.isOnlyInstruction(it), "instruction: $it") }
+        listOf("done, call mum tonight", "done and the plumber is coming Friday", "move it, I feel sick")
+            .forEach { assertFalse(KeptWords.isOnlyInstruction(it), "says more: $it") }
+    }
+
+    @Test fun noiseReadingsAreNotWords() {
+        listOf("", "[unk]", "the", "huh uh", "a the").forEach { assertFalse(KeptWords.hasRealWords(it), "noise: $it") }
+        assertTrue(KeptWords.hasRealWords("the plumber"))
     }
 
     @Test fun aRecordingIsNeverShownAsText() {

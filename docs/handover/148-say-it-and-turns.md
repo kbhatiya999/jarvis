@@ -35,16 +35,20 @@ Built 2026-12-28. Not compiled, tested or tried on a phone yet.
 - **Port and store:** `domain/KeptWords.kt` (`KeptWord`, `KeptWordsPort`, what counts as a sentence), `shared/.../memory/local/KeptWordsStore.kt`
   (`kept-words.json`; a damaged file is copied to `kept-words.damaged` first), `app/.../KeptWordsBox.kt` (lock, recordings in
   `filesDir/kept-words/`, not backed up). `AndroidPlatform.filesOnly` gives file access off the main thread.
-- **Live talk (`CoachVoice.kt`):** the turn is saved on every transcript delta; taken out again for a bare answer, a short instruction a tool
-  carried out, or words that open help.
-- **Offline talk:** `listenWithGrammar` records the window, reads it again without the word list (`freeWords`), checks danger, then keeps text
-  and recording, or the recording alone, and says which. A missing speech model is spoken. Standby no longer needs the model or a key.
-- **To sort:** `LivingPhoneData.inboxRows` lists kept words; `HorizonsPane.kt` shows Play, Add to inbox, Bin it, Skip; `LivingShell.kt` redraws.
-- **Danger words:** `DistressCheck` now also matches breathing trouble, heart attack or stroke, and abuse at home.
-- **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`, `HeavyMomentTest.medicalEmergencyAndAbuseGoToHelp`.
+- **Live talk (`CoachVoice.kt`):** the turn is saved on every transcript delta; taken out again for a bare answer, noise, exactly the instruction
+  a tool carried out, or words that open help.
+- **Offline talk:** `listenWithGrammar` runs a second recogniser without the word list over the same audio as it arrives, so a command is not
+  slowed by a second pass. After a match it waits for about 1.5 s of quiet. It checks danger before returning, then keeps words (one recording a
+  turn) and says so. Nothing is kept from a held or cancelled listen. A missing speech model is spoken; `VoicePolicy` now lets the coach speak
+  with no model and no key, and standby no longer needs either.
+- **To sort:** `LivingPhoneData.inboxRows` lists kept words; `HorizonsPane.kt` shows Play, Add to inbox, Bin it (asks first), Skip; a recording
+  stays after Add to inbox; `LivingShell.kt` redraws. ADR-054 covers keeping the audio.
+- **Danger words:** `DistressCheck.kindOf` gives self-harm, medical or abuse; `HeavyMoment`, `HeavyMomentStore` and `HeavyMomentScreen` word
+  each one. Medical and abuse show the emergency number first and do not pause coaching.
+- **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`, `HeavyMomentTest`.
 - **Not covered:** a live talk keeps no audio, so speech the service never transcribes (connection lost mid-sentence) is lost. The unrestricted
-  reading's quality and speed with the small model are untried. The reminder itself does not show the words until 2.1. Words added to the inbox
-  appear in To sort again only once the inbox has them.
+  reading's quality, and two recognisers at once, are untried on the phone. The reminder itself does not show the words until 2.1. Words added to
+  the inbox appear in To sort again only once the inbox has them.
 
 ### 148/1.2 Last night's dinner stays gone (planned)
 

@@ -11,6 +11,8 @@ data class KeptWord(
     val text: String,
     val recording: String? = null,
     val about: String? = null,
+    /** Already added to the inbox: the entry stays only so the recording can still be played, until it is binned. */
+    val sent: Boolean = false,
 )
 
 /** The phone's own list of kept sentences. Nothing here is capped or expires: only the person removes an entry. */
@@ -29,22 +31,37 @@ object KeptWords {
     const val ID_PREFIX = "kept:"
     const val RECORDING_TITLE = "A recording (no words made out)"
     const val DETAIL = "Said to the coach"
+    const val SENT_DETAIL = "Added to your inbox. The recording stays until you bin it."
     const val SAVED_LINE = "I saved what I heard in To sort."
     const val RECORDING_LINE = "I could not make out the words, so I kept a recording in To sort."
     const val NOT_SAVED_LINE = "I could not keep that."
     const val CANNOT_HEAR_LINE =
         "I can't hear you, because the offline speech model is missing. I will keep this reminder open."
 
-    private const val SHORT_INSTRUCTION_WORDS = 6
-
     private val ANSWER_WORDS = setOf(
         "yes", "yeah", "yep", "no", "nope", "okay", "ok", "sure", "thanks", "thank", "you", "bye", "goodbye",
         "hello", "hi", "hey", "hmm", "um", "uh", "done", "later", "undo", "stop", "quiet", "jarvis", "please",
     )
 
+    /** Noise is often read as one of these, so on their own they are not words. */
+    private val STRAY_WORDS = setOf("the", "a", "and", "uh", "um", "huh", "hmm", "mm", "ah", "eh", "oh", "er")
+
+    /** What a carried-out instruction is made of; a sentence with any other word says something more. */
+    private val INSTRUCTION_WORDS = ANSWER_WORDS + STRAY_WORDS + setOf(
+        "i", "im", "ive", "have", "did", "it", "its", "that", "this", "mark", "as", "finished", "finish", "complete",
+        "move", "push", "snooze", "remind", "me", "to", "in", "at", "by", "for", "an", "half", "hour", "hours",
+        "minute", "minutes", "today", "tonight", "tomorrow", "morning", "afternoon", "evening", "pm", "not", "skip",
+        "drop", "delete", "cancel", "remove", "good", "forever", "one", "two", "three", "four", "five", "six", "seven",
+        "eight", "nine", "ten", "eleven", "twelve", "fifteen", "twenty", "thirty", "forty", "fifty",
+    )
+
     fun title(word: KeptWord): String = word.text.ifBlank { RECORDING_TITLE }
 
-    fun detail(word: KeptWord): String = if (word.about.isNullOrBlank()) DETAIL else "$DETAIL about ${word.about}"
+    fun detail(word: KeptWord): String = when {
+        word.sent -> SENT_DETAIL
+        word.about.isNullOrBlank() -> DETAIL
+        else -> "$DETAIL about ${word.about}"
+    }
 
     /** True when [text] is only an answer to the coach (a fixed phrase, "yes", "thanks") or nothing at all: not a sentence to keep. */
     fun isOnlyAnswer(text: String?): Boolean {
@@ -61,8 +78,14 @@ object KeptWords {
         return words.all { it in ANSWER_WORDS }
     }
 
-    /** True when [text] is short enough to have been nothing but the instruction that was just carried out. */
-    fun isShortInstruction(text: String?): Boolean = words(text).size <= SHORT_INSTRUCTION_WORDS
+    /** True when [text] holds something beyond noise readings and stray filler. */
+    fun hasRealWords(text: String?): Boolean = words(text).any { it !in STRAY_WORDS }
+
+    /** True when [text] is nothing but the instruction that was just carried out. */
+    fun isOnlyInstruction(text: String?): Boolean =
+        words(text).all { word -> word in INSTRUCTION_WORDS || word.all { it.isDigit() || it == ':' } }
+
+    fun count(text: String?): Int = words(text).size
 
     private fun words(text: String?): List<String> =
         text.orEmpty().lowercase()

@@ -18,6 +18,7 @@ import androidx.core.app.NotificationCompat
 import com.kbhatiya999.jarvis.core.memory.HeavyGate
 import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.HeavyMoment
+import com.kbhatiya999.jarvis.domain.HelpKind
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -48,6 +49,9 @@ object HeavyMomentStore {
     var triggerWords by mutableStateOf("")
         private set
     var openedFromButton by mutableStateOf(false)
+        private set
+    /** 148/1.1 What the words asked for; null on the Help now button. */
+    var kind by mutableStateOf<HelpKind?>(null)
         private set
     var draftSignal by mutableIntStateOf(0)
         private set
@@ -176,11 +180,12 @@ object HeavyMomentStore {
         onContinue: ((String) -> Unit)? = null,
     ): Boolean {
         val clean = rawWords.trim()
-        if (clean.isEmpty() || !DistressCheck.isHeavy(clean)) return false
+        val found = DistressCheck.kindOf(clean) ?: return false
         if (isCurrentlyBypassed(clean)) return false
 
         val app = context.applicationContext
         triggerWords = clean
+        kind = found
         openedFromButton = false
         continueAction = onContinue
         if (putInDraft) {
@@ -191,7 +196,7 @@ object HeavyMomentStore {
         isOpen = true
 
         if (fromVoice) {
-            speakDeviceTts(app, HeavyMoment.MESSAGE)
+            speakDeviceTts(app, HeavyMoment.message(found, supportLines(app).emergencyNumber))
         }
         if (launchActivity) {
             postSupportNotification(app)
@@ -212,11 +217,13 @@ object HeavyMomentStore {
             val saved = readDraftFile(app)
             if (!saved.isNullOrBlank()) {
                 triggerWords = saved
+                kind = DistressCheck.kindOf(saved)
                 pendingDraftText = saved
                 draftSignal++
                 openedFromButton = false
             } else if (!isOpen) {
                 openedFromButton = true
+                kind = null
             }
         }
         isOpen = true
@@ -226,6 +233,7 @@ object HeavyMomentStore {
     /** Opens the always-available Help now screen (does not alter drafts or pause coaching yet). */
     fun openHelpNow() {
         triggerWords = ""
+        kind = null
         openedFromButton = true
         continueAction = null
         isOpen = true
@@ -250,13 +258,15 @@ object HeavyMomentStore {
     /** "Not now" or Back: return with words intact, no follow-up, pause persona & coaching 24 h. */
     fun dismissNotNow(context: Context) {
         val fromButton = openedFromButton
+        val pauses = HeavyMoment.pausesCoaching(kind)
         stopTts()
         cancelSupportNotification(context)
         isOpen = false
         triggerWords = ""
         openedFromButton = false
         continueAction = null
-        if (!fromButton) {
+        kind = null
+        if (!fromButton && pauses) {
             setPause24h(context)
         }
     }
@@ -273,6 +283,7 @@ object HeavyMomentStore {
         triggerWords = ""
         openedFromButton = false
         continueAction = null
+        kind = null
         val clean = words.trim()
         if (clean.isNotEmpty()) {
             requestClearDraft(clean)
@@ -303,9 +314,12 @@ object HeavyMomentStore {
         )
         val lines = supportLines(app)
         val trusted = trustedPerson(app)
+        val urgent = HeavyMoment.isUrgent(kind)
+        // Abuse keeps the neutral title: someone else may be looking at the lock screen.
+        val title = if (kind == HelpKind.MEDICAL) HeavyMoment.URGENT_NOTIFICATION_TITLE else HeavyMoment.SUPPORT_NOTIFICATION_TITLE
         val builder = NotificationCompat.Builder(app, SUPPORT_CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle(HeavyMoment.SUPPORT_NOTIFICATION_TITLE)
+            .setContentTitle(title)
             .setContentText(HeavyMoment.SUPPORT_NOTIFICATION_BODY)
             .setContentIntent(openPi)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -314,7 +328,7 @@ object HeavyMomentStore {
             .setPublicVersion(
                 NotificationCompat.Builder(app, SUPPORT_CHANNEL)
                     .setSmallIcon(R.drawable.ic_notification)
-                    .setContentTitle(HeavyMoment.SUPPORT_NOTIFICATION_TITLE)
+                    .setContentTitle(title)
                     .setContentText(HeavyMoment.SUPPORT_NOTIFICATION_BODY)
                     .setPriority(NotificationCompat.PRIORITY_HIGH)
                     .setContentIntent(openPi)
@@ -325,7 +339,7 @@ object HeavyMomentStore {
 
         val helpNumber = lines.helpNumber
         val helpLabel = HeavyMoment.callHelpLabel(lines)
-        if (lines.isKnown && helpNumber != null && helpLabel != null) {
+        if (!urgent && lines.isKnown && helpNumber != null && helpLabel != null) {
             val dialPi = PendingIntent.getActivity(
                 app,
                 SUPPORT_NOTIF_ID + 1,
@@ -340,7 +354,8 @@ object HeavyMomentStore {
                 Intent(Intent.ACTION_DIAL, Uri.parse("tel:${lines.emergencyDial}")),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            builder.addAction(0, HeavyMoment.TRY_112_LABEL, dialPi)
+            val label = if (urgent) HeavyMoment.callEmergencyLabel(lines.emergencyNumber) else HeavyMoment.TRY_112_LABEL
+            builder.addAction(0, label, dialPi)
         }
         if (trusted != null) {
             val trustedPi = PendingIntent.getActivity(

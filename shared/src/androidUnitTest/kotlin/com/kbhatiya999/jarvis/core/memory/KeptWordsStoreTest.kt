@@ -21,6 +21,8 @@ class KeptWordsStoreTest {
         val reopened = KeptWordsStore(platform)
         assertEquals(listOf("couldn't today, this week", ""), reopened.all().map { it.text })
         assertEquals("soup", reopened.all().last().about)
+        assertTrue(reopened.keep(reopened.all().last().copy(sent = true)))
+        assertTrue(KeptWordsStore(platform).all().last().sent)
         assertEquals("a.wav", reopened.remove("kept:a")?.recording)
         assertNull(reopened.remove("kept:a"))
         assertEquals(listOf("kept:b"), reopened.all().map { it.id })

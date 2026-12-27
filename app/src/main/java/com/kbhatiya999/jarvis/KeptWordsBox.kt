@@ -52,6 +52,15 @@ object KeptWordsBox {
         return saved
     }
 
+    /** After "Add to inbox": the recording is kept until the person bins it. */
+    fun markSent(context: Context, id: String) {
+        val done = synchronized(lock) {
+            val s = store(context)
+            s.all().firstOrNull { it.id == id }?.let { s.keep(it.copy(sent = true)) } == true
+        }
+        if (done) changed()
+    }
+
     fun remove(context: Context, id: String) {
         val gone = synchronized(lock) {
             store(context).remove(id)?.also { w -> w.recording?.let { recordingFile(context, it).delete() } }

@@ -214,7 +214,9 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 
 - **Paused projects and reference notes (T33):** a paused project shows under Archive labelled paused, not under Projects folders. Price, lesson, principle, protocol and dynamic notes show in folders unless private; checklists stay under Engage. A paused project is not counted under Reflect → Projects.
 
-- **Sentences said to the coach (`148/1.1`):** a sentence from a reminder talk that nothing acted on is listed here, newest first, as "Said to the coach". Its card offers **Play** (when there is a recording), **Add to inbox** (only when there are words), **Bin it** and **Skip**, with no context block or AI summary. With a recording and text it warns the words may be misheard; with a recording alone it is titled "A recording (no words made out)".
+- **Sentences said to the coach (`148/1.1`):** a sentence from a reminder talk that nothing acted on is listed here, newest first, as "Said to the coach". Its card offers **Play** (when there is a recording), **Add to inbox** (only when there are words), **Bin it** (which asks first) and **Skip**, with no context block or AI summary. After **Add to inbox** an item with a recording stays, without that button, so the recording can be played until it is binned. With a recording and text it warns the words may be misheard; with a recording alone it is titled "A recording (no words made out)".
+
+- **Urgent help screen (`148/1.1`):** for a medical emergency or abuse, the help screen opens with that kind's own line and **Call <emergency number>** as the first, main button, then the trusted person. No help line and no help-line wording; **Not now** does not rest coaching. Self-harm words keep the screen as before.
 
 ## 9. Weekly Review, full screen
 

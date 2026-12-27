@@ -174,8 +174,6 @@ object VoicePolicy {
             ctx.notOnRing -> VoiceDecision.Notify("the phone is on silent or vibrate")
             ctx.quietHoursNow -> VoiceDecision.Notify("quiet hours")
             !ctx.micPermission -> VoiceDecision.Notify("microphone permission is off")
-            !ctx.speechModelReady && !ctx.hasApiKey ->
-                VoiceDecision.Notify("neither live voice key nor offline speech model is ready")
             ctx.mediaVolumeZero -> VoiceDecision.Notify("media volume is 0")
             !ctx.coachServiceRunning -> VoiceDecision.Notify("coach service is not running")
             else -> VoiceDecision.Allow("coach may speak")

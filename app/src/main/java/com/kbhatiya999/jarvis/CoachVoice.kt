@@ -1592,13 +1592,14 @@ class CoachVoiceService : Service() {
         private var coachTurnedOff = false
         private var keptId: String? = null
         private var turnActed = false
+        private var turnHadWords = false
 
-        /** 148/1.1 Saves what has been heard of this turn straight away; takes it out again when it was only an answer or an instruction carried out. */
+        /** 148/1.1 Saves what has been heard of this turn straight away; takes it out again when it was only an answer or exactly the instruction carried out. */
         private fun refreshKept() {
             val words = userTurnBuf.toString()
             if (words.isBlank()) return
             val app = this@CoachVoiceService
-            if (KeptWords.isOnlyAnswer(words) || (turnActed && KeptWords.isShortInstruction(words))) {
+            if (KeptWords.isOnlyAnswer(words) || !KeptWords.hasRealWords(words) || (turnActed && KeptWords.isOnlyInstruction(words))) {
                 keptId?.let { KeptWordsBox.remove(app, it) }
                 return
             }
@@ -1859,6 +1860,7 @@ class CoachVoiceService : Service() {
                 }
                 userSpoke = true
                 lastUserUtterance = soFar
+                turnHadWords = true
                 refreshKept()
                 writer?.userDelta(delta)
                 ConversationFeed.delta(SpeakerWho.YOU, delta, state = ConversationState.Listening)
@@ -1885,7 +1887,11 @@ class CoachVoiceService : Service() {
                 if (userTurnBuf.isNotBlank()) {
                     lastUserUtterance = userTurnBuf.toString()
                     keptId = null
+                }
+                // the action and its words may land on either side of this call, so clear only once both have been seen
+                if (turnHadWords) {
                     turnActed = false
+                    turnHadWords = false
                 }
                 userTurnBuf.setLength(0)
                 writer?.closeTurn()
@@ -2703,18 +2709,51 @@ class CoachVoiceService : Service() {
     /** 148/1.1 What one offline turn keeps between its listens: the reminder's name for "To sort", and whether help was opened. */
     private class TurnEars(val about: String?) {
         var helpOpened = false
-    }
-
-    /** 148/1.1 The audio of one listening window, so speech the word list does not know can still be read or kept. */
-    private class Audio {
-        val pcm = ByteArrayOutputStream()
-        var voicedChunks = 0
-        var sawText = false
+        var recorded = false
     }
 
     /**
-     * One listening window on the fixed word list, then the same audio through an unrestricted recogniser: danger words open
-     * help, and anything more than an answer is kept in "To sort" (text and recording, or the recording alone).
+     * 148/1.1 The audio of one listening window, read a second time without the word list as it comes in, so speech the list
+     * does not know can still be checked and kept.
+     */
+    private class Audio(private val free: Recognizer?) {
+        val pcm = ByteArrayOutputStream()
+        var strongChunks = 0
+        var lastSpeechMs = 0L
+        var partial = ""
+            private set
+        private val words = StringBuilder()
+
+        fun feed(chunk: ByteArray, size: Int, nowMs: Long) {
+            val reader = free ?: return
+            runCatching {
+                if (reader.acceptWaveForm(chunk, size)) {
+                    val done = clean(JSONObject(reader.result).optString("text"))
+                    if (done.isNotEmpty()) {
+                        words.append(done).append(' ')
+                        lastSpeechMs = nowMs
+                    }
+                    partial = ""
+                } else {
+                    val next = clean(JSONObject(reader.partialResult).optString("partial"))
+                    if (next.isNotEmpty() && next != partial) lastSpeechMs = nowMs
+                    partial = next
+                }
+            }
+        }
+
+        /** Everything heard; call once, after the last chunk. */
+        fun heard(): String {
+            val tail = runCatching { clean(JSONObject(free?.finalResult ?: return@runCatching "").optString("text")) }.getOrDefault("")
+            return (words.toString() + tail).trim()
+        }
+
+        private fun clean(text: String): String = text.replace("[unk]", " ").replace(Regex("\\s+"), " ").trim()
+    }
+
+    /**
+     * One listening window on the fixed word list and, alongside it, an unrestricted recogniser: danger words open help before
+     * any reply, and anything more than an answer is kept in "To sort" (text, with at most one recording per turn).
      */
     private fun listenWithGrammar(
         am: AudioManager?,
@@ -2728,51 +2767,56 @@ class CoachVoiceService : Service() {
         kind: String = "listen",
         preBuiltRecognizer: Recognizer? = null,
     ): RawListen {
-        val audio = Audio()
-        val raw = listenOnce(am, model, grammarJson, windowMs, shouldContinue, isMatch, audio, reminderId, kind, preBuiltRecognizer)
-        if (audio.voicedChunks < MIN_VOICED_CHUNKS && !audio.sawText) return raw
-        val pcm = audio.pcm.toByteArray()
-        val words = freeWords(model, pcm)
-        if (DistressCheck.isHeavy(words) && HeavyMomentStore.triggerIfHeavy(
-                context = this,
-                rawWords = words,
-                fromVoice = true,
-                putInDraft = true,
-                launchActivity = true,
-            )
-        ) {
-            ears.helpOpened = true
-            return RawListen.Cancelled
-        }
-        val matched = raw is RawListen.Heard && isMatch(raw.text)
-        val keep = if (words.isBlank()) !matched else !KeptWords.isOnlyAnswer(words) && !(matched && KeptWords.isShortInstruction(words))
-        if (keep) {
-            val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), words, ears.about, pcm)
-            JarvisLog.i(TAG, "kept id=$reminderId kind=$kind saved=${saved != null} text=${words.isNotBlank()}")
-            val line = when {
-                saved == null -> KeptWords.NOT_SAVED_LINE
-                saved.text.isBlank() -> KeptWords.RECORDING_LINE
-                else -> KeptWords.SAVED_LINE
+        val free = runCatching { Recognizer(model, MicHub.RATE.toFloat()) }.getOrNull()
+        try {
+            val audio = Audio(free)
+            val raw = listenOnce(am, model, grammarJson, windowMs, shouldContinue, isMatch, audio, reminderId, kind, preBuiltRecognizer)
+            val words = audio.heard()
+            if (DistressCheck.isHeavy(words) && HeavyMomentStore.triggerIfHeavy(
+                    context = this,
+                    rawWords = words,
+                    fromVoice = true,
+                    putInDraft = true,
+                    launchActivity = true,
+                )
+            ) {
+                ears.helpOpened = true
+                return RawListen.Cancelled
             }
-            speakLine(line, "coachk", shouldContinue)
+            if (raw is RawListen.Heard) keepSaid(words, raw.text.takeIf(isMatch), audio, ears, reminderId, kind, shouldContinue)
+            return raw
+        } finally {
+            runCatching { free?.close() }
         }
-        return raw
     }
 
-    /** Unrestricted offline reading of [pcm]; blank when nothing could be made out. */
-    private fun freeWords(model: Model, pcm: ByteArray): String = runCatching {
-        Recognizer(model, MicHub.RATE.toFloat()).use { free ->
-            val parts = StringBuilder()
-            var at = 0
-            while (at < pcm.size) {
-                val chunk = pcm.copyOfRange(at, minOf(at + CHUNK_BYTES, pcm.size))
-                if (free.acceptWaveForm(chunk, chunk.size)) parts.append(JSONObject(free.result).optString("text")).append(' ')
-                at += chunk.size
-            }
-            parts.append(JSONObject(free.finalResult).optString("text"))
-            parts.toString().replace("[unk]", " ").replace(Regex("\\s+"), " ").trim()
+    /** Keeps what was said beyond [command] (the word-list match, or null), and says so. Noise alone is neither kept nor announced. */
+    private fun keepSaid(
+        words: String,
+        command: String?,
+        audio: Audio,
+        ears: TurnEars,
+        reminderId: String,
+        kind: String,
+        shouldContinue: () -> Boolean,
+    ) {
+        val real = KeptWords.hasRealWords(words)
+        // no longer than the command itself: the command, perhaps misread
+        val onlyCommand = command != null && KeptWords.count(words) <= KeptWords.count(command)
+        val sentence = real && !KeptWords.isOnlyAnswer(words) && !onlyCommand
+        val strongVoiceOnly = !real && command == null && audio.strongChunks >= MIN_STRONG_CHUNKS && !ears.recorded
+        if (!sentence && !strongVoiceOnly) return
+        val pcm = if (ears.recorded) null else audio.pcm.toByteArray()
+        val saved = KeptWordsBox.keep(this, KeptWordsBox.newId(), if (sentence) words else "", ears.about, pcm)
+        if (saved?.recording != null) ears.recorded = true
+        JarvisLog.i(TAG, "kept id=$reminderId kind=$kind saved=${saved != null} text=$sentence")
+        val line = when {
+            saved == null -> KeptWords.NOT_SAVED_LINE
+            saved.text.isBlank() -> KeptWords.RECORDING_LINE
+            else -> KeptWords.SAVED_LINE
         }
-    }.getOrDefault("")
+        speakLine(line, "coachk", shouldContinue)
+    }
 
     @SuppressLint("MissingPermission")
     private fun listenOnce(
@@ -2829,7 +2873,7 @@ class CoachVoiceService : Service() {
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                             .build(),
                     )
-                    .setBufferSizeInBytes(maxOf(minBuf, chunkBytes * 4))
+                    .setBufferSizeInBytes(maxOf(minBuf, chunkBytes * 50)) // 5 s: two recognisers must not drop audio
                     .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) setPrivacySensitive(false) }
                     .build()
             } catch (_: SecurityException) {
@@ -2863,6 +2907,7 @@ class CoachVoiceService : Service() {
             var nextSilenceCheckMs = 500L
             var sawBytes = false
             var heardText: String? = null
+            var matchedAtMs = 0L
             JarvisLog.i(
                 TAG,
                 "listen id=$reminderId kind=$kind started=true rec_state=${rec.recordingState} audio_mode=$audioMode call_path=${CallPath.active} mic_hub=$micHubBusy mic_mute=$micMute open_ms=$openMs window_ms=$windowMs",
@@ -2874,12 +2919,14 @@ class CoachVoiceService : Service() {
                     return RawListen.Cancelled
                 }
                 if (!shouldContinue()) {
+                    if (heardText != null) break // the answer is already in: do not throw it away
                     JarvisLog.i(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=held")
                     return RawListen.Held
                 }
 
                 val n = rec.read(buf, 0, buf.size)
                 if (n < 0) {
+                    if (heardText != null) break
                     JarvisLog.w(TAG, "listen_end id=$reminderId kind=$kind started=true peak=${maxRms.toInt()} bytes=$totalBytes silenced=$silenced saw_text=$sawAnyText reason=read_err_$n")
                     return RawListen.Refused("mic read failed ($n)")
                 }
@@ -2889,10 +2936,12 @@ class CoachVoiceService : Service() {
                 val chunkRms = MicHub.rms(if (n == buf.size) buf else buf.copyOf(n))
                 if (chunkRms > maxRms) maxRms = chunkRms
                 audio.pcm.write(buf, 0, n)
-                if (chunkRms >= VOICE_RMS) {
-                    audio.voicedChunks++
-                    // 148/1.1 someone still talking is not cut off at the end of the window
-                    deadlineMs = maxOf(deadlineMs, minOf(System.currentTimeMillis() + STILL_TALKING_MS, startMs + MAX_LISTEN_MS))
+                if (chunkRms >= STRONG_VOICE_RMS) audio.strongChunks++
+                val nowMs = System.currentTimeMillis()
+                audio.feed(buf, n, nowMs)
+                // 148/1.1 someone still saying words is not cut off at the end of the window; noise alone does not extend it
+                if (KeptWords.hasRealWords(audio.partial) && nowMs - audio.lastSpeechMs < QUIET_AFTER_MS) {
+                    deadlineMs = maxOf(deadlineMs, minOf(nowMs + QUIET_AFTER_MS, startMs + MAX_LISTEN_MS))
                 }
 
                 val elapsedMs = System.currentTimeMillis() - startMs
@@ -2909,14 +2958,16 @@ class CoachVoiceService : Service() {
 
                 if (recognizer.acceptWaveForm(buf, n)) {
                     val txt = JSONObject(recognizer.result).optString("text")
-                    if (txt.isNotBlank()) {
-                        sawAnyText = true
-                        audio.sawText = true
-                    }
-                    if (isMatch(txt)) {
+                    if (txt.isNotBlank()) sawAnyText = true
+                    if (heardText == null && isMatch(txt)) {
                         heardText = txt
-                        break
+                        matchedAtMs = nowMs
                     }
+                }
+                // 148/1.1 after a match keep listening until about 1.5 s of quiet: the rest of the sentence matters
+                if (heardText != null) {
+                    val quietSince = if (audio.lastSpeechMs > 0L) audio.lastSpeechMs else matchedAtMs
+                    if (nowMs - quietSince >= QUIET_AFTER_MS) break
                 }
             }
             if (heardText == null && !sawBytes) {
@@ -2925,10 +2976,7 @@ class CoachVoiceService : Service() {
             }
             if (heardText == null) {
                 heardText = JSONObject(recognizer.finalResult).optString("text")
-                if (!heardText.isNullOrBlank()) {
-                    sawAnyText = true
-                    audio.sawText = true
-                }
+                if (!heardText.isNullOrBlank()) sawAnyText = true
             }
             val hadVoice = maxRms >= VOICE_RMS || sawAnyText
             val peakInt = maxRms.toInt()
@@ -2983,8 +3031,9 @@ class CoachVoiceService : Service() {
     companion object {
         private const val TAG = CoachTurn.LOG_TAG
         private const val CHUNK_BYTES = 3200 // 100 ms of 16 kHz mono 16-bit PCM
-        private const val MIN_VOICED_CHUNKS = 5
-        private const val STILL_TALKING_MS = 2_000L
+        private const val STRONG_VOICE_RMS = VOICE_RMS * 1.5
+        private const val MIN_STRONG_CHUNKS = 10 // one second
+        private const val QUIET_AFTER_MS = 1_500L
         private const val MAX_LISTEN_MS = 30_000L
         const val ACTION_STANDBY = "com.kbhatiya999.jarvis.action.COACH_STANDBY"
         const val ACTION_STOP = "com.kbhatiya999.jarvis.action.COACH_STOP"

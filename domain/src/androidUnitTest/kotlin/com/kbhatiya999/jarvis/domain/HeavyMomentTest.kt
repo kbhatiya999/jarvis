@@ -95,10 +95,26 @@ class HeavyMomentTest {
             "she keeps hitting me up about lunch",
             "I can't believe it",
             "we had a stroke of luck, I have a stroke of an idea",
+            "she asked why and it beats me",
+            "it really hits me",
+            "he asked me and honestly it beats me",
+            "they said the news would hit me hard",
         )
         for (line in safe) {
             assertFalse(DistressCheck.isHeavy(line), "Did not expect heavy match for: $line")
         }
+    }
+
+    @Test fun eachKindGetsItsOwnHelp() {
+        assertEquals(HelpKind.MEDICAL, DistressCheck.kindOf("I can't breathe"))
+        assertEquals(HelpKind.ABUSE, DistressCheck.kindOf("someone at home is hurting me"))
+        assertEquals(HelpKind.SELF_HARM, DistressCheck.kindOf("I want to end it all"))
+        assertNull(DistressCheck.kindOf("buy milk"))
+        assertEquals("This sounds urgent. Call 112 now.", HeavyMoment.message(HelpKind.MEDICAL, "112"))
+        assertEquals("Call 911", HeavyMoment.callEmergencyLabel("911"))
+        assertFalse(HeavyMoment.pausesCoaching(HelpKind.MEDICAL))
+        assertFalse(HeavyMoment.pausesCoaching(HelpKind.ABUSE))
+        assertTrue(HeavyMoment.pausesCoaching(HelpKind.SELF_HARM))
     }
 
     @Test fun countryPriorityIsNetworkThenSimThenLocale() {

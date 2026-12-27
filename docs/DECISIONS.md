@@ -451,3 +451,14 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 **Before:** nothing records an outcome per day (ADR-050 repeats, weekly goal counts and urgency, "sometime this week") except through this book. ADR-052 and keeping the person's words do not wait for it.
 
 **Not built.**
+
+## ADR-054 · Audio of what was said to the coach may be kept on the phone (2026-12-28; `148/1.1`)
+
+- The offline recogniser often cannot read a free sentence, and its reading can be wrong. The window's audio is then saved beside the words, in the app's private files.
+- Only speech said to the coach during a reminder talk, at most one recording per turn, and never noise alone.
+- It is never uploaded, logged or backed up. It is deleted only when the person bins the item, which asks first. It outlives "Add to inbox".
+- Words that open help are not recorded.
+
+**Why:** losing a sentence is worse than keeping it privately, and the app must never pretend it understood.
+
+**Cost:** private speech sits on the phone until the person decides. There is no automatic expiry; adding one needs the owner's word.
