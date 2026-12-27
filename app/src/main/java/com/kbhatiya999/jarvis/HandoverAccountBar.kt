@@ -1,0 +1,108 @@
+package com.kbhatiya999.jarvis
+
+import android.accounts.AccountManager
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.kbhatiya999.jarvis.core.memory.GeminiLinks
+import com.kbhatiya999.jarvis.living.LocalLook
+
+/**
+ * Which Google account hand-over uses, pinned on every screen (owner, 2026-12-27): shows it or "not set", switches between
+ * the saved ones and adds another. Android's own chooser gives one picked account; no permission, nothing is read.
+ */
+@Composable
+fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
+    val look = LocalLook.current
+    val settings = vm.jarvis.memory.settings.live()
+    val current = settings.webEmail()
+    val emails = settings.googleEmails()
+    var open by remember { mutableStateOf(false) }
+    var typing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    fun use(email: String) { settings.addGoogleEmail(email, makeDefault = true) }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
+        val picked = result.data?.getStringExtra(AccountManager.KEY_ACCOUNT_NAME)?.trim().orEmpty()
+        if (GeminiLinks.isEmail(picked.lowercase())) use(picked) else typing = true
+    }
+    val topMod = if (topInset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier
+
+    Column(Modifier.fillMaxWidth().then(topMod)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                if (current == null) "Hand-over account: not set" else "Hand-over: $current",
+                color = if (current == null) look.red else look.muted,
+                fontSize = 13.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Box {
+                AppButton(if (current == null) "Set ▾" else "Change ▾", ButtonKind.Open, compact = true) { open = true }
+                DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+                    emails.forEach { email ->
+                        DropdownMenuItem(text = { Text(if (email == current) "✓ $email" else email) }, onClick = { open = false; use(email) })
+                    }
+                    DropdownMenuItem(text = { Text("Add a Google account") }, onClick = {
+                        open = false
+                        try {
+                            picker.launch(AccountManager.newChooseAccountIntent(null, null, arrayOf("com.google"), null, null, null, null))
+                        } catch (_: Exception) {
+                            typing = true
+                        }
+                    })
+                    DropdownMenuItem(text = { Text("Type an email") }, onClick = { open = false; typing = true })
+                }
+            }
+        }
+        HorizontalDivider(color = look.line, thickness = 0.7.dp)
+    }
+
+    if (typing) {
+        AlertDialog(
+            onDismissRequest = { typing = false },
+            title = { Text("Google account for hand-over") },
+            text = { OutlinedTextField(value = typed, onValueChange = { typed = it }, singleLine = true, label = { Text("Email") }) },
+            confirmButton = {
+                AppButton("Use it", ButtonKind.Primary, enabled = GeminiLinks.isEmail(typed.trim().lowercase()), compact = true) {
+                    use(typed)
+                    typed = ""
+                    typing = false
+                }
+            },
+            dismissButton = { AppButton("Cancel", ButtonKind.Open, compact = true) { typing = false } },
+        )
+    }
+}

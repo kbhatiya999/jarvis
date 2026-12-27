@@ -134,14 +134,13 @@ class MainActivity : ComponentActivity() {
                     if (!memorySignedIn) {
                         MemorySignedOutBanner(vm, originScreen = vm.screen, topInset = true)
                     }
+                    // The hand-over account is always in sight, set or not (owner, 2026-12-27).
+                    HandoverAccountBar(vm, topInset = memorySignedIn)
                     Box(
                         Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .let { m ->
-                                if (!memorySignedIn) m.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
-                                else m
-                            },
+                            .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),
                     ) {
                     when {
                         keyScreen -> KeyScreen(vm) {

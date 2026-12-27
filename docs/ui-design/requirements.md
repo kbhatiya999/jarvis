@@ -636,3 +636,5 @@ capture, search and going anywhere.
   - While memory is not signed in (`!neo4jConfigured`), a bar reading **`"Not signed in to your memory."`** with a **`"Sign in"`** button (opens the sign-in page, which offers both "Sign in with Aura" and "Database password"; owner, 2026-12-27) stays pinned at the top of the main screen and every other app screen (including the key setup screen).
   - It cannot be dismissed or snoozed and disappears once signed in. No trial, no countdown, no lock-out, no notifications, and nothing over other apps.
   - Setup choices no longer present staying local as permanent (`"Skip Gemini: use only this phone"` → `"Skip Gemini for now"`), and the duplicate dismissible `"Memory is signed out."` home card is removed.
+
+- **Hand-over account, every screen (owner, 2026-12-27; 145/40.142):** a one-line row at the top reads "Hand-over: <email>" or "Hand-over account: not set", with a content-sized Change / Set dropdown: the saved accounts, "Add a Google account", "Type an email".

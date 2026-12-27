@@ -1448,3 +1448,7 @@ Owner order (2026-12-27, final revision — no trial, no countdown, no lock-out,
 - **Not compiled, not tested** (per task instructions: no gradle/tilt/adb/tests run). `ios/` untouched; no `shared/` or `domain/` changes.
 
 - 2026-12-27 follow-up (owner): the bar's Sign in opens the sign-in page with both methods instead of starting Aura directly.
+
+### 145/40.142 The hand-over account on every screen
+
+`HandoverAccountBar.kt`, pinned by `MainActivity` under the sign-in bar: the default Google email (`webEmail()`) or "not set", a dropdown of saved ones, Android's account chooser or typing to add one (which becomes the default). Trap: only the web hand-over can be pointed at an account; the Gemini app uses its own.
