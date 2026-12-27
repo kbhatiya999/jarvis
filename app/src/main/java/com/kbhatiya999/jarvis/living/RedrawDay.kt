@@ -257,8 +257,8 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
             val rid = id.removePrefix("local-rem:")
             vm.jarvis.agent.timedReminders.pending().firstOrNull { it.id == rid }?.let { r ->
                 Redraw.shape = Redraw.Shape.Reminded(r.id, r.text, r.at, unsynced = r.aboutId == null)
-                return
             }
+            return
         }
         host.open(LivingRoute.Item(id))
     }

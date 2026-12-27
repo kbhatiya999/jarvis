@@ -87,10 +87,17 @@ object FaintAlarms {
                     missedPrefs.edit().putLong(item.id, at).apply()
                     fire(app, alarmId, overdue = true)
                 }
+                val allowOverdue = com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.check(
+                    title = item.words,
+                    dueMs = at,
+                    clock = PhoneClock,
+                    nowMs = now,
+                ).allowOverdueLabel
                 errors[item.id] = when {
                     notifOff -> "Missed while notifications were off"
                     channelOff -> "Missed while reminder channel was muted"
-                    else -> "Overdue — time passed"
+                    allowOverdue -> "Overdue — time passed"
+                    else -> "Time passed"
                 }
                 continue
             }
@@ -129,8 +136,15 @@ object FaintAlarms {
         val isConfirmed = item.state == Faint.State.YES
         val notifId = alarmId.hashCode()
         val sensitive = item.keepHere || PrivacyPolicy.isSensitive(null, item.words)
+        val allowOverdue = overdue && com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.check(
+            title = item.words,
+            dueMs = item.dateMs,
+            clock = PhoneClock,
+            nowMs = System.currentTimeMillis(),
+        ).allowOverdueLabel
         val body = buildList {
-            if (overdue) add("Overdue")
+            if (allowOverdue) add("Overdue")
+            else if (overdue) add("Time passed")
             item.dateLabel?.let { add(it) }
             if (!isConfirmed) add("Not confirmed")
         }.joinToString(" · ").ifEmpty { if (isConfirmed) "Reminder" else "Not confirmed" }
@@ -157,14 +171,14 @@ object FaintAlarms {
             .setAutoCancel(true)
 
         val ordinaryLockedTitle = when {
-            overdue && isConfirmed -> "Overdue reminder"
-            overdue -> "Overdue reminder, not confirmed"
+            allowOverdue && isConfirmed -> "Overdue reminder"
+            allowOverdue -> "Overdue reminder, not confirmed"
             isConfirmed -> "Reminder"
             else -> "Reminder, not confirmed"
         }
         val sensitiveLockedTitle = when {
-            overdue && isConfirmed -> "Overdue important reminder"
-            overdue -> "Overdue important reminder, not confirmed"
+            allowOverdue && isConfirmed -> "Overdue important reminder"
+            allowOverdue -> "Overdue important reminder, not confirmed"
             isConfirmed -> "Important reminder"
             else -> "Important reminder, not confirmed"
         }

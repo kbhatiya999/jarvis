@@ -267,17 +267,9 @@ object CoachVoiceRunner {
             ?.takeIf { it.isNotEmpty() }
             ?: return false
         val sensitive = outcome.sensitive || LockScreenNotifications.isItemSensitive(app, outcome.aboutId, outcome.fallbackText)
-        val jarvis = runCatching { AndroidPlatform.jarvis(app) }.getOrNull()
-        val reminder = jarvis?.agent?.timedReminders?.items?.value?.firstOrNull { it.id == reminderId }
-        val reminderAtMs = reminder?.at ?: 0L
-        if (jarvis != null && reminder != null) {
-            val catById = runCatching { jarvis.memory.livingCatalogue().associateBy { it.id } }.getOrDefault(emptyMap())
-            val momentDec = ItemMomentGate.checkReminder(reminder, catById, jarvis.agent.clock, System.currentTimeMillis(), treatOnTimeAsLive = true)
-            if (!momentDec.allowSpeechAndContext) {
-                JarvisLog.i(TAG, "skip due id=$reminderId reason=moment_${momentDec.state.name.lowercase()}")
-                return true
-            }
-        }
+        val reminderAtMs = runCatching {
+            AndroidPlatform.jarvis(app).agent.timedReminders.items.value.firstOrNull { it.id == reminderId }?.at ?: 0L
+        }.getOrDefault(0L)
         return tryStartTurn(
             app = app,
             reminderId = reminderId,

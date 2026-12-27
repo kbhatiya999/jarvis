@@ -270,7 +270,7 @@ object CalendarAlarms {
         val limit = System.currentTimeMillis() - graceMs
         val nowMs = System.currentTimeMillis()
         val jarvis = runCatching { AndroidPlatform.jarvis(context) }.getOrNull()
-        val catById = runCatching { jarvis?.memory?.livingCatalogue()?.associateBy { it.id } }.getOrDefault(emptyMap())
+        val catById = runCatching { jarvis?.memory?.livingCatalogue()?.associateBy { it.id } }.getOrNull().orEmpty()
         val edit = store.edit()
         for ((id, v) in store.all) {
             val at = atOf(v) ?: continue
