@@ -99,7 +99,8 @@ class Jarvis private constructor(override val platform: Platform) : VoiceHost {
         listener: LiveSession.Listener,
         speakOnly: Boolean = false,
         interruptible: Boolean = true,
-    ) = LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible).also { s ->
+        toolsOverride: VoiceTools? = null,
+    ) = LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible, toolsOverride = toolsOverride).also { s ->
         // 15/2.3: words said when a talk is cut (no turn end) are kept as said, whatever the voice model made of them.
         s.onSpeechKept = { words -> memory.keepSaid(words) }
         // 16/3.1: the whole talk goes into the inbox as one Capture when it ends.

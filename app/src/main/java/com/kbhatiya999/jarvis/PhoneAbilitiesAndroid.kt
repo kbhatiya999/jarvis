@@ -406,7 +406,7 @@ object PhoneAbilitiesController {
         PhoneAbilities.evaluate(buildSnapshot(context))
 
     private fun isTalkCapturing(): Boolean =
-        MicHub.recording && (ActiveModeService.sessionMicActive || vmTalkCapturing || VoiceChatService.running)
+        MicHub.recording && (ActiveModeService.sessionMicActive || vmTalkCapturing || VoiceChatService.running || CoachVoiceService.isLiveSessionActive)
 
     private fun isTalkOrVoiceBusy(context: Context): Boolean =
         talkLaunchPending ||
@@ -414,6 +414,8 @@ object PhoneAbilitiesController {
             ActiveModeService.sessionMicActive ||
             vmTalkCapturing ||
             VoiceChatService.running ||
+            CoachVoiceService.isLiveSessionActive ||
+            OneJarvis.coach != null ||
             OneJarvis.chat != null ||
             SystemVoice.isBusy ||
             isTalkCapturing()

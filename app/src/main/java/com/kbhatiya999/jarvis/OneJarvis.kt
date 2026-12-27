@@ -14,4 +14,7 @@ import com.kbhatiya999.jarvis.core.LiveSession
 object OneJarvis {
     /** The chat screen's conversation while it's connected; set by JarvisViewModel. */
     var chat: LiveSession? = null
+
+    /** 145/40.139 A due reminder's hands-free live coach talk while it's connected; set by CoachVoiceService. */
+    var coach: LiveSession? = null
 }

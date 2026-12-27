@@ -353,6 +353,7 @@ class ActiveModeService : Service() {
             "audio mode ${getSystemService(AudioManager::class.java).mode}")
         val skip = when {
             VoiceChatService.running -> "voice chat is open"
+            OneJarvis.coach != null || CoachVoiceService.isLiveSessionActive -> "reminder coach talk is open"
             (if (wakeForced) phoneCall() else inCall()) -> "in a call"
             !wakeForced && locked() && externalMediaPlaying() -> "locked while external media is playing"
             jarvis.apiKey.value == null -> "no API key"
@@ -574,7 +575,7 @@ class ActiveModeService : Service() {
     private fun appOpened(pkgOrName: String, force: Boolean = false) {
         if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
         if (session != null) return
-        if (OneJarvis.chat != null) return // the chat screen has Jarvis's attention
+        if (OneJarvis.chat != null || OneJarvis.coach != null) return // another live talk has Jarvis's attention
         // Speak only when there is something to say: opening an app is not a reason for Jarvis to talk.
         if (!jarvis.inbox.hasPending()) return
         if (!force && !allowedNow(pkgOrName)) return
@@ -587,6 +588,7 @@ class ActiveModeService : Service() {
     /** A message from another Jarvis arrived: say it now if that's appropriate, else it waits for the next app open. */
     private fun messageArrived() {
         if (AndroidPlatform.payment) return // 107/1.1 Payment mode: nothing listens
+        if (OneJarvis.coach != null) return // leave incoming messages for after the reminder coach talk
         val s = session ?: OneJarvis.chat // the chat screen's conversation counts: one Jarvis at a time
         if (s != null) {
             val pending = jarvis.inbox.takePending()
@@ -619,6 +621,10 @@ class ActiveModeService : Service() {
         )
         if (!d.allowed) {
             JarvisLog.i(TAG, "can't speak for ${o.source}: ${d.reason}")
+            return false
+        }
+        if (OneJarvis.coach != null) {
+            JarvisLog.i(TAG, "deferring ${o.source}: reminder coach talk is open")
             return false
         }
         val s = session ?: OneJarvis.chat // one Jarvis at a time: join the conversation that's going
@@ -687,8 +693,8 @@ class ActiveModeService : Service() {
         outcome: com.kbhatiya999.jarvis.core.agent.Outcome.Speak? = null,
     ) {
         if (jarvis.apiKey.value == null) return
-        if (OneJarvis.chat != null) {
-            JarvisLog.w(TAG, "session start refused ($source): the chat screen holds the conversation")
+        if (OneJarvis.chat != null || OneJarvis.coach != null) {
+            JarvisLog.w(TAG, "session start refused ($source): another live talk holds the conversation")
             return
         }
         // Never two at once: a conversation this replaces is ended first.
@@ -1256,6 +1262,7 @@ class ActiveModeService : Service() {
 
         /** The chat screen is starting its conversation: end active mode's, so only one Jarvis talks. Main thread. */
         fun endForChat() {
+            CoachVoiceService.endLiveForOtherTalk("the chat screen took over")
             val s = instance ?: return
             if (s.session != null) s.end(sound = false, reason = "the chat screen took over")
         }
@@ -1269,6 +1276,7 @@ class ActiveModeService : Service() {
             if (com.kbhatiya999.jarvis.core.VoicePolicy.isAskFirst(kind)) return false
             instance?.let { return it.speakForAgent(o) }
             if (AndroidPlatform.payment) return false // 107/1.1 Payment mode: nothing listens
+            if (OneJarvis.coach != null) return false
             // Active mode is off, but the chat screen is talking: say it there.
             val chat = OneJarvis.chat ?: return false
             chat.sendText("(${o.prompt})")

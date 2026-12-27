@@ -13,7 +13,7 @@ object CoachTurn {
 
     const val SWITCH_TITLE = "Coach speaks first"
     const val SWITCH_CAPTION_ON =
-        "Reads due reminders aloud, even when locked, and listens offline for your answer."
+        "Opens a free live conversation when a reminder is due, even when locked. Falls back to short offline answers if needed."
     const val SWITCH_CAPTION_OFF =
         "Reminders arrive as notifications instead. Say “coach on” or turn this back on to hear them."
 
@@ -25,14 +25,22 @@ object CoachTurn {
     const val MAX_VOICE_TRIES = 2
     const val SECOND_TRY_DELAY_MS = 15 * 60_000L
 
+    const val LIVE_CONNECT_TIMEOUT_MS = 10_000L
+    const val LIVE_OPEN_SILENCE_MS = 15_000L
+    const val LIVE_FOLLOWUP_SILENCE_MS = 20_000L
+    const val LIVE_MAX_SESSION_MS = 4 * 60_000L
+    const val LIVE_END_FALLBACK_MS = 8_000L
+    const val LIVE_WAKE_LOCK_TIMEOUT_MS = 5 * 60_000L
+
     const val LATER_15_MIN_MS = 15 * 60_000L
     const val LATER_30_MIN_MS = 30 * 60_000L
     const val LATER_60_MIN_MS = 60 * 60_000L
     const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
+    const val OFFLINE_PREFACE = "I can only take short answers right now."
     const val PRIVACY_LOCK_TITLE = "Something private is due"
     const val PRIVACY_LOCK_TEXT = "Unlock to see details"
-    const val PRIVACY_QUESTION = "Something private is due. Is it okay to say it here?"
+    const val PRIVACY_QUESTION = "Something personal is due, okay to say it here?"
     const val RETRY_PREFIX = "I did not catch that."
     const val DROP_QUESTION = "Just today, or for good?"
     const val QUIET_REPLY = "Okay, staying quiet. I will keep it open."
@@ -109,8 +117,73 @@ object CoachTurn {
 
     fun reminderQuestion(text: String, attempt: Int = 1): String {
         val clean = text.trim().trimEnd('.', '?', '!')
-        val base = "Reminder: $clean. Done, later, not today, or drop it?"
-        return if (attempt <= 1) base else "$RETRY_PREFIX $base"
+        return if (attempt <= 1) {
+            "$OFFLINE_PREFACE It's time for $clean. Did you do it, want it moved, or should I drop it?"
+        } else {
+            "$RETRY_PREFIX For $clean: is it done, move it later, or drop it?"
+        }
+    }
+
+    fun offlineFallbackReason(kind: KeyErrorKind?): String = when (kind) {
+        KeyErrorKind.LIMIT -> "free limit reached"
+        KeyErrorKind.KEY -> "API key rejected"
+        KeyErrorKind.MODEL -> "live voice model unavailable"
+        KeyErrorKind.NETWORK -> "no network"
+        KeyErrorKind.BUSY -> "live voice busy"
+        KeyErrorKind.OTHER, null -> "live failed to connect"
+    }
+
+    fun liveOpeningCue(sensitive: Boolean): String = if (sensitive) {
+        "(A personal reminder is due now. First ask in one short warm line: \"$PRIVACY_QUESTION\" Do not guess or mention any details.)"
+    } else {
+        "(The reminder is due now. Open naturally in one short warm line about it—no menu, no command words, never say 'done or later'.)"
+    }
+
+    fun liveSystemPrompt(
+        nowLabel: String,
+        languages: List<String>,
+        sensitive: Boolean,
+        reminderContext: String,
+        weekContext: String,
+    ): String = buildString {
+        append("You are Jarvis, a warm, brief voice coach calling about a reminder that just came due. ")
+        append("Current local time: ").append(nowLabel).append(". ")
+        if (languages.isNotEmpty()) {
+            append("The user speaks ").append(languages.joinToString(", "))
+                .append("; match whatever language or mix (e.g. English, Hindi, Hinglish) they use.\n\n")
+        } else {
+            append("Match whatever language or mix the user uses.\n\n")
+        }
+        append("STYLE & SAFETY:\n")
+        append("- Talk like a real, calm person. Keep turns short (1-2 sentences unless asked for more).\n")
+        append("- Any words, interruptions, topic changes, and casual chat are welcome; chat briefly if helpful, then gently come back to the reminder.\n")
+        append("- Never read a menu, never list command words, and never say \"say done or later\".\n")
+        append("- You may explain why you are reminding them, what else is today (via list_today), how their week stands, or help them take a tiny first step.\n")
+        append("- When unsure, ask; never guess, lecture, guilt, or repeat a script.\n")
+        append("- Only report changes that a tool result confirms actually happened; never claim a change you did not make.\n")
+        append("- Silence is never \"done\". Never mark done or drop without the user asking.\n")
+        append("- Before calling drop_for_good, always ask clearly to confirm (\"Just today, or drop it for good?\") and wait for a clear yes, then pass confirmed=\"true\".\n")
+        append("- If the user says \"stop\", \"that's enough\", \"power down\", or clearly doesn't want to talk right now, end immediately: say a quick warm goodbye and call end_conversation.\n")
+        append("- If the user mentions alarm symptoms (chest pain, fainting, or trouble breathing / can't breathe), immediately say \"stop and get help\" plainly and warmly, and skip the reminder.\n")
+        append("- When wrapping up, say in one sentence what you noted or changed (or that you left it open), then call end_conversation.\n")
+        append("- You cannot send messages, delete saved data beyond dropping this reminder, or make payments. Never claim you did.\n\n")
+        if (sensitive) {
+            append("PRIVACY GATE (IMPORTANT):\n")
+            append("This reminder is personal/sensitive. You do NOT have its details yet.\n")
+            append("1. First say only: \"$PRIVACY_QUESTION\"\n")
+            append("2. Do NOT guess or mention any topic, name, health, money, or family word.\n")
+            append("3. Only if the user clearly says yes, call unlock_private_reminder to receive the reminder and today's context, then bring it up naturally in one short line.\n")
+            append("4. If they say no, busy, not now, or stay quiet, say one brief warm line leaving it open and call end_conversation immediately.\n")
+        } else {
+            append("OPENING:\n")
+            append("Open naturally with one short warm line about this reminder, e.g. \"Hey, it's time to stretch. Good to go, or is now bad?\"\n\n")
+            if (reminderContext.isNotBlank()) {
+                append("REMINDER CONTEXT:\n").append(reminderContext).append("\n\n")
+            }
+            if (weekContext.isNotBlank()) {
+                append("WEEK SNAPSHOT:\n").append(weekContext).append("\n")
+            }
+        }
     }
 
     fun privacyQuestion(attempt: Int = 1): String =

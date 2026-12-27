@@ -53,6 +53,8 @@ class LiveSession(
     private val interruptible: Boolean = true,
     /** Instead of the device's mic and speaker (e.g. recording Jarvis's voice to a file). */
     audioOverride: AudioIO? = null,
+    /** Optional scoped tool set (e.g. reminder-coach live talk without send/delete/payment tools). */
+    private val toolsOverride: VoiceTools? = null,
 ) {
     interface Listener {
         fun onReady()
@@ -66,6 +68,7 @@ class LiveSession(
         fun onEndRequested()
     }
 
+    private val activeTools: VoiceTools get() = toolsOverride ?: jarvis.voiceTools
     private val audio = audioOverride ?: jarvis.platform.createAudio(speakOnly)
     private val queue = Channel<String>(Channel.UNLIMITED)
     private val pending = mutableListOf<String>() // sent once setup completes
@@ -568,7 +571,7 @@ class LiveSession(
                 )),
             )),
             "systemInstruction" to JsonObject(mapOf("parts" to JsonArray(listOf(JsonObject(mapOf("text" to JsonPrimitive(systemPrompt))))))),
-            "tools" to jarvis.voiceTools.declarations,
+            "tools" to activeTools.declarations,
             // Listen for exactly the user's languages, so Hinglish works and English isn't written down as Chinese or Spanish.
             "inputAudioTranscription" to JsonObject(buildMap {
                 put("languageCodes", JsonArray(jarvis.languages.codes.value.map { JsonPrimitive(it) }))
@@ -684,7 +687,7 @@ class LiveSession(
                 talk.toolCommandUsed = true
                 toolsPending++
                 onToolsChanged?.invoke(toolsPending)
-                jarvis.voiceTools.call(name, call.obj("args") ?: JsonObject(emptyMap()), talk) { result ->
+                activeTools.call(name, call.obj("args") ?: JsonObject(emptyMap()), talk) { result ->
                     toolsPending = (toolsPending - 1).coerceAtLeast(0)
                     onToolsChanged?.invoke(toolsPending)
                     if (closed) {
