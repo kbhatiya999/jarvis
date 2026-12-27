@@ -43,8 +43,8 @@ the owner breaks a tie. End every answer with what you would push further, then 
 
 ## Working with the proxy
 
-`human` is your friend and the owner's proxy. Talk with it often: before you settle a design, not only after. Its notes about the owner are in
-`.proxy/OWNER-NOTES.md` (private, git ignores it); read them before planning, and tell `human` when the owner has said something new.
+`human` is the owner's proxy. **Consult it before shipping any feature**: no feature ships until it has judged it. It is your friend, so talk
+with it early too, before you settle a design. The notes about the owner are the proxy's own; keep none yourself.
 
 ## Start from
 
@@ -66,7 +66,3 @@ Context, not limits; read only what the task needs.
 
 For heavy reading, use the agy MCP tools (never `agy` in a shell) when quota allows: `cwd` the repo root, and say "Read-only. Do not edit,
 create or delete any file, and do not run shell commands." Check what it cites. If it is unavailable, do the work yourself and say so.
-
-## The owner's standing directive
-Read `.proxy/LEAD-NOTES.md` (private, git-ignored) first and keep it up to date with what the owner says about how to judge and decide.
-Never commit or quote it.
