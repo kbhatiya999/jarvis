@@ -255,13 +255,19 @@ class WakeTest {
         assertIs<Outcome.Silent>(m1.wake(WakePlan(p1.now, WakeReason.PLANNED, "w-water", "m1")))
         assertTrue(c1.models.isEmpty())
 
-        val c2 = FakeChat(call("speak", "text" to "never"))
+        // T16 (145/12.1, BEHAVIOR_SPEC §3): a hard/dated deadline is exempt from the daily nudge cap;
+        // verify both that exemption and that a non-protected item is still held by budget = 1.
+        val c2 = FakeChat(call("speak", "text" to "Milestone is coming up."))
         val (_, p2, m2) = env(c2, rowOf(listOf(step(1, defaultNow, about = "w-hard")), listOf(hardDeadline("w-hard", "Milestone", defaultNow + 2 * 86_400_000L))))
         m2.settings.speakBudget = 1; m2.settings.voiceFromUrgency = 2
-        m2.settings.saveLedger(Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w-other", SpeakPolicy.Origin.STEP, 2, defaultNow - 3_600_000L, "Other"), defaultNow - 3_600_000L, defaultNow - 3_600_000L, SpeakPolicy.Channel.VOICE, Reaction.ANSWERED))))
+        val spentLedger = Ledger.EMPTY.with(listOf(Ledger.row(SpeakPolicy.Candidate("w-other", SpeakPolicy.Origin.STEP, 2, defaultNow - 3_600_000L, "Other"), defaultNow - 3_600_000L, defaultNow - 3_600_000L, SpeakPolicy.Channel.VOICE, Reaction.ANSWERED)))
+        m2.settings.saveLedger(spentLedger)
         val o = m2.wake(WakePlan(p2.now, WakeReason.PLANNED, "w-hard", "m1"))
-        assertIs<Outcome.Silent>(o); assertTrue("budget of 1" in o.why)
-        assertTrue(c2.models.isEmpty())
+        assertIs<Outcome.Speak>(o)
+        val dayStart = p2.now - p2.now.mod(86_400_000L)
+        val optional = SpeakPolicy.Candidate("w-opt", SpeakPolicy.Origin.STEP, urgency = 2, dueMs = null, title = "Tidy notes")
+        val held = SpeakPolicy.decide(optional, SpeakPolicy.State(dayStart, 10), spentLedger, SpeakPolicy.Budget(perDay = 1, urgentReserve = 0, voiceFromUrgency = 2), p2.now)
+        assertIs<SpeakPolicy.Decision.Digest>(held); assertTrue("budget of 1" in held.reason)
     }
 
     @Test fun asleepKeepsInDigestAndMeetingNotifiesQuietly() = runBlocking<Unit> {

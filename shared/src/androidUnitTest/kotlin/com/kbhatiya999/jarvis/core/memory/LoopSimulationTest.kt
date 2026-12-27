@@ -157,7 +157,8 @@ class LoopSimulationTest {
         val state = SpeakPolicy.State(at("2026-12-03", "00:00"), 10, tuning = poisoned)
         val urgent = SpeakPolicy.Candidate("tax", SpeakPolicy.Origin.STEP, urgency = 3, dueMs = now, title = "tax", action = "check-in")
         assertFalse(SpeakPolicy.decide(urgent, state, Ledger.EMPTY, budget, now, clock::describe) is SpeakPolicy.Decision.Digest, "urgency 3 is never tuned to the digest")
-        val calm = urgent.copy(id = "calm", urgency = 2)
+        // T16 (145/12.1, BEHAVIOR_SPEC §3): non-protected title ("tax" is exempt from tuning to digest).
+        val calm = urgent.copy(id = "calm", urgency = 2, title = "report")
         assertTrue(SpeakPolicy.decide(calm, state, Ledger.EMPTY, budget, now, clock::describe) is SpeakPolicy.Decision.Digest, "the same kind at urgency 2 is")
     }
 

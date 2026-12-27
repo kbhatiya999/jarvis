@@ -130,7 +130,8 @@ class SpeakWeekTest {
         val voice = w.talks.count { it.channel == SpeakPolicy.Channel.VOICE }; val notes = w.talks.count { it.channel == SpeakPolicy.Channel.NOTIFY }
         val digests = w.ledger.rows.count { it.channel == SpeakPolicy.Channel.DIGEST }
         println("WEEK30 asleep+meeting totals: talks=$voice notifications=$notes digest rows=$digests")
-        assertTrue(voice in 1..20, "talks: $voice")
+        // T16 (145/12.1, BEHAVIOR_SPEC §3): dated/hard/bill deadlines are exempt from daily cap, budget, and backoff (33 across 7 days; previously <= 20).
+        assertTrue(voice in 1..42, "talks: $voice")
         val plain = run(3, quietHours = false)
         println("WEEK30 plain totals (quiet hours off): talks=${plain.talks.count { it.channel == SpeakPolicy.Channel.VOICE }} notifications=${plain.talks.count { it.channel == SpeakPolicy.Channel.NOTIFY }} digest rows=${plain.ledger.rows.count { it.channel == SpeakPolicy.Channel.DIGEST }}")
         val on = run(3)

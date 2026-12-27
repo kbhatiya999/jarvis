@@ -21,7 +21,8 @@ class ClimbTest {
     private val t0 = day + 9 * hour
     private val inUse = SpeakPolicy.State(dayStartMs = day, hour = 9, inUse = true)
     private val budget = SpeakPolicy.Budget(perDay = 0)
-    private fun item(urgency: Int = 2, id: String = "tax") = Candidate(id, Origin.DEADLINE, urgency, day + 18 * hour, "Pay the tax")
+    // T16 (145/12.1, BEHAVIOR_SPEC §3): use a non-protected title ("tax" is a bill word and never backs off or hits the budget).
+    private fun item(urgency: Int = 2, id: String = "slides") = Candidate(id, Origin.DEADLINE, urgency, day + 18 * hour, "Finish the slides")
 
     private var ledger = Ledger.EMPTY
     private fun decide(c: Candidate, at: Long, s: SpeakPolicy.State = inUse, b: SpeakPolicy.Budget = budget): Decision = SpeakPolicy.decide(c, s.copy(dayStartMs = day), ledger, b, at)
@@ -33,22 +34,22 @@ class ClimbTest {
         val c = item()
         // 1. the first raise is the best channel there is: a voice
         val first = decide(c, t0); assertIs<Decision.Speak>(first); ignored(c, t0, first)
-        assertEquals(Climb.Rung.NEXT_SLOT, Climb.rung(ledger.strikes("tax"), 2))
+        assertEquals(Climb.Rung.NEXT_SLOT, Climb.rung(ledger.strikes("slides"), 2))
         // inside the cooldown (1 h) nothing happens, and the planner is told when it ends
-        assertIs<Decision.Drop>(decide(c, t0 + 30 * 60_000L)); assertEquals(t0 + hour, ledger.cooldownEnd("tax"))
+        assertIs<Decision.Drop>(decide(c, t0 + 30 * 60_000L)); assertEquals(t0 + hour, ledger.cooldownEnd("slides"))
         // 2. the next waking slot after the cooldown: a voice again
         val second = decide(c, t0 + hour + 60_000L); assertIs<Decision.Speak>(second); ignored(c, t0 + hour + 60_000L, second)
-        assertEquals(Climb.Rung.QUIET_NOTE, Climb.rung(ledger.strikes("tax"), 2))
+        assertEquals(Climb.Rung.QUIET_NOTE, Climb.rung(ledger.strikes("slides"), 2))
         assertIs<Decision.Drop>(decide(c, t0 + 2 * hour)); // the cooldown is 2 h now
         // 3. then a quiet notification, even though the phone is in use and could be spoken to
         val third = decide(c, t0 + 3 * hour + 120_000L); assertIs<Decision.Notify>(third); assertTrue("quiet notification" in third.reason, third.reason); ignored(c, t0 + 3 * hour + 120_000L, third)
-        assertEquals(3, ledger.strikes("tax"))
+        assertEquals(3, ledger.strikes("slides"))
         // 4. then a card: no more interruptions
         val later = t0 + 3 * hour + 120_000L + 4 * hour + 60_000L
         val fourth = decide(c, later); assertIs<Decision.Digest>(fourth); assertTrue("card" in fourth.reason, fourth.reason)
         assertEquals(Channel.DIGEST, fourth.channel)
         val cards = Climb.cards(ledger, null, later)
-        assertEquals(listOf("tax"), cards.map { it.id }); assertEquals(3, cards.single().strikes)
+        assertEquals(listOf("slides"), cards.map { it.id }); assertEquals(3, cards.single().strikes)
         assertEquals("raised 3 times with no answer", cards.single().line { "x" }.substringAfter(" · ", cards.single().line { "x" }))
     }
 
@@ -65,8 +66,8 @@ class ClimbTest {
     @Test fun theRungsAreTheStrikeCountAndTheUrgencyAndNothingElse() {
         assertEquals(Climb.Rung.FRESH, Climb.rung(0, 3)); assertEquals(Climb.Rung.NEXT_SLOT, Climb.rung(1, 2)); assertEquals(Climb.Rung.QUIET_NOTE, Climb.rung(2, 3))
         assertEquals(Climb.Rung.CARD, Climb.rung(3, 2)); assertEquals(Climb.Rung.CARD, Climb.rung(9, 3)); assertEquals(Climb.Rung.DIGEST, Climb.rung(1, 1)); assertEquals(Climb.Rung.FRESH, Climb.rung(0, 1))
-        assertEquals(2, ledgerWithDecline().strikes("tax"), "a 'not now' weighs two")
-        assertEquals(Climb.Rung.QUIET_NOTE, Climb.rung(ledgerWithDecline().strikes("tax"), 2))
+        assertEquals(2, ledgerWithDecline().strikes("slides"), "a 'not now' weighs two")
+        assertEquals(Climb.Rung.QUIET_NOTE, Climb.rung(ledgerWithDecline().strikes("slides"), 2))
     }
 
     private fun ledgerWithDecline() = Ledger(listOf(Ledger.row(item(), t0, t0, Channel.VOICE, Reaction.DECLINED)))
