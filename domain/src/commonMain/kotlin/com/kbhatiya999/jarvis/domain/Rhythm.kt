@@ -140,14 +140,18 @@ object Rhythms {
     /** The days of this week that count. Doing it unasked or late counts; two on one day count once. */
     fun daysThisWeek(r: Rhythm, turns: List<Turn>, todayIso: String, sameThings: Set<String> = emptySet()): Set<String> {
         val sunday = TurnBook.sundayOf(todayIso)
-        val monday = TurnBook.plusDays(sunday, -6)
+        return daysBetween(r, turns, TurnBook.plusDays(sunday, -6), sunday, sameThings)
+    }
+
+    /** 148/8.2 The days from [fromIso] to [toIso] that count. */
+    fun daysBetween(r: Rhythm, turns: List<Turn>, fromIso: String, toIso: String, sameThings: Set<String> = emptySet()): Set<String> {
         return turns.filter { it.state == Turn.State.APPLIED }.mapNotNull { t ->
             when {
                 t.kind == Turn.Kind.WENT && t.thing == r.id -> t.dayIso
                 t.kind == Turn.Kind.DONE && (t.thing in sameThings || isSame(r.name, t.name)) -> t.dayIso ?: t.onIso
                 else -> null
             }
-        }.filter { it >= monday && it <= sunday }.toSet()
+        }.filter { it >= fromIso && it <= toIso }.toSet()
     }
 
     /** A week it started part way through counts only the days that were left. */
@@ -229,6 +233,19 @@ object Rhythms {
             "" -> card ?: byTitle ?: rhythms.singleOrNull().takeIf { about.thing == null }
             "it" -> card ?: byTitle
             else -> rhythms.firstOrNull { it.name == bare(name) }
+        }
+
+        // 148/8.2 "how often did I go last month?"
+        HOW_OFTEN.find(said)?.let { found ->
+            val name = bare(found.groupValues[1])
+            val r = if (name.isEmpty()) card ?: byTitle ?: rhythms.singleOrNull() else rhythms.firstOrNull { it.name == name }
+            if (r == null) {
+                // a name that is not counted here is left to whoever else can answer
+                if (name.isNotEmpty()) return null
+                return TurnBook.Read.New(entry(Turn.Kind.TOLD, "", "that", "Which one? Say its name too."))
+            }
+            val same = about.reminders.filter { isSame(r.name, it.text) }.mapTo(HashSet()) { it.thing }
+            return told(r, history(r, turns, found.groupValues[2], today, same))
         }
 
         COUNT.find(said)?.let { found ->
@@ -335,6 +352,32 @@ object Rhythms {
         return null
     }
 
+    private fun history(r: Rhythm, turns: List<Turn>, period: String, todayIso: String, same: Set<String>): String {
+        val monday = TurnBook.plusDays(TurnBook.sundayOf(todayIso), -6)
+        val monthStart = todayIso.take(8) + "01"
+        val lastMonthEnd = TurnBook.plusDays(monthStart, -1)
+        val (from, to) = when (period) {
+            "this week" -> monday to todayIso
+            "last week" -> TurnBook.plusDays(monday, -7) to TurnBook.plusDays(monday, -1)
+            "this month" -> monthStart to todayIso
+            else -> lastMonthEnd.take(8) + "01" to lastMonthEnd
+        }
+        val count = daysBetween(r, turns, from, to, same).size
+        val name = cap(spoken(r.name))
+        val started = "I started counting on ${dateWords(r.createdIso)}"
+        if (count == 0 && r.createdIso > to) return "$started, so I have nothing for $period."
+        val days = when (count) {
+            0 -> "no days"
+            1 -> "one day"
+            else -> "$count days"
+        }
+        val partial = if (r.createdIso > from && r.createdIso <= to) " $started." else ""
+        return "$name: $days noted $period.$partial"
+    }
+
+    private fun dateWords(iso: String): String =
+        "${iso.substring(8).toInt()} ${MONTHS[iso.substring(5, 7).toInt() - 1]}"
+
     /** "the gym" and "my run" are "gym" and "run". */
     private fun bare(name: String): String = name.removePrefix("the ").removePrefix("my ")
 
@@ -399,6 +442,13 @@ object Rhythms {
         "i", "i'm", "im", "we", "he", "she", "they", "you", "it", "not", "no", "never", "maybe", "might", "should", "could",
         "would", "think", "was", "were", "is", "are", "been", "had", "have", "has", "did", "make", "change", "can't", "don't",
         "about", "only", "just", "now", "me", "pause", "resume", "stop", "remind", "this", "that", "and", "but",
+    )
+    private val MONTHS = listOf(
+        "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    )
+    private val HOW_OFTEN = Regex(
+        "^${LEAD}how (?:often|many times|many days) (?:did i|have i) (?:go|gone|been|do|done)(?: to)?(?: (?:the|my))?" +
+            "(?: $NAME)??(?: in)? (last month|this month|last week|this week)$",
     )
     private val COUNT = Regex(
         "^$LEAD(?:$NAME )??(?:(?:make it|change it to) $N (?:days|times)(?: a week)?(?: now)?|$N (?:days|times)(?: a week)? now)$",

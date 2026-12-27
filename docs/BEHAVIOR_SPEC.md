@@ -450,6 +450,14 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 - **Changing:** "three days now" (with more than one, it asks which), "pause gym" / "gym off", "gym back on", "under <area>" on its card. A private name is said back as "that".
 - **Live talk:** `skip_today` becomes the week hold when the whole sentence says "this week"; new times go to `move_reminder`. **Undo** (spoken, either talk) reverses the newest change, book or coach. A save that fails says so.
 
+## Looking back and old things (`domain/LookBack.kt`, `living/LookBackCard.kt`, `148/8.2`)
+
+- **How often:** "how often did I go (to the gym) last month / this month / last week / this week?" is answered from the book: distinct days counted, and since when if counting started part way. Only repeating things are counted. With several and no name it asks which; a name that is not counted is left to the model.
+- **Last week:** the weekly review's past-calendar step names what went by in the last seven days with no answer (reminders that rang, soft dates). Written once a week, shown that day until **OK**. Never "missed" or "overdue".
+- **Late wish:** a birthday reminder or soft-dated item up to three days old is offered on home on one day only: **Wished** (with Undo) or **Leave it**. Words about a present, cake, party or meal are not a wish.
+- **Old things:** on the same review step, at most three a week, oldest first: **Let it go** or **Keep**. Only a yes changes anything. Let go is a book entry: off the cards, Still to do and the voice until the item gets a later date; nothing is deleted, items stay on To do, and **Undo** or "bring back <name>" returns it. No answer changes nothing, and an unanswered reminder stays as it was.
+- **Never offered or named:** money, medicine, firm dates, appointments, private items, repeating or waiting tasks, anything with a reminder still ahead, and anything while the phone is locked.
+
 ## Constant in-app memory sign-in bar (`MainActivity`, `UiKit`, `CoachHomePane`, `145/40.141`, ADR-051)
 
 - **Always visible while not signed in:** Whenever `!keySettings.neo4jConfigured` (fresh install with no login, signed-out OAuth, revoked token, or unconfigured password login), `MainActivity` pins `MemorySignedOutBanner` above every app screen (including `KeyScreen` and `LivingShell`). It reads `"Not signed in to your memory."` with a **`"Sign in"`** button into the existing sign-in flow (starts Aura OAuth when OAuth + MCP URL are set, falling back to `"memory-login"` with any error message; otherwise opens `"memory-login"` directly, allowing `"memory-login"` and `"google-account"` past `KeyScreen`).

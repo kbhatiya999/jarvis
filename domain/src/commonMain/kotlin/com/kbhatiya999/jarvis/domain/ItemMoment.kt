@@ -58,6 +58,11 @@ object ItemMoment {
         val dayIso: String? = null,
         /** 148/4.1 Set when the person said done: nothing more is asked about it until [untilIso] has ended. */
         val doneAtMs: Long? = null,
+        /**
+         * 148/8.2 The person let an old thing go on [untilIso]: off the cards and the voice for as long as its date is no later
+         * than that. It stays listed; a new date is judged as usual.
+         */
+        val letGo: Boolean = false,
     )
 
     /** 148/4.1 The day the person ended by saying they were going to bed, and when they said it. */
@@ -115,8 +120,21 @@ object ItemMoment {
 
         val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
         val hold = item.hold
+        if (hold != null && hold.letGo && !isProtected(item) && (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)) {
+            return Decision(
+                state = State.QUIET,
+                showOnCard = false,
+                showOnTodoList = true,
+                showOnReminderCard = false,
+                countInGreeting = false,
+                allowSpeechAndContext = false,
+                allowOverdueLabel = false,
+                isDueToday = false,
+                reason = HELD_REASON,
+            )
+        }
         // a hold ends after its last day; a put-off leaves an item dated later than that alone, a done does not
-        if (hold != null && currentEffectiveDay <= hold.untilIso && !isProtected(item) &&
+        if (hold != null && !hold.letGo && currentEffectiveDay <= hold.untilIso && !isProtected(item) &&
             (hold.doneAtMs != null || item.itemDateIso == null || item.itemDateIso <= hold.untilIso)
         ) {
             val done = hold.doneAtMs != null

@@ -1,6 +1,6 @@
 # 148 Say it your way, one book of turns, slipping goals
 
-Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1, 3.1, 4.1, 4.2 and 5.1 are built, 3.1 to 5.1 in part (2.1 to 5.1 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1, 3.1, 4.1, 4.2, 5.1 and 8.2 are built, 3.1 to 5.1 and 8.2 in part (2.1 to 5.1 and 8.2 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
 [30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
 before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
 
@@ -265,12 +265,33 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
 - **Files:** `SkillParts.kt`, `CardsUseCase.kt`, graph read; the owner pastes the new skill.
 - **Depends:** 7.1.
 
-### 148/8.2 Looking back and moving old items (planned)
+### 148/8.2 Looking back and moving old items (built in part, not yet compiled or run)
+
+Built 2026-12-28. Not compiled, tested or tried on a phone.
 
 - **Done when:** "how often did I go last month?" is answered; the weekly talk names what passed last week, once, the soup included; one late
   birthday offer; old day plans and reminders are offered a few at a time and move only on a yes; an old reminder you did not answer still rings.
-- **Files:** `:domain` week view, weekly talk, the old stores' readers. Nothing is deleted without the owner's yes.
-- **Depends:** 4.1.
+- **Done:**
+  - "How often did I go last month?" (also this month, this week, last week, or with the name) is answered from the book for repeating things.
+  - The weekly review's past-calendar step (step 3) names what went by in the last seven days, the soup included, once a week, until **OK**.
+  - A birthday wish up to three days late is offered on home, on one day only: **Wished** / **Leave it**.
+  - On the same review step, up to three old things a week: **Let it go** / **Keep**. A yes writes `LETGO` in the book (ADR-057); no old
+    store changes, nothing is deleted, **Undo** or "bring back <name>" returns it. No answer changes nothing.
+  - Alarms and retries are untouched: a reminder still ahead rings, and its thing is never offered.
+  - Money, medicine, firm dates, appointments and private items are never named or offered; the cards are empty on a locked phone.
+- **Rules:** `domain/LookBack.kt`; `Turn.Kind.LOOKED`, `LATE`, `LETGO`, `KEPT`; `ItemMoment.Hold.letGo`.
+- **Cut or not covered:**
+  - "The weekly talk" is the review screen only. Nothing is spoken or notified, and no voice or Gemini talk names last week.
+  - "Move" means let go. There is no "another day" button here; the existing **Still to do** buttons still do that.
+  - The count covers repeating things only, not other habits, appointments or old routines, and only from what this phone noted.
+  - The offline coach talk answers "how often" only when the whole sentence is not one of its own commands.
+  - A birthday kept as a calendar appointment gets no late offer (appointments are left alone). No "Later today" button.
+  - Items the working set no longer lists (very old) are not offered; an old reminder for them is.
+  - "Went by" includes a thing that was done outside the app: the line says only that nothing was heard.
+- **Files:** `domain/LookBack.kt` (new), `TurnBook.kt`, `Rhythm.kt`, `ItemMoment.kt`, `TurnBookBox.kt`, `living/LookBackCard.kt` (new),
+  `living/ReviewStepper.kt`, `living/CoachHomePane.kt`.
+- **Tests:** `LookBackTest`.
+- **Depends:** 4.1. **Builder:** Claude agent.
 
 ## Low-level to-do path items
 

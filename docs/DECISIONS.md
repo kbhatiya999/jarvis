@@ -478,3 +478,9 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - Its area is a label on the phone only; the online schema does not change.
 
 **Cost:** the rhythm is packed in one text field, and only the home card, the home box, card words and the reminder talk know about it.
+
+## ADR-057 · "Moving" an old item is a let-go entry in the book (`148/8.2`, 2026-12-28)
+
+- ADR-053 says old items move a few at a time, each with a yes. A one-off thing has no other home in the book yet, so a yes writes `LETGO` there: it is applied when reading (off cards, Still to do and voice until the item gets a later date). The reminder and memory stores are not rewritten and no old store is retired.
+
+**Cost:** other devices and Gemini still see the item as before. Absorbing the old stores into the book is still not built.

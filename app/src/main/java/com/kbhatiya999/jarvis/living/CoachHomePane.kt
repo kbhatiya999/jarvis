@@ -174,6 +174,8 @@ fun CoachHomePane(
             com.kbhatiya999.jarvis.domain.ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour)
         }
         fun shown(r: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder): Boolean {
+            // 148/8.2 let go by a yes: typed ones leave this card too
+            if (com.kbhatiya999.jarvis.TurnBookBox.letGo(r, holds)) return false
             val hold = r.aboutId?.let(holds::get) ?: return true
             // 148/4.1 "done" answers what had rung by then, not a later ring
             val doneAt = hold.doneAtMs
@@ -682,6 +684,7 @@ fun CoachHomePane(
             Spacer(Modifier.height(8.dp))
         }
         TurnNotice()
+        LateWishCard()
         RhythmCards()
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {

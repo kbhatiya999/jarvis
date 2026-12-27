@@ -59,6 +59,14 @@ data class Turn(
         WENT,
         /** 148/5.1 "Not today" for a repeating thing. */
         SKIPPED,
+        /** 148/8.2 The line naming what went by last week, so it is said once (see [LookBack]). */
+        LOOKED,
+        /** 148/8.2 The one offer of a late birthday wish. */
+        LATE,
+        /** 148/8.2 A yes to letting an old thing go: off the cards, never deleted, until its date changes. */
+        LETGO,
+        /** 148/8.2 An old thing the person chose to keep. */
+        KEPT,
     }
 
     enum class State { ASKING, APPLIED, DECLINED, UNDONE }
@@ -116,6 +124,8 @@ object TurnBook {
                 Turn.Kind.WEEK, Turn.Kind.DAY, Turn.Kind.BACK -> holds[t.thing] = ItemMoment.Hold(until, t.dayIso)
                 // money, medicine, firm dates and appointments are only recorded, never hidden
                 Turn.Kind.DONE -> if (t.detail != KEEPS) holds[t.thing] = ItemMoment.Hold(until, doneAtMs = t.atMs)
+                // 148/8.2 by a yes only
+                Turn.Kind.LETGO, Turn.Kind.LATE -> holds[t.thing] = ItemMoment.Hold(until, letGo = true)
                 else -> Unit
             }
         }
@@ -144,8 +154,15 @@ object TurnBook {
         ?.let { ItemMoment.BedMark(it.onIso!!, it.atMs) }
 
     /** The newest message the person has not dealt with. A question left from another day is no longer open. */
-    fun open(turns: List<Turn>, todayIso: String): Turn? = turns.filter { it.kind != Turn.Kind.DONE }.maxByOrNull { it.atMs }?.takeIf {
+    fun open(turns: List<Turn>, todayIso: String): Turn? = turns.filter { hasMessage(it) }.maxByOrNull { it.atMs }?.takeIf {
         !it.seen && it.state != Turn.State.UNDONE && (it.state != Turn.State.ASKING || it.onIso == todayIso)
+    }
+
+    /** 148/8.2 Records and the looking-back cards have no message of their own, so no later "yes" can reach them. */
+    private fun hasMessage(t: Turn): Boolean = when (t.kind) {
+        Turn.Kind.DONE, Turn.Kind.LOOKED, Turn.Kind.KEPT -> false
+        Turn.Kind.LATE -> t.state == Turn.State.APPLIED
+        else -> true
     }
 
     /** True when [words] name a time of day, or how long from now. */
@@ -177,6 +194,8 @@ object TurnBook {
                 Turn.Kind.RHYTHM -> "updated how ${t.name} repeats"
                 Turn.Kind.WENT -> "counted ${t.name}"
                 Turn.Kind.SKIPPED -> "left ${t.name} for that day"
+                Turn.Kind.LATE -> "noted ${t.name} as wished"
+                Turn.Kind.LETGO -> "stopped bringing up ${t.name}"
                 else -> null
             }
         }
@@ -276,12 +295,15 @@ object TurnBook {
     ): Read? {
         val held = holds(turns)
         val putOff = turns
-            .filter { it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY) }
+            .filter {
+                it.state == Turn.State.APPLIED &&
+                    (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY || it.kind == Turn.Kind.LETGO)
+            }
             .sortedByDescending { it.atMs }
             .distinctBy { it.thing }
             .filter { t ->
                 val now = held[t.thing] ?: return@filter false
-                now.doneAtMs == null && now.untilIso >= about.todayIso && now.dayIso != about.todayIso
+                now.letGo || (now.doneAtMs == null && now.untilIso >= about.todayIso && now.dayIso != about.todayIso)
             }
         val words = what.split(' ').filter { it.isNotEmpty() && it !in setOf("the", "my", "that", "this") }
         val found = if (words.isEmpty() || words == listOf("it")) {

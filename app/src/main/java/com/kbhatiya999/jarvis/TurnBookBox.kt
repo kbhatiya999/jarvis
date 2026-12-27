@@ -7,10 +7,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.core.memory.local.TurnBookStore
 import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.ItemMoment
 import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.domain.LookBack
+import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.domain.Rhythms
 import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.domain.TurnBook
@@ -153,7 +156,9 @@ object TurnBookBox {
 
     /** The newest change the book made, if it is recent enough for a spoken "undo". */
     fun newestChange(context: Context): Turn? = all(context)
-        .filter { it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD && it.kind != Turn.Kind.DONE && canUndo(it) }
+        .filter { it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD && it.kind != Turn.Kind.DONE &&
+            it.kind != Turn.Kind.LOOKED && canUndo(it)
+        }
         .maxByOrNull { it.atMs }
         ?.takeIf { System.currentTimeMillis() - it.atMs <= CoachTurn.UNDO_MEMORY_MS }
 
@@ -226,6 +231,7 @@ object TurnBookBox {
                     }
                 }
                 Turn.Kind.MOVE -> moved(context, asking)
+                Turn.Kind.LATE -> asking.copy(state = Turn.State.APPLIED, reply = "Okay, noted as wished: ${asking.name}.")
                 // yes to the one question means "this week"
                 Turn.Kind.QUESTION -> {
                     val read = TurnBook.read(
@@ -340,6 +346,130 @@ object TurnBookBox {
         val reminders = rhythmReminders(context)
         val today = today()
         return rhythms.map { Rhythms.card(it, turns, today, reminders) }
+    }
+
+    /**
+     * 148/8.2 The dated things in the old stores that rang with no answer or whose date went by. Read only: nothing is moved,
+     * closed or deleted here. Items marked private are left out altogether.
+     */
+    fun oldThings(context: Context): List<LookBack.Old> = runCatching {
+        val jarvis = AndroidPlatform.jarvis(context)
+        val clock = jarvis.agent.clock
+        val now = System.currentTimeMillis()
+        val catById = jarvis.memory.livingCatalogue().associateBy { it.id }
+        val all = jarvis.agent.timedReminders.items.value
+        val byThing = all.groupBy { thingOf(it.id, it.aboutId) }
+        val ringing = all.filter { it.status == TimedReminders.Status.PENDING && it.at > now }
+            .mapTo(HashSet()) { thingOf(it.id, it.aboutId) }
+        val out = LinkedHashMap<String, LookBack.Old>()
+        byThing.forEach { (thing, mine) ->
+            val rang = mine.filter {
+                (it.status == TimedReminders.Status.SAID || it.status == TimedReminders.Status.MISSED) &&
+                    (it.aboutId == null || it.trackUnanswered) && it.at <= now
+            }.maxByOrNull { it.at } ?: return@forEach
+            val entry = rang.aboutId?.let(catById::get)
+            if (entry != null && (PrivacyPolicy.isPrivateVisibility(entry.visibility) || entry.archived || entry.doneAtMs != null)) {
+                return@forEach
+            }
+            val isProtected = ItemMoment.isProtected(
+                ItemMoment.Item(
+                    title = entry?.title ?: rang.text,
+                    isFirm = entry?.dueKind?.trim()?.lowercase() == "hard",
+                    isBill = entry?.isBill == true || mine.any { it.billFollowUp },
+                    isAppointment = entry != null && "Appointment" in entry.kinds,
+                    textHint = mine.joinToString(" ") { it.text },
+                ),
+            )
+            out[thing] = LookBack.Old(
+                thing, entry?.title ?: rang.text, dayOf(rang.at),
+                ItemMomentGate.checkReminder(rang, ItemMomentGate.metaOf(entry), clock, now).state,
+                isProtected, thing in ringing,
+            )
+        }
+        jarvis.memory.currentWorkingSet()?.deadlines.orEmpty().forEach { d ->
+            val due = d.dueMs ?: return@forEach
+            val entry = catById[d.id]
+            // a repeating or waiting thing is not an old day plan
+            if (due > now || d.doneAtMs != null || d.repeat != null || d.waitingOn != null) return@forEach
+            if (PrivacyPolicy.isPrivateVisibility(d.visibility) || entry?.doneAtMs != null || entry?.archived == true) return@forEach
+            val linked = byThing[d.id].orEmpty()
+            val isProtected = ItemMoment.isProtected(
+                ItemMoment.Item(
+                    title = d.title,
+                    isFirm = d.hard || d.dueKind?.trim()?.lowercase() == "hard" || entry?.dueKind?.trim()?.lowercase() == "hard",
+                    isBill = entry?.isBill == true || linked.any { it.billFollowUp },
+                    isAppointment = entry != null && "Appointment" in entry.kinds,
+                    textHint = linked.joinToString(" ") { it.text },
+                ),
+            )
+            val rang = out[d.id]
+            val day = dayOf(due)
+            val later = rang != null && rang.dateIso > day
+            out[d.id] = LookBack.Old(
+                d.id, d.title, if (later) rang!!.dateIso else day,
+                if (later) rang!!.state else ItemMomentGate.checkDeadline(d, entry, clock, now).state,
+                isProtected || rang?.isProtected == true, d.id in ringing,
+            )
+        }
+        out.values.toList()
+    }.getOrDefault(emptyList())
+
+    /** 148/8.2 Writes the week's "these went by" line, once. */
+    fun lookBack(context: Context, old: List<LookBack.Old>) {
+        val written = synchronized(lock) {
+            val turns = all(context)
+            val passed = LookBack.passedLastWeek(old, turns, holds(context), today())
+            LookBack.looked(TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), today(), passed, turns)
+                ?.let { put(context, it) } == true
+        }
+        if (written) changed()
+    }
+
+    /** 148/8.2 The week's line, while it is still to be shown. */
+    fun weekLine(context: Context): Turn? {
+        revision
+        return LookBack.weekLine(all(context), today())
+    }
+
+    fun toOffer(context: Context, old: List<LookBack.Old>): List<LookBack.Old> =
+        LookBack.toOffer(old, all(context), holds(context), today())
+
+    /** 148/8.2 A tap on "Let it go" or "Keep" under an offered thing. */
+    fun answerOld(context: Context, old: LookBack.Old, go: Boolean) {
+        val turn = LookBack.answer(
+            TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), today(), old, go,
+        )
+        if (put(context, turn)) changed()
+    }
+
+    /** 148/8.2 Offers a late birthday wish, writing the offer the first time so it is not made on a second day. */
+    fun offerWish(context: Context, old: List<LookBack.Old>) {
+        val written = synchronized(lock) {
+            val turns = all(context)
+            val pick = LookBack.lateBirthday(old, turns, holds(context), today())
+            if (pick == null || turns.any { it.kind == Turn.Kind.LATE && it.thing == pick.thing && it.onIso == today() }) {
+                false
+            } else {
+                put(context, LookBack.lateOffer(TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), today(), pick))
+            }
+        }
+        if (written) changed()
+    }
+
+    /** 148/8.2 The wish being offered now, if its thing is still unanswered. */
+    fun lateWish(context: Context, old: List<LookBack.Old>): Turn? {
+        revision
+        val turns = all(context)
+        val pick = LookBack.lateBirthday(old, turns, holds(context), today()) ?: return null
+        return turns.lastOrNull {
+            it.kind == Turn.Kind.LATE && it.thing == pick.thing && it.state == Turn.State.ASKING && it.onIso == today()
+        }
+    }
+
+    /** 148/8.2 Whether the person let this rung reminder's thing go. */
+    fun letGo(reminder: TimedReminders.Reminder, holds: Map<String, ItemMoment.Hold>): Boolean {
+        val hold = holds[KeptWords.thingOfReminder(reminder.id, reminder.aboutId)] ?: return false
+        return hold.letGo && dayOf(reminder.at) <= hold.untilIso
     }
 
     private fun areas(context: Context): List<String> = runCatching {

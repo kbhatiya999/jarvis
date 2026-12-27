@@ -200,6 +200,11 @@ private fun CalendarStep(host: LivingHost, days: IntRange) {
     val fmt = java.time.format.DateTimeFormatter.ofPattern("EEE d MMM")
     var capture by remember { mutableStateOf(false) }
     StepScroll {
+        // 148/8.2 the look back is where last week is named and old things are offered
+        if (days.last < 0) {
+            TurnNotice()
+            LookBackCards()
+        }
         var any = false
         snaps.forEach { (day, s) ->
             val rows = s.appointments.map { it.title to "%02d:%02d".format(it.startMin / 60, it.startMin % 60) } +
