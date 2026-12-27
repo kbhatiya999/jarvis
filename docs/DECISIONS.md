@@ -470,3 +470,11 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - Understanding is on-phone keyword rules for now: whole-sentence patterns act, anything less asks or only keeps the words. Moving a reminder is always asked. The live model may only pass the person's words to them.
 
 **Cost:** surfaces that do not ask the book (the "what's now" brief, the Waiting for list) do not show it yet; 4.1 makes the book the one record.
+
+## ADR-056 · A repeating thing is read from the book of turns (`148/5.1`, 2026-12-28)
+
+- A rhythm (ADR-050) has no store of its own. Each change is one book entry holding the whole rhythm; the current one is the newest applied entry, and undoing the first removes it.
+- Days done are book entries too, so a done on an old reminder of the same name counts without rewriting anything.
+- Its area is a label on the phone only; the online schema does not change.
+
+**Cost:** the rhythm is packed in one text field, and only the home card, the home box, card words and the reminder talk know about it.

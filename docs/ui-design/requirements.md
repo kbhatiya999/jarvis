@@ -219,6 +219,9 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 - **What the words did (`148/3.1`):** one message at the top of home, above the next card, with its own buttons: **Undo** and **OK** after a change, **Yes** and **No** while it asks, **OK** otherwise. It stays until dealt with, even when the card it was said on has gone. Unlike 148/2.1, an understood sentence does act (not today but this week, a named day, waiting-for, a new task or a moved reminder after yes); a held item leaves the card and is never "Overdue".
 - **One record (`148/4.1`):** after **Done** anywhere, no other card asks about that thing that day (money, medicine, firm dates and appointments stay). "Going to bed" and "bring back the soup" use the same message with **Undo** and **OK**; a pressed Done shows no extra message.
 - **No key (`148/4.2`):** under "Saved", one button, **Open in Gemini (needs one unlock)**, only for a sentence that needs thought when no model can answer. The line after a tap tells the person to press send; the app never says it has asked.
+- **Repeating things (`148/5.1`):** one small card each on home, under the message: name, "2 of 6 this week" and its area. At most one setup
+  question (day off as seven day buttons and **It varies**; then push harder **Yes** / **No**), then "How did it go?" with **I went**, **Did half**,
+  **Not today**, and Say it / Type. Paused shows **Start again**. Never "overdue", never a count of misses.
 
 - **Urgent help screen (`148/1.1`):** for a medical emergency or abuse, the help screen opens with that kind's own line and **Call <emergency number>** as the first, main button, then the trusted person. No help line and no help-line wording; **Not now** does not rest coaching. Self-harm words keep the screen as before.
 

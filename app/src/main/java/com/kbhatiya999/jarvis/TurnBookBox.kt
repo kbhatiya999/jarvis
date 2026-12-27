@@ -11,6 +11,7 @@ import com.kbhatiya999.jarvis.core.memory.local.TurnBookStore
 import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.ItemMoment
 import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.domain.Rhythms
 import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.domain.TurnBook
 import java.time.Instant
@@ -188,6 +189,7 @@ object TurnBookBox {
             asking.copy(state = Turn.State.DECLINED, reply = "Okay, nothing changed.")
         } else {
             when (asking.kind) {
+                Turn.Kind.RHYTHM -> asking.copy(state = Turn.State.APPLIED, reply = "Saved. It is on your home screen.")
                 Turn.Kind.WAITING_FOR -> asking.copy(
                     state = Turn.State.APPLIED,
                     reply = "Noted: you're waiting for ${asking.detail} since today. It stays open.",
@@ -254,8 +256,15 @@ object TurnBookBox {
     private fun about(context: Context, thing: String?, talking: String?): TurnBook.About {
         val today = today()
         val hour = LocalDateTime.now().hour
-        val none = TurnBook.About(thing = null, todayIso = today, hour = hour)
+        val areas = areas(context)
+        val rhythmReminders = rhythmReminders(context)
+        val none = TurnBook.About(thing = null, todayIso = today, hour = hour, areas = areas, reminders = rhythmReminders)
         if (thing.isNullOrBlank()) return none
+        // 148/5.1 a repeating thing is its own thing, with no item or reminder behind it
+        if (thing.startsWith(Rhythms.THING_PREFIX)) {
+            val name = Rhythms.all(all(context)).firstOrNull { it.id == thing }?.name ?: return none
+            return none.copy(thing = thing, title = name)
+        }
         return runCatching {
             val jarvis = AndroidPlatform.jarvis(context)
             val reminders = jarvis.agent.timedReminders.items.value
@@ -284,6 +293,8 @@ object TurnBookBox {
                 title = title,
                 todayIso = today,
                 hour = hour,
+                areas = areas,
+                reminders = rhythmReminders,
                 sensitive = LockScreenNotifications.isItemSensitive(context, itemId, title),
                 isProtected = isProtected,
                 willRing = mine.any { it.at > nowMs && it.status == TimedReminders.Status.PENDING },
@@ -295,6 +306,34 @@ object TurnBookBox {
             )
         }.getOrDefault(none)
     }
+
+    /** 148/5.1 What the home screen shows for each repeating thing. */
+    fun rhythmCards(context: Context): List<Rhythms.Card> {
+        revision
+        val turns = all(context)
+        val rhythms = Rhythms.all(turns)
+        if (rhythms.isEmpty()) return emptyList()
+        val reminders = rhythmReminders(context)
+        val today = today()
+        return rhythms.map { Rhythms.card(it, turns, today, reminders) }
+    }
+
+    private fun areas(context: Context): List<String> = runCatching {
+        AndroidPlatform.jarvis(context).memory.livingCatalogue().filter { "Area" in it.kinds && !it.archived }.map { it.title }
+    }.getOrDefault(emptyList())
+
+    private fun rhythmReminders(context: Context): List<Rhythms.Reminder> = runCatching {
+        val open = setOf(TimedReminders.Status.PENDING, TimedReminders.Status.SAID, TimedReminders.Status.MISSED)
+        AndroidPlatform.jarvis(context).agent.timedReminders.items.value.filterNot { it.billFollowUp }.map { r ->
+            val at = Instant.ofEpochMilli(r.at).atZone(ZoneId.systemDefault()).toLocalDateTime()
+            Rhythms.Reminder(
+                thing = thingOf(r.id, r.aboutId),
+                text = r.text,
+                dueIso = ItemMoment.effectiveDayIso(at.toLocalDate().toString(), at.hour),
+                open = r.status in open,
+            )
+        }
+    }.getOrDefault(emptyList())
 
     private fun changed() {
         if (Looper.myLooper() == Looper.getMainLooper()) revision++ else Handler(Looper.getMainLooper()).post { revision++ }

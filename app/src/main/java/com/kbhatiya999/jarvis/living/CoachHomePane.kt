@@ -682,6 +682,7 @@ fun CoachHomePane(
             Spacer(Modifier.height(8.dp))
         }
         TurnNotice()
+        RhythmCards()
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {
         // 79: words over the picture always have a backing

@@ -2875,7 +2875,10 @@ class CoachVoiceService : Service() {
             val keptLine = keepSaid(words, command, audio, ears, reminderId, kind, announce = heard != null)
             // a command is only overruled by a longer sentence that puts the thing off
             if (settle && heard != null && (command == null || KeptWords.count(words) > KeptWords.count(command))) {
-                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY, Turn.Kind.BED, Turn.Kind.BACK) +
+                val plans = setOf(
+                    Turn.Kind.WEEK, Turn.Kind.DAY, Turn.Kind.BED, Turn.Kind.BACK,
+                    Turn.Kind.RHYTHM, Turn.Kind.WENT, Turn.Kind.SKIPPED,
+                ) +
                     listOfNotNull(Turn.Kind.MOVE.takeIf { TurnBook.hasClockTime(words) })
                 ears.settled = TurnBookBox.say(
                     this, words, ears.thing,
@@ -2920,7 +2923,9 @@ class CoachVoiceService : Service() {
 
     /** 148/3.1 A put-off or a move that was carried out: the reminder needs no retry. */
     private fun arranged(turn: Turn): Boolean = turn.state == Turn.State.APPLIED &&
-        (turn.kind == Turn.Kind.WEEK || turn.kind == Turn.Kind.DAY || turn.kind == Turn.Kind.MOVE)
+        (turn.kind == Turn.Kind.WEEK || turn.kind == Turn.Kind.DAY || turn.kind == Turn.Kind.MOVE ||
+            // 148/5.1 only when this reminder is the repeating thing's own
+            ((turn.kind == Turn.Kind.WENT || turn.kind == Turn.Kind.SKIPPED) && turn.reminderId != null))
 
     /**
      * 148/3.1 Says what a sentence did, then listens briefly for an answer, a correction ("no, Thursday") or "undo".
@@ -3317,7 +3322,8 @@ class CoachVoiceService : Service() {
                 "Call this, before answering, when the user says they will not do it today but this week, corrects that to " +
                     "another day (for example 'no, Thursday'), says someone else may have paid, mentions another task or a " +
                     "changed number, answers yes or no to what this tool asked, says they are going to bed, asks to bring back " +
-                    "something put off, or asks what you changed. For a new time or " +
+                    "something put off, or asks what you changed. Also when they say something repeats (for example 'gym six " +
+                    "days a week', 'three days now', 'pause gym' or 'I went to the gym'). For a new time or " +
                     "to move this reminder (for example 'Thursday 6pm', 'tomorrow please') use move_reminder instead. The " +
                     "phone reads their own words and returns exactly what to say.",
             )

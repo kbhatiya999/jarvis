@@ -53,6 +53,12 @@ data class Turn(
         BED,
         /** 148/4.1 "Bring back the soup": a put-off thing is on for today again. */
         BACK,
+        /** 148/5.1 A repeating thing was made or changed; [detail] holds all of it (see [Rhythms]). */
+        RHYTHM,
+        /** 148/5.1 A repeating thing was done on [dayIso]. */
+        WENT,
+        /** 148/5.1 "Not today" for a repeating thing. */
+        SKIPPED,
     }
 
     enum class State { ASKING, APPLIED, DECLINED, UNDONE }
@@ -87,6 +93,10 @@ object TurnBook {
         val itemDateIso: String? = null,
         /** 148/4.1 The clock hour now, for "going to bed". Midday when unknown, so it ends no day by guess. */
         val hour: Int = 12,
+        /** 148/5.1 The names of the person's areas, to read a new repeating thing back with one. */
+        val areas: List<String> = emptyList(),
+        /** 148/5.1 The reminders on this phone, as far as repeating things care. */
+        val reminders: List<Rhythms.Reminder> = emptyList(),
     )
 
     sealed interface Read {
@@ -139,6 +149,7 @@ object TurnBook {
         val sentence = "${clean(words)} "
         // "bring back milk" with nothing put off by that name is an ordinary thing to capture
         return isWhatChanged(words) || BED.matches(sentence) ||
+            Rhythms.read(clean(words), About(thing = null, todayIso = todayIso), turns, "", 0L) != null ||
             (BRING_BACK.matches(sentence) && read(words, About(thing = null, todayIso = todayIso), turns, "", 0L) != null)
     }
 
@@ -154,6 +165,9 @@ object TurnBook {
                 Turn.Kind.DONE -> "${t.name} is marked done"
                 Turn.Kind.BED -> "ended the day"
                 Turn.Kind.BACK -> "brought ${t.name} back for today"
+                Turn.Kind.RHYTHM -> "updated how ${t.name} repeats"
+                Turn.Kind.WENT -> "counted ${t.name}"
+                Turn.Kind.SKIPPED -> "left ${t.name} for that day"
                 else -> null
             }
         }
@@ -183,6 +197,11 @@ object TurnBook {
             } else {
                 Read.New(turn(Turn.Kind.TOLD, "It's early, so I have not ended the day."))
             }
+        }
+        // 148/5.1 repeating things; words on such a card are never read as a put-off of one item
+        Rhythms.read(said, about, turns, id, nowMs)?.let { return it }
+        if (about.thing?.startsWith(Rhythms.THING_PREFIX) == true) {
+            return blocked(said)?.let { Read.New(turn(Turn.Kind.TOLD, it)) }
         }
         BRING_BACK.find("$said ")?.let { found ->
             val what = found.groupValues[1].ifEmpty { found.groupValues[2] }
@@ -404,8 +423,8 @@ object TurnBook {
         "I saved that. This has a date, money or health in it, so it stays on screen as it is."
 
     private val WEEKDAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-    private val YES = setOf("yes", "yeah", "yep", "ok", "okay", "sure", "yes please")
-    private val NO = setOf("no", "nope", "no thanks", "leave it", "never mind")
+    internal val YES = setOf("yes", "yeah", "yep", "ok", "okay", "sure", "yes please")
+    internal val NO = setOf("no", "nope", "no thanks", "leave it", "never mind")
     private val RELATIONS = setOf("partner", "wife", "husband", "mum", "mom", "dad", "flatmate", "sister", "brother")
     /** Never taken as part of a thing's name. */
     private val NEVER_A_NAME = setOf("not", "no", "maybe", "can't", "try", "this", "week")

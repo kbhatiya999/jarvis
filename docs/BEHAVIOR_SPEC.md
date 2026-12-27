@@ -438,6 +438,14 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 - **Going to bed (`148/4.1`):** "going to bed", "off to bed" or "going to sleep" from 19:00 to 3 am ends the day, with Undo; earlier it only says it did not. Nothing becomes overdue by it, and reminders timed later still ring. Without the words the day ends at 3 am.
 - **Bring back (`148/4.1`):** "bring back the soup" (or "bring it back" on its card) puts a put-off thing on for today. Two matches change nothing and say so; with nothing put off by that name the sentence is handled like any other.
 - **No key, no quota (`148/4.2`):** an unsettled question or long sentence on a card or notice offers **Open in Gemini (needs one unlock)**. It opens a chat with the words typed or copied and never presses send (if no new chat opens in the app, nothing is typed and the words stay copied); no skill tag, and the prompt asks only for suggestions.
+
+## Repeating things (`domain/Rhythm.kt`, `living/RhythmCard.kt`, `148/5.1`)
+
+- **Made by a whole short sentence:** "<name> <one to seven> days (or times) a week". It is asked about with its one area and saved on a yes, with Undo. A longer or negated sentence makes nothing. A rhythm is a fold of its `RHYTHM` entries in the book; on this phone only, no key or network.
+- **Setup:** the usual day off is asked on the first day only. "If it gets tight, shall I push harder?" is asked that day and once more; silence or an unclear answer is not a yes. A yes is only noted (nothing pushes yet).
+- **Week:** Monday to Sunday. Distinct days count: "I went" (today or "yesterday"), "did half", or Done on a reminder that says only the name. A week started part way asks only for the days left. Never "overdue", nothing carries over.
+- **Asking:** "How did it go?" from the first day, not on the day off, when paused, after "not today", once the week's count is reached, or when today's reminder of the same name asks. Reminders still ring.
+- **Changing:** "three days now" (with more than one, it asks which), "pause gym" / "gym off", "gym back on", "under <area>" on its card. A private name is said back as "that".
 - **Live talk:** `skip_today` becomes the week hold when the whole sentence says "this week"; new times go to `move_reminder`. **Undo** (spoken, either talk) reverses the newest change, book or coach. A save that fails says so.
 
 ## Constant in-app memory sign-in bar (`MainActivity`, `UiKit`, `CoachHomePane`, `145/40.141`, ADR-051)

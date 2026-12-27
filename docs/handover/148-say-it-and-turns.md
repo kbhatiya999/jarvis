@@ -1,6 +1,6 @@
 # 148 Say it your way, one book of turns, slipping goals
 
-Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1, 3.1, 4.1 and 4.2 are built, 3.1, 4.1 and 4.2 in part (2.1 to 4.2 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1, 3.1, 4.1, 4.2 and 5.1 are built, 3.1 to 5.1 in part (2.1 to 5.1 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
 [30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
 before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
 
@@ -189,14 +189,39 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
 
 ## Wave 5: repeats
 
-### 148/5.1 Say a repeating thing (planned)
+### 148/5.1 Say a repeating thing (built in part, not yet compiled or run)
+
+Built 2026-12-28. Not compiled, tested or tried on a phone.
 
 - **Why:** ADR-050. Without it there is no gym goal.
 - **Done when:** "gym six days a week" is read back with its one area, with Undo, before saving. It asks your usual day off once, and once: "If it
   gets tight, shall I push harder?" (silence or an unclear answer is not a yes; it asks once more). It asks "how did it go?" from the first day and never twice beside an old gym reminder. With no fixed days any
   six count; going unasked or late counts. "Three days now" and "pause gym" work. It is visible on the home screen and never "overdue".
-- **Files:** new rhythm rule in `:domain` and its phone store, `shared/.../VoiceToolsUseCase.kt`, `Memory.kt`, `CoachVoice.kt`, `TurnBook.kt`,
-  `living/RedrawDay.kt`.
+- **Done:**
+  - `domain/Rhythm.kt` (`Rhythm`, `Rhythms`): pure, on the phone, no key or network. There is no new store: each change is one
+    `Turn.Kind.RHYTHM` entry holding the whole rhythm, so Undo is the book's own (ADR-056). `WENT` and `SKIPPED` record a day.
+  - "Gym six days a week" (also "go to the gym ... every week", "... times a week") asks first: "Gym, six days a week, under Health.
+    Shall I save it?" with **Yes** / **No**; after yes, **Undo**. The area is one of the person's areas by the same name, or a health or fitness
+    one for exercise words, else "Health" for exercise, else "with no area yet". "Under Fun" on its card changes it.
+  - A card on home (`living/RhythmCard.kt`) shows "2 of 6 this week", the day off question (first day only), the push question (that day and
+    once more the next, or once more after an unclear answer), and "How did it go?" with **I went**, **Did half**, **Not today**, Say it and Type.
+  - "Three days now", "make it three days", "pause gym", "gym off", "gym back on", "I went to the gym [yesterday]" work from the home box, a
+    card and the offline talk. In the live talk the model is told to pass such words to `settle_words`.
+  - A reminder whose words are only the name ("Go to the gym") asks instead of the card that day, and its **Done** counts. Money reminders are
+    never matched. Reminders still ring; pausing says so.
+  - The week is Monday to Sunday; a week started part way counts only the days left. Nothing is ever overdue.
+- **Cut or not covered:**
+  - **No spoken or notified "how did it go?" at a set time.** It is asked on the home card, or by the old gym reminder. No time is asked for.
+  - "Shall I push harder?" is only noted; nothing pushes until 6.1.
+  - The main Jarvis voice talk (`VoiceToolsUseCase`) cannot make or change one.
+  - The area is a label on the phone; nothing is written to memory.
+  - Chosen weekdays ("Monday and Thursday"), "every day", named sessions, "what's it for?", "may I say gym out loud?" and offering to switch off
+    old gym reminders are not built.
+  - Only a reminder matches, not an old routine, appointment or to-do of the same name; "Gym: legs" does not match.
+  - The day off cannot be changed by voice from the home box, only on its card ("day off Friday").
+- **Files:** `domain/Rhythm.kt`, `TurnBook.kt`, `TurnBookBox.kt`, `CoachVoice.kt`, `living/RhythmCard.kt`, `CoachHomePane.kt`. `Memory.kt`,
+  `VoiceToolsUseCase.kt` and `RedrawDay.kt` needed no change.
+- **Tests:** `RhythmTest`.
 - **Depends:** 4.1. **Builder:** Claude agent.
 
 ## Wave 6: it pushes
