@@ -47,6 +47,12 @@ data class Turn(
         QUESTION,
         /** A message that changed nothing. */
         TOLD,
+        /** 148/4.1 The person said or tapped done. A record with no message of its own: the button pressed keeps its own Undo. */
+        DONE,
+        /** 148/4.1 "Going to bed": today is over. */
+        BED,
+        /** 148/4.1 "Bring back the soup": a put-off thing is on for today again. */
+        BACK,
     }
 
     enum class State { ASKING, APPLIED, DECLINED, UNDONE }
@@ -79,6 +85,8 @@ object TurnBook {
         val reminderId: String? = null,
         /** The item's own date, when it has one. */
         val itemDateIso: String? = null,
+        /** 148/4.1 The clock hour now, for "going to bed". Midday when unknown, so it ends no day by guess. */
+        val hour: Int = 12,
     )
 
     sealed interface Read {
@@ -89,14 +97,35 @@ object TurnBook {
         data class Answer(val turn: Turn, val yes: Boolean) : Read
     }
 
-    /** What each thing is held to now: its newest applied "this week" or named day. */
-    fun holds(turns: List<Turn>): Map<String, ItemMoment.Hold> = turns
-        .filter { it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY) && it.untilIso != null }
-        .sortedBy { it.atMs }
-        .associate { it.thing to ItemMoment.Hold(it.untilIso!!, it.dayIso) }
+    /** What each thing is held to now: its newest applied "this week", named day, "done" or "bring it back". */
+    fun holds(turns: List<Turn>): Map<String, ItemMoment.Hold> {
+        val holds = LinkedHashMap<String, ItemMoment.Hold>()
+        turns.filter { it.state == Turn.State.APPLIED }.sortedBy { it.atMs }.forEach { t ->
+            val until = t.untilIso ?: return@forEach
+            when (t.kind) {
+                Turn.Kind.WEEK, Turn.Kind.DAY, Turn.Kind.BACK -> holds[t.thing] = ItemMoment.Hold(until, t.dayIso)
+                // money, medicine, firm dates and appointments are only recorded, never hidden
+                Turn.Kind.DONE -> if (t.detail != KEEPS) holds[t.thing] = ItemMoment.Hold(until, doneAtMs = t.atMs)
+                else -> Unit
+            }
+        }
+        return holds
+    }
+
+    /** 148/4.1 The entry for a "done" the person said or tapped. It shows no message. [keeps] is for what is never hidden. */
+    fun done(id: String, nowMs: Long, thing: String, name: String, todayIso: String, keeps: Boolean): Turn = Turn(
+        id, nowMs, thing, Turn.Kind.DONE, Turn.State.APPLIED, "", name = name, untilIso = todayIso, onIso = todayIso,
+        detail = if (keeps) KEEPS else null, seen = true,
+    )
+
+    /** 148/4.1 The day the person last ended by saying they were going to bed. */
+    fun bedMark(turns: List<Turn>): ItemMoment.BedMark? = turns
+        .filter { it.kind == Turn.Kind.BED && it.state == Turn.State.APPLIED && it.onIso != null }
+        .maxByOrNull { it.atMs }
+        ?.let { ItemMoment.BedMark(it.onIso!!, it.atMs) }
 
     /** The newest message the person has not dealt with. A question left from another day is no longer open. */
-    fun open(turns: List<Turn>, todayIso: String): Turn? = turns.maxByOrNull { it.atMs }?.takeIf {
+    fun open(turns: List<Turn>, todayIso: String): Turn? = turns.filter { it.kind != Turn.Kind.DONE }.maxByOrNull { it.atMs }?.takeIf {
         !it.seen && it.state != Turn.State.UNDONE && (it.state != Turn.State.ASKING || it.onIso == todayIso)
     }
 
@@ -104,6 +133,12 @@ object TurnBook {
     fun hasClockTime(words: String): Boolean = CLOCK.containsMatchIn(clean(words) + " ")
 
     fun isWhatChanged(words: String): Boolean = WHAT_CHANGED.containsMatchIn(clean(words))
+
+    /** 148/4.1 A sentence for the book that needs no card: what changed, going to bed, bring something back. */
+    fun isBookSentence(words: String): Boolean {
+        val sentence = "${clean(words)} "
+        return isWhatChanged(words) || BED.matches(sentence) || BRING_BACK.matches(sentence)
+    }
 
     /** "What did you change?" for [todayTurns], the entries of the last day. */
     fun whatChanged(todayTurns: List<Turn>): String {
@@ -114,6 +149,9 @@ object TurnBook {
                 Turn.Kind.WAITING_FOR -> "noted that you are waiting for ${t.detail}"
                 Turn.Kind.NEW_TASK -> "added \"${t.detail}\" to To sort"
                 Turn.Kind.MOVE -> "moved the reminder for ${t.name} to ${t.detail}"
+                Turn.Kind.DONE -> "${t.name} is marked done"
+                Turn.Kind.BED -> "ended the day"
+                Turn.Kind.BACK -> "brought ${t.name} back for today"
                 else -> null
             }
         }
@@ -135,6 +173,18 @@ object TurnBook {
             )
         if (WHAT_CHANGED.containsMatchIn(said)) {
             return Read.New(turn(Turn.Kind.TOLD, whatChanged(turns.filter { nowMs - it.atMs < DAY_MS })))
+        }
+        if (BED.matches("$said ")) {
+            // said by day it may be a nap: no day is ended by guess
+            return if (about.hour >= BED_FROM_HOUR || about.hour < ItemMoment.DEFAULT_DAY_END_HOUR) {
+                Read.New(turn(Turn.Kind.BED, BED_REPLY))
+            } else {
+                Read.New(turn(Turn.Kind.TOLD, "It's early, so I have not ended the day."))
+            }
+        }
+        BRING_BACK.find("$said ")?.let { found ->
+            val what = found.groupValues[1].ifEmpty { found.groupValues[2] }
+            return bringBack(what, about, turns, ::turn)
         }
         val thing = about.thing ?: return null
         val asking = open(turns, about.todayIso)?.takeIf { it.thing == thing && it.state == Turn.State.ASKING }
@@ -186,6 +236,42 @@ object TurnBook {
     }
 
     private fun week(about: About, turn: (Turn.Kind, String, Turn.State) -> Turn): Read = hold(about, null, turn)
+
+    /** Only what was put off can be brought back: by "it" on its own card, or by a word of its name. */
+    private fun bringBack(
+        what: String,
+        about: About,
+        turns: List<Turn>,
+        turn: (Turn.Kind, String, Turn.State) -> Turn,
+    ): Read {
+        val held = holds(turns)
+        val putOff = turns
+            .filter { it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY) }
+            .sortedByDescending { it.atMs }
+            .distinctBy { it.thing }
+            .filter { t ->
+                val now = held[t.thing] ?: return@filter false
+                now.doneAtMs == null && now.untilIso >= about.todayIso && now.dayIso != about.todayIso
+            }
+        val words = what.split(' ').filter { it.isNotEmpty() && it !in setOf("the", "my", "that", "this") }
+        val found = if (words.isEmpty() || words == listOf("it")) {
+            putOff.filter { it.thing == about.thing }
+        } else {
+            putOff.filter { t -> clean(t.name).split(' ').any { it in words && it != "it" } }
+        }
+        val one = found.singleOrNull() ?: return Read.New(
+            turn(
+                Turn.Kind.TOLD,
+                if (found.isEmpty()) "I found nothing put off by that name, so nothing changed."
+                else "More than one matches. Say bring it back on its own card.",
+                Turn.State.APPLIED,
+            ),
+        )
+        return Read.New(
+            turn(Turn.Kind.BACK, "Okay, ${one.name} is back for today.", Turn.State.APPLIED)
+                .copy(thing = one.thing, name = one.name, untilIso = about.todayIso, dayIso = about.todayIso),
+        )
+    }
 
     /** Holds the thing to this week, or to the named [day]. */
     private fun hold(about: About, day: String?, turn: (Turn.Kind, String, Turn.State) -> Turn): Read {
@@ -310,6 +396,10 @@ object TurnBook {
         .trim()
 
     private const val DAY_MS = 86_400_000L
+    /** [Turn.detail] of a done that hides nothing. */
+    private const val KEEPS = "keeps"
+    private const val BED_FROM_HOUR = 19
+    private const val BED_REPLY = "Good night. That's today closed. Reminders you set still ring."
     private const val UNLOCK_REPLY =
         "I saved that. Deleting, sending and paying wait for you to unlock and tap. Nothing has changed."
     private const val PROTECTED_REPLY =
@@ -332,6 +422,8 @@ object TurnBook {
     private const val WEEK =
         "(?:(?:(?:within|sometime|some time|later|for|in) )?this week |(?:later |sometime )?in the week |within the week )"
     private const val TAIL = "(?:(?:please|instead|then) )?"
+    private val BED = Regex("^$LEAD(?:(?:i'm |im |i am )?(?:going|off|heading) (?:to|for) (?:bed|sleep) )(?:now )?$")
+    private val BRING_BACK = Regex("^$LEAD(?:(?:can|could) you |please )?(?:bring back ([\\p{L}' ]+?)|bring ([\\p{L}' ]+?) back) (?:please )?$")
     private val DAY_SENTENCE = Regex("^$LEAD$NOT_NOW?(?:i mean )?$TRY?(?:on )?($DAYS) $TAIL$")
 
     private val NUMBER_WORDS =

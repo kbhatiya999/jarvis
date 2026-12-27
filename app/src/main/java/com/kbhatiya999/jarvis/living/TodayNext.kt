@@ -173,6 +173,14 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         return true
     }
 
+    /** 148/4.1 The same, for "done": it also goes in the book. */
+    fun doneLocalRem(rid: String, line: String): Boolean {
+        val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull { it.id == rid }
+        if (!dismissLocalRem(rid, line)) return false
+        prev?.let { com.kbhatiya999.jarvis.TurnBookBox.doneReminder(context, it) }
+        return true
+    }
+
     Column(modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         LivingCard(highlight = true) {
             Text("Next", style = LivingType.small, color = look.muted)
@@ -275,7 +283,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         NextStep.Kind.TODO -> {
                             LivingButton(labels.done, primary = true) {
                                 if (localRemId != null) {
-                                    val doneOk = dismissLocalRem(localRemId, "\"${pick.title}\" done.")
+                                    val doneOk = doneLocalRem(localRemId, "\"${pick.title}\" done.")
                                     onDone(pick.title)
                                     if (!doneOk) after(null)
                                 } else {
@@ -288,7 +296,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         NextStep.Kind.APPOINTMENT -> {
                             if (localRemId != null) {
                                 LivingButton(labels.done, primary = true) {
-                                    val doneOk = dismissLocalRem(localRemId, "\"${pick.title}\" done.")
+                                    val doneOk = doneLocalRem(localRemId, "\"${pick.title}\" done.")
                                     onDone(pick.title)
                                     if (!doneOk) after(null)
                                 }
@@ -353,6 +361,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         LivingButton("Undo") {
                             val prev = undoRem!!
                             vm.jarvis.agent.timedReminders.restoreSnapshot(prev)
+                            com.kbhatiya999.jarvis.TurnBookBox.notDoneReminder(context, prev)
                             after(null)
                         }
                     }

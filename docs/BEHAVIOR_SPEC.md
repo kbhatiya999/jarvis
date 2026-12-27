@@ -434,6 +434,9 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 - **Unclear** ("not today" and the like): one question, open that day only. **Not understood** (another subject, another negation, "maybe"): kept only.
 - **Held item:** off the card, greeting, item reminder cards, coach context, voice retry and planned talks; never "Overdue"; stays on To do; never recorded skipped. Reminders the person set still ring. Money, bills, medicine (any reminder of the item counts), firm dates and appointments are never held. Only an applied week, day or move cancels the voice retry.
 - **"What did you change?"** reads back the book's applied entries of the last day.
+- **Done (`148/4.1`):** Done on the ring notice, a card or in a coach talk is written in the book. Until the day ends the thing has no card, greeting, coach context, planned talk or retry; a reminder timed after the done still rings and shows. Money, bills, medicine, firm dates and appointments are recorded only, never hidden. The button's own Undo takes the record back. No answer writes nothing (unknown, never "missed"). Coaching plan alarms and the calendar appointment Done are not recorded.
+- **Going to bed (`148/4.1`):** "going to bed", "off to bed" or "going to sleep" from 19:00 to 3 am ends the day, with Undo; earlier it only says it did not. Nothing becomes overdue by it, and reminders timed later still ring. Without the words the day ends at 3 am.
+- **Bring back (`148/4.1`):** "bring back the soup" (or "bring it back" on its card) puts a put-off thing on for today. Two matches, or none, change nothing and say so.
 - **Live talk:** `skip_today` becomes the week hold when the whole sentence says "this week"; new times go to `move_reminder`. **Undo** (spoken, either talk) reverses the newest change, book or coach. A save that fails says so.
 
 ## Constant in-app memory sign-in bar (`MainActivity`, `UiKit`, `CoachHomePane`, `145/40.141`, ADR-051)

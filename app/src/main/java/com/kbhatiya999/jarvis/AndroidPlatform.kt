@@ -256,6 +256,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         /** The shared Jarvis for this process; safe to call from anywhere on the main thread. */
         fun jarvis(context: Context): Jarvis {
             AppLog.init(context)
+            val app = context.applicationContext
+            // 148/4.1 "going to bed" is read by every moment check
+            com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.dayEnded = { TurnBookBox.bedMark(app) }
             return Jarvis.setUp(AndroidPlatform(context.applicationContext)).also {
                 it.languageCode = AppLog.languageCode()
                 // 144/1.1 read the setting itself: watchPayment below has not run yet when attach re-arms

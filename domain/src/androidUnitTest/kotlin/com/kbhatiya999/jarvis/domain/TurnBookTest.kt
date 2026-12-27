@@ -131,4 +131,54 @@ class TurnBookTest {
         assertNull(read("the pot was lovely"))
         assertNull(read("I couldn't do the report this week"))
     }
+
+    private fun done(thing: String = "i1", keeps: Boolean = false, at: Long = 100L) =
+        TurnBook.done("turn:done", at, thing, "soup", monday, keeps)
+
+    @Test fun doneStopsTheAsksForTodayOnly() {
+        val hold = TurnBook.holds(listOf(done()))["i1"]
+        val today = soupAt(monday, hold)
+        assertEquals(ItemMoment.DONE_REASON, today.reason)
+        assertTrue(!today.showOnCard && !today.showOnReminderCard && !today.allowSpeechAndContext && !today.allowOverdueLabel)
+        assertEquals(soupAt("2026-12-29", null), soupAt("2026-12-29", hold))
+    }
+
+    @Test fun aDoneOnMoneyOrMedicineIsOnlyRecorded() {
+        assertNull(TurnBook.holds(listOf(done(keeps = true)))["i1"])
+    }
+
+    @Test fun anUndoneDoneNoLongerCountsAndADoneShowsNoMessage() {
+        assertNull(TurnBook.holds(listOf(done().copy(state = Turn.State.UNDONE)))["i1"])
+        val asked = turn("not today")
+        assertEquals(asked.id, TurnBook.open(listOf(asked, done()), monday)?.id)
+    }
+
+    @Test fun bringBackPutsAPutOffThingOnTodayAgain() {
+        val week = turn("not today, let's try this week")
+        val back = turn("bring back the soup", TurnBook.About(null, todayIso = "2026-12-30"), listOf(week))
+        assertEquals(Turn.Kind.BACK, back.kind)
+        assertEquals("i1", back.thing)
+        val hold = TurnBook.holds(listOf(week, back))["i1"]
+        assertTrue(soupAt("2026-12-30", hold).showOnCard)
+    }
+
+    @Test fun bringingBackWhatWasNeverPutOffChangesNothing() {
+        assertEquals(Turn.Kind.TOLD, turn("bring back the soup").kind)
+        assertEquals(Turn.Kind.TOLD, turn("bring it back").kind)
+    }
+
+    @Test fun goingToBedEndsTheDayOnlyInTheEvening() {
+        val night = turn("I'm going to bed", soup.copy(hour = 22))
+        assertEquals(Turn.Kind.BED, night.kind)
+        assertEquals(monday, TurnBook.bedMark(listOf(night))?.dayIso)
+        assertEquals(Turn.Kind.TOLD, turn("going to bed", soup.copy(hour = 14)).kind)
+    }
+
+    @Test fun goingToBedMakesNoBillOverdue() {
+        val dec = ItemMoment.evaluate(
+            ItemMoment.Item(title = "Pay electricity bill", itemDateIso = monday),
+            ItemMoment.Now(monday, 22, bedEndedDayIso = monday),
+        )
+        assertTrue(dec.showOnCard && !dec.allowOverdueLabel)
+    }
 }

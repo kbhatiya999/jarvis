@@ -65,6 +65,49 @@ object TurnBookBox {
         store(context).put(turn)
     }
 
+    /** 148/4.1 What a "done" on a reminder is about: its item, else the reminder itself. */
+    private fun thingOf(reminderId: String, aboutId: String?): String =
+        KeptWords.thingOfReminder(reminderId, aboutId?.takeUnless { it in TimedReminders.SHARED_SNOOZE_IDS })
+
+    /** 148/4.1 Records a done on the item [id]. Call only once it was really carried out. */
+    fun done(context: Context, id: String, title: String = "") = record(context, id, title, null)
+
+    /** 148/4.1 Records a done on a reminder, or on the item it is about. */
+    fun doneReminder(context: Context, reminder: TimedReminders.Reminder) =
+        record(context, thingOf(reminder.id, reminder.aboutId), reminder.text, reminder.id)
+
+    private fun record(context: Context, thing: String, title: String, reminderId: String?) {
+        if (thing.isBlank()) return
+        val about = about(context, thing, reminderId)
+        val known = about.thing != null
+        val words = if (known) about.title else title
+        val sensitive = if (known) {
+            about.sensitive
+        } else {
+            runCatching { LockScreenNotifications.isItemSensitive(context, thing, title) }.getOrDefault(true)
+        }
+        val keeps = if (known) about.isProtected else words.isBlank() || ItemMoment.isProtected(ItemMoment.Item(title = words))
+        val turn = TurnBook.done(
+            TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), thing,
+            TurnBook.shortName(words, sensitive), today(), keeps,
+        )
+        if (put(context, turn)) changed()
+    }
+
+    /** 148/4.1 The Undo of a done: its record no longer counts. */
+    fun notDone(context: Context, id: String) {
+        val mine = all(context).filter { it.thing == id && it.kind == Turn.Kind.DONE && it.state == Turn.State.APPLIED }
+        val newest = mine.maxByOrNull { it.atMs } ?: return
+        if (put(context, newest.copy(state = Turn.State.UNDONE))) changed()
+    }
+
+    fun notDoneReminder(context: Context, reminder: TimedReminders.Reminder) =
+        notDone(context, thingOf(reminder.id, reminder.aboutId))
+
+    /** 148/4.1 Read from the cache only: this is asked from inside every moment check. */
+    fun bedMark(context: Context): ItemMoment.BedMark? =
+        TurnBook.bedMark(synchronized(lock) { cached ?: store(context).all().also { cached = it } })
+
     private fun today(): String = LocalDateTime.now().let { ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour) }
 
     /** Said or shown when the book could not be written; it is in no book and claims nothing. */
@@ -88,7 +131,7 @@ object TurnBookBox {
 
     /** The newest change the book made, if it is recent enough for a spoken "undo". */
     fun newestChange(context: Context): Turn? = all(context)
-        .filter { it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD && canUndo(it) }
+        .filter { it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD && it.kind != Turn.Kind.DONE && canUndo(it) }
         .maxByOrNull { it.atMs }
         ?.takeIf { System.currentTimeMillis() - it.atMs <= CoachTurn.UNDO_MEMORY_MS }
 
@@ -207,7 +250,8 @@ object TurnBookBox {
 
     private fun about(context: Context, thing: String?, talking: String?): TurnBook.About {
         val today = today()
-        val none = TurnBook.About(thing = null, todayIso = today)
+        val hour = LocalDateTime.now().hour
+        val none = TurnBook.About(thing = null, todayIso = today, hour = hour)
         if (thing.isNullOrBlank()) return none
         return runCatching {
             val jarvis = AndroidPlatform.jarvis(context)
@@ -236,6 +280,7 @@ object TurnBookBox {
                 thing = thing,
                 title = title,
                 todayIso = today,
+                hour = hour,
                 sensitive = LockScreenNotifications.isItemSensitive(context, itemId, title),
                 isProtected = isProtected,
                 willRing = mine.any { it.at > nowMs && it.status == TimedReminders.Status.PENDING },

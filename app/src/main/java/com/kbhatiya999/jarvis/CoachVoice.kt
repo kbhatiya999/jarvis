@@ -565,6 +565,7 @@ object CoachVoiceRunner {
                 )
                 cancelRetry(app, reminderId)
                 reminders.dismiss(reminderId)
+                TurnBookBox.doneReminder(app, before)
                 TypedReminderActions.cancelNotice(app, reminderId)
                 JarvisLog.i(TAG, "applied id=$reminderId action=$actionName linked=true outcome=${outcome.name}")
                 return@runOnMainBlocking ApplyOutcome(
@@ -578,6 +579,7 @@ object CoachVoiceRunner {
             val ok = reminders.dismiss(reminderId)
             TypedReminderActions.cancelNotice(app, reminderId)
             if (ok) {
+                if (actionName != "drop_for_good") TurnBookBox.doneReminder(app, before)
                 JarvisLog.i(TAG, "applied id=$reminderId action=$actionName")
                 ApplyOutcome(true, if (actionName == "drop_for_good") CoachTurn.DROPPED_REPLY else CoachTurn.DONE_REPLY, allowUndoWindow = true)
             } else {
@@ -685,6 +687,7 @@ object CoachVoiceRunner {
                 }
             }
             jarvis.agent.timedReminders.restoreSnapshot(change.before)
+            TurnBookBox.notDoneReminder(app, change.before)
             lastChange = null
             JarvisLog.i(TAG, "applied id=${change.before.id} action=undo linked=${linkedId != null} dropped=${change.linkedDropped}")
             val reply = if (change.linkedDropped) {
@@ -2872,7 +2875,7 @@ class CoachVoiceService : Service() {
             val keptLine = keepSaid(words, command, audio, ears, reminderId, kind, announce = heard != null)
             // a command is only overruled by a longer sentence that puts the thing off
             if (settle && heard != null && (command == null || KeptWords.count(words) > KeptWords.count(command))) {
-                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY) +
+                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY, Turn.Kind.BED, Turn.Kind.BACK) +
                     listOfNotNull(Turn.Kind.MOVE.takeIf { TurnBook.hasClockTime(words) })
                 ears.settled = TurnBookBox.say(
                     this, words, ears.thing,
@@ -3313,7 +3316,8 @@ class CoachVoiceService : Service() {
                 "settle_words",
                 "Call this, before answering, when the user says they will not do it today but this week, corrects that to " +
                     "another day (for example 'no, Thursday'), says someone else may have paid, mentions another task or a " +
-                    "changed number, answers yes or no to what this tool asked, or asks what you changed. For a new time or " +
+                    "changed number, answers yes or no to what this tool asked, says they are going to bed, asks to bring back " +
+                    "something put off, or asks what you changed. For a new time or " +
                     "to move this reminder (for example 'Thursday 6pm', 'tomorrow please') use move_reminder instead. The " +
                     "phone reads their own words and returns exactly what to say.",
             )

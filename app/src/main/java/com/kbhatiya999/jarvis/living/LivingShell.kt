@@ -155,6 +155,7 @@ fun LivingShell(vm: JarvisViewModel) {
             }
             override fun done(row: TaskRow) {
                 val outcome = actions.done(row.id)
+                if (outcome != Outcome.NOT_SAVED) com.kbhatiya999.jarvis.TurnBookBox.done(context, row.id, row.title)
                 doneCount += 1
                 if (outcome != Outcome.APPLIED) note(outcome)
                 scope.launch {

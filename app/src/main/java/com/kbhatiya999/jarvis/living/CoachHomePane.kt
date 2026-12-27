@@ -175,6 +175,9 @@ fun CoachHomePane(
         }
         fun shown(r: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder): Boolean {
             val hold = r.aboutId?.let(holds::get) ?: return true
+            // 148/4.1 "done" answers what had rung by then, not a later ring
+            val doneAt = hold.doneAtMs
+            if (doneAt != null) return today > hold.untilIso || r.at > doneAt
             return today > hold.untilIso || hold.dayIso == today
         }
         val all = vm.jarvis.agent.timedReminders.unanswered(nowMs)

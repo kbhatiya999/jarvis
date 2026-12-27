@@ -108,8 +108,8 @@ internal object Redraw {
         ) {
             return
         }
-        // 148/3.1 "what did you change?" is answered from the book, never read as anything else
-        if (com.kbhatiya999.jarvis.domain.TurnBook.isWhatChanged(trimmed)) {
+        // 148/3.1 "what did you change?", "going to bed" and "bring back ..." are for the book, never read as anything else
+        if (com.kbhatiya999.jarvis.domain.TurnBook.isBookSentence(trimmed)) {
             vm.sendText(trimmed)
             shape = Shape.Talk
             host.open(LivingRoute.Home)
@@ -631,6 +631,7 @@ private fun RemindedShape(
                 if (!isPending && (liveRem?.status == TimedReminders.Status.SAID || liveRem?.status == TimedReminders.Status.MISSED)) {
                     val prev = liveRem
                     if (vm.jarvis.agent.timedReminders.dismiss(s.id)) {
+                        prev?.let { com.kbhatiya999.jarvis.TurnBookBox.doneReminder(context, it) }
                         com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, s.id)
                         val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
                         vm.jarvis.chats.add(tid, Message.DECISION, "Reminder dismissed: ${s.words}.")

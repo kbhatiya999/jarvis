@@ -288,7 +288,11 @@ internal fun NeedsYouCard(
             is UndoTarget.Ask -> GeminiTalkController.undoSnoozeReminderAsk(context, target.askId)
             is UndoTarget.CardKey -> GeminiTalkStore.clearNeedsYouSnooze(context, target.key)
             is UndoTarget.MemorySignedOut -> onUndoMemoryIgnore()
-            is UndoTarget.TypedReminder -> vm.jarvis.agent.timedReminders.restore(target.reminder)
+            is UndoTarget.TypedReminder -> {
+                vm.jarvis.agent.timedReminders.restore(target.reminder)
+                // does nothing when the button was "not needed" rather than "done"
+                com.kbhatiya999.jarvis.TurnBookBox.notDoneReminder(context, target.reminder)
+            }
             is UndoTarget.TypedReminders -> vm.jarvis.agent.timedReminders.restoreAll(target.reminders)
             is UndoTarget.AskAction -> GeminiTalkController.undoAskAction(context, target.snapshot)
             is UndoTarget.PlanCard -> GeminiTalkController.undoCardPlanAction(context, target.snapshot)
@@ -387,6 +391,7 @@ internal fun NeedsYouCard(
                         onDone = { r ->
                             val tr = vm.jarvis.agent.timedReminders
                             if (tr.dismiss(r.id)) {
+                                com.kbhatiya999.jarvis.TurnBookBox.doneReminder(context, r)
                                 TypedReminderActions.cancelNotice(context, r.id)
                                 if (pickingStillId == r.id) pickingStillId = null
                                 stillErrorById = stillErrorById - r.id

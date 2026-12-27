@@ -32,6 +32,9 @@ object ItemMomentGate {
         )
     }
 
+    /** 148/4.1 Set by the app: the day the person ended by saying they were going to bed. */
+    var dayEnded: (() -> ItemMoment.BedMark?)? = null
+
     fun nowOf(clock: AgentClock, nowMs: Long, bedEndedDayIso: String? = null): ItemMoment.Now =
         ItemMoment.Now(
             dateIso = clock.localDate(nowMs),
@@ -65,7 +68,8 @@ object ItemMomentGate {
             isTypedReminder = isTypedReminder,
             hold = hold,
         ),
-        now = nowOf(clock, nowMs, bedEndedDayIso),
+        // what is timed after "going to bed" (a reminder set for later) is not ended by it
+        now = nowOf(clock, nowMs, bedEndedDayIso ?: dayEnded?.invoke()?.takeIf { dueMs == null || dueMs <= it.atMs }?.dayIso),
     )
 
     fun checkEntry(
@@ -159,7 +163,7 @@ object ItemMomentGate {
     ): Boolean {
         val itemDueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
         val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso, hold = hold)
-        if (!isOwn && dec.reason == ItemMoment.HELD_REASON) return false
+        if (dec.reason == ItemMoment.DONE_REASON || (!isOwn && dec.reason == ItemMoment.HELD_REASON)) return false
         return when (dec.state) {
             ItemMoment.State.PASSED -> false
             ItemMoment.State.QUIET -> isOwn || clock.localDate(intention.dueMs) > clock.localDate(itemDueMs)
@@ -179,7 +183,8 @@ object ItemMomentGate {
         val isPendingFuture = reminder.status == TimedReminders.Status.PENDING &&
             (reminder.at > nowMs || (treatOnTimeAsLive && reminder.at >= nowMs - ON_TIME_GRACE_MS))
         return check(
-            hold = hold,
+            // 148/4.1 "done" answers what had already rung; a reminder timed after it still rings and shows
+            hold = hold?.takeUnless { h -> h.doneAtMs?.let { reminder.at > it } == true },
             title = reminder.text,
             dueMs = reminder.at,
             clock = clock,

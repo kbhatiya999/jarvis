@@ -570,8 +570,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             jarvis.chats.add(tid, Message.DECISION, reply)
             return TextOutcome.SavedLocally(reply)
         }
-        // 148/3.1 "what did you change?" is answered on the phone from the book of turns.
-        if (com.kbhatiya999.jarvis.domain.TurnBook.isWhatChanged(t)) {
+        // 148/3.1 "what did you change?", "going to bed" and "bring back ..." are answered on the phone from the book of turns.
+        if (com.kbhatiya999.jarvis.domain.TurnBook.isBookSentence(t)) {
             TurnBookBox.say(getApplication(), t, thing = null)?.let {
                 jarvis.chats.add(tid, Message.DECISION, it.reply)
                 return TextOutcome.SavedLocally(it.reply)

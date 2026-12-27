@@ -262,7 +262,10 @@ class ReminderActionReceiver : BroadcastReceiver() {
             CoroutineScope(Dispatchers.Main).launch {
                 try {
                     val jarvis = AndroidPlatform.jarvis(app)
-                    jarvis.agent.timedReminders.dismiss(reminderId)
+                    val before = jarvis.agent.timedReminders.items.value.firstOrNull { it.id == reminderId }
+                    if (jarvis.agent.timedReminders.dismiss(reminderId) && before != null) {
+                        TurnBookBox.doneReminder(app, before)
+                    }
                 } catch (e: Exception) {
                     JarvisLog.w("ReminderAction", "typed done failed for $reminderId", e)
                 } finally {
@@ -476,7 +479,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
             try {
                 val actions = LivingPhoneData(AndroidPlatform.jarvis(app))
                 when (action) {
-                    ReminderActions.ACTION_DONE -> actions.done(itemId)
+                    ReminderActions.ACTION_DONE -> {
+                        if (actions.done(itemId) != com.kbhatiya999.jarvis.living.Outcome.NOT_SAVED) {
+                            TurnBookBox.done(app, itemId)
+                        }
+                    }
                     ReminderActions.ACTION_NOT_NOW -> {
                         actions.snooze(itemId, ReminderActions.NOT_NOW_MINUTES)
                         // 145/39.5 (row 75): ring again, the alarm that fired is gone

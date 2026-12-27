@@ -56,10 +56,18 @@ object ItemMoment {
         val untilIso: String,
         /** The day the person named, if any. */
         val dayIso: String? = null,
+        /** 148/4.1 Set when the person said done: nothing more is asked about it until [untilIso] has ended. */
+        val doneAtMs: Long? = null,
     )
+
+    /** 148/4.1 The day the person ended by saying they were going to bed, and when they said it. */
+    data class BedMark(val dayIso: String, val atMs: Long)
 
     /** [Decision.reason] of a held item. */
     const val HELD_REASON = "held"
+
+    /** [Decision.reason] of an item the person said is done. */
+    const val DONE_REASON = "done"
 
     data class Now(
         /** Local calendar date (`YYYY-MM-DD`). */
@@ -111,17 +119,18 @@ object ItemMoment {
         if (hold != null && currentEffectiveDay <= hold.untilIso && !isProtected(item) &&
             (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)
         ) {
-            val picked = hold.dayIso == currentEffectiveDay
+            val done = hold.doneAtMs != null
+            val picked = !done && hold.dayIso == currentEffectiveDay
             return Decision(
                 state = if (picked) State.LIVE else State.QUIET,
                 showOnCard = picked,
                 showOnTodoList = true,
-                showOnReminderCard = picked || item.isTypedReminder,
+                showOnReminderCard = picked || (!done && item.isTypedReminder),
                 countInGreeting = picked,
                 allowSpeechAndContext = picked,
                 allowOverdueLabel = false,
                 isDueToday = picked,
-                reason = if (picked) "named day" else HELD_REASON,
+                reason = if (done) DONE_REASON else if (picked) "named day" else HELD_REASON,
             )
         }
 
@@ -148,7 +157,8 @@ object ItemMoment {
         // Money, medicine, forms/renewals, firm deadlines, and appointments are never dropped by guesswork.
         val protectedReason = protectedReason(item, hay)
         if (protectedReason != null) {
-            return if (dayEnded) {
+            // 148/4.1 going to bed makes nothing overdue: only the clock does
+            return if (dayEndedByClock) {
                 Decision(
                     state = State.OWED,
                     showOnCard = true,

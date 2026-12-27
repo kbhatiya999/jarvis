@@ -140,13 +140,31 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
 
 ## Wave 4: one record
 
-### 148/4.1 Every answer goes in the one book (planned)
+### 148/4.1 Every answer goes in the one book (built in part, not yet compiled or run)
 
+Built 2026-12-28. Not compiled, tested or tried on a phone.
+
+- **Done:** `Turn.Kind.DONE`, `BED` and `BACK`, all applied when reading (ADR-055), so no old store changes.
+  - **Done** from the ring notice, a card, or a coach talk is written in the book. That thing is not asked about again until the day ends:
+    no card, greeting, coach context, planned talk or retry. A reminder timed after the done still rings and shows. Money, medicine, firm
+    dates and appointments are only recorded, never hidden. Undo (card or voice) takes the record back too.
+  - **"Going to bed"** (also "off to bed", "going to sleep"), from 19:00 to 3 am, ends the day; earlier it changes nothing and says so.
+    It makes nothing overdue. Reminders timed later still ring. 3 am ends the day if you never say it.
+  - **"Bring back the soup"** puts a thing that was put off back on for today.
+  - No answer writes nothing: it stays unknown, never "missed".
+- **Cut or not covered:**
+  - A typed or spoken sentence like "done" on a card does not mark anything; the card's button or the coach talk does.
+  - Coaching plan alarms (`GeminiCoachAlarms`), the calendar's appointment Done and Stop or Drop buttons write no entry.
+  - An item reopened from its own screen stays off the cards until 3 am. It is still on To do.
+  - "Bring back" finds only what was put off (by its short name, or "it" on its own card), not what passed or was marked done.
+  - Undated items stay on the cards after "going to bed".
 - **Why:** two places must never disagree.
 - **Done when:** "done" on a ring, a card or by voice stops every other ask about that thing. "Going to bed" ends the day; 3 am does if you never
   say it. "Bring back the soup" works. No answer is "unknown", never "missed". Reminders ring as before.
-- **Files:** `TurnBook.kt`, `CoachVoice.kt`, `CalendarAlarms.kt`, `core-coach/.../TimedReminders.kt`, `living/NeedsYouCard.kt`,
-  `CoachHomePane.kt`, `RedrawDay.kt`, `TodayNext.kt`, `ItemMoment.kt`.
+- **Files:** `TurnBook.kt`, `CoachVoice.kt`, `living/NeedsYouCard.kt`, `CoachHomePane.kt`, `RedrawDay.kt`, `TodayNext.kt`,
+  `ItemMoment.kt`. Beyond the planned list: `TurnBookBox.kt`, `ItemMomentGate.kt`, `ReminderActionReceiver.kt`, `LivingShell.kt`,
+  `AndroidPlatform.kt`, `JarvisViewModel.kt`. `CalendarAlarms.kt` and `TimedReminders.kt` needed no change.
+- **Tests:** `TurnBookTest`.
 - **Depends:** 3.1. **Builder:** Claude agent.
 
 ### 148/4.2 No key: take it to Gemini yourself (planned)
