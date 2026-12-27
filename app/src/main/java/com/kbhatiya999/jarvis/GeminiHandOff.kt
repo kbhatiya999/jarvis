@@ -152,6 +152,36 @@ class GeminiHandOff(
         return offerTab(0) // 36/3.1 not in front: the Gemini tab is offered, never Gemini itself
     }
 
+    /**
+     * 148/4.2 Opens a Gemini chat with [prompt] typed or copied, and never presses send: the person does. No Task mode, so nothing acts on it.
+     * Only for a tap on an unlocked phone. Returns one line to show.
+     */
+    fun openWithWords(prompt: String): String {
+        if (AndroidPlatform.paymentOn(context)) return PAYMENT_PAUSED // 107/1.1 Payment mode: nothing is read
+        if (context.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true) {
+            return "Unlock your phone, then tap again."
+        }
+        copyText(context, prompt, sensitive = true)
+        JarvisLog.i("HandOff", "prompt copied to think with (${prompt.length} chars)")
+        return try {
+            prepareForLaunch()
+            context.startActivity(target(GeminiTarget.DEFAULT).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            val web = !usesApp(GeminiTarget.DEFAULT)
+            val plan = if (web) {
+                GeminiDrive.planWeb(hasPrompt = true, checkAccount = true)
+            } else {
+                GeminiDrive.plan(hasPrompt = true, live = false, checkAccount = true)
+            }
+            val steps = plan.filterNot { it == GeminiDrive.Step.SEND || it == GeminiDrive.Step.SWITCH_TASK }
+            val typing = GeminiAccountWatcher.start(context, steps, prompt, email(), web = web)
+            if (typing) "Opening Gemini. Read your words there and press send yourself."
+            else "Your words are copied. Paste them into Gemini and press send."
+        } catch (e: Exception) {
+            JarvisLog.w("HandOff", "could not open Gemini to think", e)
+            "Gemini would not open. Your words are copied."
+        }
+    }
+
     /** 36/3.1 A spoken request, a talk or a notification only queues: a notification whose tap opens the Gemini tab, the one place that hands the queue over. */
     override fun offerTab(waiting: Int): String = when (offer(waiting)) {
         Offer.POSTED -> "Queued. A notification will open Send to Gemini."

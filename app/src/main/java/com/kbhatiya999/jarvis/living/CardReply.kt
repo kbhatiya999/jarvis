@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import com.kbhatiya999.jarvis.AndroidPlatform
+import com.kbhatiya999.jarvis.GeminiHandOff
+import com.kbhatiya999.jarvis.core.memory.HandOff
 import com.kbhatiya999.jarvis.HeavyMomentStore
 import com.kbhatiya999.jarvis.KeptWordsBox
 import com.kbhatiya999.jarvis.LockScreenNotifications
@@ -43,6 +45,8 @@ import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.Ui
 import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.observe
+import dev.freellm.PingKind
+import dev.freellm.Provider
 
 private const val SAVED = "Saved"
 private const val NO_SPEECH = "This phone has no speech input. Type it instead."
@@ -51,6 +55,36 @@ private const val NOT_CAUGHT = "I did not catch that. Type it."
 
 /** 148/2.1 Unsaved typing by thing, so it is still there when a card changes, goes and comes back. In memory only: not yet checked or saved. */
 private val drafts = mutableStateMapOf<String, String>()
+
+/** 148/4.2 By thing: the last sentence that needs thought when no model here can give it, and the line shown after the tap. In memory only. */
+private val toThink = mutableStateMapOf<String, String>()
+private val openedLine = mutableStateMapOf<String, String>()
+
+/** False with no key, or with every key refused or out of quota. */
+private fun canThink(context: Context): Boolean = runCatching {
+    val settings = AndroidPlatform.jarvis(context).memory.settings
+    Provider.entries.any { p ->
+        settings.keyEntries(p).any { entry ->
+            val health = settings.keyHealth(p, entry.id)
+            entry.hasKey && !settings.keyRefused(p, entry.id) && settings.keyRestUntil(p, entry.id) == 0L &&
+                !(health != null && !health.ok && health.kind == PingKind.QUOTA)
+        }
+    }
+}.getOrDefault(true)
+
+@Composable
+private fun OpenInGemini(thing: String) {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    val words = toThink[thing] ?: return
+    LivingButtons {
+        LivingButton(HandOff.THINK_LABEL) {
+            val host = AndroidPlatform.jarvis(context).memory.handOffHost as? GeminiHandOff
+            openedLine[thing] = host?.openWithWords(HandOff.thinkPrompt(words)) ?: "Gemini cannot be opened from here."
+        }
+    }
+    openedLine[thing]?.let { Text(it, style = LivingType.small, color = look.text) }
+}
 
 /**
  * 148/2.1 A sentence said or typed on a card or a notice: danger words go to help first, everything else is kept with the thing it was said
@@ -81,7 +115,10 @@ internal object CardWords {
         )
         if (help) return Said.HELP
         if (!keep(app, clean, thing, about)) return Said.NOT_SAVED
-        TurnBookBox.say(app, clean, thing)?.let { onSettled(it.reply) }
+        val settled = TurnBookBox.say(app, clean, thing)
+        settled?.let { onSettled(it.reply) }
+        openedLine.remove(thing)
+        if (settled == null && HandOff.needsThought(clean) && !canThink(app)) toThink[thing] = clean else toThink.remove(thing)
         return Said.SAVED
     }
 
@@ -145,6 +182,7 @@ internal fun CardReply(thing: String, about: String? = null) {
             if (said.size > 2) Text("${said.size - 2} more in To sort", style = LivingType.small, color = look.muted)
             said.takeLast(2).forEach { Text("You said: ${it.text}", style = LivingType.small, color = look.text) }
             Text(SAVED, style = LivingType.small, color = look.go)
+            OpenInGemini(thing)
         }
         if (typing) {
             LivingField(draft, { drafts[thing] = it; failed = false }, HINT)
@@ -226,6 +264,7 @@ class CardSayActivity : ComponentActivity() {
                 Text(HINT, style = LivingType.body, color = look.text)
                 LivingField(draft, { draft = it; line = null }, "Type here")
                 line?.let { Text(it, style = LivingType.small, color = look.amber) }
+                OpenInGemini(thing)
                 LivingButtons {
                     LivingButton("Save", primary = true, enabled = draft.isNotBlank()) { save(draft, fromVoice = false) }
                     LivingButton("Say it") { ask() }
@@ -251,8 +290,15 @@ class CardSayActivity : ComponentActivity() {
         val said = CardWords.say(this, words, thing, about, fromVoice = fromVoice, launchHelp = true, onSettled = { reply = it })
         when (said) {
             CardWords.Said.SAVED -> {
-                Toast.makeText(applicationContext, reply ?: SAVED, Toast.LENGTH_LONG).show()
-                finish()
+                if (thing in toThink) {
+                    // 148/4.2 the box stays for the one button; the words are already saved
+                    draft = ""
+                    line = SAVED
+                    showBox = true
+                } else {
+                    Toast.makeText(applicationContext, reply ?: SAVED, Toast.LENGTH_LONG).show()
+                    finish()
+                }
             }
             CardWords.Said.HELP -> finish()
             // the words stay in the box so they are not lost

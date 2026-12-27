@@ -1,6 +1,6 @@
 # 148 Say it your way, one book of turns, slipping goals
 
-Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1 and 3.1 are built, 3.1 in part (2.1 and 3.1 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
+Plan written 2026-12-28. **Items 148/1.1, 1.2, 2.1, 3.1, 4.1 and 4.2 are built, 3.1, 4.1 and 4.2 in part (2.1 to 4.2 not compiled or tested in their sessions); the other items are planned.** Sources: design [29](../design-v2/29-when-a-moment-passes.md) and
 [30](../design-v2/30-say-it-your-way.md), ADR-050, ADR-052, ADR-053, and the proxy's later changes to 30: say anything first, slipping goals
 before the web round trip, a plain web hand-over when there is no key, urgency with "ease off".
 
@@ -167,11 +167,24 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
 - **Tests:** `TurnBookTest`.
 - **Depends:** 3.1. **Builder:** Claude agent.
 
-### 148/4.2 No key: take it to Gemini yourself (planned)
+### 148/4.2 No key: take it to Gemini yourself (built in part, not yet compiled or run)
 
+Built 2026-12-28. Not compiled, tested or tried on a phone.
+
+- **Done:** when a sentence on a card or a "Say or type" notice is not settled by the book, needs thought (a question, or six words or more)
+  and no provider key can answer (none, refused, resting or out of quota), **Open in Gemini (needs one unlock)** shows under "Saved". A tap
+  opens a new Gemini chat with the words typed (Accessibility helper on) or copied, with no `@jarvis` tag and no Task mode, and **never presses
+  send**. The line says to read and send. The prompt asks Gemini only to suggest. Nothing comes back or is filed by the app.
+- **Cut or not covered:**
+  - The offline and live coach talks and the home box do not offer it.
+  - The offer is kept in memory: after an app restart the words are still on the card and in To sort, without the button.
+  - "Needs thought" is a length and first-word rule, not understanding.
+  - "Gemini only suggests" is what the prompt asks; the app cannot enforce it.
+  - How the Gemini app takes typed words without send is untried.
 - **Done when:** with no key or no quota, a sentence that needs thought shows "Open in Gemini (needs one unlock)"; Gemini opens with your words;
   the app never says it asked before you send. Gemini only proposes; nothing is filed from it without your yes.
 - **Files:** `core-coach/.../HandOff.kt`, `GeminiHandOff.kt`, `living/CardReply.kt`.
+- **Tests:** `HandOffThinkTest`.
 - **Depends:** 3.1. **Builder:** agy when its allowance is back.
 
 ## Wave 5: repeats

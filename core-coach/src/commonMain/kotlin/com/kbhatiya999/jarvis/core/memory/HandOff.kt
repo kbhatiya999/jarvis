@@ -69,6 +69,21 @@ interface HandOffHost {
  * is listed, so Gemini does not write it again.
  */
 object HandOff {
+    /** 148/4.2 The button shown when no model here can think about a sentence. */
+    const val THINK_LABEL = "Open in Gemini (needs one unlock)"
+
+    private val QUESTION_STARTS = setOf("what", "how", "why", "should", "shall", "can", "could", "which", "when", "where", "who", "help")
+
+    /** 148/4.2 A question, or a sentence long enough to hold more than one thought. */
+    fun needsThought(words: String): Boolean {
+        val said = words.trim().lowercase().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        return said.size >= 6 || (said.size >= 3 && (said.first() in QUESTION_STARTS || words.trim().endsWith("?")))
+    }
+
+    /** 148/4.2 The person's words for a Gemini chat: no skill tag, so Gemini only proposes. */
+    fun thinkPrompt(words: String): String =
+        "Help me think this through. Only suggest: do not save, file or change anything unless I say yes.\n\n${words.trim()}"
+
     fun prompt(request: String, nowLocal: String, source: Source, why: String, saved: List<String> = emptyList(), captured: String? = null, talk: String? = null): String =
         "@jarvis ${withoutName(request)}\n(context: now=$nowLocal, source=${source.name.lowercase()}" +
             (if (captured == null) "" else ", captured=$captured") + (if (talk == null) "" else ", talk=$talk") + ", why handed off: $why" +
