@@ -424,3 +424,11 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - **Owner decision.** Reverses the silent/dismissible signed-out memory banner (W38/`memory_signed_out` snooze) and `"use only this phone"` wording that presented local-only mode as permanent.
 - Whenever memory is not signed in (`!neo4jConfigured`), `"Not signed in to your memory."` with a `"Sign in"` button stays visible at the top of every app screen. It cannot be dismissed or snoozed and disappears once signed in.
 - **Explicitly not built:** no trial period, no countdown, no lock-out, no notification, and nothing drawn over other apps. In-app display only.
+
+## ADR-052 · Single read-time rule for passed moments (`ItemMoment`, `145/40.145`, 2026-12-28)
+
+- **Decision:** Put the moment-passing rule in one pure `commonMain` function (`domain/ItemMoment.kt`, adapted via `core-coach/.../ItemMomentGate.kt`) returning `LIVE`, `OWED`, `QUIET`, or `PASSED`. Screens (`RedrawDay`, `TodayNext`), unanswered reminder cards (`TimedReminders.unanswered` / `unansweredTyped`), reminder filtering (`LocalReminderFilter`), alarms (`CalendarAlarms`, `TimedReminders.handle`), voice retries and summaries (`CoachVoice`), and `NowBriefUseCase` all ask it.
+- **Read-time only:** Stored items and reminders are never rewritten, closed, or deleted automatically when a moment passes.
+- **Boundaries:** Day ends at 3 am (`DEFAULT_DAY_END_HOUR = 3`) or when `Now.bedEndedDayIso` is set; pending alarms ahead of `now` (or firing within 15 min on time) before 3 am still ring. Meals end with their mealtime (and always after midnight). No `"Morning."` greeting before 5 am (`"Late one."` 00:00–02:59, `"Late night."` 03:00–04:59).
+- **Safety:** Money, bills, forms, renewals, legal obligations, firm dates, appointments, and medicine/health items are never let go by guesswork (reusing `Containment`'s internal word rules and `BillFollowUp.isBillWords`); unsure soft-dated items leave the card quietly after their day ends and stay listed on **To do** without `"Overdue"`.
+- **Not yet built (slices 3 & 4):** Persisted capture-time moment marks, act-specific card buttons (`Made it / Another day / Not making it`), `"going to bed"` persistence writing `bedEndedDayIso`, and weekly look-back offers.
