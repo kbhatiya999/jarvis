@@ -1324,3 +1324,7 @@ Built batch G (to-do 16) following the **Agreed (2026-12-27)** section of `docs/
 - **`app/.../JarvisScreen.kt` (`TalkingScreen`):** Added one row **`"Trial: speak first when locked"`** opening a small card with **`"Start in 2 minutes"`**, **`"Start in 1 hour"`**, **`"Now lock the phone and leave it."`** once armed, **`Cancel`**, inline permission/model/exact-alarm notes, and plain-line past run results.
 - **Docs:** Updated `docs/ui-design/requirements.md`, `docs/BEHAVIOR_SPEC.md`, and appended `ADR-042` to `docs/DECISIONS.md`.
 - **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb`, tests, or new tests run). `ios/` untouched.
+
+### 145/40.135 Move a reminder by typing, without a model
+
+> IN PROGRESS
