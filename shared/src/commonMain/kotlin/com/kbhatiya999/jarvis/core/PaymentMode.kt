@@ -1,7 +1,19 @@
 package com.kbhatiya999.jarvis.core
 
-/** 107/1.1 The rules of Payment mode that do not depend on the phone: the timer, and what may come back when it ends. */
+/** 107/1.1, 145/40.128 The rules and shared plain wording for stopping listening while paying (timer, and what may come back when it ends). */
 object PaymentMode {
+    const val TITLE = "Stop listening while I pay"
+    const val TITLE_ON = "Stopped while paying"
+    const val START_AGAIN = "Start again"
+    const val STOPPED_SHORT = "Stopped. Not listening or reading the screen."
+    const val STOPPED_LINE = "Stopped. Not listening or reading the screen. Saved-plan reminders wait; other reminders show after you start again."
+    const val STOPPED_LINE_FIRST_PIECE = "Stopped. Not listening or reading the screen. Saved-plan reminders wait; other reminders show after you start again. Leave-now alerts vibrate silently, and note dates still ring."
+    const val ENTER_BODY = "Not listening, not posting messages, and not reading the screen. Saved-plan reminders wait until you start again. Back on in:"
+    const val ENTER_BODY_FIRST_PIECE = "Not listening, not posting messages, and not reading the screen. Saved-plan reminders wait until you start again. Leave-now alerts vibrate silently, and note dates still ring. Back on in:"
+
+    fun stoppedLine(firstPieceOn: Boolean): String = if (firstPieceOn) STOPPED_LINE_FIRST_PIECE else STOPPED_LINE
+    fun enterBody(firstPieceOn: Boolean): String = if (firstPieceOn) ENTER_BODY_FIRST_PIECE else ENTER_BODY
+
     /** The timer choices offered on entering, in minutes. No timer is the default. */
     val timerChoices = listOf(15, 30)
 

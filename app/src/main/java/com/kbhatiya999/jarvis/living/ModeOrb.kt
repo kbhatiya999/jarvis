@@ -137,7 +137,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                     }
                 }
                 LivingButtons {
-                    LivingButton("Payment mode") { open = false; onPayment() }
+                    LivingButton(com.kbhatiya999.jarvis.core.PaymentMode.TITLE) { open = false; onPayment() }
                     LivingButton("✕ Close") { open = false }
                 }
             }
@@ -195,7 +195,7 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                         listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening").forEach { (m, l) ->
                             add(CustomAccessibilityAction("Listening $l") { active.choose(m); open = false; true })
                         }
-                        add(CustomAccessibilityAction("Payment mode") { open = false; onPayment(); true })
+                        add(CustomAccessibilityAction(com.kbhatiya999.jarvis.core.PaymentMode.TITLE) { open = false; onPayment(); true })
                     }
                 },
             contentAlignment = Alignment.Center,

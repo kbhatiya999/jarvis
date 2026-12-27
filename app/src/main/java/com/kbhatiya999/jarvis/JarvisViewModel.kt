@@ -361,7 +361,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Single gate for every entry that opens the microphone (Talk button, tile, CoachPane, Rant Mode). */
     private fun voiceBlockedReason(): String? = when {
-        AndroidPlatform.paymentOn(getApplication()) -> "Payment mode is on. Exit it to talk."
+        AndroidPlatform.paymentOn(getApplication()) -> "Stopped while paying. Start again to talk."
         else -> null
     }
 

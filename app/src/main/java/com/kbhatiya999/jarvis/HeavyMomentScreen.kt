@@ -20,7 +20,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -46,6 +49,7 @@ fun HeavyMomentScreen(
     val rev = HeavyMomentStore.revision
     val lines = remember(context) { HeavyMomentStore.supportLines(context) }
     val trusted = remember(context, rev) { HeavyMomentStore.trustedPerson(context) }
+    var textFailed by remember(trusted?.number) { mutableStateOf(false) }
     val scheme = MaterialTheme.colorScheme
 
     BackHandler(onBack = onNotNow)
@@ -120,13 +124,34 @@ fun HeavyMomentScreen(
 
             if (trusted != null) {
                 OutlinedButton(
-                    onClick = { HeavyMomentStore.dial(context, trusted.number) },
+                    onClick = {
+                        textFailed = false
+                        HeavyMomentStore.dial(context, trusted.number)
+                    },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
                     Text(
                         HeavyMoment.callTrustedLabel(trusted.name),
                         fontSize = 17.sp,
                         color = scheme.onBackground,
+                    )
+                }
+                OutlinedButton(
+                    onClick = { textFailed = !HeavyMomentStore.openMessages(context, trusted.number) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                ) {
+                    Text(
+                        HeavyMoment.textTrustedLabel(trusted.name),
+                        fontSize = 17.sp,
+                        color = scheme.onBackground,
+                    )
+                }
+                if (textFailed) {
+                    Text(
+                        text = HeavyMoment.COULDNT_OPEN_MESSAGES,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
+                        color = scheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
                     )
                 }
             }

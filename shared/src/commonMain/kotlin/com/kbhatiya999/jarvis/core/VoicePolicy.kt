@@ -128,7 +128,7 @@ object VoicePolicy {
     }
 
     private fun rulePaymentMode(req: VoiceRequest, ctx: VoiceContext): VoiceDecision? =
-        if (ctx.paymentMode) VoiceDecision.Silent("payment mode is on") else null
+        if (ctx.paymentMode) VoiceDecision.Silent("stopped while paying") else null
 
     private fun ruleTapped(req: VoiceRequest, ctx: VoiceContext): VoiceDecision? =
         if (req.kind == VoiceKind.TAPPED) VoiceDecision.Allow("requested by tap") else null

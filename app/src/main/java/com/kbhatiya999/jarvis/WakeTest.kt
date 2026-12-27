@@ -25,7 +25,7 @@ internal object WakeTest {
 
     /** What is missing for the test to run, as one plain sentence, or null when it can. */
     fun blocker(context: Context): String? = when {
-        AndroidPlatform.paymentOn(context) -> "Payment mode is on."
+        AndroidPlatform.paymentOn(context) -> "Stopped while paying."
         !GeminiAccountWatcher.isEnabled(context) -> "Setup help needs Accessibility turned on."
         !GeminiHandOff.installed(context) -> "The Gemini app is not installed."
         else -> null

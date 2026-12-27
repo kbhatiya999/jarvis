@@ -52,7 +52,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -287,7 +290,7 @@ fun LivingShell(vm: JarvisViewModel) {
                 place("Maybe later", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),
             )),
             ArcSector("My things", 0, Pillar.entries.map { p -> page(S.AREAS, p.label, recentIn(p), p.plain) }),
-            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Talk", LivingRoute.Coach), place("Ask", LivingRoute.Search), ArcItem("Settings") { vm.open("settings", null) }, ArcItem(if (payment) "Payment: on" else "Payment mode") { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
+            ArcSector("Jarvis", 0, listOf(place("Home", LivingRoute.Home), place("Talk", LivingRoute.Coach), place("Ask", LivingRoute.Search), ArcItem("Settings") { vm.open("settings", null) }, ArcItem(if (payment) com.kbhatiya999.jarvis.core.PaymentMode.TITLE_ON else com.kbhatiya999.jarvis.core.PaymentMode.TITLE) { paymentOpen = true }, ArcItem("Sources") { sourcesOpen = true })),
         )
     }
     CoachingTriggers()
@@ -453,7 +456,23 @@ fun LivingShell(vm: JarvisViewModel) {
                         onPayment = { paymentOpen = true },
                     )
                     if (!BARE) Spacer(Modifier.height(10.dp))
-                    if (REDRAW && !payment) ListeningWord(vm)
+                    if (REDRAW && !payment) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            ListeningWord(vm, modifier = Modifier.weight(1f), horizontalArrangement = Arrangement.Start)
+                            LivingIconPill(
+                                onClickLabel = com.kbhatiya999.jarvis.core.PaymentMode.TITLE,
+                                onClick = { paymentOpen = true },
+                            ) { fg -> drawShieldIcon(fg, filled = false) }
+                            LivingIconPill(
+                                onClickLabel = "Settings",
+                                onClick = { host.openSettings() },
+                            ) { fg -> drawGearIcon(fg) }
+                        }
+                    }
                     // 92/3.19 the trail: where this page sits in the arc's own names; the earlier names go there when tapped
                     if (BARE) Breadcrumb(trailOf(route, crumbs.page, crumbs.detail)) { name ->
                         orbSectors.firstOrNull { it.label == name }?.items?.firstOrNull()?.go?.invoke()
@@ -503,7 +522,7 @@ fun LivingShell(vm: JarvisViewModel) {
                             ) {
                                 Text(
                                     text = if (showPaymentTalkNotice) {
-                                        "Payment mode is on. Exit it to talk."
+                                        "Stopped while paying. Start again to talk."
                                     } else {
                                         "Stopped because I heard nothing."
                                     },
@@ -512,7 +531,7 @@ fun LivingShell(vm: JarvisViewModel) {
                                     modifier = Modifier.weight(1f),
                                 )
                                 if (showPaymentTalkNotice) {
-                                    LivingCompactButton("Exit") { paymentOpen = true }
+                                    LivingCompactButton(com.kbhatiya999.jarvis.core.PaymentMode.START_AGAIN) { paymentOpen = true }
                                 } else {
                                     LivingCompactButton("Dismiss") { vm.clearQuietStopNotice() }
                                 }
@@ -565,9 +584,9 @@ fun LivingShell(vm: JarvisViewModel) {
                     if (panelOpen) OrbPanel(vm, host, orbSectors, onPayment = { paymentOpen = true }, onClose = { panelOpen = false }, onSources = { sourcesOpen = true }, paymentOn = payment)
                 }
             }
-            // 107/1.1 Payment mode: a quiet chip while it is on (tap for Exit and +30 min), and the one question
+            // 107/1.1, 145/40.128 Stopped while paying: a quiet chip while it is on (tap for Start again and +30 min), and the one question
             if (payment) Box(Modifier.align(Alignment.TopCenter).padding(top = 6.dp).clip(RoundedCornerShape(50)).background(look.sheet).clickable { paymentOpen = true }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                Text("Payment mode on", color = look.muted, fontSize = 13.sp)
+                Text(com.kbhatiya999.jarvis.core.PaymentMode.TITLE_ON, color = look.muted, fontSize = 13.sp)
             }
             if (paymentOpen) com.kbhatiya999.jarvis.PaymentDialog(
                 on = payment,
@@ -798,41 +817,13 @@ private fun TopBar(
                 )
             }
             LivingIconPill(
-                onClickLabel = if (payment) "Payment mode is on" else "Payment mode",
+                onClickLabel = if (payment) com.kbhatiya999.jarvis.core.PaymentMode.TITLE_ON else com.kbhatiya999.jarvis.core.PaymentMode.TITLE,
                 onClick = onPayment,
-            ) { fg ->
-                // 107/1.1 a shield: outline when off, filled when on (neutral, never the persona colour)
-                val w = size.width
-                val h = size.height
-                val shield = androidx.compose.ui.graphics.Path().apply {
-                    moveTo(w * 0.5f, h * 0.12f); lineTo(w * 0.84f, h * 0.26f); lineTo(w * 0.84f, h * 0.52f)
-                    quadraticBezierTo(w * 0.84f, h * 0.76f, w * 0.5f, h * 0.9f)
-                    quadraticBezierTo(w * 0.16f, h * 0.76f, w * 0.16f, h * 0.52f); lineTo(w * 0.16f, h * 0.26f); close()
-                }
-                if (payment) drawPath(shield, fg) else drawPath(shield, fg, style = Stroke(width = 1.6.dp.toPx()))
-            }
+            ) { fg -> drawShieldIcon(fg, filled = payment) }
             LivingIconPill(
                 onClickLabel = "Settings",
                 onClick = { host.openSettings() },
-            ) { fg ->
-                val cx = size.width * 0.5f
-                val cy = size.height * 0.5f
-                val outerR = size.minDimension * 0.30f
-                drawCircle(fg, radius = outerR, center = Offset(cx, cy), style = Stroke(width = 1.7.dp.toPx()))
-                drawCircle(fg, radius = outerR * 0.35f, center = Offset(cx, cy))
-                for (i in 0 until 6) {
-                    val rad = (i * 60.0) * kotlin.math.PI / 180.0
-                    val cos = kotlin.math.cos(rad).toFloat()
-                    val sin = kotlin.math.sin(rad).toFloat()
-                    drawLine(
-                        fg,
-                        start = Offset(cx + cos * outerR * 0.95f, cy + sin * outerR * 0.95f),
-                        end = Offset(cx + cos * outerR * 1.38f, cy + sin * outerR * 1.38f),
-                        strokeWidth = 1.8.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    )
-                }
-            }
+            ) { fg -> drawGearIcon(fg) }
         }
         if (look.stage) LivingCompactButton("peek ›", modifier = Modifier.align(Alignment.End)) { host.peek() }
     }
@@ -912,3 +903,44 @@ private val Workspace.label get() = when (this) {
 
 /** 84/9.1 + 86/1.1 The routes the living shell answers; the settings and setup forms have their own pages. */
 val LIVING_SCREENS: Set<String?> = setOf(null, "home", "calendar", "engage", "horizons", "intray", "inbox", "lists", "areas", "explore", "chat", "coach", "now", "today", "mind", "review", "plan", "para", "projects", "someday", "note", "search", "journal", "day-plan", "dayplan", "stage", "item", "gemini", "handover")
+
+/** 107/1.1, 145/40.128 Shield icon: outline when listening, filled when stopped while paying (neutral, never the persona colour). */
+private fun DrawScope.drawShieldIcon(fg: Color, filled: Boolean) {
+    val w = size.width
+    val h = size.height
+    val shield = Path().apply {
+        moveTo(w * 0.5f, h * 0.12f)
+        lineTo(w * 0.84f, h * 0.26f)
+        lineTo(w * 0.84f, h * 0.52f)
+        quadraticBezierTo(w * 0.84f, h * 0.76f, w * 0.5f, h * 0.9f)
+        quadraticBezierTo(w * 0.16f, h * 0.76f, w * 0.16f, h * 0.52f)
+        lineTo(w * 0.16f, h * 0.26f)
+        close()
+    }
+    if (filled) drawPath(shield, fg) else drawPath(shield, fg, style = Stroke(width = 1.6.dp.toPx()))
+}
+
+/** 145/40.128 Outlined 8-tooth gear with a hollow centre hole (matches the outlined Search and Shield icons). */
+private fun DrawScope.drawGearIcon(fg: Color) {
+    val cx = size.width * 0.5f
+    val cy = size.height * 0.5f
+    val minDim = size.minDimension
+    val rRoot = minDim * 0.33f
+    val rOut = minDim * 0.46f
+    val rHole = minDim * 0.16f
+    val strokeW = 1.6.dp.toPx()
+    val path = Path()
+    for (i in 0 until 8) {
+        val base = i * 45.0
+        val angles = listOf(base - 14.0 to rRoot, base - 8.0 to rOut, base + 8.0 to rOut, base + 14.0 to rRoot)
+        angles.forEachIndexed { idx, (deg, r) ->
+            val rad = deg * kotlin.math.PI / 180.0
+            val x = cx + (kotlin.math.cos(rad) * r).toFloat()
+            val y = cy + (kotlin.math.sin(rad) * r).toFloat()
+            if (i == 0 && idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+    }
+    path.close()
+    drawPath(path, fg, style = Stroke(width = strokeW, join = StrokeJoin.Round))
+    drawCircle(fg, radius = rHole, center = Offset(cx, cy), style = Stroke(width = strokeW))
+}

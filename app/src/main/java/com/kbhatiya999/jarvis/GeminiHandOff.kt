@@ -310,7 +310,7 @@ class GeminiHandOff(
         /** The Gemini app's package id. Seen on the Pixel this was tested on (adb shell pm list packages). */
         const val GEMINI_PACKAGE = "com.google.android.apps.bard"
         private const val APP_MISSING = "The Gemini app is not installed on this phone. Use Gemini web."
-        private const val PAYMENT_PAUSED = "Paused for payment mode."
+        private const val PAYMENT_PAUSED = "Stopped while paying."
         private const val CHANNEL = "handoff"
         private const val HANDOFF_NOTIFICATION = 7
 

@@ -27,26 +27,28 @@ import com.kbhatiya999.jarvis.living.LocalLook
  * The former Phone & privacy, Look, More, and Models & keys hubs were removed on 2026-12-24 (ADR-038).
  */
 
-/** 110/2.1 "Stop everything now": Payment mode as the first thing on Settings: one tap, its state said plainly, a content-sized button, no persona colour. */
+/** 110/2.1, 145/40.128 "Stop listening while I pay": the first thing on Settings: one tap, its state said plainly, a content-sized button, no persona colour. */
 @Composable
 internal fun PauseRow(vm: JarvisViewModel) {
     val look = LocalLook.current
     val context = LocalContext.current
     val on = vm.jarvis.app.choices.live().paymentMode
+    val firstPieceOn = com.kbhatiya999.jarvis.living.FirstPiece.on(context)
     var open by remember { mutableStateOf(false) }
     Block {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f)) {
-                Text("Stop everything now", fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = look.text)
+                Text(com.kbhatiya999.jarvis.core.PaymentMode.TITLE, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, color = look.text)
                 Text(
-                    if (on) "Not listening. Payment mode is on: nothing is heard, said, posted or read." else "Pauses listening, speaking, notices and reading the screen, so a payment app is left alone.",
+                    if (on) com.kbhatiya999.jarvis.core.PaymentMode.stoppedLine(firstPieceOn)
+                    else "Stops listening, speaking, notices and reading the screen while you pay.",
                     fontSize = 14.sp, color = look.muted,
                 )
             }
-            Chip(if (on) "Not listening" else "Off", if (on) ChipKind.Warn else ChipKind.Neutral)
+            Chip(if (on) "Stopped" else "Off", if (on) ChipKind.Warn else ChipKind.Neutral)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            AppButton(if (on) "Resume or add time" else "Stop", ButtonKind.Secondary, compact = true, modifier = Modifier.heightIn(min = 44.dp)) { open = true }
+            AppButton(if (on) "Start again or add time" else "Stop", ButtonKind.Secondary, compact = true, modifier = Modifier.heightIn(min = 44.dp)) { open = true }
         }
     }
     if (open) PaymentDialog(

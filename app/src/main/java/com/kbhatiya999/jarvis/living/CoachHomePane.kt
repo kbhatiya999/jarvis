@@ -96,7 +96,24 @@ fun CoachHomePane(
     showToday: Boolean = true,
 ) {
     if (payment) {
-        Box(modifier.fillMaxSize())
+        val context = LocalContext.current
+        val look = LocalLook.current
+        val firstPieceOn = FirstPiece.on(context)
+        Box(modifier.fillMaxSize().padding(top = 48.dp, start = 4.dp, end = 4.dp), contentAlignment = Alignment.TopCenter) {
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(look.card).livingOutline(look.line, RoundedCornerShape(20.dp)).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    com.kbhatiya999.jarvis.core.PaymentMode.stoppedLine(firstPieceOn),
+                    style = LivingType.body,
+                    color = look.text,
+                )
+                LivingButton(com.kbhatiya999.jarvis.core.PaymentMode.START_AGAIN, primary = true) {
+                    com.kbhatiya999.jarvis.PaymentSwitch.exit(context, restore = true)
+                }
+            }
+        }
         return
     }
     val locked = rememberIsScreenLocked()

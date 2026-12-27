@@ -209,7 +209,9 @@ class SongPlaybackService : MediaSessionService() {
         }
 
         fun stopIfPaymentMode(context: Context) {
-            if (AndroidPlatform.paymentOn(context)) stop(context)
+            if (AndroidPlatform.paymentOn(context) && (SongPlaybackState.isPlaying || SongPlaybackState.currentTitle != null)) {
+                runCatching { stop(context) }
+            }
         }
     }
 }

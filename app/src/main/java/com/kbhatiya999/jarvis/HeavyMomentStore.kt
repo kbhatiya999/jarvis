@@ -406,6 +406,24 @@ object HeavyMomentStore {
         }
     }
 
+    /**
+     * 145/40.128 Opens the phone's messages app with [HeavyMoment.TEXT_TRUSTED_BODY] typed and unsent
+     * (no SEND_SMS permission, never mentions Jarvis, nothing sent or followed up).
+     * Returns false when no app can open it.
+     */
+    fun openMessages(context: Context, displayOrRawNumber: String): Boolean {
+        val digits = HeavyMoment.dialDigits(displayOrRawNumber)
+        if (digits.isEmpty()) return false
+        return runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$digits"))
+                    .putExtra("sms_body", HeavyMoment.TEXT_TRUSTED_BODY)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            true
+        }.getOrDefault(false)
+    }
+
     private fun stopTts() {
         runCatching { activeTts?.stop(); activeTts?.shutdown() }
         activeTts = null

@@ -32,6 +32,7 @@ object MicHub {
     /** [echoCancel]: this listener needs Jarvis's own voice taken out (a conversation). */
     @Synchronized
     fun add(listener: (ByteArray) -> Unit, echoCancel: Boolean) {
+        if (AndroidPlatform.denied(Capability.MIC) != null) return // 145/40.128 blocked while stopped for paying
         listeners.add(Listener(listener, echoCancel))
         if (thread == null) thread = Thread { run() }.apply { name = "jarvis-mic"; start() }
     }
@@ -42,9 +43,18 @@ object MicHub {
         if (listeners.isEmpty()) com.kbhatiya999.jarvis.core.stage.StageLevels.silence()
     }
 
+    /** 145/40.128 Drops every mic listener immediately so no audio is delivered; the active read closes once its chunk returns. */
+    @Synchronized
+    fun stopAll() {
+        listeners.clear()
+        com.kbhatiya999.jarvis.core.stage.StageLevels.silence()
+        thread?.interrupt()
+    }
+
     @Synchronized
     private fun stillNeeded(): Boolean {
-        if (listeners.isNotEmpty()) return true
+        if (listeners.isNotEmpty() && AndroidPlatform.denied(Capability.MIC) == null) return true
+        if (AndroidPlatform.denied(Capability.MIC) != null) listeners.clear()
         thread = null
         return false
     }
@@ -67,13 +77,19 @@ object MicHub {
                     buf = ByteArray(if (want) SESSION_CHUNK else IDLE_CHUNK)
                 }
                 val n = rec.read(buf, 0, buf.size)
-                if (n > 0) {
+                if (n > 0 && AndroidPlatform.denied(Capability.MIC) == null) {
                     val chunk = buf.copyOf(n)
                     com.kbhatiya999.jarvis.core.stage.StageLevels.feedInput(chunk) // 76/6.2 the stage follows the mic
                     for (l in listeners) l.onChunk(chunk)
                 }
             }
         } finally {
+            synchronized(this) {
+                if (thread === Thread.currentThread()) {
+                    if (AndroidPlatform.denied(Capability.MIC) != null) listeners.clear()
+                    thread = null
+                }
+            }
             rec?.let { close(it) }
         }
     }

@@ -58,7 +58,7 @@ object Notices {
     fun ensureVibrateOnly(nm: NotificationManager) {
         if (nm.getNotificationChannel(VIBRATE_ONLY) != null) return
         val ch = NotificationChannel(VIBRATE_ONLY, "Urgent (vibrate only)", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "Silent hard-vibrating alerts shown during Payment mode."
+            description = "Silent hard-vibrating alerts shown while stopped for paying."
             setSound(null, null)
             enableVibration(true)
             vibrationPattern = longArrayOf(0, 600, 200, 600, 200, 600)

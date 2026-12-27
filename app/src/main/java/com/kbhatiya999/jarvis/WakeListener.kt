@@ -53,7 +53,18 @@ class WakeListener(
             return
         }
         // Word confidences in final results: the bare name must be heard clearly before it interrupts Jarvis.
+        if (!running || AndroidPlatform.paymentOn(context)) {
+            model.close()
+            running = false
+            return
+        }
         val recognizer = Recognizer(model, MicHub.RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+        if (!running || AndroidPlatform.paymentOn(context)) {
+            recognizer.close()
+            model.close()
+            running = false
+            return
+        }
         MicHub.add(mic, echoCancel = false)
         val preRoll = ArrayDeque<ByteArray>()
         var preRollBytes = 0
@@ -62,7 +73,7 @@ class WakeListener(
         var decoding = false
         var fired = mutableSetOf<String>() // what this utterance already triggered
         try {
-            while (running) {
+            while (running && !AndroidPlatform.payment) {
                 val chunk = try { chunks.poll(500, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { null } ?: continue
                 val now = System.currentTimeMillis()
                 val rms = MicHub.rms(chunk)

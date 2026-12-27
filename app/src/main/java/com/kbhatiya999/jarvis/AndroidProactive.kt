@@ -275,7 +275,7 @@ class WakeReplyReceiver : BroadcastReceiver() {
             return
         }
         if (AndroidPlatform.paymentOn(context)) { // 115/1.1 Payment mode: tell the user instead of dropping silently in ReplyWorker
-            Toast.makeText(context.applicationContext, "Payment mode is on: reply was not sent.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context.applicationContext, "Stopped while paying: reply was not sent.", Toast.LENGTH_LONG).show()
             return
         }
         // Show at once that it was taken, so the notification's spinner stops.

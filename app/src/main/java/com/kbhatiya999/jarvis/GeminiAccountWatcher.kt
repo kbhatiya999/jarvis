@@ -1536,6 +1536,23 @@ class GeminiAccountWatcher : AccessibilityService() {
             if (active && !AndroidPlatform.paymentOn(inst)) inst.setActiveServiceInfo() else if (run == null || AndroidPlatform.paymentOn(inst)) inst.setIdleServiceInfo() // 107/1.1 Payment mode: nothing is read
         }
 
+        /** 145/40.128 Stops any active automation run and sync watch immediately, returning to idle event info. */
+        fun onEnterPayment() {
+            val inst = instance
+            val active = run
+            if (active != null && inst != null) {
+                inst.handler.post { inst.finish(active, timedOut = false, silent = true) }
+            } else {
+                run = null
+                inst?.handler?.post {
+                    inst.handler.removeCallbacks(inst.tick)
+                    inst.setIdleServiceInfo()
+                }
+            }
+            inst?.syncWatchJob?.cancel()
+            inst?.syncWatchJob = null
+        }
+
         internal fun activeInstance(): GeminiAccountWatcher? = instance
 
         internal fun postHomeSetupNotification(context: Context) {
