@@ -15,7 +15,7 @@ import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
  * 107/1.1, 145/40.128 Stop listening while paying: one question.
- * Off: choose a timer (15 minutes, 30 minutes, or No timer).
+ * Off: choose a timer (15 minutes is the main button; 30 minutes and No timer are secondary).
  * On: shows what stopped and what happens to reminders, with Start again, +30 min, or Stay stopped.
  * Buttons are sized to their text; green only on the buttons that act.
  */
@@ -40,8 +40,10 @@ internal fun PaymentDialog(on: Boolean, onEnter: (Int) -> Unit, onExit: () -> Un
                         AppButton(PaymentMode.START_AGAIN, ButtonKind.Done, compact = true, onClick = onExit)
                         AppButton("+30 min", ButtonKind.Secondary, compact = true, onClick = onPlus)
                     } else {
-                        PaymentMode.timerChoices.forEach { m -> AppButton("$m minutes", ButtonKind.Secondary, compact = true) { onEnter(m) } }
-                        AppButton("No timer", ButtonKind.Done, compact = true) { onEnter(0) }
+                        PaymentMode.timerChoices.forEach { m ->
+                            AppButton("$m minutes", if (m == 15) ButtonKind.Done else ButtonKind.Secondary, compact = true) { onEnter(m) }
+                        }
+                        AppButton("No timer", ButtonKind.Secondary, compact = true) { onEnter(0) }
                     }
                 }
             }

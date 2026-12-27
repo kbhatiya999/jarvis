@@ -167,7 +167,7 @@ internal fun RedrawBar(
             textStyle = LivingType.body,
             placeholder = {
                 Text(
-                    "remind me at 5pm to call",
+                    "remind me at 5pm",
                     style = LivingType.body,
                     color = look.muted,
                     maxLines = 1,

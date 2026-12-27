@@ -991,7 +991,7 @@ private fun QuietExpandLine(label: String, onClick: () -> Unit) {
             .padding(horizontal = 4.dp, vertical = 8.dp),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Text(label, style = LivingType.small, color = look.muted)
+        Text(label, style = LivingType.small, color = look.text)
     }
 }
 

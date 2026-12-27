@@ -542,8 +542,21 @@ fun CoachHomePane(
             )
             Spacer(Modifier.height(8.dp))
         }
+        // 145/40.133 Show at most one extra question card at a time (speaking first); defer trusted person while a reminder card is showing. Never dropped.
+        val visibleNeeds = if (showRest) needsItems else needsItems.take(1)
+        val showingReminderConfirm = !suppressNeedsYou && activeConfirm != null && activeConfirm !is GeminiTalkController.ConfirmResult.NeedsTime
+        val showingReminderCard = !suppressNeedsYou && (
+            showingReminderConfirm || visibleNeeds.any {
+                it.kind == NeedsYou.Kind.REMINDER_AHEAD ||
+                    it.kind == NeedsYou.Kind.STILL_TO_DO ||
+                    it.kind == NeedsYou.Kind.REMINDER_PASSED ||
+                    it.kind == NeedsYou.Kind.CANT_ALERT
+            }
+        )
+        val showSpeakUpCard = !suppressNeedsYou && memSettings.showProactiveResetCard
+        val showTrustedCardNow = showTrustedCard && !showSpeakUpCard && !showingReminderCard
         // 145/40.118 One-time home card for existing installs that ran the old proactive reset.
-        if (!suppressNeedsYou && memSettings.showProactiveResetCard) {
+        if (showSpeakUpCard) {
             LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -565,7 +578,7 @@ fun CoachHomePane(
             Spacer(Modifier.height(8.dp))
         }
         // 145/40.116 One quiet card asked once on a calm day to pick a trusted person (no contacts permission).
-        if (showTrustedCard) {
+        if (showTrustedCardNow) {
             LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(

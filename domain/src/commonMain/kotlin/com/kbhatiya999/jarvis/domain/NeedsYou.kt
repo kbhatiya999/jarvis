@@ -105,8 +105,8 @@ object NeedsYou {
         if (count == 1) "1 thing not saved to Gemini yet" else "$count things not saved to Gemini yet"
 
     /**
-     * 145/40.129 Quiet summary of hidden Needs-you items using kinds and counts only (never saved words).
-     * Shows at most three kinds, then "and N more" when additional items remain.
+     * 145/40.129, 145/40.133 Quiet summary of hidden Needs-you items using kinds and counts only (never saved words).
+     * Names every kind with its count (no vague "and N more").
      */
     fun alsoWaitingLine(
         hidden: List<Item>,
@@ -130,26 +130,19 @@ object NeedsYou {
             }
             order[bucket] = (order[bucket] ?: 0) + addCount
         }
-        val entries = order.entries.toList()
-        val shownParts = entries.take(3).map { (bucket, count) ->
+        val parts = order.entries.map { (bucket, count) ->
             when (bucket) {
-                "reminder" -> if (count == 1) "a reminder" else "$count reminders"
-                "save_check" -> if (count == 1) "a save check" else "$count save checks"
-                "permission" -> if (count == 1) "a phone setting" else "$count phone settings"
-                "talk_stopped" -> "talking paused"
-                "question" -> if (count == 1) "a question" else "$count questions"
-                "not_saved_gemini" -> "$count not saved to Gemini"
-                "memory_sign_in" -> "memory sign-in"
-                else -> if (count == 1) "a setup step" else "$count setup steps"
+                "reminder" -> if (count == 1) "1 reminder" else "$count reminders"
+                "save_check" -> if (count == 1) "1 save check" else "$count save checks"
+                "permission" -> if (count == 1) "1 phone setting" else "$count phone settings"
+                "talk_stopped" -> if (count == 1) "talking paused (1)" else "talking paused ($count)"
+                "question" -> if (count == 1) "1 question" else "$count questions"
+                "not_saved_gemini" -> "$count not sent to Gemini"
+                "memory_sign_in" -> if (count == 1) "1 memory sign-in" else "$count memory sign-ins"
+                else -> if (count == 1) "1 setup step" else "$count setup steps"
             }
         }
-        val restCount = entries.drop(3).sumOf { it.value }
-        val joined = shownParts.joinToString(", ")
-        return if (restCount > 0) {
-            "Also waiting: $joined and $restCount more"
-        } else {
-            "Also waiting: $joined"
-        }
+        return "Also waiting: ${parts.joinToString(", ")}"
     }
 
     /**

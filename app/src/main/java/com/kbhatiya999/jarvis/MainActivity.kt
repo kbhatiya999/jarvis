@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "models" -> ModelsScreen(vm)
                         vm.screen == "accounts" -> AccountsScreen(vm)
                         vm.screen == "models-allowed" -> AllowedModelsScreen(vm)
-                        vm.screen == "memory" -> MemoryScreen(vm)
+                        vm.screen == "memory" -> kept.SaveableStateProvider("memory") { MemoryScreen(vm) }
                         vm.screen == "memory-login" -> MemoryLoginScreen(vm)
                         vm.screen == "memory-export" -> MemoryExportScreen(vm)
                         vm.screen == "gemini-automation" -> GeminiAutomationScreen(vm)
