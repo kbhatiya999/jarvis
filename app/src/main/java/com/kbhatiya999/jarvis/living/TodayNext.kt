@@ -142,7 +142,16 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
     var kept by remember { mutableStateOf(setOf<String>()) } // T107 "Keep today" on the proposal
     androidx.compose.runtime.LaunchedEffect(swampAsked) { if (swampAsked > 0) { kept = emptySet(); choosing = "swamped" } }
 
-    fun after(line: String?) {
+    // Each message owns exactly one Undo: whatever the last message could undo is cleared here.
+    fun after(
+        line: String?,
+        undoMove: List<String> = emptyList(),
+        rem: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder? = null,
+        date: Pair<String, Long>? = null,
+    ) {
+        moved = undoMove
+        undoRem = rem
+        undoDate = date
         told = line
         choosing = null
         tick++
@@ -153,10 +162,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
         val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull { it.id == rid }
         if (!vm.jarvis.agent.timedReminders.dismiss(rid)) return false
         com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, rid)
-        moved = emptyList()
-        undoDate = null
-        undoRem = prev
-        after(line)
+        after(line, rem = prev)
         return true
     }
 
@@ -199,10 +205,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         val targetMs = tomorrowAtSameTimeMs(prev?.at, now)
                         when (val res = vm.jarvis.agent.timedReminders.moveById(localRemId, targetMs, includeRung = true)) {
                             is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok -> {
-                                moved = emptyList()
-                                undoDate = null
-                                undoRem = prev
-                                after("\"$movedTitle\" moved to tomorrow.")
+                                after("\"$movedTitle\" moved to tomorrow.", rem = prev)
                             }
                             is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> after(res.message)
                         }
@@ -217,19 +220,13 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                             val out = host.actions.pickDate(id, tomorrowAtSameTimeMs(pickDueMs, now))
                             host.note(out)
                             if (out != Outcome.NOT_SAVED) {
-                                moved = emptyList()
-                                undoRem = null
-                                undoDate = id to pickDueMs
-                                after("\"$movedTitle\" moved to tomorrow.")
+                                after("\"$movedTitle\" moved to tomorrow.", date = id to pickDueMs)
                             } else choosing = null
                         } else {
                             val out = host.actions.swapForToday(id)
                             host.note(out)
                             if (out != Outcome.NOT_SAVED) {
-                                undoRem = null
-                                undoDate = null
-                                moved = listOf(id)
-                                after("\"$movedTitle\" comes back tomorrow.")
+                                after("\"$movedTitle\" comes back tomorrow.", undoMove = listOf(id))
                             } else choosing = null
                         }
                     }
@@ -320,8 +317,7 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                 LivingButtons {
                     if (move.isNotEmpty()) LivingButton("Move these ${move.size}", primary = true) {
                         move.forEach { host.actions.swapForToday(it) }
-                        moved = move
-                        after("That is enough for today.")
+                        after("That is enough for today.", undoMove = move)
                     }
                     LivingButton("Play something calm") {
                         com.kbhatiya999.jarvis.SongPlaybackService.playMoodOrNotify(context, com.kbhatiya999.jarvis.SongLibrary.Mood.RELAX)
@@ -337,7 +333,6 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                     moved.isNotEmpty() -> {
                         LivingButton("Undo") {
                             moved.forEach { host.actions.bringBack(it) }
-                            moved = emptyList()
                             after(null)
                         }
                     }
@@ -345,7 +340,6 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         LivingButton("Undo") {
                             val prev = undoRem!!
                             vm.jarvis.agent.timedReminders.restoreSnapshot(prev)
-                            undoRem = null
                             after(null)
                         }
                     }
@@ -353,7 +347,6 @@ internal fun NextStepCard(vm: JarvisViewModel, host: LivingHost, fix: String?, o
                         LivingButton("Undo") {
                             val (oldId, oldMs) = undoDate!!
                             host.note(host.actions.pickDate(oldId, oldMs))
-                            undoDate = null
                             after(null)
                         }
                     }
