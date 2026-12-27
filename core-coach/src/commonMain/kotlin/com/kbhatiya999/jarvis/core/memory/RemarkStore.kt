@@ -243,6 +243,8 @@ object RemarkDbCopy {
 
     /** Extracts the person's own lines from [talk] with secrets withheld and private-by-default visibility. */
     fun of(talk: Talk, endedAt: Long, sourceId: String = talk.captureId ?: talk.id): List<Remark> {
+        // 145/40.143 A journal entry is not something said to the coach: it stays out of the talk log, so search and models never see it.
+        if (talk.where.startsWith("journal")) return emptyList()
         val vis = PrivacyPolicy.captureVisibility(talk.visibility)
         val out = mutableListOf<Remark>()
         fun clean(raw: String): String =

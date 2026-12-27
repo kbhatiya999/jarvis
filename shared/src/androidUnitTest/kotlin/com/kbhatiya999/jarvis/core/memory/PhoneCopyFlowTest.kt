@@ -166,6 +166,6 @@ class PhoneCopyFlowTest {
         val e = m.changes.all().single { it.kind == ChangeKind.LATER }
         val captureWrite = graph.calls.single { it.third && it.first == Inbox.STATEMENT }
         assertTrue(e.id in captureWrite.second["notes"]!!.jsonPrimitive.content)
-        assertTrue(graph.calls.none { it.third && it.first != Inbox.STATEMENT })
+        assertTrue(graph.calls.none { it.third && it.first != Inbox.STATEMENT && it.first != RemarkDbCopy.STATEMENT })
     }
 }

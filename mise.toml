@@ -582,6 +582,16 @@ description = "Verify Gemini skill tests and copy Skill block to clipboard"
 depends = ["setup:android"]
 run = "scripts/skill-verify.sh"
 
+[tasks."skill:write"]
+hide = true
+description = "Rewrite the Gemini skill document from the code"
+depends = ["setup:android"]
+run = "scripts/run.sh env JARVIS_WRITE_GEMINI_SKILL=1 ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*GeminiSkillTest'"
+
+[tasks."tilt:skill-write"]
+description = "Rewrite the Gemini skill document from the code (after changing what the skill says)"
+run = "scripts/tilt-run.sh skill-write"
+
 [tasks.lint]
 hide = true
 description = "Android lint"
