@@ -66,3 +66,7 @@ Context, not limits; read only what the task needs.
 
 For heavy reading, use the agy MCP tools (never `agy` in a shell) when quota allows: `cwd` the repo root, and say "Read-only. Do not edit,
 create or delete any file, and do not run shell commands." Check what it cites. If it is unavailable, do the work yourself and say so.
+
+## The owner's standing directive
+Read `.proxy/LEAD-NOTES.md` (private, git-ignored) first and keep it up to date with what the owner says about how to judge and decide.
+Never commit or quote it.
