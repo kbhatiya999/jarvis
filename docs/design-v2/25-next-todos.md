@@ -232,3 +232,15 @@ Batches, one fresh agy job each: A (1-3), C (7-9), D (10) side by side; then D2 
 
 Open, needs the owner: a reminder heard on the real phone (the proxy's first worry), login on a new phone, loading memory back, reminders
 asked only by voice inside Gemini.
+
+## Built and tried (2026-12-27, 145/40.125-133)
+
+All sixteen buildable items are merged and compile for Android and iOS; the APK builds. No tests were run.
+
+Seen on the emulator: the bill reminder titled cleanly and rang as a notice, the next-morning question, "Delete: <name>" from a typed
+request, pause and Start again, one-screen Settings, the plain memory page, the waiting line. Not seen: the next-morning note itself, Undo
+after deleting a saved plan, the Text button, a second ring, anything heard.
+
+Proxy (from descriptions): first said no (memory page, pause line, waiting line, two extra questions), fixed in 145/40.133; then satisfied
+with those fixes. Small niggles left: "0 notes with no home" says nothing; "1 setup step" is unnamed; "No timer" can be forgotten. Not a
+yes for the whole app until a reminder is heard on the real phone.
