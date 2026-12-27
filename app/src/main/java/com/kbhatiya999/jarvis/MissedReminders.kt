@@ -37,5 +37,6 @@ internal object MissedReminders {
         val agent = AndroidPlatform.jarvis(context).agent
         agent.dropDueAsMissed()
         agent.rearm()
+        BillFollowUps.rearm(context)
     }
 }

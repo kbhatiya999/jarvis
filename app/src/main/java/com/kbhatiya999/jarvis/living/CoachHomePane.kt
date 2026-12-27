@@ -164,7 +164,7 @@ fun CoachHomePane(
         vm.jarvis.agent.timedReminders.pending().map { it.text }
     }
     val stillToDo = remember(timedItems, nowMs / 60_000L) {
-        vm.jarvis.agent.timedReminders.unansweredTyped(nowMs)
+        vm.jarvis.agent.timedReminders.unanswered(nowMs)
     }
     val stillToDoRef = remember(stillToDo) {
         if (stillToDo.recent.isEmpty() && stillToDo.older.isEmpty()) {
@@ -288,8 +288,8 @@ fun CoachHomePane(
     val askKeptIds = remember(reminderOffers) {
         (reminderOffers.ahead.mapNotNull { it.keptItemId } + reminderOffers.passed.mapNotNull { it.keptItemId }).toSet()
     }
-    val didNotRingItems = remember(talkRev, nowMs / 60_000L, askKeptIds) {
-        GeminiTalkController.passedCoachItems(context, nowMs, excludeIds = askKeptIds)
+    val didNotRingItems = remember(talkRev, savedPlanIds, nowMs / 60_000L, askKeptIds) {
+        GeminiTalkController.passedCoachItems(context, nowMs, excludeIds = askKeptIds, savedPlanIds = savedPlanIds)
     }
     val didNotRingByKey = remember(didNotRingItems) {
         didNotRingItems.associateBy { "coach_missed:${it.id}" }
@@ -304,11 +304,15 @@ fun CoachHomePane(
             canNotNow = false,
         )
     } + didNotRingItems.map { item ->
-        val whenText = item.armError?.let { calmCoachError(it) }
-            ?: "Did not ring (${PhoneFaint.formatDateLabel(item.preNudgeAtMs ?: item.dueMs ?: nowMs)})"
+        val wasFired = item.preNudgeSent
+        val whenText = when {
+            wasFired -> formatWasLabel(item.billLastRangAtMs ?: item.preNudgeAtMs ?: item.dueMs ?: nowMs, nowMs)
+            item.armError != null -> calmCoachError(item.armError)
+            else -> "Did not ring (${PhoneFaint.formatDateLabel(item.preNudgeAtMs ?: item.dueMs ?: nowMs)})"
+        }
         NeedsYou.StepRef(
             key = "coach_missed:${item.id}",
-            title = ReminderAsk.TITLE_PASSED,
+            title = if (wasFired) "Still to do" else ReminderAsk.TITLE_PASSED,
             why = "${ReminderAsk.displayName(item.title)} \u00b7 $whenText",
             actionLabel = ReminderAsk.ACTION_NEW_TIME,
             secondaryActions = listOf(ReminderAsk.ACTION_DONE, ReminderAsk.ACTION_DROP),
@@ -484,6 +488,9 @@ fun CoachHomePane(
         if (!suppressNeedsYou && activeConfirm != null && activeConfirm !is GeminiTalkController.ConfirmResult.NeedsTime) {
             ReminderConfirmCard(
                 result = activeConfirm,
+                inTalk = snapshot.active,
+                inHeavyMoment = com.kbhatiya999.jarvis.HeavyMomentStore.isOpen || inDistress,
+                heavyPaused = heavyPaused,
                 onGotIt = { confirmNotice = null },
                 onUndo = { undo ->
                     GeminiTalkController.undoConfirmReminderAsk(context, undo)

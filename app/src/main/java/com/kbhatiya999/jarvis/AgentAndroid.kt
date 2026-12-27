@@ -37,9 +37,12 @@ object AgentAndroid {
             val sensitive = LockScreenNotifications.isItemSensitive(app, r.aboutId, r.text)
             MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at, isPrivate = sensitive, itemId = r.aboutId)
         } // 144/1.1, before rearm
+        agent.timedReminders.nextMorningAfter = { lastRingAtMs -> BillFollowUps.nextMorningAfter(app, lastRingAtMs) } // 145/40.130
+        agent.timedReminders.onBillFollowUpChanged = { r -> BillFollowUps.syncTimedReminder(app, r) } // 145/40.130
         if (!armed && !deferRearm) {
             armed = true
             agent.rearm()
+            BillFollowUps.rearm(app)
         }
     }
 
@@ -181,6 +184,11 @@ class AgentAlarmReceiver : BroadcastReceiver() {
             GeminiCoachAlarms.fire(context, id)
             return
         }
+        // 145/40.130 Optional one-time silent next-morning bill follow-up (checks payment/quiet/heavy pause itself).
+        if (id.startsWith(BillFollowUps.PREFIX_TIMED) || id.startsWith(BillFollowUps.PREFIX_COACH)) {
+            BillFollowUps.fire(context, id)
+            return
+        }
         if (AndroidPlatform.denied(Capability.NOTIFY) != null) return // 115/1.1 blocked by active mode
         // Wake alarms run on a cold start through WakeWorker (42/1.1 deferRearm), so avoid calling jarvis() here before onWakeAlarm checks payment.
         if (!id.startsWith(com.kbhatiya999.jarvis.core.memory.WakeFeature.PREFIX) && AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
@@ -207,5 +215,6 @@ class AgentRearmReceiver : BroadcastReceiver() {
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent
         if (wasArmed) agent.rearm()
+        BillFollowUps.rearm(context)
     }
 }

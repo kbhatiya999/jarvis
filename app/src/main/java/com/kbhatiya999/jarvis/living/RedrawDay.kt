@@ -28,6 +28,8 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
+import com.kbhatiya999.jarvis.domain.BillFollowUp
+import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.FreeWords
 import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
@@ -391,7 +393,24 @@ private fun RemindedShape(
     val context = androidx.compose.ui.platform.LocalContext.current
     var picking by remember(s.id) { mutableStateOf(false) }
     var error by remember(s.id) { mutableStateOf<String?>(null) }
+    var billDeclined by remember(s.id) { mutableStateOf(false) }
+    val timedItems = vm.jarvis.agent.timedReminders.items.observe()
+    val liveRem = timedItems.firstOrNull { it.id == s.id }
+    val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
+    val heavyRev = com.kbhatiya999.jarvis.HeavyMomentStore.revision
     val notifsOff = remember(s.id, picking) { !com.kbhatiya999.jarvis.areNotificationsEnabled(context) }
+    val billNotifsOff = remember(s.id, picking) { com.kbhatiya999.jarvis.BillFollowUps.notificationsOff(context) }
+    val heavyPaused = remember(heavyRev, s.id) { com.kbhatiya999.jarvis.HeavyMomentStore.isCoachingPaused(context) }
+    val inHeavy = com.kbhatiya999.jarvis.HeavyMomentStore.isOpen || DistressCheck.isHeavy(s.words)
+    val askBillFollowUp = !billDeclined && BillFollowUp.shouldAsk(
+        words = s.words,
+        alreadyOptedIn = liveRem?.billFollowUp == true,
+        alreadySent = liveRem?.billFollowUpSent == true,
+        inTalk = feedSnap.active,
+        inHeavyMoment = inHeavy,
+        heavyPaused = heavyPaused,
+        notificationsOff = billNotifsOff,
+    )
     val whenLabel = remember(s.atMs) {
         SimpleDateFormat("EEEE d MMMM, h:mm a", Locale.getDefault()).format(java.util.Date(s.atMs))
     }
@@ -405,6 +424,30 @@ private fun RemindedShape(
         )
         com.kbhatiya999.jarvis.QuietHoursApprovals.pickedTimeNote(context, s.atMs)?.let { note ->
             Text(note, style = LivingType.small, color = look.text)
+        }
+        if (liveRem?.billFollowUp == true && !liveRem.billFollowUpSent) {
+            val nextMorningAt = liveRem.billFollowUpAt ?: com.kbhatiya999.jarvis.BillFollowUps.nextMorningAfter(context, liveRem.billLastRangAt ?: s.atMs)
+            Text(
+                BillFollowUp.confirmedLine(com.kbhatiya999.jarvis.PhoneFaint.formatDateLabel(nextMorningAt)),
+                style = LivingType.small,
+                color = look.muted,
+            )
+        } else if (askBillFollowUp) {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(BillFollowUp.QUESTION, style = LivingType.body, color = look.text)
+                LivingButtons {
+                    LivingButton(BillFollowUp.ACTION_YES, primary = true, tone = LivingTone.GO) {
+                        com.kbhatiya999.jarvis.BillFollowUps.enableForTimed(context, s.id, true)
+                    }
+                    LivingButton(BillFollowUp.ACTION_NO) {
+                        billDeclined = true
+                        com.kbhatiya999.jarvis.BillFollowUps.enableForTimed(context, s.id, false)
+                    }
+                }
+            }
         }
         if (notifsOff) {
             Text(

@@ -813,9 +813,9 @@ internal class WakeLifecycleUseCase(
                     agent.schedule(TimedReminders.timerId(reverted.id), now() + RETRY_MS)
                 }
                 ActiveMode.CANNOT_DROP -> {
-                    // 145/40.124 Keep interrupted typed reminders SAID so they stay on home and do not hold a pending slot.
-                    if (reverted != null && reverted.aboutId == null) {
-                        agent.timedReminders.markTypedSaid(reverted.id)
+                    // 145/40.124 + 145/40.130 Keep interrupted reminders (typed or linked) SAID so they stay on home and do not hold a pending slot.
+                    if (reverted != null) {
+                        agent.timedReminders.markSaid(reverted.id)
                     }
                 }
                 else -> {
@@ -834,13 +834,13 @@ internal class WakeLifecycleUseCase(
                     } else {
                         notifyReminder(o.fallbackTitle, shown, o.sensitive)
                     }
-                    // 145/40.124 Keep interrupted typed reminders SAID after the fallback notice so they stay on home and do not hold a pending slot.
-                    if (reverted != null && reverted.aboutId == null) {
-                        agent.timedReminders.markTypedSaid(reverted.id)
+                    // 145/40.124 + 145/40.130 Keep interrupted reminders (typed or linked) SAID after the fallback notice so they stay on home and do not hold a pending slot.
+                    if (reverted != null) {
+                        agent.timedReminders.markSaid(reverted.id)
                     }
                 }
             }
-            val statusNote = if (mode != ActiveMode.CANNOT_WAIT && reverted != null && reverted.aboutId == null) "kept SAID" else "reverted SAID"
+            val statusNote = if (mode != ActiveMode.CANNOT_WAIT && reverted != null) "kept SAID" else "reverted SAID"
             JarvisLog.i("Wake", "timed reminder interrupted by audio focus: $statusNote and fell back ($mode)")
             return
         }

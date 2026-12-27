@@ -81,11 +81,12 @@ internal object TypedReminderActions {
     fun notificationId(reminderId: String): Int =
         NOTIF_ID_BASE + (reminderId.hashCode() and 0x7FFFFFFF) % NOTIF_ID_SPAN
 
-    /** 145/40.124 Cancels both the typed-reminder notice and any missed-reminder notice for [reminderId]. */
+    /** 145/40.124 + 145/40.130 Cancels the typed-reminder notice, any missed-reminder notice, and any morning bill note for [reminderId]. */
     fun cancelNotice(context: Context, reminderId: String) {
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
         nm.cancel(notificationId(reminderId))
         nm.cancel(TimedReminders.timerId(reminderId).hashCode())
+        nm.cancel(BillFollowUps.timedNotifId(reminderId))
     }
 
     /** 145/40.124 Shared "Will remind you at <time>." wording for the notice's Later and home card's Later/change-time. */
@@ -247,7 +248,11 @@ class ReminderActionReceiver : BroadcastReceiver() {
             }
             val nm = context.getSystemService(NotificationManager::class.java)
             if (cancelId != 0) nm?.cancel(cancelId)
-            if (reminderId.isNotEmpty()) nm?.cancel(TimedReminders.timerId(reminderId).hashCode())
+            if (reminderId.isNotEmpty()) {
+                nm?.cancel(TimedReminders.timerId(reminderId).hashCode())
+                nm?.cancel(TypedReminderActions.notificationId(reminderId))
+                nm?.cancel(BillFollowUps.timedNotifId(reminderId))
+            }
             if (reminderId.isEmpty()) return
             val pending = goAsync()
             CoroutineScope(Dispatchers.Main).launch {
@@ -306,15 +311,28 @@ class ReminderActionReceiver : BroadcastReceiver() {
                     lastSensitive = PrivacyPolicy.isSensitive(null, reminder.text)
                     val now = System.currentTimeMillis()
                     val laterAt = VoiceSnapshot.nextQuietEndMs(app, now + KeptPlan.LATER_MS)
-                    when (val res = jarvis.agent.timedReminders.addAt(reminder.text, laterAt)) {
+                    val carriedBillAt = if (reminder.billFollowUp && !reminder.billFollowUpSent) {
+                        BillFollowUps.nextMorningAfter(app, laterAt)
+                    } else {
+                        null
+                    }
+                    when (val res = jarvis.agent.timedReminders.addAt(
+                        text = reminder.text,
+                        atMs = laterAt,
+                        aboutId = reminder.aboutId,
+                        billFollowUp = reminder.billFollowUp,
+                        billFollowUpSent = reminder.billFollowUpSent,
+                        billFollowUpAt = carriedBillAt,
+                    )) {
                         is TimedReminders.Result.Ok -> {
                             if (res.reminder.id != reminderId) {
                                 jarvis.agent.timedReminders.dismiss(reminderId)
                             }
                             val missedId = TimedReminders.timerId(reminderId).hashCode()
-                            if (missedId != useNotifId) {
-                                app.getSystemService(NotificationManager::class.java)?.cancel(missedId)
-                            }
+                            val billId = BillFollowUps.timedNotifId(reminderId)
+                            val nm = app.getSystemService(NotificationManager::class.java)
+                            if (missedId != useNotifId) nm?.cancel(missedId)
+                            if (billId != useNotifId) nm?.cancel(billId)
                             TypedReminderActions.postLaterReplacement(
                                 context = app,
                                 notifId = useNotifId,

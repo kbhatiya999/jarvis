@@ -328,9 +328,18 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                 answer = item.answer,
                 nowMs = now,
             )
-            // W72: Kept-plan reminders stay reachable via "See kept plans (N)" and never show as a second card lower down.
+            // W72 + 145/40.130: Kept-plan reminders stay reachable via "Your plans (N)" and unanswered/swiped/missed ones live in NeedsYouCard.
             val isKeptPlanItem = item.id in keptPlanIds
-            val shownInNeedsYou = isPassed || isFutureErr
+            val isUnansweredSavedPlan = isKeptPlanItem && ReminderAsk.isUnansweredSavedPlanReminder(
+                preNudgeAtMs = item.preNudgeAtMs,
+                preNudgeSent = item.preNudgeSent,
+                preNudgeDismissed = item.preNudgeDismissed,
+                remindersUndone = item.remindersUndone,
+                needsConfirm = item.needsConfirm,
+                answer = item.answer,
+                nowMs = now,
+            )
+            val shownInNeedsYou = isPassed || isFutureErr || isUnansweredSavedPlan
             if (!shownInNeedsYou && !isKeptPlanItem && item.remindersAnnounced && !item.remindersUndone && !item.needsConfirm && item.dueMs != null && item.answer == null) {
                 GeminiTalkController.formatRemindersSummary(item)?.let { summary ->
                     add(HomeGeminiCard.Reminders(item, summary))
@@ -348,7 +357,8 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     itemCreatedMs = item.createdMs,
                 )
             val heavyPaused = com.kbhatiya999.jarvis.HeavyMomentStore.isCoachingPaused(context, now)
-            if (decision != GeminiTalk.CoachDecision.Silent && !coveredByW57 && !heavyPaused) {
+            val dupOfNeedsYou = isUnansweredSavedPlan && decision is GeminiTalk.CoachDecision.ShowPreNudge
+            if (decision != GeminiTalk.CoachDecision.Silent && !coveredByW57 && !heavyPaused && !dupOfNeedsYou) {
                 add(HomeGeminiCard.Coach(item, decision))
             }
         }

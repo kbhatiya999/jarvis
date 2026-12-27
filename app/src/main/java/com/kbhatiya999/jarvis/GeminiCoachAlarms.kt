@@ -562,14 +562,35 @@ object GeminiCoachAlarms {
                 if (nextRepeatAt != null && alarms != null) {
                     scheduleOne(app, alarms, PREFIX_REPEAT + item.id, nextRepeatAt)
                 }
-                GeminiTalkStore.updateCoachItem(app, item.id) {
+                val updated = GeminiTalkStore.updateCoachItem(app, item.id) {
                     it.copy(
                         preNudgeSent = true,
                         repeatCount = 0,
                         repeatBaseMs = now,
                         pendingRepeatAtMs = nextRepeatAt,
+                        billLastRangAtMs = now,
+                        billFollowUpAtMs = if (it.billFollowUp && !it.billFollowUpSent) {
+                            BillFollowUps.nextMorningAfter(app, now)
+                        } else {
+                            it.billFollowUpAtMs
+                        },
                     )
-                } ?: item.copy(preNudgeSent = true, repeatCount = 0, repeatBaseMs = now, pendingRepeatAtMs = nextRepeatAt)
+                } ?: item.copy(
+                    preNudgeSent = true,
+                    repeatCount = 0,
+                    repeatBaseMs = now,
+                    pendingRepeatAtMs = nextRepeatAt,
+                    billLastRangAtMs = now,
+                    billFollowUpAtMs = if (item.billFollowUp && !item.billFollowUpSent) {
+                        BillFollowUps.nextMorningAfter(app, now)
+                    } else {
+                        item.billFollowUpAtMs
+                    },
+                )
+                if (updated.billFollowUp) {
+                    BillFollowUps.syncCoachItem(app, updated)
+                }
+                updated
             }
         }
 
