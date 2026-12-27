@@ -124,7 +124,8 @@ class CoreSafetyGuardTest {
         settings.proactive = false
         settings.powerful = true
         settings.resetLimitsOnce()
-        kotlin.test.assertTrue(settings.proactive)
+        // 145/40.118: speak up stays off once the person turned it off.
+        kotlin.test.assertFalse(settings.proactive)
         kotlin.test.assertFalse(settings.powerful)
     }
 }

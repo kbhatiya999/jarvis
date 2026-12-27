@@ -200,10 +200,13 @@ class OutboxReviewTest {
         )
         assertNull(OutboxReview.planHold("c-typed", typedTalk, t0, true, cat, intentions, fullHandshake, emptyList(), clock))
 
-        // 6. PhoneChange made during talk prevents holding
+        // 6. T23 (145/2.1-2.3): a different direct change during the talk still holds the proposal; the exact same change is dropped.
         val doneTalk = talk("I finished submit report", listOf(proposal(Proposals.Action.COMPLETE, "Submit report", "t1: Submit report", quote = "finished submit report")))
         val duringTalk = PhoneChange("pc-1", t0 - 10_000L, ChangeKind.ACK_STEP, ChangeTarget("t1", "Task", "Submit report"), emptyMap(), "ack", "today")
-        assertNull(OutboxReview.planHold("c-busy", doneTalk, t0, false, cat, intentions, fullHandshake, listOf(duringTalk), clock))
+        val heldWithOther = assertNotNull(OutboxReview.planHold("c-busy", doneTalk, t0, false, cat, intentions, fullHandshake, listOf(duringTalk), clock))
+        assertEquals(listOf(ChangeKind.DONE), heldWithOther.map { it.kind })
+        val exactSame = heldWithOther.single().copy(id = "pc-same", at = t0 - 10_000L, status = ChangeStatus.UNSENT)
+        assertNull(OutboxReview.planHold("c-busy", doneTalk, t0, false, cat, intentions, fullHandshake, listOf(exactSame), clock))
 
         // 7. missing handshake feature prevents reorg mapping
         val noReorgHandshake = Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, Contract.SCHEMA_VERSION, emptySet(), t0)

@@ -96,9 +96,10 @@ class InboxWallTest {
         assertTrue(graph.calls.none { it.third })
         m.captureTypedThreads(force = true)
         val w = graph.calls.filter { it.third }
-        assertTrue(w.all { it.first.startsWith("MERGE (c:Capture") })
+        // T62/T66 (145/19.1, 145/22.1): captures are accompanied by append-only Remark copies behind the wall.
+        assertTrue(w.all { it.first == Inbox.STATEMENT || it.first == RemarkDbCopy.STATEMENT })
         assertTrue(a is Answer.Replied, a.toString())
-        val c = w.single().second
+        val c = w.single { it.first == Inbox.STATEMENT }.second
         assertEquals("User: mark the report done\nJarvis: It is in your inbox for Gemini to file.", (c["transcript"] as JsonPrimitive).content)
         assertEquals("chat (typed)", (c["where"] as JsonPrimitive).content)
     }
@@ -109,14 +110,16 @@ class InboxWallTest {
         val r = m.journal("A hard day at work", listOf("Tired"), "private", "app")
         assertTrue(r.ok, r.text)
         assertEquals("Kept in your inbox: Gemini files it in your journal.", r.text)
-        assertTrue(writes(graph).single().startsWith("MERGE (c:Capture"))
-        val params = graph.calls.single { it.third }.second
+        val allWrites = writes(graph)
+        assertTrue(allWrites.all { it == Inbox.STATEMENT || it == RemarkDbCopy.STATEMENT })
+        val params = graph.calls.single { it.third && it.first == Inbox.STATEMENT }.second
         assertEquals("User: Journal entry (mood: tired) [private]: A hard day at work", (params["transcript"] as JsonPrimitive).content)
         assertEquals("journal (app)", (params["where"] as JsonPrimitive).content)
+        val beforeDelete = allWrites.size
         val d = m.deleteJournal("j-1")
         assertFalse(d.ok)
         assertTrue("Gemini" in d.text)
-        assertEquals(1, writes(graph).size)
+        assertEquals(beforeDelete, writes(graph).size)
     }
 
     @Test fun flushMergesConcurrentAddReplaceAndRemoveWithoutLosingWrites() = runBlocking {

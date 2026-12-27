@@ -94,7 +94,8 @@ class QuestionsTest {
         session.close()
         assertNull(t.whisper)
         m.captureTalk(t)
-        val list = Json.parseToJsonElement(graph.calls.single { it.third }.second["proposals"]!!.jsonPrimitive.content).jsonArray
+        assertTrue(graph.calls.filter { it.third }.all { it.first == Inbox.STATEMENT || it.first == RemarkDbCopy.STATEMENT })
+        val list = Json.parseToJsonElement(graph.calls.single { it.third && it.first == Inbox.STATEMENT }.second["proposals"]!!.jsonPrimitive.content).jsonArray
         assertEquals("false", list.single().jsonObject["sure"]!!.jsonPrimitive.content)
         assertTrue("needs asking: would remove something" in list.single().jsonObject["unsure"]!!.jsonPrimitive.content)
     }

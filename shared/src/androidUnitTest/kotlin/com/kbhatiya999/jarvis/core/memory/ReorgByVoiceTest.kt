@@ -34,8 +34,13 @@ class ReorgByVoiceTest {
 
     @Test fun anEndIsQueuedAtOnceAndShowsWaitingOp() {
         val m = memory()
+        // T21 (145/37.2, ADR-028 #2): a voice end waits for a tap; nothing is queued until confirmed.
         val said = m.reorganiseByVoice("terminate", "p3", "")
-        assertEquals("Queued for Gemini: Terminate Project 3. It is applied when you hand over on the Gemini tab.", said)
+        assertEquals("Nothing changed yet. Tap “Yes, end it” on the screen to end “Project 3”.", said)
+        assertTrue(ParaTree.waitingOps(m.changes.all()).isEmpty())
+        val choice = m.choices.value ?: error("expected confirmation choice")
+        assertEquals(listOf("Yes, end it"), choice.options)
+        choice.onPick?.invoke()
         assertEquals(mapOf("p3" to "terminate"), ParaTree.waitingOps(m.changes.all()))
     }
 

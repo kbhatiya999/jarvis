@@ -101,10 +101,12 @@ class HardRulesSkillAgreementTest {
             "at most ${HardRules.BASICS_MAX_PAYLOAD_CHARS} characters" in SkillParts.GRAPH_BASICS.text,
             "GRAPH_BASICS payload max chars",
         )
+        // T57 (145/11.1, 145/11.2): Gemini filing reads 6,000 chars of up to 20 talks per turn;
+        // HardRules.MAX_CAPTURES_PER_BATCH (50) governs Offload.BATCH_50 handover bundles.
         assertTrue(
-            "up to ${HardRules.MAX_CAPTURES_PER_BATCH} per turn" in SkillParts.FILING_CAPTURES.text &&
-                "LIMIT ${HardRules.MAX_CAPTURES_PER_BATCH}" in SkillParts.Q_CAPTURES.text,
-            "captures batch cap",
+            "up to 20 per turn" in SkillParts.FILING_CAPTURES.text &&
+                "LIMIT 20" in SkillParts.Q_CAPTURES.text,
+            "captures filing turn cap (20 per turn)",
         )
         assertTrue(
             "oldest ${HardRules.MAX_PHONE_CHANGES_PER_BATCH}" in SkillParts.FILING_PHONE_CHANGES.text &&

@@ -82,7 +82,8 @@ class ProposalsTest {
         assertEquals(listOf(true, false), t.proposals.map { it.sure })
 
         m.captureTalk(t)
-        val write = graph.calls.single { it.third }
+        assertTrue(graph.calls.filter { it.third }.all { it.first == Inbox.STATEMENT || it.first == RemarkDbCopy.STATEMENT })
+        val write = graph.calls.single { it.third && it.first == Inbox.STATEMENT }
         val proposals = Json.parseToJsonElement(write.second["proposals"]!!.jsonPrimitive.content).jsonArray
         assertEquals("true", proposals[0].jsonObject["sure"]!!.jsonPrimitive.content)
         assertEquals(MemoryConvert.REDACTED, proposals[1].jsonObject["what"]!!.jsonPrimitive.content)

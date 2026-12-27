@@ -37,7 +37,9 @@ class JournalTest {
         m.workingSet.value = WorkingSetReader.fromRow(mapOf("ready" to json(1)), 1L, "api:${m.settings.neo4jUrl}/${m.settings.neo4jDatabase}", "UTC")
         val r = m.journal("xyzzy plugh frobnicate", listOf("Tired"), "private", "app")
         assertTrue(r.ok && r.queued, r.text)
-        assertTrue(graph.calls.single { it.third }.first == Inbox.STATEMENT)
+        // T62/T66 (145/19.1, 145/22.1): only Capture and append-only Remark copies are written behind the wall.
+        assertTrue(graph.calls.filter { it.third }.all { it.first == Inbox.STATEMENT || it.first == RemarkDbCopy.STATEMENT })
+        assertEquals(Inbox.STATEMENT, graph.calls.single { it.third && it.first == Inbox.STATEMENT }.first)
         val ws = assertNotNull(m.workingSet.value)
         assertFalse("xyzzy" in WorkingSetReader.render(ws, { "t" }, privateAllowed = true))
         assertTrue(m.searchHere("xyzzy plugh frobnicate", privateAllowed = true).isEmpty())

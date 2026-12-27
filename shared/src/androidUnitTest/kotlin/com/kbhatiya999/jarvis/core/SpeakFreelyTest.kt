@@ -94,7 +94,12 @@ class SpeakFreelyTest {
         memoryOn()
         jarvis.memory.settings.graphReady = false
         val tools = jarvis.tools.declarations.toString().lowercase()
-        assertTrue("save_journal" in tools && "show_screen" in tools && "defaults to private" in tools)
+        assertTrue(
+            "save_journal" in tools &&
+                "show_screen" in tools &&
+                "private (default)" in tools &&
+                "private unless the user explicitly asks for normal" in tools,
+        )
 
         val r = voiceCall("save_journal", "text" to "a long day", "mood" to "tired")
         assertNull(r["result"])

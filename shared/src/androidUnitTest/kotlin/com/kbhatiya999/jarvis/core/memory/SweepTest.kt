@@ -80,7 +80,8 @@ class SweepTest {
         m.captureTalk(t)
         assertEquals(parts, chat.seen.size)
         assertTrue(chat.seen.all { (it[0] as ChatMessage.System).text == Mind.SWEEP_SYSTEM })
-        val write = graph.calls.single { it.third }
+        assertTrue(graph.calls.filter { it.third }.all { it.first == Inbox.STATEMENT || it.first == RemarkDbCopy.STATEMENT })
+        val write = graph.calls.single { it.third && it.first == Inbox.STATEMENT }
         val list = Json.parseToJsonElement(write.second["proposals"]!!.jsonPrimitive.content).jsonArray
         assertEquals("call the plumber", list.single().jsonObject["what"]!!.jsonPrimitive.content)
         assertEquals(0, m.sweepTalk(t))
