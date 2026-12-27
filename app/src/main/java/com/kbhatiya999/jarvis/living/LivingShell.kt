@@ -96,7 +96,7 @@ fun LivingShell(vm: JarvisViewModel) {
     val horizon = shell.horizon.observe()
     val changes = shell.changes.observe()
     val reminders = vm.jarvis.agent.timedReminders.items.observe()
-    val dataStamp = remember(copy, catalogue, horizon, changes, reminders) { Any() }
+    val dataStamp = remember(copy, catalogue, horizon, changes, reminders, com.kbhatiya999.jarvis.KeptWordsBox.revision) { Any() }
     val personaId = settings.activePersonaPluginId
     val payment = settings.paymentMode // 107/1.1
     var paymentOpen by remember { mutableStateOf(false) }

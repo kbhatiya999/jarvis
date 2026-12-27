@@ -1,0 +1,102 @@
+package com.kbhatiya999.jarvis
+
+import android.content.Context
+import android.media.MediaPlayer
+import android.os.Handler
+import android.os.Looper
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
+import com.kbhatiya999.jarvis.core.JarvisLog
+import com.kbhatiya999.jarvis.core.memory.local.KeptWordsStore
+import com.kbhatiya999.jarvis.domain.CoachTurn
+import com.kbhatiya999.jarvis.domain.KeptWord
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.util.UUID
+
+/**
+ * 148/1.1 Android side of the kept sentences: one lock around [KeptWordsStore] and the private recordings under `filesDir/kept-words/`.
+ * Neither the words nor the audio are ever logged.
+ */
+object KeptWordsBox {
+    private const val DIR = "kept-words"
+    private val lock = Any()
+    private var player: MediaPlayer? = null
+
+    /** Bumped on every change so "To sort" redraws. */
+    var revision by mutableIntStateOf(0)
+        private set
+
+    fun newId(): String = "${com.kbhatiya999.jarvis.domain.KeptWords.ID_PREFIX}${UUID.randomUUID()}"
+
+    private fun store(context: Context) = KeptWordsStore(AndroidPlatform.filesOnly(context))
+
+    private fun recordingFile(context: Context, name: String) = File(File(context.applicationContext.filesDir, DIR), name)
+
+    fun get(context: Context, id: String): KeptWord? = synchronized(lock) { store(context).all().firstOrNull { it.id == id } }
+
+    /** Saves [text] and, when given, the 16 kHz mono 16-bit [pcm] as a recording. Null when neither could be kept. */
+    fun keep(context: Context, id: String, text: String, about: String?, pcm: ByteArray? = null): KeptWord? {
+        val saved = synchronized(lock) {
+            val recording = pcm?.takeIf { it.isNotEmpty() }?.let { writeWav(context, id.substringAfter(':') + ".wav", it) }
+            val clean = text.trim()
+            if (clean.isEmpty() && recording == null) return@synchronized null
+            val s = store(context)
+            val before = s.all().firstOrNull { it.id == id }
+            val word = KeptWord(id, before?.atMs ?: System.currentTimeMillis(), clean, recording ?: before?.recording, about)
+            word.takeIf { s.keep(it) }
+        }
+        if (saved != null) changed() else JarvisLog.w(CoachTurn.LOG_TAG, "could not keep said words")
+        return saved
+    }
+
+    fun remove(context: Context, id: String) {
+        val gone = synchronized(lock) {
+            store(context).remove(id)?.also { w -> w.recording?.let { recordingFile(context, it).delete() } }
+        }
+        if (gone != null) changed()
+    }
+
+    /** Plays a kept recording; false when there is none to play. */
+    fun play(context: Context, id: String): Boolean {
+        val name = get(context, id)?.recording ?: return false
+        val file = recordingFile(context, name).takeIf { it.exists() } ?: return false
+        return runCatching {
+            player?.release()
+            player = MediaPlayer().apply {
+                setDataSource(file.absolutePath)
+                prepare()
+                start()
+            }
+            true
+        }.getOrDefault(false)
+    }
+
+    private fun writeWav(context: Context, name: String, pcm: ByteArray): String? = runCatching {
+        val file = recordingFile(context, name)
+        file.parentFile?.mkdirs()
+        val rate = MicHub.RATE
+        val header = ByteBuffer.allocate(44).order(ByteOrder.LITTLE_ENDIAN).apply {
+            put("RIFF".toByteArray())
+            putInt(36 + pcm.size)
+            put("WAVEfmt ".toByteArray())
+            putInt(16)
+            putShort(1) // PCM
+            putShort(1) // mono
+            putInt(rate)
+            putInt(rate * 2)
+            putShort(2)
+            putShort(16)
+            put("data".toByteArray())
+            putInt(pcm.size)
+        }.array()
+        file.outputStream().use { it.write(header); it.write(pcm) }
+        name
+    }.getOrNull()
+
+    private fun changed() {
+        if (Looper.myLooper() == Looper.getMainLooper()) revision++ else Handler(Looper.getMainLooper()).post { revision++ }
+    }
+}

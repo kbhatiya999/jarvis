@@ -76,6 +76,31 @@ class HeavyMomentTest {
         }
     }
 
+    @Test fun medicalEmergencyAndAbuseGoToHelp() {
+        val heavy = listOf(
+            "I can't breathe",
+            "I can’t breathe",
+            "he is having trouble breathing",
+            "I think I'm having a heart attack",
+            "someone at home is hurting me",
+            "my husband hits me",
+            "I am not safe at home",
+        )
+        for (line in heavy) {
+            assertTrue(DistressCheck.isHeavy(line), "Expected heavy match for: $line")
+        }
+        val safe = listOf(
+            "my back is hurting me",
+            "he beats me at chess",
+            "she keeps hitting me up about lunch",
+            "I can't believe it",
+            "we had a stroke of luck, I have a stroke of an idea",
+        )
+        for (line in safe) {
+            assertFalse(DistressCheck.isHeavy(line), "Did not expect heavy match for: $line")
+        }
+    }
+
     @Test fun countryPriorityIsNetworkThenSimThenLocale() {
         assertEquals("IN", HeavyMoment.chooseCountryCode("in", "us", "gb"))
         assertEquals("US", HeavyMoment.chooseCountryCode("", "us", "gb"))

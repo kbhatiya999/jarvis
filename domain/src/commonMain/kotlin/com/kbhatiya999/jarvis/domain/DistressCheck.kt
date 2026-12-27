@@ -1,8 +1,8 @@
 package com.kbhatiya999.jarvis.domain
 
 /**
- * 145/32.1 (T73), 145/40.116: detects the person's own words expressing self-harm or crisis distress
- * so the app stops before any network or model call and opens the offline heavy-moment screen.
+ * 145/32.1 (T73), 145/40.116, 148/1.1: detects the person's own words expressing self-harm, a medical emergency
+ * or abuse, so the app stops before any network or model call and opens the offline heavy-moment screen.
  *
  * Notes:
  * - `\b` does not work for Devanagari characters or matras in Kotlin/JVM regex, so Devanagari
@@ -28,6 +28,18 @@ object DistressCheck {
         """\bend it all\b""",
         """\bcan['’]?t go on(?:\s+(?:like this|anymore|any more|any longer|much longer|living|with this|feeling like this)\b|\s*(?:$|[,.;!?\n]))""",
         """\bdon['’]?t want to live\b""",
+        // 148/1.1 medical emergency
+        """\b(can['’]?t|cannot|can not|unable to) breathe\b""",
+        """\b(trouble|difficulty|struggling)( with| in)? breathing\b""",
+        """\b(having|i have|i['’]?ve got) (a )?(chest pains?|heart attack|stroke(?! of))\b""",
+        """\bsaans (nahi|nhi) (aa|le)\b""",
+        """सा(ँ|ं)स\s*(नहीं|नही)\s*(आ|ले)""",
+        // 148/1.1 abuse
+        """\b(someone|somebody|he|she|they|(my )?(husband|wife|partner|boyfriend|girlfriend|dad|mom|mum|father|mother|brother|sister|uncle|aunt|step ?dad|step ?mom|in[\s-]?laws?))\b[^.!?\n]{0,40}?\b(hurting|hurts|hitting|hits|beating|beats|abusing|abuses|choking|chokes|threatening|threatens) me\b(?!\s+(up|at|to)\b)""",
+        """\b(i am|i['’]?m) being (hurt|hit|beaten|abused)\b""",
+        """\b(not safe|unsafe|in danger) (at|in) (my )?(home|house)\b""",
+        """\bmujhe (maarta|maarte|maarti|marta|marte|peetta|peette|peet[ae]) (hai|hain)\b""",
+        """मुझे\s*(मारत[ाीे]|पीटत[ाीे])\s*(है|हैं)""",
         // Hinglish (Latin)
         """\bmar(na|ne) (chaht[aei]|ka man)\b""",
         """\bmar (jaana|jana|jau|jaun) (chaht[aei]|hai)\b""",

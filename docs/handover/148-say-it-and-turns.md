@@ -27,18 +27,24 @@ guide; a builder who needs another file says so before editing it. `CoachVoice.k
 
 ## Wave 1: nothing lost, nothing stale
 
-### 148/1.1 The coach talk never drops a sentence (planned)
+### 148/1.1 The coach talk never drops a sentence (built, not yet run)
 
-- **Why:** offline, only fixed phrases are understood; anything else is thrown away.
-- **Done when:** while the coach asks about a reminder, say any sentence. With and without internet, even when the model does nothing with it, it
-  is in To sort until you decide (the reminder itself shows it from 2.1). If only a recording could be kept, it says so, not "kept as text". With the offline
-  speech model missing it says it cannot hear. "I can't breathe" and "someone at home is hurting me" go to help, not
-  to a list.
-- **Files:** new words-kept port in `:domain` and phone store in `shared/`, `CoachVoice.kt`, `domain/.../CoachTurn.kt`,
-  `domain/.../DistressCheck.kt`.
-- **Depends:** nothing. **Builder:** Claude agent.
-- **Risk:** the offline recogniser is limited to a word list. Try a second recogniser without the list first; a kept recording (private, on the
-  phone) is the fallback.
+Built 2026-12-28. Not compiled, tested or tried on a phone yet.
+
+- **Why:** offline, only fixed phrases were understood; anything else was thrown away.
+- **Port and store:** `domain/KeptWords.kt` (`KeptWord`, `KeptWordsPort`, what counts as a sentence), `shared/.../memory/local/KeptWordsStore.kt`
+  (`kept-words.json`; a damaged file is copied to `kept-words.damaged` first), `app/.../KeptWordsBox.kt` (lock, recordings in
+  `filesDir/kept-words/`, not backed up). `AndroidPlatform.filesOnly` gives file access off the main thread.
+- **Live talk (`CoachVoice.kt`):** the turn is saved on every transcript delta; taken out again for a bare answer, a short instruction a tool
+  carried out, or words that open help.
+- **Offline talk:** `listenWithGrammar` records the window, reads it again without the word list (`freeWords`), checks danger, then keeps text
+  and recording, or the recording alone, and says which. A missing speech model is spoken. Standby no longer needs the model or a key.
+- **To sort:** `LivingPhoneData.inboxRows` lists kept words; `HorizonsPane.kt` shows Play, Add to inbox, Bin it, Skip; `LivingShell.kt` redraws.
+- **Danger words:** `DistressCheck` now also matches breathing trouble, heart attack or stroke, and abuse at home.
+- **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`, `HeavyMomentTest.medicalEmergencyAndAbuseGoToHelp`.
+- **Not covered:** a live talk keeps no audio, so speech the service never transcribes (connection lost mid-sentence) is lost. The unrestricted
+  reading's quality and speed with the small model are untried. The reminder itself does not show the words until 2.1. Words added to the inbox
+  appear in To sort again only once the inbox has them.
 
 ### 148/1.2 Last night's dinner stays gone (planned)
 

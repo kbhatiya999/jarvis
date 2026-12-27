@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.living
 
+import com.kbhatiya999.jarvis.core.memory.local.KeptWordsStore
+import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.AreaHealth
 import com.kbhatiya999.jarvis.core.memory.AttentionKind
@@ -1459,6 +1461,18 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         val out = ArrayList<ListRow>()
         val seenIds = HashSet<String>()
         val seenTitles = HashSet<String>()
+
+        // 148/1.1 sentences said to the coach that nothing acted on: phone only, newest first, never folded into another row
+        KeptWordsStore(jarvis.platform).all().asReversed().forEach { w ->
+            seenIds.add(w.id)
+            out += ListRow(
+                id = w.id,
+                title = KeptWords.title(w),
+                detail = KeptWords.detail(w),
+                actionable = false,
+                trailing = clock.localDate(w.atMs),
+            )
+        }
 
         ws?.inbox.orEmpty().forEach { n ->
             if (seenIds.add(n.id)) {

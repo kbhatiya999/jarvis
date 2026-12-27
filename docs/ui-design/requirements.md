@@ -214,6 +214,8 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
 
 - **Paused projects and reference notes (T33):** a paused project shows under Archive labelled paused, not under Projects folders. Price, lesson, principle, protocol and dynamic notes show in folders unless private; checklists stay under Engage. A paused project is not counted under Reflect → Projects.
 
+- **Sentences said to the coach (`148/1.1`):** a sentence from a reminder talk that nothing acted on is listed here, newest first, as "Said to the coach". Its card offers **Play** (when there is a recording), **Add to inbox** (only when there are words), **Bin it** and **Skip**, with no context block or AI summary. With a recording and text it warns the words may be misheard; with a recording alone it is titled "A recording (no words made out)".
+
 ## 9. Weekly Review, full screen
 
 - A three-step bar: **Get Clear**, **Get Current**, **Get Creative**, with sub-steps inside each that show live lists to act on, so the
