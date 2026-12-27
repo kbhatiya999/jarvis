@@ -64,10 +64,10 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                if (current == null) "Hand-over account: not set" else "Hand-over: $current",
+                if (current == null) "Hand-over account: not set" else "Hand-over:\n$current",
                 color = if (current == null) look.red else look.muted,
                 fontSize = 13.sp,
-                maxLines = 1,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
