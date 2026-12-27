@@ -23,7 +23,12 @@ object KeptPlan {
     const val DONE_PLAN_STAYS = "Done, plan stays"
     const val SETUP_MEMORY_LINK = "Set up Gemini's memory (needs a database)"
     const val FULL_SCREEN_NOT_ALLOWED = "Full-screen alarms are turned off in phone settings. This will show as a pop-up instead."
-    const val OPEN_FULL_SCREEN_SETTINGS = "Open alarm settings"
+    const val OPEN_FULL_SCREEN_SETTINGS = "Allow"
+    const val DELETED_UNDO = "Deleted."
+    const val STOPPED_UNDO = "Reminder stopped."
+    const val DONE_UNDO = "Done."
+    const val UNDO_LABEL = "Undo"
+    const val BACK_NO_REMINDER_PASSED = "Back, with no reminder: that time has passed."
 
     /** D-139 (W56): Timing rules for reminder levels. */
     const val LATER_MS = 30 * 60_000L
@@ -49,7 +54,7 @@ object KeptPlan {
         ),
         MUST_NOT_MISS(
             key = "urgent",
-            label = "Must not miss",
+            label = "Ring like an alarm",
             meaning = "Full-screen alarm for about 1 min, then stays quietly. Silent in calls, driving or Do Not Disturb.",
         );
 
@@ -277,14 +282,64 @@ object KeptPlan {
         stopped: Boolean,
         armError: String?,
         isPast: Boolean = false,
+        done: Boolean = false,
     ): String = when {
         armError != null && armError.isNotBlank() -> armError
         active && reminderAtLabel != null -> "Reminder set: $reminderAtLabel"
+        done -> "Done."
         reminded && reminderAtLabel != null -> "Reminded: $reminderAtLabel"
         stopped -> "Reminder stopped."
         isPast && reminderAtLabel != null -> "Did not ring: $reminderAtLabel"
         hasDate -> NO_REMINDER_SET
         else -> "No date \u00b7 no reminder set."
+    }
+
+    /** 145/40.127 Formats the status line with the reminder level, saying "Will ring like an alarm" only when armed and allowed. */
+    fun statusWithLevel(
+        baseStatus: String,
+        level: ReminderLevel,
+        active: Boolean,
+        scheduled: Boolean,
+        repeatPending: Boolean,
+        reminderAtLabel: String?,
+        armError: String?,
+        fullScreenAllowed: Boolean,
+    ): String = when {
+        !armError.isNullOrBlank() -> baseStatus
+        level == ReminderLevel.MUST_NOT_MISS && active && reminderAtLabel != null && fullScreenAllowed ->
+            "Will ring like an alarm: $reminderAtLabel"
+        active || scheduled || repeatPending -> "$baseStatus \u00b7 ${level.label}"
+        else -> baseStatus
+    }
+
+    /** 145/40.127 Outcome of deciding whether a restored reminder can still be re-armed on Undo. */
+    enum class RestoreReminderState { NONE, REARM_INITIAL, REARM_REPEAT, PASSED }
+
+    /**
+     * 145/40.127 Inspects the pre-action reminder snapshot against [nowMs].
+     * Never re-arms a reminder whose time has passed.
+     */
+    fun restoreReminderState(
+        preNudgeAtMs: Long?,
+        preNudgeSent: Boolean,
+        preNudgeDismissed: Boolean,
+        remindersUndone: Boolean,
+        needsConfirm: Boolean,
+        answer: String?,
+        level: ReminderLevel,
+        pendingRepeatAtMs: Long?,
+        repeatCount: Int,
+        nowMs: Long,
+    ): RestoreReminderState {
+        if (remindersUndone || needsConfirm || answer != null) return RestoreReminderState.NONE
+        if (!preNudgeSent && !preNudgeDismissed && preNudgeAtMs != null) {
+            return if (preNudgeAtMs > nowMs) RestoreReminderState.REARM_INITIAL else RestoreReminderState.PASSED
+        }
+        if (hasScheduledRepeat(level, pendingRepeatAtMs, repeatCount, remindersUndone, preNudgeDismissed, answer)) {
+            val repAt = pendingRepeatAtMs ?: return RestoreReminderState.NONE
+            return if (repAt > nowMs) RestoreReminderState.REARM_REPEAT else RestoreReminderState.PASSED
+        }
+        return RestoreReminderState.NONE
     }
 
     private val MULTI_SPACE_RE = Regex("""\s+""")

@@ -77,6 +77,17 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     var pickingForId by remember { mutableStateOf<String?>(null) }
     var notedReminderAsk by remember { mutableStateOf(false) }
     var notedWords by remember { mutableStateOf("") }
+    var planNotice by remember { mutableStateOf<String?>(null) }
+    val planUndos = remember(rev) { GeminiTalkStore.planUndos(context) }
+
+    fun handlePlanUndo(snap: GeminiTalkController.PlanActionSnapshot) {
+        val res = GeminiTalkController.undoPlanAction(context, snap)
+        planNotice = res.message
+    }
+
+    fun handleDismissUndo(undoId: String) {
+        GeminiTalkStore.removePlanUndo(context, undoId)
+    }
 
     val expectedEmail = settings.webEmail()
     val hasSavedMemoryConfig = settings.hasSavedMemoryConfig
@@ -343,6 +354,24 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         }
     }
 
+    if (!showKeptPlans && (!planNotice.isNullOrBlank() || planUndos.isNotEmpty())) {
+        LivingCard {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                planNotice?.takeIf { it.isNotBlank() }?.let { msg ->
+                    PlanNoticeRow(message = msg, onDismiss = { planNotice = null })
+                }
+                planUndos.forEach { snap ->
+                    PlanUndoRow(
+                        snapshot = snap,
+                        includeWords = true,
+                        onUndo = { handlePlanUndo(snap) },
+                        onDismiss = { handleDismissUndo(snap.id) },
+                    )
+                }
+            }
+        }
+    }
+
     if (cards.isNotEmpty()) {
         val visible = if (showAllCards) cards else cards.take(1)
         visible.forEach { card ->
@@ -360,6 +389,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     )
                 }
                 HomeGeminiCard.KeptPlans -> KeptPlansCard(
+                    notice = planNotice,
+                    onUndo = { snap -> handlePlanUndo(snap) },
+                    onDismissUndo = { id -> handleDismissUndo(id) },
+                    onDismissNotice = { planNotice = null },
                     onClose = { showKeptPlans = false },
                 )
                 HomeGeminiCard.SignedOutChoice -> LivingCard {

@@ -29,6 +29,7 @@ import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.FreeWords
+import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.MorningScreen
 import com.kbhatiya999.jarvis.domain.NextStep
 import com.kbhatiya999.jarvis.domain.StepPlan
@@ -60,6 +61,8 @@ internal object Redraw {
     /** W72: Clears the bottom box only after those exact words are saved on the phone. */
     var clearDraftSignal by mutableIntStateOf(0)
     var clearDraftMatch by mutableStateOf("")
+    /** 145/40.127 Held outside the composable so Stop-reminder Undo survives leaving Home while the app runs. */
+    var stoppedRemUndo by mutableStateOf<Pair<String, TimedReminders.Reminder?>?>(null)
 
     fun clearDraftIfSaved(savedWords: String) {
         val clean = savedWords.trim()
@@ -214,6 +217,42 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
             }
         }
         Redraw.why()?.let { Text(it, style = LivingType.small, color = look.muted) }
+        if (Redraw.shape == Redraw.Shape.Day) {
+            Redraw.stoppedRemUndo?.let { (msg, prev) ->
+                LivingCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+                        if (prev != null) {
+                            LivingButton(KeptPlan.UNDO_LABEL) {
+                                when (vm.jarvis.agent.timedReminders.restorePending(prev)) {
+                                    TimedReminders.RestoreResult.RESTORED -> {
+                                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
+                                        Redraw.stoppedRemUndo = null
+                                        acted++
+                                    }
+                                    TimedReminders.RestoreResult.RESTORED_AS_MISSED -> {
+                                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored (no timer): ${prev.text}.")
+                                        Redraw.stoppedRemUndo = KeptPlan.BACK_NO_REMINDER_PASSED to null
+                                        acted++
+                                    }
+                                    TimedReminders.RestoreResult.NOT_RESTORED -> {
+                                        Redraw.stoppedRemUndo = null
+                                    }
+                                }
+                            }
+                        } else {
+                            LivingButton("Got it") { Redraw.stoppedRemUndo = null }
+                        }
+                    }
+                }
+            }
+        }
         if (!empty && latest != drawn) LivingButtons { LivingButton("Something new · Show") { acted++ } }
         when (val s = Redraw.shape) {
             Redraw.Shape.Day -> {
@@ -264,7 +303,15 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                 androidx.compose.runtime.LaunchedEffect(Redraw.swampAsked) { if (Redraw.swampAsked > 0) Redraw.swampAsked = 0 }
             }
             is Redraw.Shape.Kept -> KeptShape(vm, s.words, s.needsTime, s.reason)
-            is Redraw.Shape.Reminded -> RemindedShape(vm, host, s)
+            is Redraw.Shape.Reminded -> RemindedShape(
+                vm = vm,
+                host = host,
+                s = s,
+                onStopped = { prev ->
+                    Redraw.stoppedRemUndo = KeptPlan.STOPPED_UNDO to prev
+                    acted++
+                },
+            )
             is Redraw.Shape.Found -> FoundShape(host, s.topic)
             is Redraw.Shape.Plan -> StepPlanView(
                 initial = s.plan,
@@ -314,7 +361,12 @@ private fun KeptShape(vm: JarvisViewModel, words: String, needsTime: Boolean = f
 
 /** W2/W3 Clear confirmation for an offline reminder: what, day, time, unsynced note, notifications warning, Change and Undo. */
 @Composable
-private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape.Reminded) {
+private fun RemindedShape(
+    vm: JarvisViewModel,
+    host: LivingHost,
+    s: Redraw.Shape.Reminded,
+    onStopped: (TimedReminders.Reminder?) -> Unit = {},
+) {
     val look = LocalLook.current
     val context = androidx.compose.ui.platform.LocalContext.current
     var picking by remember(s.id) { mutableStateOf(false) }
@@ -352,13 +404,18 @@ private fun RemindedShape(vm: JarvisViewModel, host: LivingHost, s: Redraw.Shape
         error?.let { Text(it, style = LivingType.small, color = look.amber) }
         LivingButtons {
             LivingButton("Change") { picking = !picking }
-            LivingButton("Undo") {
+            LivingButton(KeptPlan.STOP_REMINDER) {
+                val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull {
+                    it.id == s.id && it.status == TimedReminders.Status.PENDING
+                }
                 val cancelled = vm.jarvis.agent.timedReminders.cancelById(s.id)
                 if (cancelled) {
                     val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
-                    vm.jarvis.chats.add(tid, Message.DECISION, "Reminder undone: ${s.words}.")
+                    vm.jarvis.chats.add(tid, Message.DECISION, "Reminder stopped: ${s.words}.")
+                    onStopped(prev)
+                } else {
+                    host.note(Outcome.NOT_SAVED)
                 }
-                host.note(if (cancelled) Outcome.APPLIED else Outcome.NOT_SAVED)
                 Redraw.shape = Redraw.Shape.Day
             }
             LivingButton("Done") { Redraw.shape = Redraw.Shape.Day }

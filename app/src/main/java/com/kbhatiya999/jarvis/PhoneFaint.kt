@@ -177,6 +177,12 @@ object PhoneFaint {
         return wrote
     }
 
+    /** 145/40.127 Restores a deleted kept-plan item by exact id without touching `FaintAlarms` (coached alarms live in `GeminiCoachAlarms`). */
+    fun restorePlan(context: Context, item: Faint.Item): Boolean = mutate(context, syncAlarms = false) { items ->
+        val idx = items.indexOfFirst { it.id == item.id }
+        if (idx >= 0) items.mapIndexed { i, old -> if (i == idx) item else old } else items + item
+    }
+
     fun add(context: Context, item: Faint.Item): Boolean = mutate(context) { it + item }
 
     fun confirm(context: Context, id: String): Boolean = updateOne(context, id) { Faint.confirm(it) }

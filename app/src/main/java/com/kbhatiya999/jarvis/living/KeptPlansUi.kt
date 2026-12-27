@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -344,10 +347,76 @@ internal fun KeepPlanBox(
     }
 }
 
+/** 145/40.127 Human label for one persisted Undo snapshot (shows short words for deleted rows). */
+internal fun planUndoLabel(snapshot: GeminiTalkController.PlanActionSnapshot, includeWords: Boolean): String {
+    val rawWords = snapshot.faintItem?.words ?: snapshot.coachItem?.title
+    val short = rawWords?.let {
+        KeptPlan.shortTitle(com.kbhatiya999.jarvis.domain.ReminderAsk.stripRemindPrefix(it), maxChars = 60)
+    }.orEmpty()
+    val prefix = when (snapshot.kind) {
+        GeminiTalkController.PlanActionKind.DELETED -> KeptPlan.DELETED_UNDO
+        GeminiTalkController.PlanActionKind.STOPPED -> KeptPlan.STOPPED_UNDO
+        GeminiTalkController.PlanActionKind.DONE -> KeptPlan.DONE_UNDO
+    }
+    return if (includeWords && short.isNotEmpty()) {
+        "${prefix.removeSuffix(".")}: $short"
+    } else {
+        prefix
+    }
+}
+
+/** 145/40.127 Calm inline status + Undo + Got it row backed by persisted [GeminiTalkStore.planUndos]. */
+@Composable
+internal fun PlanUndoRow(
+    snapshot: GeminiTalkController.PlanActionSnapshot,
+    includeWords: Boolean,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val look = LocalLook.current
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = planUndoLabel(snapshot, includeWords),
+            style = LivingType.small,
+            color = look.muted,
+            modifier = Modifier.weight(1f),
+        )
+        LivingButton(KeptPlan.UNDO_LABEL) { onUndo() }
+        LivingButton("Got it") { onDismiss() }
+    }
+}
+
+/** 145/40.127 Read-only notice row (e.g. "Back, with no reminder: that time has passed."). */
+@Composable
+internal fun PlanNoticeRow(
+    message: String,
+    onDismiss: () -> Unit,
+) {
+    val look = LocalLook.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = message,
+            style = LivingType.small,
+            color = look.muted,
+            modifier = Modifier.weight(1f),
+        )
+        LivingButton("Got it") { onDismiss() }
+    }
+}
+
 /**
- * W46 + W44: Summary row for one kept plan.
+ * W46 + W44 + 145/40.127: Summary row for one kept plan.
  * Shows and uses ONLY stored dates (never re-parses relative words like "tomorrow 3pm").
- * Offers one-tap **Stop reminder** whenever a reminder is scheduled, even if notifications are off.
+ * Offers Done (keeps the plan findable) and Stop reminder whenever a reminder applies,
+ * and Delete plan acts at once with a persisted Undo snapshot.
  */
 @Composable
 internal fun KeptPlanRow(
@@ -359,7 +428,6 @@ internal fun KeptPlanRow(
     val context = LocalContext.current
     val look = LocalLook.current
     var editing by remember(item.id) { mutableStateOf(false) }
-    var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var confirmRemind by remember(item.id) { mutableStateOf(false) }
     var pickLevel by remember(item.id) { mutableStateOf(coach?.level ?: KeptPlan.ReminderLevel.ONCE) }
     var refreshTick by remember(item.id) { mutableStateOf(0) }
@@ -373,6 +441,7 @@ internal fun KeptPlanRow(
     val coachStopped = coach?.remindersUndone == true
     val coachNeedsConfirm = coach?.needsConfirm == true
     val coachAnswer = coach?.answer
+    val coachDone = coachAnswer == "yes"
     val coachArmError = coach?.armError
     val coachLevel = coach?.level ?: KeptPlan.ReminderLevel.ONCE
     val coachRepeatPending = coach != null && KeptPlan.hasScheduledRepeat(
@@ -406,6 +475,8 @@ internal fun KeptPlanRow(
         !coachStopped &&
         !coachNeedsConfirm &&
         coachAnswer == null
+    val hasReminder = reminderActive || reminderScheduled || coachRepeatPending || reminderIsPast ||
+        (coachSent && coachAnswer == null && !coachStopped)
     val reminderLabel = remember(coachPreAt) { coachPreAt?.let { PhoneFaint.formatDateLabel(it) } }
     val baseStatusLine = KeptPlan.reminderStateLabel(
         hasDate = itemDateMs != null,
@@ -415,12 +486,18 @@ internal fun KeptPlanRow(
         stopped = coachStopped,
         armError = coachArmError,
         isPast = reminderIsPast,
+        done = coachDone,
     )
-    val statusLine = if ((reminderActive || reminderScheduled || coachRepeatPending) && coachArmError == null) {
-        "$baseStatusLine \u00b7 ${coachLevel.label}"
-    } else {
-        baseStatusLine
-    }
+    val statusLine = KeptPlan.statusWithLevel(
+        baseStatus = baseStatusLine,
+        level = coachLevel,
+        active = reminderActive,
+        scheduled = reminderScheduled,
+        repeatPending = coachRepeatPending,
+        reminderAtLabel = reminderLabel,
+        armError = coachArmError,
+        fullScreenAllowed = canFullScreen,
+    )
     val futureDateMs = itemDateMs?.takeIf { it > now }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
     val rowRemindOptions = remember(futureDateMs, now / 60_000L, refreshTick) {
@@ -466,18 +543,16 @@ internal fun KeptPlanRow(
             style = LivingType.small,
             color = if (coachArmError != null || reminderIsPast) look.amber else look.muted,
         )
-
-        if (confirmDelete) {
-            Text("Delete this plan from your phone?", style = LivingType.small, color = look.warn)
+        if (coachLevel == KeptPlan.ReminderLevel.MUST_NOT_MISS && !canFullScreen && (reminderActive || reminderScheduled)) {
+            Text(KeptPlan.FULL_SCREEN_NOT_ALLOWED, style = LivingType.small, color = look.amber)
             LivingButtons {
-                LivingButton(KeptPlan.DELETE_PLAN, primary = true, tone = LivingTone.DESTRUCTIVE) {
-                    GeminiTalkController.deleteKeptPlan(context, item.id)
-                    confirmDelete = false
-                    onChanged()
+                LivingButton(KeptPlan.OPEN_FULL_SCREEN_SETTINGS) {
+                    GeminiCoachAlarms.openFullScreenIntentSettings(context)
                 }
-                LivingButton("Cancel") { confirmDelete = false }
             }
-        } else if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
+        }
+
+        if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
             Text("Pick one reminder (neither is on until tapped):", style = LivingType.small, color = look.text)
             ReminderLevelPicker(
                 selected = pickLevel,
@@ -513,15 +588,15 @@ internal fun KeptPlanRow(
             }
         } else {
             LivingButtons {
-                if (coachRepeatPending) {
+                if (hasReminder) {
                     LivingButton(KeptPlan.ACTION_DONE, tone = LivingTone.GO) {
-                        GeminiTalkController.doneReminder(context, item.id)
+                        GeminiTalkController.doneReminderWithSnapshot(context, item.id)
                         onChanged()
                     }
                 }
                 if (reminderActive || reminderScheduled || coachRepeatPending) {
                     LivingButton(KeptPlan.STOP_REMINDER) {
-                        GeminiTalkController.stopReminder(context, item.id)
+                        GeminiTalkController.stopReminderWithSnapshot(context, item.id)
                         onChanged()
                     }
                 } else if (futureDateMs != null && rowRemindOptions.hasAny) {
@@ -531,15 +606,28 @@ internal fun KeptPlanRow(
                     }
                 }
                 LivingButton("Change") { editing = true }
-                LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) { confirmDelete = true }
+                LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) {
+                    GeminiTalkController.deleteKeptPlanWithSnapshot(context, item.id)
+                    onChanged()
+                }
             }
         }
     }
 }
 
-/** W46: Lists plans kept on this phone (reusing `PhoneFaint` + `GeminiTalkStore`). */
+private sealed interface KeptListEntry {
+    val sortMs: Long
+    data class Live(val item: Faint.Item, override val sortMs: Long) : KeptListEntry
+    data class Deleted(val snapshot: GeminiTalkController.PlanActionSnapshot, override val sortMs: Long) : KeptListEntry
+}
+
+/** W46 + 145/40.127: Lists plans kept on this phone with in-place persisted Undo rows (survives leaving and restart). */
 @Composable
 internal fun KeptPlansCard(
+    notice: String? = null,
+    onUndo: (GeminiTalkController.PlanActionSnapshot) -> Unit = {},
+    onDismissUndo: (String) -> Unit = {},
+    onDismissNotice: () -> Unit = {},
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -551,22 +639,80 @@ internal fun KeptPlansCard(
             .filter { KeptPlan.isCoachedSource(it.source) && it.state != Faint.State.NOT_DOING }
             .sortedByDescending { it.createdMs }
     }
+    val planUndos = remember(talkRev) {
+        GeminiTalkStore.planUndos(context)
+    }
     val coachById = remember(talkRev) {
         GeminiTalkStore.coachItems(context).associateBy { it.id }
     }
+    val livePlanIds = remember(plans) { plans.map { it.id }.toSet() }
+    val deletedUndos = remember(planUndos) {
+        planUndos.filter { it.kind == GeminiTalkController.PlanActionKind.DELETED }
+    }
+    val deletedIds = remember(deletedUndos) { deletedUndos.map { it.itemId }.toSet() }
+    val rowUndosByItemId = remember(planUndos) {
+        planUndos.filter { it.kind != GeminiTalkController.PlanActionKind.DELETED }.groupBy { it.itemId }
+    }
+    val orphanUndos = remember(planUndos, livePlanIds, deletedIds) {
+        planUndos.filter {
+            it.kind != GeminiTalkController.PlanActionKind.DELETED &&
+                it.itemId !in livePlanIds &&
+                it.itemId !in deletedIds
+        }
+    }
+    val entries = remember(plans, deletedUndos) {
+        (
+            plans.map { KeptListEntry.Live(it, it.createdMs) } +
+                deletedUndos.map { snap -> KeptListEntry.Deleted(snap, snap.faintItem?.createdMs ?: snap.actionAtMs) }
+            ).sortedByDescending { it.sortMs }
+    }
     LivingCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!notice.isNullOrBlank()) {
+                PlanNoticeRow(message = notice, onDismiss = onDismissNotice)
+            }
             Text(
-                if (plans.isEmpty()) "No plans on this phone yet" else "Plans on this phone (${plans.size})",
+                if (plans.isEmpty() && deletedUndos.isEmpty()) "No plans on this phone yet" else "Plans on this phone (${plans.size})",
                 style = LivingType.title,
                 color = look.text,
             )
-            if (plans.isEmpty()) {
+            if (entries.isEmpty()) {
                 Text("No database, key, or email needed to keep a plan here.", style = LivingType.small, color = look.muted)
             } else {
-                plans.forEach { item ->
-                    KeptPlanRow(item = item, coach = coachById[item.id])
+                entries.forEach { entry ->
+                    when (entry) {
+                        is KeptListEntry.Live -> {
+                            KeptPlanRow(
+                                item = entry.item,
+                                coach = coachById[entry.item.id],
+                            )
+                            rowUndosByItemId[entry.item.id].orEmpty().forEach { snap ->
+                                PlanUndoRow(
+                                    snapshot = snap,
+                                    includeWords = false,
+                                    onUndo = { onUndo(snap) },
+                                    onDismiss = { onDismissUndo(snap.id) },
+                                )
+                            }
+                        }
+                        is KeptListEntry.Deleted -> {
+                            PlanUndoRow(
+                                snapshot = entry.snapshot,
+                                includeWords = true,
+                                onUndo = { onUndo(entry.snapshot) },
+                                onDismiss = { onDismissUndo(entry.snapshot.id) },
+                            )
+                        }
+                    }
                 }
+            }
+            orphanUndos.forEach { snap ->
+                PlanUndoRow(
+                    snapshot = snap,
+                    includeWords = true,
+                    onUndo = { onUndo(snap) },
+                    onDismiss = { onDismissUndo(snap.id) },
+                )
             }
             LivingButtons {
                 LivingButton("Done") { onClose() }
@@ -593,7 +739,7 @@ private fun rememberCanUseFullScreenIntent(): Boolean {
     return allowed
 }
 
-/** D-139 (W56): Content-sized level chips ("Once", "Keep until done", "Must not miss") with plain one-line meaning. */
+/** D-139 / 145/40.127: Content-sized level chips ("Once", "Keep until done", "Ring like an alarm") with plain one-line meaning. */
 @Composable
 private fun ReminderLevelPicker(
     selected: KeptPlan.ReminderLevel,

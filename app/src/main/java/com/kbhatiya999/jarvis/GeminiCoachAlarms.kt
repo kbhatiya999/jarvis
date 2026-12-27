@@ -166,7 +166,7 @@ object GeminiCoachAlarms {
                 "Notifications are off — reminder is scheduled but cannot alert you until allowed."
             nm.getNotificationChannel(channelId)?.importance == NotificationManager.IMPORTANCE_NONE ->
                 when {
-                    useAlarmChannel -> "Must not miss reminder notifications are muted — reminder cannot alert you."
+                    useAlarmChannel -> "Ring like an alarm notifications are muted — reminder cannot alert you."
                     isPlan -> "\"Reminders\" notifications are muted — reminder cannot alert you."
                     else -> "Project follow-up notifications are muted — reminder cannot alert you."
                 }
@@ -520,7 +520,7 @@ object GeminiCoachAlarms {
                     pendingRepeatAtMs = null,
                     armError = when (channelId) {
                         Notices.QUIET -> "Quiet notifications are muted."
-                        PLAN_ALARM_CHANNEL -> "Must not miss reminder notifications are muted."
+                        PLAN_ALARM_CHANNEL -> "Ring like an alarm notifications are muted."
                         PLAN_CHANNEL -> "\"Reminders\" notifications are muted."
                         else -> "Project follow-up notifications are muted."
                     },
@@ -658,7 +658,7 @@ object GeminiCoachAlarms {
         val preview = GeminiTalk.lockScreenPreview(item, isAfter = isAfter)
         val title = when {
             isLate && !isRepeat -> "Reminder (late)"
-            delivery == KeptPlan.DeliveryMode.FULL_SCREEN_ALARM -> "Must not miss"
+            delivery == KeptPlan.DeliveryMode.FULL_SCREEN_ALARM -> KeptPlan.ReminderLevel.MUST_NOT_MISS.label
             else -> "Reminder"
         }
         val step = item.nextStep?.takeIf { it.isNotBlank() }
@@ -871,10 +871,9 @@ object GeminiCoachAlarms {
      * [PlanAlarmService] plays the ~1 minute ring only after checking call, car mode, DND, and Payment mode.
      */
     private fun ensurePlanAlarmChannel(nm: NotificationManager) {
-        if (nm.getNotificationChannel(PLAN_ALARM_CHANNEL) != null) return
         nm.createNotificationChannel(
-            NotificationChannel(PLAN_ALARM_CHANNEL, "Must not miss reminders", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Full-screen alarms you explicitly marked Must not miss. Silent in calls, driving or Do Not Disturb."
+            NotificationChannel(PLAN_ALARM_CHANNEL, "Ring like an alarm", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Full-screen alarms you set to ring like an alarm. Silent in calls, driving or Do Not Disturb."
                 setSound(null, null)
                 enableVibration(false)
                 setBypassDnd(false)
