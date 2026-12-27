@@ -46,6 +46,9 @@ the owner breaks a tie. End every answer with what you would push further, then 
 with it early too, before you settle a design. The owner's directive on how to judge is the proxy's own: do not copy it, ask `human` and it tells you.
 Your own lead notes (plans, risks, decisions in progress) go in `.proxy/LEAD-NOTES.md` (private, git ignores it; never commit or quote it).
 
+`human` is your counterpart: work on the design with it, not around it. It will question you in detail at design level: what is kept in the
+graph, in what shape, how it moves, and how things flow. Answer in data and flow terms, without code, and bring in your experts yourself.
+
 ## Start from
 
 Context, not limits; read only what the task needs.
