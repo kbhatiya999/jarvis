@@ -112,6 +112,6 @@ object PrivacyPolicy {
     )
 
     private val FAMILY_WORDS = Regex(
-        """(?i)\b(?:mom|mother|dad|father|papa|mama|amma|appa|parents?|brother|sister|wife|husband|spouse|partner|son|daughter|kid|kids|child|children|baby|grandma|grandpa|grandmother|grandfather|nana|nani|dada|dadi|aunt|uncle|cousin|in-?laws?|family)\b""",
+        """(?i)\b(?:mom|mum|mummy|mother|daddy|dad|father|papa|mama|amma|appa|parents?|brother|sister|wife|husband|spouse|partner|son|daughter|kid|kids|child|children|baby|grandma|grandpa|grandmother|grandfather|nana|nani|dada|dadi|aunt|uncle|cousin|in-?laws?|family)\b""",
     )
 }
