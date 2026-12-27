@@ -132,7 +132,7 @@ object PhoneAbilities {
                 snapshot.speechModel is SpeechModelState.Downloading -> "Getting my hearing"
                 snapshot.listenerHeld -> "Paused briefly"
                 snapshot.listenerStarting -> "Starting…"
-                hearName.works -> "Ready"
+                hearName.works -> "Not listening for your name"
                 else -> "Not listening"
             }
 
@@ -186,7 +186,7 @@ object PhoneAbilities {
             snapshot.talkCapturing -> "Listening during a talk. Can't hear its name yet: ${hearName.why}"
             snapshot.listenerHeld -> "Paused briefly while speaking or handing off."
             snapshot.listenerStarting -> "Starting listening…"
-            hearName.works -> "Set to ${snapshot.chosenMode.label}. Ready to hear its name during a talk."
+            hearName.works -> "Set to ${snapshot.chosenMode.label}. Not listening for your name; it hears you once you start a talk."
             else -> "Set to ${snapshot.chosenMode.label}, but can't hear yet: ${hearName.why}"
         }
     }
@@ -286,7 +286,7 @@ object PhoneAbilities {
             )
             !s.alwaysNeedsName -> status(
                 AbilityState.WORKS,
-                "Ready to hear its name during a talk.",
+                "It hears you once you start a talk.",
                 null,
                 FixKind.NONE,
             )

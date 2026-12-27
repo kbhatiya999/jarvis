@@ -91,7 +91,7 @@ internal object SettingCatalog {
             // 145/40.136: Never tick Active / Always listening when the phone cannot actually hear yet.
             val shownSelected = if (abilities.hearName.works) sw.mode else ListenMode.OFF
             val statusLine = abilities.voiceModeStatusText()
-            val modeHelp = "Active: listens for its name once set up and wakes by voice. Always listening: listens for \"Jarvis\" all the time, even locked (uses more battery)."
+            val modeHelp = "Active: does not wait for its name; you start the talk. Always listening: listens for \"Jarvis\" all the time, even locked (uses more battery)."
             ChoiceRow(
                 "Listening",
                 "$statusLine $modeHelp",

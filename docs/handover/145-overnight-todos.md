@@ -1352,3 +1352,5 @@ Review fixes (`145/40.136`, same step):
 - Held all `PhoneAbilitiesController` speech while talking, recording a talk, launching a talk (`MainActivity` now launches pending talks before `onAppOpened`), or while `SystemVoice.isBusy` is true (added `activeBlocking` counter). Persisted `KEY_LAST_SPOKEN_CAUSE` so each cause is spoken once until the cause changes (never reset on `onStart()`); held messages are not marked spoken.
 - On `MicHub.onOpenFailed`, `ActiveModeService` stops and nulls `wake`, clears wake lock, updates notification, and alerts. `refreshWake()` discards any dead `wake` (`!alive`). Added `ACTION_RESTART_WAKE` / `PhoneAbilitiesController.restartListening()` so **Restart** recreates the listener even when the service is already running.
 - Added `listenerStarting` (`WakeListener.isLoading` + `MicHub.starting`) and `listenerHeld` (`heldForSpeech || heldForLaunch`) so loading Vosk or intentional pauses (speaking, locked trial, Gemini hand-off) never show or speak `"microphone isn't recording"`.
+
+After the proxy judged it: the idle header says "Not listening for your name" instead of "Ready", and the Active mode text says you start the talk.
