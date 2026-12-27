@@ -53,6 +53,7 @@ internal object Redraw {
         data class Reminded(val id: String, val words: String, val atMs: Long, val unsynced: Boolean = true) : Shape
         data class Found(val topic: String) : Shape
         data class Plan(val plan: StepPlan.Plan) : Shape
+        data object PlainAction : Shape
         data object Talk : Shape
     }
 
@@ -89,6 +90,7 @@ internal object Redraw {
         is Shape.Reminded -> "You asked for a reminder"
         is Shape.Found -> "You asked about ${s.topic}"
         is Shape.Plan -> StepPlan.whyLine(s.plan)
+        Shape.PlainAction -> "You asked for something on this phone"
         Shape.Talk -> "You asked me something"
     }
 
@@ -113,6 +115,17 @@ internal object Redraw {
                 shape = when (val res = vm.sendText(trimmed)) {
                     is JarvisViewModel.TextOutcome.Reminded -> Shape.Reminded(res.id, res.words, res.atMs, unsynced = true)
                     is JarvisViewModel.TextOutcome.NeedsWhen -> Shape.Kept(res.words, needsTime = true, reason = res.reason)
+                    else -> Shape.Talk
+                }
+            }
+            is FreeWords.Want.StopReminder,
+            is FreeWords.Want.DeleteItem,
+            FreeWords.Want.CheckSaved,
+            FreeWords.Want.ChangePassword,
+            FreeWords.Want.PaymentPause,
+            -> {
+                shape = when (vm.sendText(trimmed)) {
+                    JarvisViewModel.TextOutcome.PlainChoice -> Shape.PlainAction
                     else -> Shape.Talk
                 }
             }
@@ -215,6 +228,12 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
 
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         androidx.activity.compose.BackHandler(enabled = Redraw.shape != Redraw.Shape.Day) { Redraw.shape = Redraw.Shape.Day }
+        androidx.compose.runtime.LaunchedEffect(Redraw.shape, vm.pendingPlainAction) {
+            vm.preferredPlainItemId = (Redraw.shape as? Redraw.Shape.Reminded)?.id
+            if (Redraw.shape == Redraw.Shape.PlainAction && vm.pendingPlainAction == null) {
+                Redraw.shape = Redraw.Shape.Day
+            }
+        }
         val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
         val cannotState = feedSnap.state as? com.kbhatiya999.jarvis.core.ConversationState.Cannot
         if (Redraw.shape == Redraw.Shape.Day && cannotState != null && cannotState.why.isNotBlank()) {
@@ -340,6 +359,36 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                 onPause = { Redraw.shape = Redraw.Shape.Day; acted++ },
                 onFinished = { title -> finished = title; Redraw.shape = Redraw.Shape.Day; acted++ },
                 onStopped = { stoppedUndo = true; Redraw.shape = Redraw.Shape.Day; acted++ },
+            )
+            Redraw.Shape.PlainAction -> PlainActionCard(
+                vm = vm,
+                onConfirmed = { kind, res ->
+                    when (kind) {
+                        JarvisViewModel.PlainActionKind.STOP_REMINDER,
+                        JarvisViewModel.PlainActionKind.DELETE_ITEM,
+                        -> {
+                            res?.undoTypedReminder?.let { prev ->
+                                Redraw.stoppedRemUndo = (res.undoMessage ?: KeptPlan.STOPPED_UNDO) to prev
+                                vm.clearPlainResult()
+                            } ?: run {
+                                if (res?.undoPlanSnapshot != null) vm.clearPlainResult()
+                            }
+                            acted++
+                            Redraw.shape = Redraw.Shape.Day
+                        }
+                        JarvisViewModel.PlainActionKind.CHECK_SAVED -> {
+                            vm.clearPlainResult()
+                            Redraw.shape = Redraw.Shape.Talk
+                        }
+                        JarvisViewModel.PlainActionKind.CHANGE_PASSWORD,
+                        JarvisViewModel.PlainActionKind.PAYMENT_PAUSE,
+                        -> {
+                            Redraw.shape = Redraw.Shape.Day
+                        }
+                    }
+                },
+                onDismissed = { Redraw.shape = Redraw.Shape.Day },
+                onKeptWords = { Redraw.shape = Redraw.Shape.Talk },
             )
             Redraw.Shape.Talk -> TalkShape(vm, host)
         }
@@ -557,10 +606,10 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
         val shownLine = when {
             !reply.isNullOrBlank() -> reply
             vm.asking -> "Thinking…"
-            openKeys -> NeedsYou.TALK_STOPPED_FULL
+            openKeys -> "${NeedsYou.SAVED_ON_PHONE}. ${NeedsYou.TALK_STOPPED_FULL}"
             errorForThread != null -> errorForThread.text
             !visibleNote.isNullOrBlank() -> visibleNote
-            userText.isNotBlank() -> "Saved in your chat."
+            userText.isNotBlank() -> NeedsYou.SAVED_ON_PHONE
             else -> "Nothing sent yet."
         }
         Text(shownLine, style = LivingType.body, color = look.text)
@@ -583,6 +632,101 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
                 }
             }
             LivingButton("Open the talk") { host.open(LivingRoute.Coach) }
+        }
+    }
+}
+
+/** 145/40.131 Confirmation card for plain typed requests ("stop the dentist reminder", "delete that", etc.). Never acts without a tap. */
+@Composable
+internal fun PlainActionCard(
+    vm: JarvisViewModel,
+    onConfirmed: (JarvisViewModel.PlainActionKind, JarvisViewModel.PlainActionResult?) -> Unit = { _, _ -> },
+    onDismissed: () -> Unit = {},
+    onKeptWords: () -> Unit = {},
+) {
+    val action = vm.pendingPlainAction ?: return
+    val look = LocalLook.current
+    LivingCard {
+        Text(action.heading, style = LivingType.title, color = look.text)
+        action.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
+        LivingButtons {
+            if (action.options.isNotEmpty()) {
+                val tone = if (action.kind == JarvisViewModel.PlainActionKind.DELETE_ITEM) LivingTone.DESTRUCTIVE else LivingTone.NEUTRAL
+                action.options.forEach { opt ->
+                    LivingButton(opt.buttonLabel, primary = !action.ambiguous, tone = tone) {
+                        val res = vm.confirmPlainAction(opt)
+                        onConfirmed(action.kind, res)
+                    }
+                }
+            } else {
+                action.buttonLabel?.let { label ->
+                    LivingButton(label, primary = true) {
+                        val res = vm.confirmPlainAction(null)
+                        onConfirmed(action.kind, res)
+                    }
+                }
+            }
+            if (action.ambiguous) {
+                LivingButton(com.kbhatiya999.jarvis.domain.ItemMatch.NONE_OF_THESE) {
+                    vm.dismissPlainAction()
+                    onDismissed()
+                }
+            }
+            LivingButton(com.kbhatiya999.jarvis.domain.ItemMatch.KEEP_THESE_WORDS) {
+                vm.keepPlainActionWords()
+                onKeptWords()
+            }
+        }
+    }
+}
+
+/** 145/40.131 Inline result and Undo row for plain typed requests executed inside CoachPane or CoachBox. */
+@Composable
+internal fun PlainResultUndoCard(vm: JarvisViewModel) {
+    val res = vm.lastPlainResult ?: return
+    val look = LocalLook.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LivingCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(res.text, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
+            val typedPrev = res.undoTypedReminder
+            val planSnap = res.undoPlanSnapshot
+            if (typedPrev != null) {
+                LivingButton(KeptPlan.UNDO_LABEL) {
+                    when (vm.jarvis.agent.timedReminders.restorePending(typedPrev)) {
+                        TimedReminders.RestoreResult.RESTORED -> {
+                            val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                            vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${typedPrev.text}.")
+                            if (Redraw.stoppedRemUndo?.second?.id == typedPrev.id) Redraw.stoppedRemUndo = null
+                            vm.clearPlainResult()
+                        }
+                        TimedReminders.RestoreResult.RESTORED_AS_MISSED -> {
+                            val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                            vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored (no timer): ${typedPrev.text}.")
+                            if (Redraw.stoppedRemUndo?.second?.id == typedPrev.id) Redraw.stoppedRemUndo = null
+                            vm.setPlainResultNotice(KeptPlan.BACK_NO_REMINDER_PASSED)
+                        }
+                        TimedReminders.RestoreResult.NOT_RESTORED -> {
+                            vm.clearPlainResult()
+                        }
+                    }
+                }
+            } else if (planSnap != null) {
+                LivingButton(KeptPlan.UNDO_LABEL) {
+                    val undoRes = com.kbhatiya999.jarvis.GeminiTalkController.undoPlanAction(context, planSnap)
+                    if (!undoRes.message.isNullOrBlank()) {
+                        vm.setPlainResultNotice(undoRes.message)
+                    } else {
+                        vm.clearPlainResult()
+                    }
+                }
+            } else {
+                LivingButton("Got it") { vm.clearPlainResult() }
+            }
         }
     }
 }

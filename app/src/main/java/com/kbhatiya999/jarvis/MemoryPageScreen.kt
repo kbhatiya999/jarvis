@@ -56,6 +56,12 @@ fun MemoryScreen(vm: JarvisViewModel) {
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
     val hasPasswordLogin = !oauth && settings.neo4jConfigured
     val copyStatus = passwordCopyStatusLine(context)
+    LaunchedEffect(vm.openChangePasswordOnMemory) {
+        if (vm.openChangePasswordOnMemory) {
+            vm.openChangePasswordOnMemory = false
+            if (hasPasswordLogin) changePasswordOpen = true
+        }
+    }
 
     fun check() {
         busy = true; resultOk = null; result = "Checking…"

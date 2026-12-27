@@ -147,6 +147,9 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
             }
         }
 
+        PlainActionCard(vm)
+        PlainResultUndoCard(vm)
+
         vm.pendingConfirm?.let { ask ->
             CoachPendingConfirmCard(
                 statement = ask.statement.take(500),

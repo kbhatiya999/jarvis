@@ -45,7 +45,10 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
     var sentAfter by rememberSaveable { mutableStateOf(-1) }
     val since = if (sentAfter < 0) emptyList() else messages.drop(sentAfter)
     val reply = since.lastOrNull { it.role == Message.JARVIS }?.text
-    val saved = since.lastOrNull { it.role == Message.DECISION && it.text.startsWith("Saved: ") }?.text
+    val saved = since.lastOrNull {
+        it.role == Message.DECISION &&
+            (it.text.startsWith("Saved: ") || it.text.startsWith(com.kbhatiya999.jarvis.domain.NeedsYou.SAVED_ON_PHONE))
+    }?.text
     var input by rememberSaveable { mutableStateOf("") }
     fun send(text: String) {
         sentAfter = messages.size
@@ -61,6 +64,8 @@ internal fun CoachBox(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
             Text(PrivacyPolicy.VOICE_TO_TEXT_NOTICE_SHORT, style = LivingType.small, color = look.text)
             LivingButtons { LivingButton("Got it") { tellHearing = false } }
         }
+        PlainActionCard(vm)
+        PlainResultUndoCard(vm)
         if (sentAfter >= 0 && (reply != null || saved != null || vm.asking)) LivingCard {
             Column(
                 Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "Open the conversation") { host.open(LivingRoute.Coach) },

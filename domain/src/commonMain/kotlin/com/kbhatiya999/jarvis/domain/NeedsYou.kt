@@ -71,6 +71,7 @@ object NeedsYou {
     const val TALK_STOPPED_TITLE = "I can't talk right now."
     const val TALK_STOPPED_DETAIL = "Reminders still work: type \"remind me at 5pm to call\"."
     const val TALK_STOPPED_FULL = "I can't talk right now. Reminders still work: type \"remind me at 5pm to call\"."
+    const val SAVED_ON_PHONE = "Saved on this phone"
     const val ACTION_TYPE_REMINDER = "Type a reminder"
     const val ACTION_MORE = "More"
 
