@@ -1446,3 +1446,5 @@ Owner order (2026-12-27, final revision — no trial, no countdown, no lock-out,
 - **`app/src/main/java/com/kbhatiya999/jarvis/GeminiSteps.kt`, `SetupScreen.kt`:** Reworded `"Skip Gemini: use only this phone"` to `"Skip Gemini for now"` so local-only use is not presented as permanent.
 - **Docs:** Updated `docs/BEHAVIOR_SPEC.md`, `docs/ui-design/requirements.md`, appended `ADR-051` in `docs/DECISIONS.md`, and added this entry.
 - **Not compiled, not tested** (per task instructions: no gradle/tilt/adb/tests run). `ios/` untouched; no `shared/` or `domain/` changes.
+
+- 2026-12-27 follow-up (owner): the bar's Sign in opens the sign-in page with both methods instead of starting Aura directly.

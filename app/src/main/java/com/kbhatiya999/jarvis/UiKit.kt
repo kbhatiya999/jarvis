@@ -713,11 +713,7 @@ internal val LocalPageScrollStore = androidx.compose.runtime.compositionLocalOf<
  */
 @Composable
 fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?, topInset: Boolean = false) {
-    val context = LocalContext.current
-    val setup = vm.jarvis.app.setup
-    val settings = vm.jarvis.app.choices.live()
     val look = LocalLook.current
-    var busy by remember { mutableStateOf(false) }
     val topMod = if (topInset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier
     Column(Modifier.fillMaxWidth().background(look.red.copy(alpha = 0.14f)).then(topMod)) {
         Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
@@ -734,30 +730,9 @@ fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?, topInset: 
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.weight(1f),
                 )
-                AppButton(if (busy) "Opening…" else "Sign in", ButtonKind.Danger, enabled = !busy, compact = true) {
-                    val mode = settings.connectionMode
-                    val url = settings.mcpUrl
-                    val openLogin = { if (originScreen != "memory-login") vm.open("memory-login", originScreen) }
-                    if (mode == com.kbhatiya999.jarvis.core.memory.ConnectionMode.OAUTH && url.isNotBlank()) {
-                        busy = true
-                        SignInStatus.message = null
-                        SignInStatus.origin = "memory-login"
-                        setup.startSignIn { page, error ->
-                            busy = false
-                            if (page != null) {
-                                val msg = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
-                                if (msg.startsWith("Stopped")) {
-                                    SignInStatus.message = msg
-                                    openLogin()
-                                }
-                            } else {
-                                SignInStatus.message = error?.let { "Failed: $it" } ?: "Failed: could not start sign-in."
-                                openLogin()
-                            }
-                        }
-                    } else {
-                        openLogin()
-                    }
+                // Opens the sign-in page, never Aura directly: both "Sign in with Aura" and "Database password" are offered there.
+                AppButton("Sign in", ButtonKind.Danger, compact = true) {
+                    if (originScreen != "memory-login") vm.open("memory-login", originScreen)
                 }
             }
         }
