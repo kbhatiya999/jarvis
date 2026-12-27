@@ -61,6 +61,8 @@ internal object Redraw {
     /** W72: Clears the bottom box only after those exact words are saved on the phone. */
     var clearDraftSignal by mutableIntStateOf(0)
     var clearDraftMatch by mutableStateOf("")
+    /** 145/40.127 Held outside the composable so Stop-reminder Undo survives leaving Home while the app runs. */
+    var stoppedRemUndo by mutableStateOf<Pair<String, TimedReminders.Reminder?>?>(null)
 
     fun clearDraftIfSaved(savedWords: String) {
         val clean = savedWords.trim()
@@ -173,7 +175,6 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
     var allUpcoming by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf<String?>(null) }
     var stoppedUndo by remember { mutableStateOf(false) }
-    var stoppedRemUndo by remember { mutableStateOf<Pair<String, TimedReminders.Reminder?>?>(null) }
     val savedPlan = remember(acted, Redraw.shape, stoppedUndo) { StepPlanStore.load(context) }
     fun openLine(id: String?) {
         if (id == null) return
@@ -217,7 +218,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
         }
         Redraw.why()?.let { Text(it, style = LivingType.small, color = look.muted) }
         if (Redraw.shape == Redraw.Shape.Day) {
-            stoppedRemUndo?.let { (msg, prev) ->
+            Redraw.stoppedRemUndo?.let { (msg, prev) ->
                 LivingCard {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -227,18 +228,26 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                         Text(msg, style = LivingType.small, color = look.muted, modifier = Modifier.weight(1f))
                         if (prev != null) {
                             LivingButton(KeptPlan.UNDO_LABEL) {
-                                val ok = vm.jarvis.agent.timedReminders.restorePending(prev)
-                                if (ok) {
-                                    val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
-                                    vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
-                                    stoppedRemUndo = null
-                                    acted++
-                                } else {
-                                    stoppedRemUndo = KeptPlan.BACK_NO_REMINDER_PASSED to null
+                                when (vm.jarvis.agent.timedReminders.restorePending(prev)) {
+                                    TimedReminders.RestoreResult.RESTORED -> {
+                                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
+                                        Redraw.stoppedRemUndo = null
+                                        acted++
+                                    }
+                                    TimedReminders.RestoreResult.RESTORED_AS_MISSED -> {
+                                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored (no timer): ${prev.text}.")
+                                        Redraw.stoppedRemUndo = KeptPlan.BACK_NO_REMINDER_PASSED to null
+                                        acted++
+                                    }
+                                    TimedReminders.RestoreResult.NOT_RESTORED -> {
+                                        Redraw.stoppedRemUndo = null
+                                    }
                                 }
                             }
                         } else {
-                            LivingButton("Got it") { stoppedRemUndo = null }
+                            LivingButton("Got it") { Redraw.stoppedRemUndo = null }
                         }
                     }
                 }
@@ -299,7 +308,7 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                 host = host,
                 s = s,
                 onStopped = { prev ->
-                    stoppedRemUndo = KeptPlan.STOPPED_UNDO to prev
+                    Redraw.stoppedRemUndo = KeptPlan.STOPPED_UNDO to prev
                     acted++
                 },
             )

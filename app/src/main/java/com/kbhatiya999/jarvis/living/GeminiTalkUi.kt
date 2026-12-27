@@ -77,12 +77,16 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     var pickingForId by remember { mutableStateOf<String?>(null) }
     var notedReminderAsk by remember { mutableStateOf(false) }
     var notedWords by remember { mutableStateOf("") }
-    var planFeedback by remember { mutableStateOf<PlanFeedback?>(null) }
+    var planNotice by remember { mutableStateOf<String?>(null) }
+    val planUndos = remember(rev) { GeminiTalkStore.planUndos(context) }
 
-    fun handlePlanUndo() {
-        val snap = planFeedback?.undo ?: return
+    fun handlePlanUndo(snap: GeminiTalkController.PlanActionSnapshot) {
         val res = GeminiTalkController.undoPlanAction(context, snap)
-        planFeedback = res.message?.let { PlanFeedback(it) }
+        planNotice = res.message
+    }
+
+    fun handleDismissUndo(undoId: String) {
+        GeminiTalkStore.removePlanUndo(context, undoId)
     }
 
     val expectedEmail = settings.webEmail()
@@ -350,14 +354,21 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         }
     }
 
-    val floatingFeedback = planFeedback?.takeUnless { showKeptPlans }
-    if (floatingFeedback != null) {
+    if (!showKeptPlans && (!planNotice.isNullOrBlank() || planUndos.isNotEmpty())) {
         LivingCard {
-            PlanFeedbackRow(
-                feedback = floatingFeedback,
-                onUndo = { handlePlanUndo() },
-                onDismiss = { planFeedback = null },
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                planNotice?.takeIf { it.isNotBlank() }?.let { msg ->
+                    PlanNoticeRow(message = msg, onDismiss = { planNotice = null })
+                }
+                planUndos.forEach { snap ->
+                    PlanUndoRow(
+                        snapshot = snap,
+                        includeWords = true,
+                        onUndo = { handlePlanUndo(snap) },
+                        onDismiss = { handleDismissUndo(snap.id) },
+                    )
+                }
+            }
         }
     }
 
@@ -378,10 +389,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     )
                 }
                 HomeGeminiCard.KeptPlans -> KeptPlansCard(
-                    feedback = planFeedback,
-                    onFeedback = { planFeedback = it },
-                    onUndo = { handlePlanUndo() },
-                    onDismissFeedback = { planFeedback = null },
+                    notice = planNotice,
+                    onUndo = { snap -> handlePlanUndo(snap) },
+                    onDismissUndo = { id -> handleDismissUndo(id) },
+                    onDismissNotice = { planNotice = null },
                     onClose = { showKeptPlans = false },
                 )
                 HomeGeminiCard.SignedOutChoice -> LivingCard {
@@ -437,7 +448,6 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     onRetry = {
                         GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
                     },
-                    onFeedback = { planFeedback = it },
                     onSetup = { route -> vm.open(route, vm.screen) },
                     onDismiss = {
                         launchNotice = null
@@ -559,7 +569,6 @@ private fun VerdictCard(
     talkRev: Int,
     look: LivingLook,
     onRetry: () -> Unit,
-    onFeedback: ((PlanFeedback) -> Unit)? = null,
     onSetup: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -632,7 +641,6 @@ private fun VerdictCard(
                     item = keptItem,
                     coach = keptCoach,
                     showKeptPrefix = false,
-                    onFeedback = onFeedback,
                 )
                 LivingButtons {
                     LivingButton(KeptPlan.DONE_PLAN_STAYS, primary = true, tone = LivingTone.GO) { onDismiss() }

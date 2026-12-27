@@ -176,21 +176,41 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return true
     }
 
-    /** 145/40.127 Restores a cancelled [Status.PENDING] reminder with its exact words, time and links, and re-schedules it. Returns false if its time has passed. */
-    fun restorePending(reminder: Reminder): Boolean {
-        if (reminder.status != Status.PENDING) return false
-        if (reminder.at <= agent.now) return false
+    /** 145/40.127 Outcome of restoring a stopped [Status.PENDING] reminder. */
+    enum class RestoreResult {
+        /** Restored as [Status.PENDING] and re-scheduled for its original time. */
+        RESTORED,
+        /** Time already passed: restored as [Status.MISSED] with no timer and no post so it stays on home. */
+        RESTORED_AS_MISSED,
+        /** Not eligible to restore (wrong status or already active). */
+        NOT_RESTORED,
+    }
+
+    /**
+     * 145/40.127 Restores a cancelled [Status.PENDING] reminder with its exact words, time and links.
+     * If its time is still in the future, re-schedules it as [Status.PENDING]; if its time has passed,
+     * restores it as [Status.MISSED] (no timer, no post) so it stays visible on home.
+     */
+    fun restorePending(reminder: Reminder): RestoreResult {
+        if (reminder.status != Status.PENDING) return RestoreResult.NOT_RESTORED
         val current = items.value.firstOrNull { it.id == reminder.id }
-        if (current != null && current.status != Status.CANCELLED) return false
-        val restored = reminder.copy(heldUntil = null)
+        if (current != null && current.status != Status.CANCELLED) return RestoreResult.NOT_RESTORED
+        val passed = reminder.at <= agent.now
+        val restored = reminder.copy(
+            status = if (passed) Status.MISSED else Status.PENDING,
+            heldUntil = null,
+        )
         val updated = if (current != null) {
             items.value.map { if (it.id == reminder.id) restored else it }
         } else {
             items.value + restored
         }
         save(updated)
-        agent.schedule(timerId(restored.id), restored.at)
-        return true
+        if (!passed) {
+            agent.schedule(timerId(restored.id), restored.at)
+            return RestoreResult.RESTORED
+        }
+        return RestoreResult.RESTORED_AS_MISSED
     }
 
     /** 145/40.124 Restores multiple previously dismissed [Status.SAID] or [Status.MISSED] reminders in one save without re-scheduling or re-posting. */
