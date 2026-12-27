@@ -14,7 +14,7 @@ class RhythmTest {
 
     private fun say(words: String, thing: String? = null, today: String = monday, title: String = ""): TurnBook.Read? {
         n++
-        val read = TurnBook.read(words, TurnBook.About(thing, title, today), book, "turn:$n", n * 1_000_000L)
+        val read = TurnBook.read(words, TurnBook.About(thing, title, today), book, "turn:$n", n * 1_000L)
         if (read is TurnBook.Read.New) book += read.turn
         if (read is TurnBook.Read.Answer) {
             val i = book.indexOfFirst { it.id == read.turn.id }
@@ -115,5 +115,65 @@ class RhythmTest {
         say("yes", today = "2027-01-01")
         assertEquals(3, card("2027-01-01").target)
         assertEquals(6, card("2027-01-04").target)
+    }
+
+    @Test
+    fun aLaterYesDoesNotSaveIt() {
+        say("gym six days a week")
+        n += 200
+        assertNull(say("yes"))
+        assertNull(say("yes", thing = "local-rem:9"))
+        assertTrue(Rhythms.all(book).isEmpty())
+    }
+
+    @Test
+    fun sameNameRemindersAreNotAskedAfterGoingButYesterdayChangesNothing() {
+        gym()
+        val old = Rhythms.Reminder("local-rem:1", "Gym", monday, open = true)
+        say("i went to the gym yesterday")
+        assertTrue(Rhythms.answered(book, listOf(old)).isEmpty())
+        say("i went to the gym")
+        assertEquals(monday, Rhythms.holds(book, listOf(old))["local-rem:1"]?.untilIso)
+    }
+
+    @Test
+    fun aMovedOrAnsweredReminderHasAsked() {
+        gym()
+        val moved = Rhythms.Reminder("local-rem:1", "Gym", "2026-12-29", open = true, movedFromIso = monday)
+        assertFalse(card(reminders = listOf(moved)).askHow)
+        val answered = Rhythms.Reminder("local-rem:1", "Gym", monday, open = false)
+        assertFalse(card(reminders = listOf(answered)).askHow)
+    }
+
+    @Test
+    fun aLateDoneCountsOnItsOwnDay() {
+        gym()
+        book += TurnBook.done("d", 99_000_000L, "local-rem:1", "\"Gym\"", "2026-12-30", keeps = false, dayIso = monday)
+        assertEquals(setOf(monday), Rhythms.daysThisWeek(Rhythms.all(book).single(), book, "2026-12-30"))
+    }
+
+    @Test
+    fun otherWordsDoNotCountAsUnsure() {
+        val r = gym()
+        say("sunday", r.id)
+        assertNull(say("remember my shoes", r.id))
+        assertEquals(0, Rhythms.all(book).single().tries)
+    }
+
+    @Test
+    fun theAndMyAreNotPartOfTheName() {
+        say("my run three times a week")
+        say("yes")
+        assertEquals("run", Rhythms.all(book).single().name)
+        assertEquals("Run is paused.", reply(say("pause the run")))
+    }
+
+    @Test
+    fun makeItWithoutANameAsksFirst() {
+        gym()
+        assertEquals("Shall I make gym two days a week?", reply(say("make it two days")))
+        assertEquals(6, Rhythms.all(book).single().perWeek)
+        say("yes")
+        assertEquals(2, Rhythms.all(book).single().perWeek)
     }
 }

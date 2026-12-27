@@ -3534,10 +3534,22 @@ class Memory internal constructor(
         )
     }
 
+    /** 148/5.1 What the book holds back, including reminders of a repeating thing already answered today. */
+    private fun bookHolds() = com.kbhatiya999.jarvis.domain.Rhythms.holds(
+        com.kbhatiya999.jarvis.core.memory.local.TurnBookStore(jarvis.platform).all(),
+        jarvis.agent.timedReminders.items.value.filterNot { it.billFollowUp }.map { r ->
+            val about = r.aboutId?.takeUnless { it in com.kbhatiya999.jarvis.core.agent.TimedReminders.SHARED_SNOOZE_IDS }
+            // the day is not needed for a hold
+            com.kbhatiya999.jarvis.domain.Rhythms.Reminder(
+                com.kbhatiya999.jarvis.domain.KeptWords.thingOfReminder(r.id, about), r.text, dueIso = "", open = false,
+            )
+        },
+    )
+
     internal val attentionUseCase: AttentionUseCase by lazy {
         AttentionUseCase(
             settings = settings,
-            holds = { com.kbhatiya999.jarvis.domain.TurnBook.holds(com.kbhatiya999.jarvis.core.memory.local.TurnBookStore(jarvis.platform).all()) },
+            holds = { bookHolds() },
             chats = jarvis.chats,
             agent = jarvis.agent,
             catalogue = catalogue,
@@ -3794,7 +3806,7 @@ class Memory internal constructor(
     internal val wakeLifecycleUseCase: WakeLifecycleUseCase by lazy {
         WakeLifecycleUseCase(
             settings = settings,
-            holds = { com.kbhatiya999.jarvis.domain.TurnBook.holds(com.kbhatiya999.jarvis.core.memory.local.TurnBookStore(jarvis.platform).all()) },
+            holds = { bookHolds() },
             memoryReads = memoryReads,
             queue = queue,
             changes = changes,

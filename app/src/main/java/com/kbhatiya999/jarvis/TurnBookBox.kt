@@ -71,13 +71,13 @@ object TurnBookBox {
         KeptWords.thingOfReminder(reminderId, aboutId?.takeUnless { it in TimedReminders.SHARED_SNOOZE_IDS })
 
     /** 148/4.1 Records a done on the item [id]. Call only once it was really carried out. */
-    fun done(context: Context, id: String, title: String = "") = record(context, id, title, null)
+    fun done(context: Context, id: String, title: String = "") = record(context, id, title, null, null)
 
     /** 148/4.1 Records a done on a reminder, or on the item it is about. */
     fun doneReminder(context: Context, reminder: TimedReminders.Reminder) =
-        record(context, thingOf(reminder.id, reminder.aboutId), reminder.text, reminder.id)
+        record(context, thingOf(reminder.id, reminder.aboutId), reminder.text, reminder.id, reminder.at)
 
-    private fun record(context: Context, thing: String, title: String, reminderId: String?) {
+    private fun record(context: Context, thing: String, title: String, reminderId: String?, dueMs: Long?) {
         if (thing.isBlank()) return
         val about = about(context, thing, reminderId)
         val known = about.thing != null
@@ -91,6 +91,8 @@ object TurnBookBox {
         val turn = TurnBook.done(
             TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), thing,
             TurnBook.shortName(words, sensitive), today(), keeps,
+            // 148/5.1 a late done counts on the reminder's own day
+            dueMs?.let(::dayOf)?.takeIf { it < today() },
         )
         if (put(context, turn)) changed()
     }
@@ -109,6 +111,9 @@ object TurnBookBox {
     fun bedMark(context: Context): ItemMoment.BedMark? =
         TurnBook.bedMark(synchronized(lock) { cached ?: store(context).all().also { cached = it } })
 
+    private fun dayOf(ms: Long): String = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime()
+        .let { ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour) }
+
     private fun today(): String = LocalDateTime.now().let { ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour) }
 
     /** Said or shown when the book could not be written; it is in no book and claims nothing. */
@@ -117,7 +122,7 @@ object TurnBookBox {
 
     fun holds(context: Context): Map<String, ItemMoment.Hold> {
         revision // read so a screen redraws after a change
-        val holds = TurnBook.holds(all(context))
+        val holds = Rhythms.holds(all(context), rhythmReminders(context))
         if (holds.isEmpty()) return holds
         // a reminder about a held item is held with it, under its own card id too
         val reminders = runCatching { AndroidPlatform.jarvis(context).agent.timedReminders.items.value }.getOrDefault(emptyList())
@@ -125,7 +130,17 @@ object TurnBookBox {
     }
 
     /** 148/4.1 See [TurnBook.isBookSentence]. */
-    fun isBookSentence(context: Context, words: String): Boolean = TurnBook.isBookSentence(words, all(context), today())
+    fun isBookSentence(context: Context, words: String): Boolean =
+        TurnBook.isBookSentence(words, all(context), today(), System.currentTimeMillis())
+
+    /** 148/5.1 The repeating thing was already answered today, so a ring of this reminder asks nothing. */
+    fun rhythmAnswered(context: Context, reminderId: String, aboutId: String?): Boolean =
+        Rhythms.answered(all(context), rhythmReminders(context))[thingOf(reminderId, aboutId)]?.untilIso == today()
+
+    /** 148/5.1 What a question just asked aloud was about, so a voice talk can take its answer. */
+    fun askedAloud(context: Context): String? = TurnBook.open(all(context), today())
+        ?.takeIf { Rhythms.askedAloud(it) && System.currentTimeMillis() - it.atMs < CoachTurn.UNDO_MEMORY_MS }
+        ?.thing
 
     /** The message still to be shown, with its buttons. */
     fun open(context: Context): Turn? {
@@ -152,7 +167,12 @@ object TurnBookBox {
             val turns = all(context)
             val about = about(context, thing, reminderId)
             val read = TurnBook.read(words, about, turns, TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis())
-            if (only != null && (read as? TurnBook.Read.New)?.turn?.kind !in only) return@synchronized null
+            val kind = when (read) {
+                is TurnBook.Read.New -> read.turn.kind
+                is TurnBook.Read.Answer -> read.turn.kind
+                null -> null
+            }
+            if (only != null && kind !in only) return@synchronized null
             when (read) {
                 null -> null
                 is TurnBook.Read.New -> written(context, read.turn, turns)
@@ -189,7 +209,7 @@ object TurnBookBox {
             asking.copy(state = Turn.State.DECLINED, reply = "Okay, nothing changed.")
         } else {
             when (asking.kind) {
-                Turn.Kind.RHYTHM -> asking.copy(state = Turn.State.APPLIED, reply = "Saved. It is on your home screen.")
+                Turn.Kind.RHYTHM -> asking.copy(state = Turn.State.APPLIED, reply = Rhythms.savedReply(all(context), asking))
                 Turn.Kind.WAITING_FOR -> asking.copy(
                     state = Turn.State.APPLIED,
                     reply = "Noted: you're waiting for ${asking.detail} since today. It stays open.",
@@ -262,7 +282,8 @@ object TurnBookBox {
         if (thing.isNullOrBlank()) return none
         // 148/5.1 a repeating thing is its own thing, with no item or reminder behind it
         if (thing.startsWith(Rhythms.THING_PREFIX)) {
-            val name = Rhythms.all(all(context)).firstOrNull { it.id == thing }?.name ?: return none
+            // one not saved yet has no name, but its own question is still about it
+            val name = Rhythms.all(all(context)).firstOrNull { it.id == thing }?.name.orEmpty()
             return none.copy(thing = thing, title = name)
         }
         return runCatching {
@@ -325,12 +346,12 @@ object TurnBookBox {
     private fun rhythmReminders(context: Context): List<Rhythms.Reminder> = runCatching {
         val open = setOf(TimedReminders.Status.PENDING, TimedReminders.Status.SAID, TimedReminders.Status.MISSED)
         AndroidPlatform.jarvis(context).agent.timedReminders.items.value.filterNot { it.billFollowUp }.map { r ->
-            val at = Instant.ofEpochMilli(r.at).atZone(ZoneId.systemDefault()).toLocalDateTime()
             Rhythms.Reminder(
                 thing = thingOf(r.id, r.aboutId),
                 text = r.text,
-                dueIso = ItemMoment.effectiveDayIso(at.toLocalDate().toString(), at.hour),
+                dueIso = dayOf(r.at),
                 open = r.status in open,
+                movedFromIso = r.movedFrom?.let(::dayOf),
             )
         }
     }.getOrDefault(emptyList())

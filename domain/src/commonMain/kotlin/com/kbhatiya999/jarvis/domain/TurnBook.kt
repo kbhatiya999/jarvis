@@ -123,9 +123,18 @@ object TurnBook {
     }
 
     /** 148/4.1 The entry for a "done" the person said or tapped. It shows no message. [keeps] is for what is never hidden. */
-    fun done(id: String, nowMs: Long, thing: String, name: String, todayIso: String, keeps: Boolean): Turn = Turn(
+    fun done(
+        id: String,
+        nowMs: Long,
+        thing: String,
+        name: String,
+        todayIso: String,
+        keeps: Boolean,
+        /** 148/5.1 The earlier day it belongs to, when it was tapped late. */
+        dayIso: String? = null,
+    ): Turn = Turn(
         id, nowMs, thing, Turn.Kind.DONE, Turn.State.APPLIED, "", name = name, untilIso = todayIso, onIso = todayIso,
-        detail = if (keeps) KEEPS else null, seen = true,
+        detail = if (keeps) KEEPS else null, seen = true, dayIso = dayIso,
     )
 
     /** 148/4.1 The day the person last ended by saying they were going to bed. */
@@ -145,11 +154,11 @@ object TurnBook {
     fun isWhatChanged(words: String): Boolean = WHAT_CHANGED.containsMatchIn(clean(words))
 
     /** 148/4.1 A sentence for the book that needs no card: what changed, going to bed, bring something back. */
-    fun isBookSentence(words: String, turns: List<Turn>, todayIso: String): Boolean {
+    fun isBookSentence(words: String, turns: List<Turn>, todayIso: String, nowMs: Long = Long.MAX_VALUE): Boolean {
         val sentence = "${clean(words)} "
         // "bring back milk" with nothing put off by that name is an ordinary thing to capture
         return isWhatChanged(words) || BED.matches(sentence) ||
-            Rhythms.read(clean(words), About(thing = null, todayIso = todayIso), turns, "", 0L) != null ||
+            Rhythms.read(clean(words), About(thing = null, todayIso = todayIso), turns, "", nowMs) != null ||
             (BRING_BACK.matches(sentence) && read(words, About(thing = null, todayIso = todayIso), turns, "", 0L) != null)
     }
 

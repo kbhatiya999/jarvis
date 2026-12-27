@@ -38,6 +38,8 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val billFollowUpAt: Long? = null,
         val billLastRangAt: Long? = null,
         val trackUnanswered: Boolean = false,
+        /** 148/5.1 When it was set for before it was last moved. */
+        val movedFrom: Long? = null,
     )
 
     val items = Watchable(load())
@@ -253,6 +255,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val nextBillAt = if (r.billFollowUp && !r.billFollowUpSent) nextMorningAfter?.invoke(atMs) else r.billFollowUpAt
         val moved = r.copy(
             at = atMs,
+            movedFrom = r.at,
             status = Status.PENDING,
             heldUntil = if (r.status == Status.PENDING) r.heldUntil else null,
             billFollowUpAt = nextBillAt,
@@ -450,6 +453,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val nextBillAt = if (r.billFollowUp && !r.billFollowUpSent) nextMorningAfter?.invoke(at) else r.billFollowUpAt
         val moved = r.copy(
             at = at,
+            movedFrom = r.at,
             billFollowUpAt = nextBillAt,
             billLastRangAt = if (r.billFollowUp && !r.billFollowUpSent) null else r.billLastRangAt,
         )
@@ -659,6 +663,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
             it.billFollowUpAt?.let { b -> fields["billAt"] = JsonPrimitive(b) }
             it.billLastRangAt?.let { l -> fields["billRang"] = JsonPrimitive(l) }
             if (it.trackUnanswered) fields["track"] = JsonPrimitive(true)
+            it.movedFrom?.let { m -> fields["from"] = JsonPrimitive(m) }
             JsonObject(fields)
         }).toString())
     }
@@ -676,6 +681,7 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
                 billFollowUpAt = o["billAt"]?.jsonPrimitive?.long,
                 billLastRangAt = o["billRang"]?.jsonPrimitive?.long,
                 trackUnanswered = o["track"]?.jsonPrimitive?.content == "true",
+                movedFrom = o["from"]?.jsonPrimitive?.long,
             )
         }
     } catch (e: Exception) {

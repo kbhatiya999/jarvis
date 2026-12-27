@@ -210,6 +210,9 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
   - A reminder whose words are only the name ("Go to the gym") asks instead of the card that day, and its **Done** counts. Money reminders are
     never matched. Reminders still ring; pausing says so.
   - The week is Monday to Sunday; a week started part way counts only the days left. Nothing is ever overdue.
+  - After review: a later "yes" cannot save it; going or skipping quiets same-name reminders' asking for the day (not their ring); a moved
+    or answered reminder counts as asked (`TimedReminders.Reminder.movedFrom`); a late Done counts on its own day; the card shows one
+    question; "make it two days" with no name asks first; after a spoken yes the day off is asked aloud.
 - **Cut or not covered:**
   - **No spoken or notified "how did it go?" at a set time.** It is asked on the home card, or by the old gym reminder. No time is asked for.
   - "Shall I push harder?" is only noted; nothing pushes until 6.1.
@@ -219,8 +222,8 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
     old gym reminders are not built.
   - Only a reminder matches, not an old routine, appointment or to-do of the same name; "Gym: legs" does not match.
   - The day off cannot be changed by voice from the home box, only on its card ("day off Friday").
-- **Files:** `domain/Rhythm.kt`, `TurnBook.kt`, `TurnBookBox.kt`, `CoachVoice.kt`, `living/RhythmCard.kt`, `CoachHomePane.kt`. `Memory.kt`,
-  `VoiceToolsUseCase.kt` and `RedrawDay.kt` needed no change.
+- **Files:** `domain/Rhythm.kt`, `TurnBook.kt`, `TurnBookBox.kt`, `CoachVoice.kt`, `living/RhythmCard.kt`, `CoachHomePane.kt`, `Memory.kt`,
+  `TimedReminders.kt`. `VoiceToolsUseCase.kt` and `RedrawDay.kt` needed no change.
 - **Tests:** `RhythmTest`.
 - **Depends:** 4.1. **Builder:** Claude agent.
 

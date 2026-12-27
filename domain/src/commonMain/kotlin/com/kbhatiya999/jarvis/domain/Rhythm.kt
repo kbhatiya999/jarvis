@@ -33,7 +33,14 @@ object Rhythms {
     enum class Question { DAY_OFF, PUSH }
 
     /** A reminder on this phone, as far as a rhythm cares. */
-    data class Reminder(val thing: String, val text: String, val dueIso: String, val open: Boolean)
+    data class Reminder(
+        val thing: String,
+        val text: String,
+        val dueIso: String,
+        val open: Boolean,
+        /** The day it was set for before it was moved. */
+        val movedFromIso: String? = null,
+    )
 
     /** What the home screen shows for one rhythm. */
     data class Card(
@@ -67,10 +74,57 @@ object Rhythms {
         val open = !r.paused && todayIso !in days
         // only today's: an old unanswered one must not silence the card for good
         val reminderAsks = open && mine.any { it.open && it.dueIso == todayIso }
-        val askHow = open && !reminderAsks && !skipped && days.size < target &&
+        // one that was answered or moved away today has asked already
+        val asked = mine.any { it.dueIso == todayIso || it.movedFromIso == todayIso }
+        val askHow = open && !asked && !skipped && days.size < target &&
             TurnBook.weekdayName(todayIso).lowercase() != r.dayOff
         return Card(r, days.size, target, question(r, todayIso), askHow, reminderAsks)
     }
+
+    /** The book's holds, plus those of [answered]. A newer or longer put-off of the same reminder stays. */
+    fun holds(turns: List<Turn>, reminders: List<Reminder>): Map<String, ItemMoment.Hold> {
+        val holds = LinkedHashMap(TurnBook.holds(turns))
+        answered(turns, reminders).forEach { (thing, hold) ->
+            val old = holds[thing]
+            if (old == null || old.untilIso < hold.untilIso) holds[thing] = hold
+        }
+        return holds
+    }
+
+    /**
+     * Reminders of the same name as a thing that was answered for its own day ("I went", "not today"): nothing more is asked
+     * about them that day. One timed after the answer still rings and shows. Money and medicine are never taken.
+     */
+    fun answered(turns: List<Turn>, reminders: List<Reminder>): Map<String, ItemMoment.Hold> {
+        val rhythms = all(turns).associateBy { it.id }
+        val out = LinkedHashMap<String, ItemMoment.Hold>()
+        turns.filter { it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WENT || it.kind == Turn.Kind.SKIPPED) }
+            .sortedBy { it.atMs }
+            .forEach { t ->
+                val r = rhythms[t.thing] ?: return@forEach
+                val day = t.onIso ?: return@forEach
+                // "I went yesterday" answers nothing about today
+                if (t.dayIso != null && t.dayIso != day) return@forEach
+                reminders.filter { isSame(r.name, it.text) && !ItemMoment.isProtected(ItemMoment.Item(title = it.text)) }
+                    .forEach { out[it.thing] = ItemMoment.Hold(day, doneAtMs = t.atMs) }
+            }
+        return out
+    }
+
+    /** What is said once a yes saved [asked]. */
+    fun savedReply(turns: List<Turn>, asked: Turn): String {
+        val r = asked.detail?.let { decode(asked.thing, it) } ?: return "Saved."
+        val changes = turns.any { it.kind == Turn.Kind.RHYTHM && it.thing == asked.thing && it.id != asked.id }
+        return when {
+            changes -> "Okay, ${spoken(r.name)} is ${perWeek(r.perWeek)} now."
+            r.dayOff == null && r.perWeek < 7 -> "Saved. $DAY_OFF_QUESTION"
+            else -> "Saved. It is on your home screen."
+        }
+    }
+
+    /** Whether [turn] ends in a question a voice talk can take the answer to. */
+    fun askedAloud(turn: Turn): Boolean =
+        turn.kind == Turn.Kind.RHYTHM && (turn.state == Turn.State.ASKING || turn.reply.endsWith(DAY_OFF_QUESTION))
 
     /** The day off is asked on the first day only; the push question on its first day and once more on the next. */
     fun question(r: Rhythm, todayIso: String): Question? {
@@ -88,7 +142,7 @@ object Rhythms {
         return turns.filter { it.state == Turn.State.APPLIED }.mapNotNull { t ->
             when {
                 t.kind == Turn.Kind.WENT && t.thing == r.id -> t.dayIso
-                t.kind == Turn.Kind.DONE && (t.thing in sameThings || isSame(r.name, t.name)) -> t.onIso
+                t.kind == Turn.Kind.DONE && (t.thing in sameThings || isSame(r.name, t.name)) -> t.dayIso ?: t.onIso
                 else -> null
             }
         }.filter { it >= monday && it <= sunday }.toSet()
@@ -128,10 +182,10 @@ object Rhythms {
      */
     internal fun read(said: String, about: TurnBook.About, turns: List<Turn>, id: String, nowMs: Long): TurnBook.Read? {
         val today = about.todayIso
-        val onCardThing = about.thing?.startsWith(THING_PREFIX) == true
         val asking = TurnBook.open(turns, today)?.takeIf {
             it.kind == Turn.Kind.RHYTHM && it.state == Turn.State.ASKING &&
-                (about.thing == null || about.thing == it.thing || (!onCardThing && nowMs - it.atMs < RECENT_MS))
+                // away from its own card only a fresh question takes a yes
+                (about.thing == it.thing || (about.thing == null && nowMs - it.atMs < RECENT_MS))
         }
         if (asking != null) {
             if (said in TurnBook.YES) return TurnBook.Read.Answer(asking, true)
@@ -146,8 +200,8 @@ object Rhythms {
             TurnBook.Read.New(entry(Turn.Kind.RHYTHM, r.id, r.name, reply).copy(detail = encode(r)))
 
         CREATE.find(said)?.let { found ->
-            val name = found.groupValues[1]
-            if (name.split(' ').any { it in NOT_A_NAME }) return null
+            val name = bare(found.groupValues[1])
+            if (name.isEmpty() || name.split(' ').any { it in NOT_A_NAME }) return null
             val count = number(found.groupValues[2])
             val old = rhythms.firstOrNull { it.name == name }
             if (old != null) {
@@ -169,10 +223,10 @@ object Rhythms {
         val card = rhythms.firstOrNull { it.id == about.thing }
         // the reminder being talked about may be an old one of the same name
         val byTitle = rhythms.firstOrNull { isSame(it.name, about.title) }
-        fun named(name: String): Rhythm? = when (name) {
+        fun named(name: String): Rhythm? = when (bare(name)) {
             "" -> card ?: byTitle ?: rhythms.singleOrNull().takeIf { about.thing == null }
             "it" -> card ?: byTitle
-            else -> rhythms.firstOrNull { it.name == name }
+            else -> rhythms.firstOrNull { it.name == bare(name) }
         }
 
         COUNT.find(said)?.let { found ->
@@ -185,8 +239,15 @@ object Rhythms {
                     entry(Turn.Kind.TOLD, "", "that", "Which one? Say its name first, then how many days now."),
                 )
             }
-            return if (r.perWeek == count) told(r, "${cap(spoken(r.name))} is already ${perWeek(count)}.")
-            else changed(r.copy(perWeek = count), "Okay, ${spoken(r.name)} is ${perWeek(count)} now.")
+            if (r.perWeek == count) return told(r, "${cap(spoken(r.name))} is already ${perWeek(count)}.")
+            // "make it two days", with no name and no card, may be about something else: ask first
+            if (found.groupValues[2].isNotEmpty() && name.isEmpty() && card == null && byTitle == null) {
+                return TurnBook.Read.New(
+                    entry(Turn.Kind.RHYTHM, r.id, r.name, "Shall I make ${spoken(r.name)} ${perWeek(count)}?", Turn.State.ASKING)
+                        .copy(detail = encode(r.copy(perWeek = count))),
+                )
+            }
+            return changed(r.copy(perWeek = count), "Okay, ${spoken(r.name)} is ${perWeek(count)} now.")
         }
         (PAUSE.find(said) ?: OFF.find(said))?.let { found ->
             val r = named(found.groupValues[1]) ?: return@let
@@ -226,7 +287,7 @@ object Rhythms {
         }
 
         val went = WENT_NAMED.find(said)?.let { found ->
-            rhythms.firstOrNull { it.name == found.groupValues[1] }?.let { it to found.groupValues[2] }
+            rhythms.firstOrNull { it.name == bare(found.groupValues[1]) }?.let { it to found.groupValues[2] }
         } ?: WENT_BARE.find(said)?.let { found ->
             (card ?: byTitle.takeIf { said.contains("went") })?.let { it to found.groupValues[1] }
         }
@@ -241,10 +302,10 @@ object Rhythms {
             else "Counted for last week."
             return TurnBook.Read.New(
                 entry(Turn.Kind.WENT, r.id, r.name, reply)
-                    .copy(dayIso = day, reminderId = about.reminderId.takeIf { isSame(r.name, about.title) }),
+                    .copy(dayIso = day, reminderId = about.reminderId.takeIf { day == today && isSame(r.name, about.title) }),
             )
         }
-        val skipped = SKIP_NAMED.find(said)?.let { found -> rhythms.firstOrNull { it.name == found.groupValues[1] } }
+        val skipped = SKIP_NAMED.find(said)?.let { found -> rhythms.firstOrNull { it.name == bare(found.groupValues[1]) } }
             ?: card?.takeIf { SKIP_BARE.matches(said) }
         if (skipped != null) {
             return TurnBook.Read.New(
@@ -252,18 +313,21 @@ object Rhythms {
                     .copy(reminderId = about.reminderId.takeIf { isSame(skipped.name, about.title) }),
             )
         }
-        // a short answer that is neither yes nor no is not a yes: ask once more, then leave it
-        if (card != null && question(card, today) == Question.PUSH && said.split(' ').size <= 4) {
+        // an unsure answer is not a yes: ask once more, then leave it
+        if (card != null && question(card, today) == Question.PUSH && said in UNSURE_WORDS) {
             val next = card.copy(tries = card.tries + 1)
             val reply = if (next.tries < MAX_TRIES) {
                 "I didn't catch a yes or a no. If it gets tight, shall I push harder?"
             } else {
                 "I'll leave pushing off."
             }
-            return TurnBook.Read.New(entry(Turn.Kind.RHYTHM, card.id, card.name, reply).copy(detail = encode(next), seen = true))
+            return TurnBook.Read.New(entry(Turn.Kind.RHYTHM, card.id, card.name, reply).copy(detail = encode(next)))
         }
         return null
     }
+
+    /** "the gym" and "my run" are "gym" and "run". */
+    private fun bare(name: String): String = name.removePrefix("the ").removePrefix("my ")
 
     /** A private name is never said back. */
     private fun spoken(name: String): String = if (name == "that" || PrivacyPolicy.isSensitive(null, name)) "that" else name
@@ -297,6 +361,11 @@ object Rhythms {
         )
     }
 
+    private const val DAY_OFF_QUESTION = "Which is your usual day off?"
+    private val UNSURE_WORDS = setOf(
+        "maybe", "perhaps", "possibly", "not sure", "i'm not sure", "dunno", "i don't know", "don't know", "i guess", "sometimes",
+        "it depends", "depends", "we'll see", "hmm", "kind of", "sort of", "not really",
+    )
     private val NUMBERS = listOf("one", "two", "three", "four", "five", "six", "seven")
     private val NOT_LETTERS = Regex("""[^\p{L}']+""")
     private val FILLERS = setOf(

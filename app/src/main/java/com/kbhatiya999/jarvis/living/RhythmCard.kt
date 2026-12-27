@@ -57,7 +57,8 @@ private fun RhythmCard(card: Rhythms.Card) {
             }
             null -> Unit
         }
-        if (card.askHow) {
+        // one question at a time
+        if (card.askHow && card.question == null) {
             Text("How did it go?", style = LivingType.body, color = look.text)
             LivingButtons {
                 LivingButton("I went", primary = true) { say("i went") }

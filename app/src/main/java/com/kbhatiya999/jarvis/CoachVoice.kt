@@ -58,6 +58,7 @@ import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.ChangeRule
 import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.domain.Rhythms
 import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.domain.TurnBook
 import com.kbhatiya999.jarvis.domain.KeyError
@@ -334,6 +335,11 @@ object CoachVoiceRunner {
 
         if (!CoachTurn.nextTryAllowed(triesDone)) {
             JarvisLog.i(TAG, "fallback id=$reminderId reason=already voiced twice")
+            return false
+        }
+        // 148/5.1 the repeating thing was answered today: the ring stands, nothing is asked
+        if (TurnBookBox.rhythmAnswered(app, reminderId, aboutId)) {
+            JarvisLog.i(TAG, "fallback id=$reminderId reason=already answered today")
             return false
         }
         if (isAnotherTalkActive()) {
@@ -1751,7 +1757,11 @@ class CoachVoiceService : Service() {
 
                 /** 148/3.1 The phone's own rules read the person's words. False when they changed and asked nothing. */
                 fun settle(only: Set<Turn.Kind>? = null): Boolean {
-                    val turn = TurnBookBox.say(
+                    // 148/5.1 the answer to a repeating thing's question that was just asked
+                    val asked = TurnBookBox.askedAloud(this@CoachVoiceService).takeIf { only == null }
+                    val turn = asked?.let {
+                        TurnBookBox.say(this@CoachVoiceService, lastUserUtterance, it, setOf(Turn.Kind.RHYTHM))
+                    } ?: TurnBookBox.say(
                         this@CoachVoiceService, lastUserUtterance, KeptWords.thingOfReminder(reminderId, aboutId), only,
                         reminderId = reminderId,
                     ) ?: return false
@@ -2787,7 +2797,10 @@ class CoachVoiceService : Service() {
     private val DELETE_NEEDS_UNLOCK = "That waits until you unlock. Nothing is deleted."
 
     /** 148/1.1 What one offline turn keeps between its listens: the reminder's name for "To sort", and whether help was opened. */
-    private class TurnEars(val about: String?, val thing: String) {
+    private class TurnEars(val about: String?, var thing: String) {
+        /** 148/5.1 When set, the only kinds a sentence may settle. */
+        var only: Set<Turn.Kind>? = null
+
         var helpOpened = false
         var recorded = false
 
@@ -2882,7 +2895,7 @@ class CoachVoiceService : Service() {
                     listOfNotNull(Turn.Kind.MOVE.takeIf { TurnBook.hasClockTime(words) })
                 ears.settled = TurnBookBox.say(
                     this, words, ears.thing,
-                    only = plans.takeIf { command != null },
+                    only = ears.only ?: plans.takeIf { command != null },
                     reminderId = reminderId,
                 )
             }
@@ -2942,16 +2955,23 @@ class CoachVoiceService : Service() {
         var turn = first
         fun say(t: Turn) {
             val applied = t.state == Turn.State.APPLIED && t.kind != Turn.Kind.TOLD
-            speakLine(if (applied) "${t.reply} Say undo to take it back." else t.reply, "coachb", liveGate)
+            val undoHint = applied && !Rhythms.askedAloud(t)
+            speakLine(if (undoHint) "${t.reply} Say undo to take it back." else t.reply, "coachb", liveGate)
         }
         say(turn)
+        val own = ears.thing
         for (round in 1..CoachTurn.MAX_ATTEMPTS) {
             if (!liveGate()) break
+            // 148/5.1 "yes" or a day off answers the repeating thing just asked about, not the reminder
+            val aloud = Rhythms.askedAloud(turn)
+            ears.thing = if (aloud) turn.thing else own
+            ears.only = setOf(Turn.Kind.RHYTHM).takeIf { aloud }
             val raw = listenWithGrammar(
                 am = am,
                 model = model,
                 grammarJson = CoachTurn.UNDO_GRAMMAR_JSON,
-                windowMs = if (turn.state == Turn.State.ASKING) CoachTurn.LISTEN_WINDOW_MS else CoachTurn.UNDO_LISTEN_WINDOW_MS,
+                windowMs = if (turn.state == Turn.State.ASKING || aloud) CoachTurn.LISTEN_WINDOW_MS
+                else CoachTurn.UNDO_LISTEN_WINDOW_MS,
                 shouldContinue = liveGate,
                 isMatch = { CoachTurn.parseUndoAnswer(it) != null },
                 reminderId = reminderId,
@@ -2959,6 +2979,8 @@ class CoachVoiceService : Service() {
                 ears = ears,
                 settle = true,
             )
+            ears.thing = own
+            ears.only = null
             val next = ears.settled
             ears.settled = null
             if (next != null) {
