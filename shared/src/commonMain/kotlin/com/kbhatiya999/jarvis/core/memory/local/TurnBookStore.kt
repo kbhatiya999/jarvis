@@ -48,6 +48,8 @@ class TurnBookStore(private val platform: Platform) : TurnBookPort {
                     sinceIso = str("since"),
                     addedId = str("added"),
                     seen = str("seen") == "true",
+                    onIso = str("on"),
+                    reminderId = str("reminder"),
                 )
             }
         } catch (_: Exception) {
@@ -73,6 +75,8 @@ class TurnBookStore(private val platform: Platform) : TurnBookPort {
                         t.sinceIso?.let { put("since", JsonPrimitive(it)) }
                         t.addedId?.let { put("added", JsonPrimitive(it)) }
                         if (t.seen) put("seen", JsonPrimitive("true"))
+                        t.onIso?.let { put("on", JsonPrimitive(it)) }
+                        t.reminderId?.let { put("reminder", JsonPrimitive(it)) }
                     },
                 )
             },

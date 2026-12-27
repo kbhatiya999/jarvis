@@ -65,6 +65,8 @@ internal object CardWords {
         about: String?,
         fromVoice: Boolean = false,
         launchHelp: Boolean = false,
+        /** 148/3.1 Gets the reply to this sentence, when it was settled. */
+        onSettled: (String) -> Unit = {},
     ): Said {
         val clean = words.trim()
         if (clean.isEmpty()) return Said.NOT_SAVED
@@ -78,7 +80,7 @@ internal object CardWords {
         )
         if (help) return Said.HELP
         if (!keep(app, clean, thing, about)) return Said.NOT_SAVED
-        TurnBookBox.say(app, clean, thing)
+        TurnBookBox.say(app, clean, thing)?.let { onSettled(it.reply) }
         return Said.SAVED
     }
 
@@ -109,7 +111,7 @@ internal fun TurnNotice() {
                     LivingButton("Yes", primary = true) { TurnBookBox.answer(context, turn.id, true) }
                     LivingButton("No") { TurnBookBox.answer(context, turn.id, false) }
                 }
-                turn.state == Turn.State.APPLIED && turn.kind != Turn.Kind.TOLD -> {
+                turn.state == Turn.State.APPLIED && turn.kind != Turn.Kind.TOLD && TurnBookBox.canUndo(turn) -> {
                     LivingButton("Undo") { TurnBookBox.undo(context, turn.id) }
                     LivingButton("OK") { TurnBookBox.seen(context, turn.id) }
                 }
@@ -242,9 +244,10 @@ class CardSayActivity : ComponentActivity() {
 
     private fun save(words: String, fromVoice: Boolean) {
         val about = intent.getStringExtra(EXTRA_ABOUT) ?: nameOf(thing)
-        when (CardWords.say(this, words, thing, about, fromVoice = fromVoice, launchHelp = true)) {
+        var reply: String? = null
+        val said = CardWords.say(this, words, thing, about, fromVoice = fromVoice, launchHelp = true, onSettled = { reply = it })
+        when (said) {
             CardWords.Said.SAVED -> {
-                val reply = TurnBookBox.open(this)?.takeIf { it.thing == thing }?.reply
                 Toast.makeText(applicationContext, reply ?: SAVED, Toast.LENGTH_LONG).show()
                 finish()
             }

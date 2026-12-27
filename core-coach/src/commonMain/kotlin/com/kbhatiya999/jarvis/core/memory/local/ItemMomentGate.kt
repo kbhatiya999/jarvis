@@ -128,8 +128,7 @@ object ItemMomentGate {
         val hint = if (title != intention.about) intention.about else ""
         val dueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
         return check(
-            // a repeating slot is held only until the hold's last day, never after it
-            hold = hold?.takeIf { !isSlot || clock.localDate(nowMs) <= it.untilIso },
+            hold = hold,
             title = title,
             dueMs = dueMs,
             clock = clock,

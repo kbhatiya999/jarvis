@@ -32,6 +32,8 @@ Jarvis is a **zero-server**, offline-first personal assistant built on **Kotlin 
    - **Never** structurally edits PARA hierarchy (`Project`/`Area`/`Resource`/`Archive` creation, moves, or archiving). `Structure` allows only 1-tap Tier A `Area.reviewed_at` stamping (`mark_area_reviewed`) and remains structurally view-only on mobile.
    - `TimedReminders` handles OS alarm scheduling only for synced `:Want.next_nudge_at` reminders (no separate client reminder database).
 
+   - **Book of turns (`148/3.1`, ADR-053/055):** a phone-only file (`turn-book.json`) behind `domain/TurnBookPort` (`TurnBookStore`; `TurnBookBox` on Android is its only writer). It holds what a sentence put off or asked for; screens, reminder cards, the coach's context and the wake planner read it over the synced items. Nothing of it goes to Neo4j.
+
 2. **Gemini Web Modular Skills (`jarvis` Core Kernel `v24`, ~34k chars + `jarvis-coach` `v2` + `jarvis-audit` `v1` + `jarvis-ledger` `v2` + `jarvis-usage` `v5`):**
    - Clarifies `Capture` inbox items into PARA / GTD / BuJo nodes via strict Cypher templates (`SkillParts.kt`), including `UNWIND` batch shapes (`shape.batchSaid`, `shape.batchTasks`, `shape.batchNotes`, `shape.settleCaptures`) across up to 50 `Capture`s / 100 `PhoneChange`s per turn, and allocates monotonic `<KIND>-<num>` execution codes via `:Counter {id: 'codes'}`.
    - Settles `PhoneChange` rows (`applied` / `rejected` / `needs-asking`, including `set_horizon`, `set_fit`, `wait_for`, `add_task`, and extended `move_date`) and bumps `PhoneSync.version` so the phone refreshes cleanly.

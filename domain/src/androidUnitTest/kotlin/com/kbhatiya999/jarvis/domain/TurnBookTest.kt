@@ -35,12 +35,51 @@ class TurnBookTest {
 
     @Test fun heldIsNeverOverdueNeverPassedAndStaysFindable() {
         val hold = TurnBook.holds(listOf(turn("not today, let's try this week")))["i1"]
-        for (date in listOf(monday, "2026-12-30", "2027-01-05")) {
+        for (date in listOf(monday, "2026-12-30", "2027-01-03")) {
             val dec = soupAt(date, hold)
             assertEquals(ItemMoment.State.QUIET, dec.state)
             assertTrue(dec.showOnTodoList)
             assertTrue(!dec.showOnCard && !dec.allowOverdueLabel && !dec.allowSpeechAndContext)
         }
+    }
+
+    @Test fun aHoldEndsAfterItsLastDay() {
+        val after = soupAt("2027-01-05", ItemMoment.Hold("2027-01-03"))
+        assertEquals(soupAt("2027-01-05", null), after)
+    }
+
+    @Test fun otherSubjectsNegationsAndMaybesChangeNothing() {
+        val withReminder = soup.copy(reminderId = "r1")
+        for (words in listOf(
+            "I can't do it Thursday", "Sam can't come Thursday", "Maybe I'll see mum this week",
+            "let's have Sam over this week", "work runs later this week", "I'm not going to try this week",
+            "I'll try to call the bank this week",
+        )) {
+            assertNull(read(words), words)
+            assertNull(read(words, withReminder), words)
+        }
+    }
+
+    @Test fun aNewTimeForAReminderIsAskedNeverHeld() {
+        val withReminder = soup.copy(reminderId = "r1")
+        for (words in listOf("Thursday 6pm", "tomorrow please", "move it to Thursday", "Thursday")) {
+            val t = turn(words, withReminder)
+            assertEquals(Turn.Kind.MOVE, t.kind, words)
+            assertEquals(Turn.State.ASKING, t.state, words)
+        }
+        assertEquals("thursday at 6 pm", turn("Thursday at 6 p.m.", withReminder).detail)
+    }
+
+    @Test fun anItemDatedLaterKeepsItsDate() {
+        val t = turn("not today, this week", soup.copy(itemDateIso = "2027-02-01"))
+        assertEquals(Turn.Kind.TOLD, t.kind)
+        assertEquals("Soup keeps its date, so nothing has changed.", t.reply)
+    }
+
+    @Test fun aQuestionIsOnlyOpenThatDay() {
+        val q = turn("not today")
+        assertNull(read("yes", soup.copy(todayIso = "2026-12-29"), listOf(q)))
+        assertNull(TurnBook.open(listOf(q), "2026-12-29"))
     }
 
     @Test fun noThursdayCorrectsItAndUndoGoesBack() {

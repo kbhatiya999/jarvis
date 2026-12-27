@@ -27,6 +27,10 @@ data class Turn(
     val addedId: String? = null,
     /** The person has dealt with the message. */
     val seen: Boolean = false,
+    /** The day it was written; a question is only open on that day. */
+    val onIso: String? = null,
+    /** [Kind.MOVE]: the reminder to move; [detail] holds the new time in the person's words. */
+    val reminderId: String? = null,
 ) {
     enum class Kind {
         /** Not today, this week. */
@@ -35,6 +39,8 @@ data class Turn(
         DAY,
         WAITING_FOR,
         NEW_TASK,
+        /** Moving a reminder: always asked first. */
+        MOVE,
         /** One question, when the sentence was unclear. */
         QUESTION,
         /** A message that changed nothing. */
@@ -67,6 +73,10 @@ object TurnBook {
         val isProtected: Boolean = false,
         /** A reminder the person set for this thing is still ahead. */
         val willRing: Boolean = false,
+        /** The reminder being talked about, or the open one for this thing. */
+        val reminderId: String? = null,
+        /** The item's own date, when it has one. */
+        val itemDateIso: String? = null,
     )
 
     sealed interface Read {
@@ -83,8 +93,13 @@ object TurnBook {
         .sortedBy { it.atMs }
         .associate { it.thing to ItemMoment.Hold(it.untilIso!!, it.dayIso) }
 
-    /** The newest message the person has not dealt with. */
-    fun open(turns: List<Turn>): Turn? = turns.maxByOrNull { it.atMs }?.takeIf { !it.seen && it.state != Turn.State.UNDONE }
+    /** The newest message the person has not dealt with. A question left from another day is no longer open. */
+    fun open(turns: List<Turn>, todayIso: String): Turn? = turns.maxByOrNull { it.atMs }?.takeIf {
+        !it.seen && it.state != Turn.State.UNDONE && (it.state != Turn.State.ASKING || it.onIso == todayIso)
+    }
+
+    /** True when [words] name a time of day, or how long from now. */
+    fun hasClockTime(words: String): Boolean = CLOCK.containsMatchIn(clean(words) + " ")
 
     fun isWhatChanged(words: String): Boolean = WHAT_CHANGED.containsMatchIn(clean(words))
 
@@ -96,6 +111,7 @@ object TurnBook {
                 Turn.Kind.DAY -> "${t.name} is for ${weekdayName(t.dayIso.orEmpty())}"
                 Turn.Kind.WAITING_FOR -> "noted that you are waiting for ${t.detail}"
                 Turn.Kind.NEW_TASK -> "added \"${t.detail}\" to To sort"
+                Turn.Kind.MOVE -> "moved the reminder for ${t.name} to ${t.detail}"
                 else -> null
             }
         }
@@ -111,12 +127,15 @@ object TurnBook {
         val said = clean(words)
         if (said.isEmpty()) return null
         fun turn(kind: Turn.Kind, reply: String, state: Turn.State = Turn.State.APPLIED) =
-            Turn(id, nowMs, about.thing.orEmpty(), kind, state, reply, name = shortName(about.title, about.sensitive))
+            Turn(
+                id, nowMs, about.thing.orEmpty(), kind, state, reply,
+                name = shortName(about.title, about.sensitive), onIso = about.todayIso,
+            )
         if (WHAT_CHANGED.containsMatchIn(said)) {
             return Read.New(turn(Turn.Kind.TOLD, whatChanged(turns.filter { nowMs - it.atMs < DAY_MS })))
         }
         val thing = about.thing ?: return null
-        val asking = open(turns)?.takeIf { it.thing == thing && it.state == Turn.State.ASKING }
+        val asking = open(turns, about.todayIso)?.takeIf { it.thing == thing && it.state == Turn.State.ASKING }
         if (asking != null) {
             if (said in YES) {
                 return if (asking.kind == Turn.Kind.QUESTION) week(about, ::turn) else Read.Answer(asking, true)
@@ -137,16 +156,20 @@ object TurnBook {
             return Read.New(turn(Turn.Kind.TOLD, "I saved that. I can't change a number yet, so nothing has changed."))
         }
 
-        val day = namedDay(said, about)
-        if (day != null) {
-            if (about.isProtected) return Read.New(turn(Turn.Kind.TOLD, PROTECTED_REPLY))
-            val until = maxOf(day, sundayOf(about.todayIso))
-            val name = shortName(about.title, about.sensitive)
+        // whole sentences only: anything longer or different is asked about, or only kept
+        val sentence = "$said "
+        val day = dayOnly(sentence)
+        val correcting = day != null && day != "tomorrow" && thing in holds(turns)
+        if (about.reminderId != null && !correcting && isAboutMoving(sentence, about)) {
+            val time = newTime(sentence)
+                ?: return Read.New(turn(Turn.Kind.TOLD, "Say the new time, and I'll ask before moving the reminder."))
             return Read.New(
-                turn(Turn.Kind.DAY, "Okay, $name on ${weekdayName(day)}." + ringLine(about)).copy(untilIso = until, dayIso = day),
+                turn(Turn.Kind.MOVE, "Shall I move the reminder to $time?", Turn.State.ASKING)
+                    .copy(detail = time, reminderId = about.reminderId),
             )
         }
-        if (isThisWeek(said)) return week(about, ::turn)
+        if (day != null) return hold(about, dayIso(day, about.todayIso), ::turn)
+        if (isThisWeek(sentence, about)) return week(about, ::turn)
 
         newTask(said)?.let { task ->
             return Read.New(turn(Turn.Kind.NEW_TASK, "Shall I add \"$task\" to To sort?", Turn.State.ASKING).copy(detail = task))
@@ -160,13 +183,21 @@ object TurnBook {
         return null
     }
 
-    private fun week(about: About, turn: (Turn.Kind, String, Turn.State) -> Turn): Read {
+    private fun week(about: About, turn: (Turn.Kind, String, Turn.State) -> Turn): Read = hold(about, null, turn)
+
+    /** Holds the thing to this week, or to the named [day]. */
+    private fun hold(about: About, day: String?, turn: (Turn.Kind, String, Turn.State) -> Turn): Read {
         if (about.isProtected) return Read.New(turn(Turn.Kind.TOLD, PROTECTED_REPLY, Turn.State.APPLIED))
         val name = shortName(about.title, about.sensitive)
-        return Read.New(
-            turn(Turn.Kind.WEEK, "Okay, $name stays for this week." + ringLine(about), Turn.State.APPLIED)
-                .copy(untilIso = sundayOf(about.todayIso)),
-        )
+        val sunday = sundayOf(about.todayIso)
+        val until = if (day == null) sunday else maxOf(day, sunday)
+        if (about.itemDateIso != null && about.itemDateIso > until) {
+            val start = name.replaceFirstChar { it.uppercase() }
+            return Read.New(turn(Turn.Kind.TOLD, "$start keeps its date, so nothing has changed.", Turn.State.APPLIED))
+        }
+        val reply = if (day == null) "Okay, $name stays for this week." else "Okay, $name on ${weekdayName(day)}."
+        val kind = if (day == null) Turn.Kind.WEEK else Turn.Kind.DAY
+        return Read.New(turn(kind, reply + ringLine(about), Turn.State.APPLIED).copy(untilIso = until, dayIso = day))
     }
 
     private fun ringLine(about: About) = if (about.willRing) " Your reminder still rings." else ""
@@ -196,27 +227,43 @@ object TurnBook {
         return if (bare in RELATIONS) "your $bare" else bare.replaceFirstChar { it.uppercase() }
     }
 
-    private fun isThisWeek(said: String): Boolean {
-        if (!THIS_WEEK.containsMatchIn(said) || NOT_THIS_WEEK.containsMatchIn(said)) return false
-        val rest = said.replace(THIS_WEEK, " ").split(' ').filter { it.isNotEmpty() }
-        // a bare "this week" is an answer; otherwise the sentence must be about putting it off
-        return rest.all { it in FILLER } || PUT_OFF.containsMatchIn(said)
+    /** Words of the thing's own name, which may sit inside a sentence about it. */
+    private fun named(about: About): String {
+        val words = clean(about.title).split(' ').filter { it.length > 1 && it !in NEVER_A_NAME }
+        return if (words.isEmpty()) "" else "(?:(?:the |my )?(?:(?:${words.joinToString("|") { Regex.escape(it) }}) )+)?"
     }
 
-    /** The one weekday (or tomorrow) the sentence names for this thing, as a date; null when it says more, less or "not Thursday". */
-    private fun namedDay(said: String, about: About): String? {
-        val days = DAY_WORD.findAll(said).map { it.value }.toList()
-        if (days.size != 1) return null
-        val day = days.single()
-        if (Regex("""\bnot (on )?$day\b""").containsMatchIn(said)) return null
-        val titleWords = clean(about.title).split(' ').toSet()
-        val rest = said.split(' ').filter { it.isNotEmpty() && it != day && it !in FILLER && it !in titleWords }
-        if (rest.isNotEmpty() && !PUT_OFF.containsMatchIn(said)) return null
-        if (rest.size > MAX_EXTRA_WORDS) return null
-        if (day == "tomorrow") return plusDays(about.todayIso, 1)
-        val target = WEEKDAYS.indexOf(day)
-        val ahead = (target - weekday(about.todayIso) + 7) % 7
-        return plusDays(about.todayIso, if (ahead == 0) 7 else ahead)
+    private fun isThisWeek(sentence: String, about: About): Boolean {
+        val name = named(about)
+        return Regex("^$LEAD$name$NOT_NOW?$name$JOIN$TRY?$WEEK$TAIL$").matches(sentence)
+    }
+
+    /** The weekday or "tomorrow" when the whole sentence only names it for this thing. */
+    private fun dayOnly(sentence: String): String? = DAY_SENTENCE.find(sentence)?.groupValues?.get(1)
+
+    private fun dayIso(day: String, todayIso: String): String {
+        if (day == "tomorrow") return plusDays(todayIso, 1)
+        val ahead = (WEEKDAYS.indexOf(day) - weekday(todayIso) + 7) % 7
+        return plusDays(todayIso, if (ahead == 0) 7 else ahead)
+    }
+
+    private fun isAboutMoving(sentence: String, about: About): Boolean {
+        val name = named(about).ifEmpty { "(?!x)x" }
+        val whole = Regex(
+            "^$LEAD$NOT_NOW?(?:(?:can you |please )?(?:(?:move|push) (?:(?:it|this|that|the reminder) |$name)|remind me )" +
+                "(?:(?:to|at|on|until|till) )?|$TRY(?:on )?)?$WHEN$TAIL$",
+        )
+        if (whole.matches(sentence)) return true
+        return !NEGATION.containsMatchIn(sentence) && (MOVE_VERB.containsMatchIn(sentence) || CLOCK.containsMatchIn(sentence))
+    }
+
+    /** The new time in the person's words, numbers as digits; null when none was said ("not today" is not one). */
+    private fun newTime(sentence: String): String? {
+        val found = WHEN_FINDER.findAll(sentence).firstOrNull { !sentence.substring(0, it.range.first).endsWith("not ") }
+            ?: return null
+        return found.value.trim().split(' ').joinToString(" ") { word ->
+            NUMBER_WORDS.indexOf(word).let { if (it < 0) word else (it + 1).toString() }
+        }
     }
 
     /** 0 = Monday. */
@@ -254,27 +301,48 @@ object TurnBook {
     private fun clean(words: String): String = words.lowercase()
         .replace("[unk]", " ")
         .replace('’', '\'')
-        .replace(Regex("""[^\p{L}\p{N}' ]+"""), " ")
+        .replace(Regex("""\b([ap])[. ]m\b\.?"""), "$1m")
+        .replace(Regex("""[^\p{L}\p{N}': ]+"""), " ")
+        .replace(Regex("""(?<![0-9]):|:(?![0-9])"""), " ")
         .replace(Regex("""\s+"""), " ")
         .trim()
 
     private const val DAY_MS = 86_400_000L
-    private const val MAX_EXTRA_WORDS = 8
     private const val UNLOCK_REPLY =
         "I saved that. Deleting, sending and paying wait for you to unlock and tap. Nothing has changed."
     private const val PROTECTED_REPLY =
         "I saved that. This has a date, money or health in it, so it stays on screen as it is."
 
     private val WEEKDAYS = listOf("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
-    private val DAY_WORD = Regex("""\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow)\b""")
     private val YES = setOf("yes", "yeah", "yep", "ok", "okay", "sure", "yes please")
     private val NO = setOf("no", "nope", "no thanks", "leave it", "never mind")
     private val RELATIONS = setOf("partner", "wife", "husband", "mum", "mom", "dad", "flatmate", "sister", "brother")
-    private val FILLER = setOf(
-        "no", "not", "today", "tonight", "make", "it", "that", "this", "on", "for", "let's", "lets", "do", "move", "to",
-        "instead", "actually", "i", "mean", "meant", "try", "the", "but", "and", "oh", "um", "uh", "okay", "ok", "yes",
-        "please", "maybe", "then", "a", "week", "all", "right", "alright", "so", "we'll", "i'll", "can", "will",
-    )
+    /** Never taken as part of a thing's name. */
+    private val NEVER_A_NAME = setOf("not", "no", "maybe", "can't", "try", "this", "week")
+
+    // The sentence patterns: every token ends with one space, and the sentence is given one at its end.
+    private const val DAYS = "monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow"
+    private const val LEAD = "(?:(?:oh|no|um|uh|ok|okay|well|actually|so) )*"
+    private const val NOT_NOW =
+        "(?:(?:not (?:today|tonight)|(?:i )?(?:couldn't|could not|can't|cannot) (?:make|do) it (?:today|tonight)) )"
+    private const val JOIN = "(?:(?:but|and|all right|alright|okay|ok|so|then) )*"
+    private const val TRY = "(?:(?:(?:let's|lets|i'll|we'll) )?(?:try )?(?:to )?(?:(?:make|do|keep|leave|move) it )?)"
+    private const val WEEK =
+        "(?:(?:(?:within|sometime|some time|later|for|in) )?this week |(?:later |sometime )?in the week |within the week )"
+    private const val TAIL = "(?:(?:please|instead|then) )?"
+    private val DAY_SENTENCE = Regex("^$LEAD$NOT_NOW?(?:i mean )?$TRY?(?:on )?($DAYS) $TAIL$")
+
+    private val NUMBER_WORDS =
+        listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve")
+    private const val NUMBER = "(?:[0-9]{1,2}(?::[0-9]{2})?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)"
+    private const val TIME = "(?:(?:at )?$NUMBER ?(?:am|pm|o'clock) |at $NUMBER )"
+    private const val DAY_PART = "(?:(?:next )?(?:$DAYS|today|tonight) (?:(?:morning|afternoon|evening|night) )?)"
+    private const val FROM_NOW = "(?:in (?:half an hour|an hour|[0-9]{1,3} (?:minutes?|hours?)) )"
+    private const val WHEN = "(?:$DAY_PART(?:$TIME)?|$TIME(?:(?:on )?$DAY_PART)?|$FROM_NOW)"
+    private val WHEN_FINDER = Regex("\\b$WHEN")
+    private val CLOCK = Regex("\\b(?:$TIME|$FROM_NOW)")
+    private val MOVE_VERB = Regex("""\b(move|push|snooze|remind me)\b""")
+    private val NEGATION = Regex("""\b(not|can't|cannot|couldn't|won't|didn't|don't)\b""")
     private val WHAT_CHANGED = Regex("""\bwhat (did you|have you|you) change|\bwhat (has )?changed\b""")
     private val BLOCKED = Regex("""^(?:please |just |can you )?(delete|remove|drop|send|email|text|message|pay)\b""")
     private val HEDGED_PAID =
@@ -282,13 +350,6 @@ object TurnBook {
     private val THINK_PAID = Regex("""\bi think ((?:my )?[\p{L}]+) (?:has |have )?(?:already )?paid\b""")
     private val NEW_NUMBER = Regex(
         """\b(one|two|three|four|five|six|seven|\d+) (days|times) now\b|\b(make it|change it to) (one|two|three|four|five|six|seven|\d+) (days?|times?)\b""",
-    )
-    private val THIS_WEEK = Regex("""\b(within this week|in the week|later in the week|later this week|this week)\b""")
-    private val NOT_THIS_WEEK = Regex(
-        """\b(not|can't|cannot|couldn't|won't|didn't)\b(?:(?!\b(?:today|tonight|but|let|let's|try)\b).){0,25}\bthis week\b""",
-    )
-    private val PUT_OFF = Regex(
-        """\b(not today|not tonight|not now|couldn't|could not|can't|cannot|let's|lets|try|leave it|keep it|sometime|some time|later|maybe|do it|make it|move it|push)\b""",
     )
     private val UNSURE = Regex(
         """\b(not today|not tonight|some other day|another day|couldn't make it|could not make it|can't make it|maybe later|next week|not this week)\b""",

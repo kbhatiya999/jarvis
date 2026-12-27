@@ -175,7 +175,7 @@ fun CoachHomePane(
         }
         fun shown(r: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder): Boolean {
             val hold = r.aboutId?.let(holds::get) ?: return true
-            return hold.dayIso == today
+            return today > hold.untilIso || hold.dayIso == today
         }
         val all = vm.jarvis.agent.timedReminders.unanswered(nowMs)
         all.copy(recent = all.recent.filter(::shown), older = all.older.filter(::shown))

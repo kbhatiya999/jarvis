@@ -52,7 +52,7 @@ object ItemMoment {
 
     /** 148/3.1 "Not today, this week": off the card and the voice, still listed, never overdue. On [dayIso] it is back for that day. */
     data class Hold(
-        /** Last day of the hold; after it the item stays quiet unless its own date is later than this. */
+        /** Last day of the hold; after it the item is judged by its own date again. */
         val untilIso: String,
         /** The day the person named, if any. */
         val dayIso: String? = null,
@@ -107,7 +107,10 @@ object ItemMoment {
 
         val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
         val hold = item.hold
-        if (hold != null && !isProtected(item) && (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)) {
+        // a hold ends after its last day; an item dated later than that keeps its date
+        if (hold != null && currentEffectiveDay <= hold.untilIso && !isProtected(item) &&
+            (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)
+        ) {
             val picked = hold.dayIso == currentEffectiveDay
             return Decision(
                 state = if (picked) State.LIVE else State.QUIET,

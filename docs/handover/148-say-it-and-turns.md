@@ -111,10 +111,15 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
   says do, ask or unlock. `ItemMoment.Hold` is applied when reading: off the card, the greeting, "Still to do" (item reminders), the coach's
   context, its retry and planned talks; never "Overdue"; still on To do; a named day brings it back for that day. No old store is rewritten.
 - **Store:** `shared/.../TurnBookStore.kt` (`turn-book.json`, damaged file copied aside), `app/.../TurnBookBox.kt` (lock, redraw).
-- **Understood:** "not today ... this week" ("Okay, soup stays for this week."); "no, Thursday" or a weekday or tomorrow; "partner may have
-  paid" or "I think Sam paid" (asks to note waiting-for, with who and since); "I need to buy ..." or "add ..." (asks, then lists it in To sort);
-  a changed number (says it cannot change one yet); delete, send, pay (says it waits for unlock, does nothing); "not today" and the like (one
-  question); "what did you change?". Anything else is kept as before. Money, medicine, firm dates and appointments are never taken off screen.
+- **Understanding is keyword rules for now.** Free sentences are not understood: there are fixed English patterns, and no model reads the words.
+- **Acts at once** only on a short whole sentence: "not today, this week", the owner's soup sentence, "no, Thursday", a weekday or "tomorrow"
+  for an item with no reminder. Another subject, another negation or "maybe" is asked about or only kept.
+- **Asks first:** moving a reminder (any time, "tomorrow please", "move it to ..."); "partner may have paid" or "I think Sam paid"; "I need to
+  buy ..." or "add ..."; "not today" and the like (one question, open that day only). A changed number is only acknowledged. Delete, send and pay
+  say they wait for unlock. "What did you change?" reads the book. Money, medicine (any reminder of the item counts), firm dates and
+  appointments are never held. A hold ends after its last day; an item dated later keeps its date and is told so.
+- **Retry:** only an applied week, day or move cancels a reminder's voice retry. **Undo** takes the newest change, book or coach; a move made in
+  the book can be undone only while the app keeps running.
 - **Where:** **Say it** / **Type** on cards and notices, then the reply shows at the top of home with **Undo** / **OK** or **Yes** / **No**.
   In the offline talk the same rules run on what was heard, then it listens for a correction or "undo". In the live talk the model calls
   `settle_words`, which runs the same rules; if it does not, nothing changes and the words are kept. `skip_today` is turned into the week hold

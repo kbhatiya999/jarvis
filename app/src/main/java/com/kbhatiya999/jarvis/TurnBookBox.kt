@@ -6,13 +6,18 @@ import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.TurnBookStore
+import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.ItemMoment
 import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.domain.TurnBook
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * 148/3.1 Android side of the book of turns: one lock around [TurnBookStore] and what [TurnBook] needs to know about a thing.
@@ -27,7 +32,26 @@ object TurnBookBox {
 
     private fun store(context: Context) = TurnBookStore(AndroidPlatform.filesOnly(context))
 
-    private fun all(context: Context): List<Turn> = synchronized(lock) { store(context).all() }
+    /** The book as last read; dropped on every write. This box is the only writer. */
+    private var cached: List<Turn>? = null
+
+    /** Reminders as they were before a move made here, so its Undo can put them back while the app runs. */
+    private val beforeMove = ConcurrentHashMap<String, TimedReminders.Reminder>()
+
+    private fun all(context: Context): List<Turn> = synchronized(lock) {
+        cached ?: store(context).all().also { cached = it }
+    }
+
+    private fun put(context: Context, turn: Turn): Boolean = synchronized(lock) {
+        cached = null
+        store(context).put(turn)
+    }
+
+    private fun today(): String = LocalDateTime.now().let { ItemMoment.effectiveDayIso(it.toLocalDate().toString(), it.hour) }
+
+    /** Said or shown when the book could not be written; it is in no book and claims nothing. */
+    private fun notSaved(thing: String) =
+        Turn("", 0L, thing, Turn.Kind.TOLD, Turn.State.APPLIED, KeptWords.NOT_SAVED_LINE)
 
     fun holds(context: Context): Map<String, ItemMoment.Hold> {
         revision // read so a screen redraws after a change
@@ -41,41 +65,58 @@ object TurnBookBox {
     /** The message still to be shown, with its buttons. */
     fun open(context: Context): Turn? {
         revision
-        return TurnBook.open(all(context))
+        return TurnBook.open(all(context), today())
     }
 
+    /** The newest change the book made, if it is recent enough for a spoken "undo". */
+    fun newestChange(context: Context): Turn? = all(context)
+        .filter { it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD && canUndo(it) }
+        .maxByOrNull { it.atMs }
+        ?.takeIf { System.currentTimeMillis() - it.atMs <= CoachTurn.UNDO_MEMORY_MS }
+
+    fun canUndo(turn: Turn): Boolean = turn.kind != Turn.Kind.MOVE || beforeMove.containsKey(turn.id)
+
     /**
-     * Settles [words] said about [thing] (null: not about one item). Returns the entry whose reply is to be shown or spoken,
-     * or null when the words are not understood here or could not be written. With [only], nothing but a new entry of those kinds is taken.
+     * Settles [words] said about [thing] (null: not about one item); [reminderId] is the reminder being talked about. Returns this
+     * sentence's own entry, whose reply is to be shown or spoken, or null when the words are not understood here.
+     * With [only], nothing but a new entry of those kinds is taken.
      */
-    fun say(context: Context, words: String, thing: String?, only: Set<Turn.Kind>? = null): Turn? {
+    fun say(context: Context, words: String, thing: String?, only: Set<Turn.Kind>? = null, reminderId: String? = null): Turn? {
+        var toAnswer: TurnBook.Read.Answer? = null
         val turn = synchronized(lock) {
-            val book = store(context)
-            val about = about(context, thing)
-            val read = TurnBook.read(words, about, book.all(), TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis())
+            val turns = all(context)
+            val about = about(context, thing, reminderId)
+            val read = TurnBook.read(words, about, turns, TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis())
             if (only != null && (read as? TurnBook.Read.New)?.turn?.kind !in only) return@synchronized null
             when (read) {
                 null -> null
-                is TurnBook.Read.New -> read.turn.takeIf { book.put(it) }
-                is TurnBook.Read.Answer -> answered(context, book, read.turn, read.yes)
+                is TurnBook.Read.New -> written(context, read.turn, turns)
+                is TurnBook.Read.Answer -> {
+                    toAnswer = read
+                    null
+                }
             }
         }
+        // answered outside the lock: moving a reminder waits for the main thread
+        toAnswer?.let { return answer(context, it.turn.id, it.yes) }
         if (turn != null) changed()
         return turn
     }
 
-    /** Yes or no to the entry that is asking. */
+    /** Writes a new entry; the same hold said twice stays one entry, so one Undo still reverses it. */
+    private fun written(context: Context, turn: Turn, turns: List<Turn>): Turn {
+        val held = setOf(Turn.Kind.WEEK, Turn.Kind.DAY)
+        val same = turns
+            .filter { it.thing == turn.thing && it.state == Turn.State.APPLIED && it.kind in held }
+            .maxByOrNull { it.atMs }
+            ?.takeIf { it.kind == turn.kind && it.untilIso == turn.untilIso && it.dayIso == turn.dayIso }
+        val next = if (same == null) turn else turn.copy(id = same.id)
+        return if (put(context, next)) next else notSaved(turn.thing)
+    }
+
+    /** Yes or no to the entry that is asking; an old question takes no answer. */
     fun answer(context: Context, id: String, yes: Boolean): Turn? {
-        val turn = synchronized(lock) {
-            val book = store(context)
-            val asking = book.all().firstOrNull { it.id == id && it.state == Turn.State.ASKING } ?: return@synchronized null
-            answered(context, book, asking, yes)
-        }
-        if (turn != null) changed()
-        return turn
-    }
-
-    private fun answered(context: Context, book: TurnBookStore, asking: Turn, yes: Boolean): Turn? {
+        val asking = all(context).firstOrNull { it.id == id && it.state == Turn.State.ASKING && it.onIso == today() } ?: return null
         val next = if (!yes) {
             asking.copy(state = Turn.State.DECLINED, reply = "Okay, nothing changed.")
         } else {
@@ -86,13 +127,17 @@ object TurnBookBox {
                 )
                 Turn.Kind.NEW_TASK -> {
                     val added = KeptWordsBox.keep(context, KeptWordsBox.newId(), asking.detail.orEmpty(), about = null)
-                        ?: return null
-                    asking.copy(state = Turn.State.APPLIED, addedId = added.id, reply = "Added to To sort: ${asking.detail}.")
+                    if (added == null) {
+                        notSaved(asking.thing)
+                    } else {
+                        asking.copy(state = Turn.State.APPLIED, addedId = added.id, reply = "Added to To sort: ${asking.detail}.")
+                    }
                 }
+                Turn.Kind.MOVE -> moved(context, asking)
                 // yes to the one question means "this week"
                 Turn.Kind.QUESTION -> {
                     val read = TurnBook.read(
-                        "this week", about(context, asking.thing), book.all(),
+                        "this week", about(context, asking.thing, null), all(context),
                         TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(),
                     )
                     (read as? TurnBook.Read.New)?.turn ?: return null
@@ -100,63 +145,82 @@ object TurnBookBox {
                 else -> return null
             }
         }
-        return next.takeIf { book.put(it) }
+        // "undo" takes the newest change, so an entry counts from when it was carried out
+        val stamped = next.copy(atMs = System.currentTimeMillis())
+        val result = if (next.id.isEmpty() || put(context, stamped)) next else notSaved(asking.thing)
+        changed()
+        return result
+    }
+
+    private fun moved(context: Context, asking: Turn): Turn {
+        val rid = asking.reminderId.orEmpty()
+        val before = runCatching {
+            AndroidPlatform.jarvis(context).agent.timedReminders.items.value.firstOrNull { it.id == rid }
+        }.getOrNull()
+        val out = CoachVoiceRunner.applyMove(context, rid, asking.detail.orEmpty())
+        if (!out.applied || before == null) return asking.copy(state = Turn.State.DECLINED, reply = out.reply)
+        beforeMove[asking.id] = before
+        return asking.copy(state = Turn.State.APPLIED, reply = out.reply)
     }
 
     /** Reverses everything the entry's sentence did. False when there was nothing to reverse. */
     fun undo(context: Context, id: String): Boolean {
-        val done = synchronized(lock) {
-            val book = store(context)
-            val turn = book.all().firstOrNull { it.id == id && it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD }
-                ?: return@synchronized false
-            turn.addedId?.let { KeptWordsBox.remove(context, it) }
-            book.put(turn.copy(state = Turn.State.UNDONE))
+        val turn = all(context).firstOrNull { it.id == id && it.state == Turn.State.APPLIED && it.kind != Turn.Kind.TOLD }
+            ?: return false
+        if (turn.kind == Turn.Kind.MOVE) {
+            val before = beforeMove[id] ?: return false
+            if (!CoachVoiceRunner.restoreMoved(context, before)) return false
+            beforeMove.remove(id)
         }
+        turn.addedId?.let { KeptWordsBox.remove(context, it) }
+        val done = put(context, turn.copy(state = Turn.State.UNDONE))
         if (done) changed()
         return done
     }
 
     fun seen(context: Context, id: String) {
-        val done = synchronized(lock) {
-            val book = store(context)
-            book.all().firstOrNull { it.id == id }?.let { book.put(it.copy(seen = true)) } == true
-        }
+        val done = all(context).firstOrNull { it.id == id }?.let { put(context, it.copy(seen = true)) } == true
         if (done) changed()
     }
 
-    private fun about(context: Context, thing: String?): TurnBook.About {
-        val now = LocalDateTime.now()
-        val today = ItemMoment.effectiveDayIso(now.toLocalDate().toString(), now.hour)
+    private fun about(context: Context, thing: String?, talking: String?): TurnBook.About {
+        val today = today()
         val none = TurnBook.About(thing = null, todayIso = today)
         if (thing.isNullOrBlank()) return none
         return runCatching {
             val jarvis = AndroidPlatform.jarvis(context)
             val reminders = jarvis.agent.timedReminders.items.value
-            val rid = thing.removePrefix("local-rem:").takeIf { thing.startsWith("local-rem:") }
+            val rid = talking ?: thing.removePrefix("local-rem:").takeIf { thing.startsWith("local-rem:") }
             val own = rid?.let { id -> reminders.firstOrNull { it.id == id } }
-            val itemId = own?.aboutId ?: thing.takeIf { rid == null }
+            val itemId = own?.aboutId ?: thing.takeUnless { it.startsWith("local-rem:") }
             val entry = itemId?.let { id -> jarvis.memory.livingCatalogue().firstOrNull { it.id == id } }
             val deadline = itemId?.let { id -> jarvis.memory.currentWorkingSet()?.deadlines?.firstOrNull { it.id == id } }
             val title = entry?.title ?: deadline?.title ?: own?.text ?: return none
+            // every reminder about the item may be the one that says money or medicine
+            val linked = listOfNotNull(own) + reminders.filter { itemId != null && it.aboutId == itemId }
             val isProtected = ItemMoment.isProtected(
                 ItemMoment.Item(
                     title = title,
                     isFirm = deadline?.hard == true || entry?.dueKind?.trim()?.lowercase() == "hard",
-                    isBill = own?.billFollowUp == true || entry?.isBill == true,
+                    isBill = linked.any { it.billFollowUp } || entry?.isBill == true,
                     isAppointment = entry != null && "Appointment" in entry.kinds,
-                    textHint = own?.text.orEmpty(),
+                    textHint = linked.joinToString(" ") { it.text },
                 ),
             )
             val nowMs = System.currentTimeMillis()
+            val open = setOf(TimedReminders.Status.PENDING, TimedReminders.Status.SAID, TimedReminders.Status.MISSED)
+            val mine = reminders.filter { KeptWords.thingOfReminder(it.id, it.aboutId) == thing && it.status in open }
             TurnBook.About(
                 thing = thing,
                 title = title,
                 todayIso = today,
                 sensitive = LockScreenNotifications.isItemSensitive(context, itemId, title),
                 isProtected = isProtected,
-                willRing = reminders.any {
-                    it.at > nowMs && it.status == com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.PENDING &&
-                        KeptWords.thingOfReminder(it.id, it.aboutId) == thing
+                willRing = mine.any { it.at > nowMs && it.status == TimedReminders.Status.PENDING },
+                reminderId = talking ?: rid?.takeIf { own != null && own.status in open }
+                    ?: mine.minByOrNull { kotlin.math.abs(it.at - nowMs) }?.id,
+                itemDateIso = (deadline?.dueMs ?: entry?.dueMs)?.let {
+                    Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().toString()
                 },
             )
         }.getOrDefault(none)

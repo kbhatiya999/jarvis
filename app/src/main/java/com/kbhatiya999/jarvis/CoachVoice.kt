@@ -59,6 +59,7 @@ import com.kbhatiya999.jarvis.domain.DistressCheck
 import com.kbhatiya999.jarvis.domain.ChangeRule
 import com.kbhatiya999.jarvis.domain.KeptWords
 import com.kbhatiya999.jarvis.domain.Turn
+import com.kbhatiya999.jarvis.domain.TurnBook
 import com.kbhatiya999.jarvis.domain.KeyError
 import com.kbhatiya999.jarvis.domain.KeyErrorKind
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
@@ -639,9 +640,28 @@ object CoachVoiceRunner {
         } ?: ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
     }
 
+    /** 148/3.1 Puts back a reminder that a yes in the book of turns moved. */
+    internal fun restoreMoved(context: Context, before: TimedReminders.Reminder): Boolean {
+        val app = context.applicationContext
+        return runOnMainBlocking {
+            val result = AndroidPlatform.jarvis(app).agent.timedReminders.restoreSnapshot(before)
+            if (lastChange?.before?.id == before.id) lastChange = null
+            result != TimedReminders.RestoreResult.NOT_RESTORED
+        } == true
+    }
+
     internal fun applyUndo(context: Context): ApplyOutcome {
         val app = context.applicationContext
         val change = lastChange
+        // 148/3.1 "undo" takes the newest change, whether the coach made it or the book of turns did
+        val book = TurnBookBox.newestChange(app)
+        if (book != null && (change == null || book.atMs >= change.changedAtMs)) {
+            return if (TurnBookBox.undo(app, book.id)) {
+                ApplyOutcome(true, CoachTurn.UNDONE_REPLY)
+            } else {
+                ApplyOutcome(false, CoachTurn.NOTHING_TO_UNDO_REPLY)
+            }
+        }
         if (change == null || System.currentTimeMillis() - change.changedAtMs > CoachTurn.UNDO_MEMORY_MS) {
             return ApplyOutcome(false, CoachTurn.NOTHING_TO_UNDO_REPLY)
         }
@@ -1600,8 +1620,6 @@ class CoachVoiceService : Service() {
         private var keptId: String? = null
         private var turnActed = false
         private var turnHadWords = false
-        /** 148/3.1 The book entry made in this talk, while it is still the newest change. */
-        private var bookTurnId: String? = null
 
         /** 148/1.1 Saves what has been heard of this turn straight away; takes it out again when it was only an answer or exactly the instruction carried out. */
         private fun refreshKept() {
@@ -1617,7 +1635,6 @@ class CoachVoiceService : Service() {
         }
 
         private fun actedOnTurn() {
-            bookTurnId = null
             turnActed = true
             refreshKept()
         }
@@ -1733,16 +1750,15 @@ class CoachVoiceService : Service() {
                 fun settle(only: Set<Turn.Kind>? = null): Boolean {
                     val turn = TurnBookBox.say(
                         this@CoachVoiceService, lastUserUtterance, KeptWords.thingOfReminder(reminderId, aboutId), only,
+                        reminderId = reminderId,
                     ) ?: return false
-                    if (turn.state == Turn.State.APPLIED && (turn.kind == Turn.Kind.WEEK || turn.kind == Turn.Kind.DAY)) {
+                    // anything less than arranged leaves the retry as it was
+                    if (arranged(turn)) {
                         appliedClose = true
                         userAnsweredKeepOpen = false
                         actedOnTurn()
                         realToolResults += turn.reply.trimEnd('.')
-                    } else {
-                        userAnsweredKeepOpen = true
                     }
-                    bookTurnId = turn.id.takeIf { turn.state == Turn.State.APPLIED && turn.kind != Turn.Kind.TOLD }
                     JarvisLog.i(TAG, "tool id=$reminderId name=settle_words kind=${turn.kind.name.lowercase()}")
                     reply(toolResult("Say exactly this and claim nothing more: ${turn.reply}"))
                     return true
@@ -1842,15 +1858,6 @@ class CoachVoiceService : Service() {
                         reply(toolResult(today))
                     }
                     "undo_last_change" -> {
-                        val book = bookTurnId
-                        if (book != null && TurnBookBox.undo(this@CoachVoiceService, book)) {
-                            bookTurnId = null
-                            appliedClose = false
-                            userAnsweredKeepOpen = true
-                            realToolResults += "undid the last change"
-                            reply(toolResult(CoachTurn.UNDONE_REPLY))
-                            return
-                        }
                         val out = CoachVoiceRunner.applyUndo(this@CoachVoiceService)
                         if (out.applied) {
                             appliedClose = false
@@ -2473,9 +2480,9 @@ class CoachVoiceService : Service() {
                                 ears.settled = null
                                 val stands = followBookTurn(am, model, said, reminderId, liveGate, ears)
                                 leaveOpenSilent = true
-                                // put off by their own words: no retry, no notice, nothing recorded as skipped
-                                appliedAction = stands.state == Turn.State.APPLIED &&
-                                    (stands.kind == Turn.Kind.WEEK || stands.kind == Turn.Kind.DAY)
+                                // only what was really arranged cancels the retry; nothing is recorded as skipped
+                                appliedAction = arranged(stands)
+                                if (!appliedAction) scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                                 return
                             }
                             val ans = CoachTurn.parseMainAnswer(raw.text)
@@ -2865,8 +2872,13 @@ class CoachVoiceService : Service() {
             val keptLine = keepSaid(words, command, audio, ears, reminderId, kind, announce = heard != null)
             // a command is only overruled by a longer sentence that puts the thing off
             if (settle && heard != null && (command == null || KeptWords.count(words) > KeptWords.count(command))) {
-                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY)
-                ears.settled = TurnBookBox.say(this, words, ears.thing, only = plans.takeIf { command != null })
+                val plans = setOf(Turn.Kind.WEEK, Turn.Kind.DAY) +
+                    listOfNotNull(Turn.Kind.MOVE.takeIf { TurnBook.hasClockTime(words) })
+                ears.settled = TurnBookBox.say(
+                    this, words, ears.thing,
+                    only = plans.takeIf { command != null },
+                    reminderId = reminderId,
+                )
             }
             if (ears.settled == null) keptLine?.let { speakLine(it, "coachk", shouldContinue) }
             return raw
@@ -2902,6 +2914,10 @@ class CoachVoiceService : Service() {
         }
         return line.takeIf { announce }
     }
+
+    /** 148/3.1 A put-off or a move that was carried out: the reminder needs no retry. */
+    private fun arranged(turn: Turn): Boolean = turn.state == Turn.State.APPLIED &&
+        (turn.kind == Turn.Kind.WEEK || turn.kind == Turn.Kind.DAY || turn.kind == Turn.Kind.MOVE)
 
     /**
      * 148/3.1 Says what a sentence did, then listens briefly for an answer, a correction ("no, Thursday") or "undo".
@@ -2943,7 +2959,7 @@ class CoachVoiceService : Service() {
                 continue
             }
             if (raw is RawListen.Heard && CoachTurn.parseUndoAnswer(raw.text) == CoachTurn.UndoAnswer.UNDO &&
-                TurnBookBox.undo(this, turn.id)
+                CoachVoiceRunner.applyUndo(this).applied
             ) {
                 speakLine(CoachTurn.UNDONE_REPLY, "coachbu", liveGate)
                 return turn.copy(state = Turn.State.UNDONE)
@@ -3292,10 +3308,11 @@ class CoachVoiceService : Service() {
             )
             list += fnDecl(
                 "settle_words",
-                "Call this, before answering, when the user says they will not do it today but this week, names another day " +
-                    "(for example 'no, Thursday'), says someone else may have paid, mentions another task or a changed number, " +
-                    "answers yes or no to what this tool asked, or asks what you changed. The phone reads their own words and " +
-                    "returns exactly what to say.",
+                "Call this, before answering, when the user says they will not do it today but this week, corrects that to " +
+                    "another day (for example 'no, Thursday'), says someone else may have paid, mentions another task or a " +
+                    "changed number, answers yes or no to what this tool asked, or asks what you changed. For a new time or " +
+                    "to move this reminder (for example 'Thursday 6pm', 'tomorrow please') use move_reminder instead. The " +
+                    "phone reads their own words and returns exactly what to say.",
             )
             list += fnDecl(
                 "stay_silent",

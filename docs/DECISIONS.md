@@ -467,6 +467,6 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 
 - The first entries in the book of turns (ADR-053) are "this week", a named day, waiting-for and a new task. A hold is applied when reading (`ItemMoment.Hold`), so one Undo reverses it and no old store changes.
 - The person's own reminders keep ringing. Money, medicine, firm dates and appointments ignore holds.
-- Understanding is on-phone rules. The live model may only pass the person's words to them; it cannot write an entry of its own.
+- Understanding is on-phone keyword rules for now: whole-sentence patterns act, anything less asks or only keeps the words. Moving a reminder is always asked. The live model may only pass the person's words to them.
 
 **Cost:** surfaces that do not ask the book (the "what's now" brief, the Waiting for list) do not show it yet; 4.1 makes the book the one record.
