@@ -479,7 +479,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         private set
 
     enum class PlainItemKind { TYPED_REMINDER, SAVED_PLAN }
-    enum class PlainActionKind { STOP_REMINDER, DELETE_ITEM, CHECK_SAVED, CHANGE_PASSWORD, PAYMENT_PAUSE }
+    enum class PlainActionKind { STOP_REMINDER, DELETE_ITEM, CHECK_SAVED, CHANGE_PASSWORD, PAYMENT_PAUSE, MOVE_REMINDER }
 
     data class PlainActionOption(
         val id: String,
@@ -487,6 +487,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val title: String,
         val whenLabel: String?,
         val buttonLabel: String,
+        val atMs: Long? = null,
     )
 
     data class PendingPlainAction(
@@ -865,6 +866,42 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                     com.kbhatiya999.jarvis.domain.MatchResult.None -> null
                 }
             }
+            is com.kbhatiya999.jarvis.domain.FreeWords.Want.MoveReminder -> {
+                val candidates = (jarvis.agent.timedReminders.pending() + jarvis.agent.timedReminders.unanswered(nowMs).recent)
+                    .mapNotNull { r ->
+                        val to = movedTime(want.whenWords, r.at, nowMs) ?: return@mapNotNull null
+                        val w = formatShortWhen(to, nowMs)
+                        val opt = PlainActionOption(
+                            id = r.id,
+                            itemKind = PlainItemKind.TYPED_REMINDER,
+                            title = r.text,
+                            whenLabel = w,
+                            buttonLabel = com.kbhatiya999.jarvis.domain.ItemMatch.actionLabel("Move", r.text, w),
+                            atMs = to,
+                        )
+                        com.kbhatiya999.jarvis.domain.MatchCandidate(id = r.id, title = r.text, value = opt)
+                    }
+                when (val hit = com.kbhatiya999.jarvis.domain.ItemMatch.matchOrRecent(want.target, candidates, preferredId = preferredPlainItemId)) {
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Exact -> PendingPlainAction(
+                        kind = PlainActionKind.MOVE_REMINDER,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Move this reminder?",
+                        options = listOf(hit.value),
+                        ambiguous = false,
+                    )
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Ambiguous -> PendingPlainAction(
+                        kind = PlainActionKind.MOVE_REMINDER,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Which one?",
+                        detail = "Nothing changed yet.",
+                        options = hit.options.map { it.value },
+                        ambiguous = true,
+                    )
+                    com.kbhatiya999.jarvis.domain.MatchResult.None -> null
+                }
+            }
             com.kbhatiya999.jarvis.domain.FreeWords.Want.CheckSaved -> PendingPlainAction(
                 kind = PlainActionKind.CHECK_SAVED,
                 threadId = tid,
@@ -889,6 +926,29 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             )
             else -> null
         }
+    }
+
+    /** 145/40.135 When [words] put a reminder now due at [currentAtMs]: a time alone keeps its day, a day alone keeps its time. Null when they say no time. */
+    private fun movedTime(words: String, currentAtMs: Long, nowMs: Long): Long? {
+        com.kbhatiya999.jarvis.core.memory.DateWords.readRelativeOffsetMs(words)?.let { return nowMs + it }
+        val current = java.util.Calendar.getInstance().apply { timeInMillis = currentAtMs }
+        val now = java.util.Calendar.getInstance().apply { timeInMillis = nowMs }
+        val today = com.kbhatiya999.jarvis.core.memory.RoutineSchedule.Day(
+            now.get(java.util.Calendar.YEAR), now.get(java.util.Calendar.MONTH) + 1, now.get(java.util.Calendar.DAY_OF_MONTH),
+        )
+        val said = com.kbhatiya999.jarvis.core.memory.DateWords.read(words, today) ?: return null
+        if (said.day == null && said.minute == null) return null
+        val minute = said.minute ?: (current.get(java.util.Calendar.HOUR_OF_DAY) * 60 + current.get(java.util.Calendar.MINUTE))
+        val target = java.util.Calendar.getInstance().apply {
+            timeInMillis = maxOf(currentAtMs, nowMs) // one that already rang counts from today
+            said.day?.let { set(it.year, it.month - 1, it.day) }
+            set(java.util.Calendar.HOUR_OF_DAY, minute / 60)
+            set(java.util.Calendar.MINUTE, minute % 60)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }
+        if (target.timeInMillis <= nowMs && said.day == null) target.add(java.util.Calendar.DAY_OF_MONTH, 1)
+        return target.timeInMillis.takeIf { it > nowMs }
     }
 
     /** 145/40.131 Executes the tapped plain-request confirmation button; never runs without a tap. */
@@ -931,6 +991,18 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                         )
                     }
                 }
+            }
+            PlainActionKind.MOVE_REMINDER -> {
+                val opt = option ?: action.options.singleOrNull() ?: return null
+                val at = opt.atMs ?: return null
+                val msg = when (val res = jarvis.agent.timedReminders.moveById(opt.id, at, includeRung = true)) {
+                    is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Ok ->
+                        app.getSystemService(android.app.NotificationManager::class.java)?.cancel(TypedReminderActions.notificationId(opt.id)).let { "" } +
+                        "Reminder moved: ${res.reminder.text} — ${java.text.SimpleDateFormat("EEEE d MMMM, h:mm a", java.util.Locale.getDefault()).format(java.util.Date(res.reminder.at))}."
+                    is com.kbhatiya999.jarvis.core.agent.TimedReminders.Result.Error -> res.message
+                }
+                jarvis.chats.add(tid, Message.DECISION, msg)
+                PlainActionResult(text = msg)
             }
             PlainActionKind.DELETE_ITEM -> {
                 val opt = option ?: action.options.singleOrNull() ?: return null

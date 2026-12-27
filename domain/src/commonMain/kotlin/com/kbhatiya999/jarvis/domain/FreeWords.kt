@@ -11,6 +11,8 @@ object FreeWords {
         data class Recall(val topic: String) : Want
         data class Remind(val raw: String, val body: String) : Want
         data class StopReminder(val target: String) : Want
+        /** 145/40.135 "move X to 3pm": [target] is "" for "it"; [whenWords] is read by the caller, which ignores the line when they are no time. */
+        data class MoveReminder(val target: String, val whenWords: String) : Want
         data class DeleteItem(val target: String) : Want
         data object CheckSaved : Want
         data object ChangePassword : Want
@@ -30,6 +32,8 @@ object FreeWords {
     private val stopReminderDeictic = Regex("""^\s*(?:please\s+)?(?:stop|cancel|turn\s+off)\s+(?:(?:the|my|that|this|it)\s+)?reminder\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
     private val stopReminderFor = Regex("""^\s*(?:please\s+)?(?:stop|cancel|turn\s+off)\s+(?:the\s+|my\s+)?reminder\s+(?:for|about)\s+(?:(?:the|my|that|this)\s+)?(.+?)\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
     private val stopReminderNamed = Regex("""^\s*(?:please\s+)?(?:stop|cancel|turn\s+off)\s+(?:the\s+|my\s+|that\s+|this\s+)?(.+?)\s+reminder\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
+    private val move = Regex("""^\s*(?:please\s+)?(?:move|change|shift|push|postpone|reschedule)\s+(?:(?:the|my|that|this)\s+)?(.+)\s+to\s+(.+?)\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
+    private val trailingReminder = Regex("""\s*\breminder$""", RegexOption.IGNORE_CASE)
     private val deleteDeictic = Regex("""^\s*(?:please\s+)?(?:delete|remove)\s+(?:that|this|it)(?:\s+(?:one|plan|reminder))?\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
     private val deleteFor = Regex("""^\s*(?:please\s+)?(?:delete|remove)\s+(?:the\s+|my\s+)?(?:reminder|plan)\s+(?:for|about)\s+(?:(?:the|my|that|this)\s+)?(.+?)\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
     private val deleteNamed = Regex("""^\s*(?:please\s+)?(?:delete|remove)\s+(?:the\s+|my\s+|that\s+|this\s+)?(.+?)(?:\s+(?:plan|reminder))?\s*[.!?]?\s*$""", RegexOption.IGNORE_CASE)
@@ -63,6 +67,10 @@ object FreeWords {
         recall.find(said)?.let { return Want.Recall(it.groupValues[1]) }
         if (swamped.containsMatchIn(said)) return Want.Swamped
         remind.find(said)?.let { return Want.Remind(said.trim(), it.groupValues[1].trim()) }
+        move.find(said)?.let { m ->
+            val target = m.groupValues[1].trim().replace(trailingReminder, "")
+            return Want.MoveReminder(if (target.lowercase() in deicticTargets) "" else target, m.groupValues[2].trim())
+        }
         if (stopReminderDeictic.matches(said)) return Want.StopReminder("")
         stopReminderFor.find(said)?.let { m ->
             val target = m.groupValues[1].trim()

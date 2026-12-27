@@ -241,12 +241,17 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     }
 
     /** Moves the reminder with exact [id] to [atMs]. */
-    fun moveById(id: String, atMs: Long): Result {
-        val r = items.value.firstOrNull { it.id == id && it.status == Status.PENDING } ?: return Result.Error("That reminder is no longer waiting.")
+    fun moveById(id: String, atMs: Long, includeRung: Boolean = false): Result {
+        // 145/40.135 [includeRung]: one that already rang and was not answered is armed again.
+        val r = items.value.firstOrNull {
+            it.id == id && (it.status == Status.PENDING || (includeRung && (it.status == Status.SAID || it.status == Status.MISSED)))
+        } ?: return Result.Error("That reminder is no longer waiting.")
         if (atMs <= agent.now) return Result.Error("${agent.clock.describe(atMs)} has already passed.")
         val nextBillAt = if (r.billFollowUp && !r.billFollowUpSent) nextMorningAfter?.invoke(atMs) else r.billFollowUpAt
         val moved = r.copy(
             at = atMs,
+            status = Status.PENDING,
+            heldUntil = if (r.status == Status.PENDING) r.heldUntil else null,
             billFollowUpAt = nextBillAt,
             billLastRangAt = if (r.billFollowUp && !r.billFollowUpSent) null else r.billLastRangAt,
         )

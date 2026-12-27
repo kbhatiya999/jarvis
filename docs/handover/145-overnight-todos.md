@@ -1327,4 +1327,8 @@ Built batch G (to-do 16) following the **Agreed (2026-12-27)** section of `docs/
 
 ### 145/40.135 Move a reminder by typing, without a model
 
-> IN PROGRESS
+Found on the emulator: "move drink water to 3:42 pm" went to the models, one did not answer in 30 s, the next was overloaded, and the line was only queued for
+the next hand-off. `FreeWords.Want.MoveReminder` now reads move / change / shift / push / postpone / reschedule "X to <time>" (the last " to " splits it).
+`JarvisViewModel.buildPlainAction` matches X against pending reminders and ones that rang in the last 7 days with no answer, and offers one **Move: <name>, <new time>** button; nothing moves without the tap
+(`timedReminders.moveById`). A time alone keeps the reminder's day (the next day if that has passed), a day alone keeps its time. Words that are no time, or
+match no typed reminder, go to the model as before. Saved plans and memory items are not moved this way.

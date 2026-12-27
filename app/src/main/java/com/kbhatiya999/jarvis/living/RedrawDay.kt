@@ -120,6 +120,7 @@ internal object Redraw {
             }
             is FreeWords.Want.StopReminder,
             is FreeWords.Want.DeleteItem,
+            is FreeWords.Want.MoveReminder,
             FreeWords.Want.CheckSaved,
             FreeWords.Want.ChangePassword,
             FreeWords.Want.PaymentPause,
@@ -376,7 +377,9 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                             acted++
                             Redraw.shape = Redraw.Shape.Day
                         }
-                        JarvisViewModel.PlainActionKind.CHECK_SAVED -> {
+                        JarvisViewModel.PlainActionKind.CHECK_SAVED,
+                        JarvisViewModel.PlainActionKind.MOVE_REMINDER,
+                        -> {
                             vm.clearPlainResult()
                             Redraw.shape = Redraw.Shape.Talk
                         }
