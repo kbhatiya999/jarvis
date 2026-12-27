@@ -1387,3 +1387,9 @@ Built slice 1 of the hands-free locked-phone coach loop for phone-local reminder
   - `CoachTurn.TryRecord(count, atMs)` persists the scheduled timestamp alongside tries; `AlarmScheduler.schedule` calls `CoachVoiceRunner.resetTriesIfTimeChanged` whenever a reminder's time changes (including notification `"Later"`), resetting tries and cancelling any stale retry.
   - Added `ActiveModeService.acquireListenerHold()` so `CoachVoiceService` never releases a mic hold taken by another caller; `isAnotherTalkActive()` also blocks speaking during `OneJarvis.chat != null` (Gemini Live / chat talk) or `Speaker.active`.
   - `"undo"` during `"Just today, or for good?"` keeps the current reminder open with a quiet notice instead of reverting an earlier reminder.
+
+### 145/40.139 A due reminder opens a free Gemini live talk
+
+> IN PROGRESS
+
+Replaces the fixed command line of 145/40.137 as the normal path; offline words stay only as the fallback.
