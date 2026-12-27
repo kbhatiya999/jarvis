@@ -733,23 +733,25 @@ object CoachVoiceRunner {
         val nowZdt = Instant.ofEpochMilli(nowMs).atZone(zone)
         val today = RoutineSchedule.Day(nowZdt.year, nowZdt.monthValue, nowZdt.dayOfMonth)
         val said = DateWords.read(clean, today) ?: return null
+        val day = said.day
+        val minute = said.minute
         val origTime = Instant.ofEpochMilli(originalAtMs).atZone(zone).toLocalTime()
         return when {
-            said.day != null && said.minute != null -> {
-                val date = LocalDate.of(said.day.year, said.day.month, said.day.day)
-                val time = LocalTime.of(said.minute / 60, said.minute % 60)
+            day != null && minute != null -> {
+                val date = LocalDate.of(day.year, day.month, day.day)
+                val time = LocalTime.of(minute / 60, minute % 60)
                 date.atTime(time).atZone(zone).toInstant().toEpochMilli().takeIf { it > nowMs }
             }
-            said.day == null && said.minute != null -> {
-                val time = LocalTime.of(said.minute / 60, said.minute % 60)
+            day == null && minute != null -> {
+                val time = LocalTime.of(minute / 60, minute % 60)
                 var zdt = nowZdt.toLocalDate().atTime(time).atZone(zone)
                 if (!zdt.toInstant().toEpochMilli().let { it > nowMs }) {
                     zdt = zdt.plusDays(1)
                 }
                 zdt.toInstant().toEpochMilli()
             }
-            said.day != null -> {
-                val date = LocalDate.of(said.day.year, said.day.month, said.day.day)
+            day != null -> {
+                val date = LocalDate.of(day.year, day.month, day.day)
                 date.atTime(origTime).atZone(zone).toInstant().toEpochMilli().takeIf { it > nowMs }
             }
             else -> null
