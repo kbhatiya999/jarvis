@@ -1313,3 +1313,7 @@ Built batch G (to-do 16) following the **Agreed (2026-12-27)** section of `docs/
 - **`domain/.../ItemMatch.kt`:** Checked `JarvisViewModel.keepPlainActionWords()`: it calls `sendTextNormal`, which sends the typed words to talk/memory when available (and saves locally only when talk is down). Renamed `ItemMatch.KEEP_THESE_WORDS` from `"Keep these words"` to the truthful `"No, send what I typed"`.
 - **Docs:** Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
 - **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb`, tests, or new tests run). `ios/` untouched.
+
+### 145/40.134 Trial T1: speak first and hear an answer on a locked phone
+
+> IN PROGRESS
