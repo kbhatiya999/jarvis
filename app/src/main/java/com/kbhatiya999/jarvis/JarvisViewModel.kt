@@ -133,44 +133,31 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Downloading the offline speech model for "Jarvis wake up": 0..1, or null when not downloading. */
-    var wakeDownload by mutableStateOf<Float?>(null)
-        private set
-    var wakeError by mutableStateOf<String?>(null)
-        private set
+    val wakeDownload: Float? get() = PhoneAbilitiesController.downloadProgress
+    val wakeError: String? get() = PhoneAbilitiesController.downloadError
     /** When the phone listens for "Jarvis ..." (ActiveMode.WAKE_*). */
     var wakeMode by mutableStateOf(jarvis.active.wakeMode)
         private set
-    /** The offline speech model is on the phone (needed for any mode but off). */
-    var wakeModelReady by mutableStateOf(WakeListener.Models.ready(app))
-        private set
+    /** The offline speech model is on the phone and not marked failed to load. */
+    val wakeModelReady: Boolean
+        get() {
+            val _rev = PhoneAbilitiesController.revision
+            val app = getApplication<Application>()
+            return WakeListener.Models.ready(app) && PhoneAbilitiesController.savedLoadFailure(app) == null
+        }
 
     /** Sets when Jarvis listens for its name, downloading the speech model first if that mode needs it. */
     fun chooseWakeMode(mode: String) {
         val app = getApplication<Application>()
-        wakeError = null
         jarvis.active.wakeMode = mode
         wakeMode = mode
         ActiveModeService.refreshWake(app)
+        PhoneAbilitiesController.bump()
         if (mode != ActiveMode.WAKE_OFF && !WakeListener.Models.ready(app)) downloadModel()
     }
 
     fun downloadModel() {
-        val app = getApplication<Application>()
-        if (wakeDownload != null) return
-        wakeError = null
-        wakeDownload = 0f
-        Thread {
-            var last = 0f
-            val error = WakeListener.Models.download(app) { p ->
-                if (p - last >= 0.01f || p >= 1f) { last = p; main.post { wakeDownload = p } }
-            }
-            main.post {
-                wakeDownload = null
-                wakeError = error
-                wakeModelReady = WakeListener.Models.ready(app)
-                ActiveModeService.refreshWake(app)
-            }
-        }.apply { name = "jarvis-model-download"; start() }
+        PhoneAbilitiesController.startDownload(getApplication<Application>(), manual = true)
     }
 
     private var session: LiveSession? = null
@@ -386,6 +373,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             }
             ensureSession().startMic()
             listening = true
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
             talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
             armTalkIdleTimeout()
@@ -415,6 +403,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             val s = ensureSession()
             s.startMic()
             listening = true
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
             talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
             s.setRantMode(true, "ui_chip")
@@ -425,6 +414,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (!listening) {
                 cur.startMic()
                 listening = true
+                PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
                 talkSessionStartedAt = System.currentTimeMillis()
                 keepAlive(true)
             }
@@ -1193,6 +1183,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         connected = false
         if (listening) keepAlive(false)
         listening = false
+        PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
         writer?.closeTurn()
         writer = null
         if (hadSession) com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
@@ -1212,6 +1203,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         connected = false
         if (listening) keepAlive(false)
         listening = false
+        PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
         writer = null
         com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
     }
@@ -1404,6 +1396,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             connected = false
             if (listening) keepAlive(false)
             listening = false
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
             jarvis.memory.updateRantUi(false)
             status = shownReason ?: ""
             statusKind = finalKind

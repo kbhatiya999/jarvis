@@ -80,3 +80,5 @@ Converted screen families receive those interfaces instead of `Memory` or `Memor
 **Turn log port (`T4`).** `domain/TurnLog` (`PhoneTurnLog` adapter in `:core-coach`, exposed on `Memory.turnLog` and `DiagnosticsFacade.turnLog`)
 keeps one clearable NDJSON line per turn strictly on the phone (`turns.jsonl` + exported `turn_replay.jsonl`), with secret-shaped text withheld
 and zero provider or Neo4j writes.
+
+**Abilities list (`145/40.136`, V1, ADR-046).** The pure abilities evaluator lives in `:domain` (`domain/src/commonMain/kotlin/com/kbhatiya999/jarvis/domain/PhoneAbilities.kt`, zero dependencies, Android + iOS). The single Android facts adapter, model-download owner, spoken feedback helper, and listener-death alert live in `app/src/main/java/com/kbhatiya999/jarvis/PhoneAbilitiesAndroid.kt` (`PhoneAbilitiesController` + `rememberPhoneAbilities`). It does not live in the memory setup guide, a screen, or the setup-recipe registry. `ListeningWord`, `CoachHomePane`, `SettingCatalog` (`active-mode`), `TalkingScreen` (speech model row + trial card), `LockedVoiceTrialRunner`, and `ModeOrb` all read it.

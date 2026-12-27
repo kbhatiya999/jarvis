@@ -29,12 +29,33 @@ object MicHub {
     private val listeners = CopyOnWriteArrayList<Listener>()
     private var thread: Thread? = null
 
+    /** True while [AudioRecord] is open and actively reading audio. */
+    @Volatile
+    var recording: Boolean = false
+        private set
+
+    /** True while a recording thread has been requested and [AudioRecord] is still opening. */
+    @Volatile
+    var starting: Boolean = false
+        private set
+
+    /** Hook notified on recording state changes (wired by [PhoneAbilitiesController]). */
+    @Volatile
+    var onRecordingChanged: ((Boolean) -> Unit)? = null
+
+    /** Hook notified if the microphone could not be opened while someone was listening. */
+    @Volatile
+    var onOpenFailed: (() -> Unit)? = null
+
     /** [echoCancel]: this listener needs Jarvis's own voice taken out (a conversation). */
     @Synchronized
     fun add(listener: (ByteArray) -> Unit, echoCancel: Boolean) {
         if (AndroidPlatform.denied(Capability.MIC) != null) return // 145/40.128 blocked while stopped for paying
         listeners.add(Listener(listener, echoCancel))
-        if (thread == null) thread = Thread { run() }.apply { name = "jarvis-mic"; start() }
+        if (thread == null) {
+            starting = true
+            thread = Thread { run() }.apply { name = "jarvis-mic"; start() }
+        }
     }
 
     @Synchronized
@@ -85,9 +106,23 @@ object MicHub {
                     rec?.let { close(it) }
                     rec = open(want)
                     if (rec == null) {
-                        synchronized(this) { thread = null; listeners.clear() }
+                        starting = false
+                        recording = false
+                        onRecordingChanged?.invoke(false)
+                        val hadListeners = synchronized(this) {
+                            thread = null
+                            val any = listeners.isNotEmpty()
+                            listeners.clear()
+                            any
+                        }
+                        if (hadListeners && AndroidPlatform.denied(Capability.MIC) == null) {
+                            onOpenFailed?.invoke()
+                        }
                         return
                     }
+                    starting = false
+                    recording = true
+                    onRecordingChanged?.invoke(true)
                     echoCancel = want
                     buf = ByteArray(if (want) SESSION_CHUNK else IDLE_CHUNK)
                 }
@@ -99,6 +134,9 @@ object MicHub {
                 }
             }
         } finally {
+            starting = false
+            recording = false
+            onRecordingChanged?.invoke(false)
             synchronized(this) {
                 if (thread === Thread.currentThread()) {
                     if (AndroidPlatform.denied(Capability.MIC) != null) listeners.clear()

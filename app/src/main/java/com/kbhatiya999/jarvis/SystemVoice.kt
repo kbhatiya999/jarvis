@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -34,7 +35,12 @@ object SystemVoice {
     private val ttsLock = Any()
     private val idCounter = AtomicLong(0L)
     private val generation = AtomicLong(0L)
+    private val activeBlocking = AtomicInteger(0)
     private val focusToken = Any()
+
+    /** True while [SystemVoice] is speaking, initializing speech, or synthesizing audio. */
+    val isBusy: Boolean
+        get() = activeUtteranceId != null || activeBlocking.get() > 0 || pendingLatches.isNotEmpty() || pendingAsync.isNotEmpty()
 
     @Volatile private var tts: TextToSpeech? = null
     @Volatile private var activeCallback: ((Boolean, String) -> Unit)? = null
@@ -152,54 +158,59 @@ object SystemVoice {
         shouldContinue: () -> Boolean = { true },
     ): Boolean {
         if (!shouldContinue()) return false
-        val engine = getOrCreateTts(context.applicationContext) ?: return false
-        if (!shouldContinue()) return false
+        activeBlocking.incrementAndGet()
+        try {
+            val engine = getOrCreateTts(context.applicationContext) ?: return false
+            if (!shouldContinue()) return false
 
-        val latch = CountDownLatch(1)
-        pendingErrors.remove(utteranceId)
-        pendingLatches[utteranceId] = latch
+            val latch = CountDownLatch(1)
+            pendingErrors.remove(utteranceId)
+            pendingLatches[utteranceId] = latch
 
-        val rc = synchronized(ttsLock) {
-            if (!shouldContinue()) {
+            val rc = synchronized(ttsLock) {
+                if (!shouldContinue()) {
+                    pendingLatches.remove(utteranceId)
+                    return false
+                }
+                try {
+                    engine.setSpeechRate(rate)
+                    engine.setPitch(pitch)
+                    engine.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(usage)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build(),
+                    )
+                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
+                } catch (e: Exception) {
+                    JarvisLog.w(TAG, "TextToSpeech.speak threw: ${e.message}")
+                    TextToSpeech.ERROR
+                }
+            }
+            if (rc != TextToSpeech.SUCCESS) {
                 pendingLatches.remove(utteranceId)
+                JarvisLog.w(TAG, "system voice speak refused text ($rc)")
                 return false
             }
-            try {
-                engine.setSpeechRate(rate)
-                engine.setPitch(pitch)
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(usage)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
-            } catch (e: Exception) {
-                JarvisLog.w(TAG, "TextToSpeech.speak threw: ${e.message}")
-                TextToSpeech.ERROR
+            val done = try {
+                latch.await(timeoutMs, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                false
             }
-        }
-        if (rc != TextToSpeech.SUCCESS) {
             pendingLatches.remove(utteranceId)
-            JarvisLog.w(TAG, "system voice speak refused text ($rc)")
-            return false
+            val err = pendingErrors.remove(utteranceId)
+            if (!done) {
+                JarvisLog.w(TAG, "system voice speak timed out")
+                return false
+            }
+            if (err != null) {
+                JarvisLog.w(TAG, "system voice speak failed: $err")
+                return false
+            }
+            return true
+        } finally {
+            activeBlocking.decrementAndGet()
         }
-        val done = try {
-            latch.await(timeoutMs, TimeUnit.MILLISECONDS)
-        } catch (_: InterruptedException) {
-            false
-        }
-        pendingLatches.remove(utteranceId)
-        val err = pendingErrors.remove(utteranceId)
-        if (!done) {
-            JarvisLog.w(TAG, "system voice speak timed out")
-            return false
-        }
-        if (err != null) {
-            JarvisLog.w(TAG, "system voice speak failed: $err")
-            return false
-        }
-        return true
     }
 
     /**
@@ -217,48 +228,53 @@ object SystemVoice {
         shouldContinue: () -> Boolean = { true },
     ): String? {
         if (!shouldContinue()) return "stopped"
-        val engine = getOrCreateTts(context.applicationContext) ?: return "system TextToSpeech did not start"
-        if (!shouldContinue()) return "stopped"
+        activeBlocking.incrementAndGet()
+        try {
+            val engine = getOrCreateTts(context.applicationContext) ?: return "system TextToSpeech did not start"
+            if (!shouldContinue()) return "stopped"
 
-        val latch = CountDownLatch(1)
-        pendingErrors.remove(utteranceId)
-        pendingLatches[utteranceId] = latch
+            val latch = CountDownLatch(1)
+            pendingErrors.remove(utteranceId)
+            pendingLatches[utteranceId] = latch
 
-        val rc = synchronized(ttsLock) {
-            if (!shouldContinue()) {
+            val rc = synchronized(ttsLock) {
+                if (!shouldContinue()) {
+                    pendingLatches.remove(utteranceId)
+                    return "stopped"
+                }
+                try {
+                    engine.setSpeechRate(rate)
+                    engine.setPitch(pitch)
+                    engine.setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(usage)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build(),
+                    )
+                    engine.synthesizeToFile(text, null, outFile, utteranceId)
+                } catch (e: Exception) {
+                    JarvisLog.w(TAG, "synthesizeToFile threw: ${e.message}")
+                    TextToSpeech.ERROR
+                }
+            }
+            if (rc != TextToSpeech.SUCCESS) {
                 pendingLatches.remove(utteranceId)
-                return "stopped"
+                return "enqueue returned $rc"
             }
-            try {
-                engine.setSpeechRate(rate)
-                engine.setPitch(pitch)
-                engine.setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(usage)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build(),
-                )
-                engine.synthesizeToFile(text, null, outFile, utteranceId)
-            } catch (e: Exception) {
-                JarvisLog.w(TAG, "synthesizeToFile threw: ${e.message}")
-                TextToSpeech.ERROR
+            val done = try {
+                latch.await(SYNTH_TIMEOUT_S, TimeUnit.SECONDS)
+            } catch (_: InterruptedException) {
+                false
             }
-        }
-        if (rc != TextToSpeech.SUCCESS) {
             pendingLatches.remove(utteranceId)
-            return "enqueue returned $rc"
+            val err = pendingErrors.remove(utteranceId)
+            if (!done) return "timeout"
+            if (err != null) return err
+            if (!outFile.isFile || outFile.length() <= 44L) return "empty wav output"
+            return null
+        } finally {
+            activeBlocking.decrementAndGet()
         }
-        val done = try {
-            latch.await(SYNTH_TIMEOUT_S, TimeUnit.SECONDS)
-        } catch (_: InterruptedException) {
-            false
-        }
-        pendingLatches.remove(utteranceId)
-        val err = pendingErrors.remove(utteranceId)
-        if (!done) return "timeout"
-        if (err != null) return err
-        if (!outFile.isFile || outFile.length() <= 44L) return "empty wav output"
-        return null
     }
 
     /** Stops any active playback or synthesis immediately and releases waiting callers. */

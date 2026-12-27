@@ -76,6 +76,7 @@ class MainActivity : ComponentActivity() {
     private var startActiveModeOnResume = false
     private var startHyperModeOnResume = false
     private var wakeActiveOnMainOnResume = false
+    private var checkAbilitiesOnResume = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -224,6 +225,8 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         inForeground = true
+        checkAbilitiesOnResume = true
+        PaymentSwitch.settleIfExpired(this)
         // Messages from other Jarvises arrive live while the app is open.
         AndroidPlatform.jarvis(this).relay.acquireStream()
     }
@@ -281,10 +284,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
+        val talkPending = (talkOnResume || rantOnResume) && mic
+        if (talkPending) PhoneAbilitiesController.setTalkLaunchPending(true)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
         if (rantOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].toggleRantMode()
         rantOnResume = false
+        if (talkPending) PhoneAbilitiesController.setTalkLaunchPending(false)
+        // 145/40.136 (V1): run once per foreground open, after talk launch and ActiveModeService start have been requested.
+        if (checkAbilitiesOnResume) {
+            checkAbilitiesOnResume = false
+            PhoneAbilitiesController.onAppOpened(this, talkStarting = talkPending)
+        }
         if (attentionOnResume) {
             attentionOnResume = false
             val kindFilter = attentionKindOnResume

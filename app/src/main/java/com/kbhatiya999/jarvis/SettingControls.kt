@@ -83,14 +83,63 @@ internal object SettingCatalog {
     val all: List<SettingEntry> = listOf(
         // ---- Jarvis
         SettingEntry("active-mode", "Proactive", "Listening", "the icon in the chat bar") { vm, last ->
+            val context = LocalContext.current
+            val look = LocalLook.current
             val sw = rememberActiveSwitch(vm)
             val gate = rememberPreflightGate(vm)
+            val abilities = rememberPhoneAbilities(vm)
+            // 145/40.136: Never tick Active / Always listening when the phone cannot actually hear yet.
+            val shownSelected = if (abilities.hearName.works) sw.mode else ListenMode.OFF
+            val statusLine = abilities.voiceModeStatusText()
+            val modeHelp = "Active: listens for its name once set up and wakes by voice. Always listening: listens for \"Jarvis\" all the time, even locked (uses more battery)."
             ChoiceRow(
-                "Listening", "Active: Jarvis can speak up and listen, and wakes by voice after you start it. Always listening: the phone listens for \"Jarvis\" all the time, even locked, with no Google routine (uses more battery).",
+                "Listening",
+                "$statusLine $modeHelp",
                 listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening"),
-                sw.mode,
+                shownSelected,
                 last,
-                below = if (sw.enabled || vm.settings.activeEnabled) ({ PreflightInlineWarning(if (sw.hyper || vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate) }) else null,
+                below = {
+                    val hear = abilities.hearName
+                    if (abilities.showHomeHearBanner) {
+                        androidx.compose.foundation.layout.Row(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                hear.why,
+                                color = if (hear.state == com.kbhatiya999.jarvis.domain.PhoneAbilities.AbilityState.BROKE) look.red else look.amber,
+                                style = LivingType.small,
+                                modifier = Modifier.weight(1f),
+                            )
+                            val label = hear.fixLabel
+                            if (label != null) {
+                                AppButton(label, ButtonKind.Done, compact = true) {
+                                    when (hear.fix) {
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.DOWNLOAD_MODEL,
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.RETRY_MODEL -> PhoneAbilitiesController.startDownload(context, manual = true)
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.START_LISTENING -> {
+                                            if (!granted(context, android.Manifest.permission.RECORD_AUDIO)) {
+                                                gate.inspect(if (vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE)
+                                            } else {
+                                                PhoneAbilitiesController.restartListening(context)
+                                            }
+                                        }
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.ALLOW_MIC ->
+                                            gate.inspect(if (vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE)
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.TURN_OFF_PAYMENT ->
+                                            PaymentSwitch.exit(context, restore = true)
+                                        com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.RAISE_VOLUME ->
+                                            PhoneAbilitiesController.raiseMediaVolume(context)
+                                        else -> gate.inspect(if (vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE)
+                                    }
+                                }
+                            }
+                        }
+                    } else if (sw.enabled || vm.settings.activeEnabled) {
+                        PreflightInlineWarning(if (sw.hyper || vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE, gate)
+                    }
+                },
             ) { sw.choose(it) }
         },
         // 110/1.2 The merged settings: one plain choice in place of several numbers and switches (SettingsMerged).

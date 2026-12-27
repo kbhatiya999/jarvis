@@ -27,45 +27,70 @@ class WakeListener(
     private val chunks = LinkedBlockingQueue<ByteArray>(200)
     private val mic: (ByteArray) -> Unit = { chunks.offer(it) }
     @Volatile private var running = false
+    @Volatile private var loading = false
+    /** True while the wake listener thread is alive and listening for its name. */
+    val alive: Boolean get() = running
+    /** True while the offline speech model and recognizer are loading before joining [MicHub]. */
+    val isLoading: Boolean get() = running && loading
     private var thread: Thread? = null
 
     fun start() {
         if (AndroidPlatform.paymentOn(context)) return // 107/1.1 Payment mode: nothing listens
         if (running) return
         running = true
+        loading = true
         thread = Thread { run() }.apply { name = "jarvis-wake"; start() }
     }
 
     fun stop() {
         running = false
+        loading = false
         MicHub.remove(mic)
         thread?.interrupt()
         thread = null
     }
 
     private fun run() {
-        val model = try {
+        val model: Model
+        val recognizer: Recognizer
+        try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
-            Model(Models.dir(context).absolutePath)
+            model = Model(Models.dir(context).absolutePath)
         } catch (e: Throwable) {
             JarvisLog.w(TAG, "Cannot load the speech model", e)
             running = false
+            loading = false
+            PhoneAbilitiesController.noteModelLoadFailed(context, "could not open the file")
             return
         }
         // Word confidences in final results: the bare name must be heard clearly before it interrupts Jarvis.
         if (!running || AndroidPlatform.paymentOn(context)) {
             model.close()
             running = false
+            loading = false
             return
         }
-        val recognizer = Recognizer(model, MicHub.RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+        recognizer = try {
+            Recognizer(model, MicHub.RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+        } catch (e: Throwable) {
+            JarvisLog.w(TAG, "Cannot start speech recognizer", e)
+            model.close()
+            running = false
+            loading = false
+            PhoneAbilitiesController.noteModelLoadFailed(context, "could not start the listener")
+            return
+        }
         if (!running || AndroidPlatform.paymentOn(context)) {
             recognizer.close()
             model.close()
             running = false
+            loading = false
             return
         }
+        PhoneAbilitiesController.clearModelLoadFailure(context)
         MicHub.add(mic, echoCancel = false)
+        loading = false
+        PhoneAbilitiesController.bump()
         val preRoll = ArrayDeque<ByteArray>()
         var preRollBytes = 0
         var lastSound = 0L
@@ -112,9 +137,12 @@ class WakeListener(
                 }
             }
         } finally {
+            running = false
+            loading = false
             MicHub.remove(mic)
             recognizer.close()
             model.close()
+            PhoneAbilitiesController.bump()
         }
     }
 

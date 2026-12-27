@@ -48,9 +48,11 @@ import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
 import com.kbhatiya999.jarvis.StageEnvironment
 import com.kbhatiya999.jarvis.core.ListenMode
+import com.kbhatiya999.jarvis.domain.PhoneAbilities
 import com.kbhatiya999.jarvis.rememberActiveSwitch
+import com.kbhatiya999.jarvis.rememberPhoneAbilities
 
-/** T102 A word at the top that is always there; a tap stops listening, another starts it. */
+/** T102 / 145/40.136 A word at the top that always reads the real abilities list; a tap stops listening, another starts it. */
 @Composable
 internal fun ListeningWord(
     vm: JarvisViewModel,
@@ -59,11 +61,23 @@ internal fun ListeningWord(
 ) {
     val look = LocalLook.current
     val listening = rememberActiveSwitch(vm)
-    val off = listening.mode == ListenMode.OFF
+    val abilities = rememberPhoneAbilities(vm)
+    val off = abilities.snapshot.chosenMode == PhoneAbilities.ChosenListenMode.OFF
+    val textColor = when {
+        abilities.isListening -> look.text
+        abilities.showHomeHearBanner -> look.amber
+        abilities.hearName.works -> look.text
+        else -> look.muted
+    }
     Row(modifier, horizontalArrangement = horizontalArrangement) {
         Text(
-            if (off) "Not listening" else "\u25cf Listening", style = LivingType.small, color = if (off) look.muted else look.text,
-            modifier = Modifier.heightIn(min = 44.dp).clickable(role = Role.Button, onClickLabel = if (off) "Start listening" else "Stop listening") {
+            abilities.headerText,
+            style = LivingType.small,
+            color = textColor,
+            modifier = Modifier.heightIn(min = 44.dp).clickable(
+                role = Role.Button,
+                onClickLabel = if (off) "Start listening" else "Stop listening",
+            ) {
                 listening.choose(if (off) ListenMode.ACTIVE else ListenMode.OFF)
             }.padding(horizontal = 8.dp, vertical = 12.dp),
         )
