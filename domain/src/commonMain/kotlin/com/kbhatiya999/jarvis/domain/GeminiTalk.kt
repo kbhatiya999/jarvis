@@ -428,7 +428,7 @@ object GeminiTalk {
         checkAbility == CheckAbility.OFFLINE ->
             "You are offline, so I cannot check if it saves. Use @jarvis on the web once online."
         !skillAdded ->
-            "Cannot save until the Gemini skill is set up. Once set up, start with @jarvis on the web to save."
+            "Jarvis can't save to your memory yet. Once set up, start with @jarvis on the web to save."
         channel == Channel.WEB && hasTypedWords ->
             "Your words will start with @jarvis on the web. I will check when you come back."
         channel == Channel.WEB ->
@@ -570,8 +570,8 @@ object GeminiTalk {
                 accountLine = accountPart,
             )
             !skillAdded -> SetupNotice(
-                line = "The Gemini skill is not set up yet. $accountPart$keptPart",
-                buttonLabel = "Set up Gemini",
+                line = "Jarvis can't save to your memory yet. $accountPart$keptPart",
+                buttonLabel = "Set up saving",
                 route = "set-gemini",
                 accountLine = accountPart,
             )

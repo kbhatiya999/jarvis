@@ -29,8 +29,10 @@ import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.live
 import com.kbhatiya999.jarvis.observe
 import com.kbhatiya999.jarvis.domain.FreeWords
+import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.MorningScreen
+import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.NextStep
 import com.kbhatiya999.jarvis.domain.StepPlan
 import kotlin.collections.List
@@ -63,6 +65,13 @@ internal object Redraw {
     var clearDraftMatch by mutableStateOf("")
     /** 145/40.127 Held outside the composable so Stop-reminder Undo survives leaving Home while the app runs. */
     var stoppedRemUndo by mutableStateOf<Pair<String, TimedReminders.Reminder?>?>(null)
+    /** 145/40.129 Signals [RedrawBar] to focus the bottom input box when "Type a reminder" is tapped. */
+    var focusBoxSignal by mutableIntStateOf(0)
+
+    fun requestTypeReminder() {
+        shape = Shape.Day
+        focusBoxSignal++
+    }
 
     fun clearDraftIfSaved(savedWords: String) {
         val clean = savedWords.trim()
@@ -207,11 +216,22 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
         val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
         val cannotState = feedSnap.state as? com.kbhatiya999.jarvis.core.ConversationState.Cannot
         if (Redraw.shape == Redraw.Shape.Day && cannotState != null && cannotState.why.isNotBlank()) {
+            val needKeys = com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)
             LivingCard {
-                Text(cannotState.why, style = LivingType.body, color = look.amber)
-                if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)) {
+                Text(
+                    if (needKeys) NeedsYou.TALK_STOPPED_FULL else cannotState.why,
+                    style = LivingType.body,
+                    color = if (needKeys) look.text else look.amber,
+                )
+                if (needKeys) {
                     LivingButtons {
-                        LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                        LivingButton(NeedsYou.ACTION_TYPE_REMINDER, primary = true, tone = LivingTone.GO) {
+                            Redraw.requestTypeReminder()
+                        }
+                        SmallQuietAction(NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
+                        SmallQuietAction(HeavyMoment.HELP_NOW_LABEL) {
+                            com.kbhatiya999.jarvis.HeavyMomentStore.openHelpNow()
+                        }
                     }
                 }
             }
@@ -489,20 +509,27 @@ private fun TalkShape(vm: JarvisViewModel, host: LivingHost) {
     LivingCard {
         if (userText.isNotBlank()) Text("You: $userText", style = LivingType.small, color = look.muted)
         saved?.let { Text(it, style = LivingType.small, color = look.muted) }
+        val openKeys = reply.isNullOrBlank() && !vm.asking &&
+            com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(errorForThread?.kind)
         val shownLine = when {
             !reply.isNullOrBlank() -> reply
             vm.asking -> "Thinking…"
+            openKeys -> NeedsYou.TALK_STOPPED_FULL
             errorForThread != null -> errorForThread.text
             !visibleNote.isNullOrBlank() -> visibleNote
             userText.isNotBlank() -> "Saved in your chat."
             else -> "Nothing sent yet."
         }
-        val openKeys = reply.isNullOrBlank() && !vm.asking &&
-            com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(errorForThread?.kind)
         Text(shownLine, style = LivingType.body, color = look.text)
         LivingButtons {
             if (openKeys) {
-                LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                LivingButton(NeedsYou.ACTION_TYPE_REMINDER, primary = true, tone = LivingTone.GO) {
+                    Redraw.requestTypeReminder()
+                }
+                SmallQuietAction(NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
+                SmallQuietAction(HeavyMoment.HELP_NOW_LABEL) {
+                    com.kbhatiya999.jarvis.HeavyMomentStore.openHelpNow()
+                }
             }
             if (offerSteps) {
                 LivingButton("Shall I keep these as steps?") {

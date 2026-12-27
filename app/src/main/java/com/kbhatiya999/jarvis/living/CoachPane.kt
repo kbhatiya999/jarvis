@@ -115,20 +115,21 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
         if (follow && entries.isNotEmpty()) listState.animateScrollToItem(entries.lastIndex)
     }
 
+    val statusNeedsKeys = !vm.showChats && !vm.asking &&
+        com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.statusKind)
     val subtitle = when {
         vm.showChats -> "Previous talks and typed chats"
         vm.asking -> (step ?: "Working on it…") + if (waited >= 3) " · $waited s" else ""
+        statusNeedsKeys -> com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
         vm.status.isNotBlank() -> vm.status
         else -> "Typed or spoken"
     }
-    val statusNeedsKeys = !vm.showChats && !vm.asking &&
-        com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(vm.statusKind)
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         LivingHeader("Coach", subtitle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (vm.asking) LivingButton("Stop") { vm.stopAsking() }
-                if (statusNeedsKeys) LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                if (statusNeedsKeys) LivingButton(com.kbhatiya999.jarvis.domain.NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
                 LivingButton("Back") { if (vm.showChats) vm.showChats = false else host.back() }
                 if (!vm.showChats) LivingButton("Chats") { vm.showChats = true }
                 LivingButton("New") { vm.newChat() }

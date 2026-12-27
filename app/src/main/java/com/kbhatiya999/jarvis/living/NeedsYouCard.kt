@@ -35,6 +35,7 @@ import com.kbhatiya999.jarvis.TypedReminderActions
 import com.kbhatiya999.jarvis.VoiceSnapshot
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.domain.GeminiTalk
+import com.kbhatiya999.jarvis.domain.HeavyMoment
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
 import com.kbhatiya999.jarvis.domain.ReminderAsk
@@ -51,6 +52,8 @@ internal sealed interface UndoTarget {
     data class MemorySignedOut(val ignoredDayIso: String) : UndoTarget
     data class TypedReminder(val reminder: TimedReminders.Reminder) : UndoTarget
     data class TypedReminders(val reminders: List<TimedReminders.Reminder>) : UndoTarget
+    data class AskAction(val snapshot: GeminiTalkController.AskActionSnapshot) : UndoTarget
+    data class PlanCard(val snapshot: GeminiTalkController.PlanActionSnapshot) : UndoTarget
 }
 
 /** W72: Shared helper opening exact-alarm or notification settings when the phone blocks a reminder. */
@@ -196,6 +199,10 @@ internal fun NeedsYouCard(
     hasKeptPlanForPending: Boolean,
     didNotRingByKey: Map<String, GeminiTalk.CoachItem>,
     askWordsByKey: Map<String, String> = emptyMap(),
+    askKeptItemIdsByKey: Map<String, String> = emptyMap(),
+    savedPlanIds: Set<String> = emptySet(),
+    questionsCount: Int = 0,
+    handoverCount: Int = 0,
     todayIso: String,
     nowMs: Long,
     showAll: Boolean,
@@ -227,6 +234,8 @@ internal fun NeedsYouCard(
             is UndoTarget.MemorySignedOut -> onUndoMemoryIgnore()
             is UndoTarget.TypedReminder -> vm.jarvis.agent.timedReminders.restore(target.reminder)
             is UndoTarget.TypedReminders -> vm.jarvis.agent.timedReminders.restoreAll(target.reminders)
+            is UndoTarget.AskAction -> GeminiTalkController.undoAskAction(context, target.snapshot)
+            is UndoTarget.PlanCard -> GeminiTalkController.undoCardPlanAction(context, target.snapshot)
         }
         undoTarget = null
         statusMessage = null
@@ -326,7 +335,7 @@ internal fun NeedsYouCard(
                                 if (pickingStillId == r.id) pickingStillId = null
                                 stillErrorById = stillErrorById - r.id
                                 undoTarget = UndoTarget.TypedReminder(r)
-                                statusMessage = "Done."
+                                statusMessage = ReminderAsk.DONE_STATUS
                             }
                         },
                         onLater = { r ->
@@ -354,7 +363,7 @@ internal fun NeedsYouCard(
                                 if (pickingStillId == r.id) pickingStillId = null
                                 stillErrorById = stillErrorById - r.id
                                 undoTarget = UndoTarget.TypedReminder(r)
-                                statusMessage = "Dropped."
+                                statusMessage = ReminderAsk.MARKED_NOT_NEEDED
                             }
                         },
                         onChangeTime = { r, newMs ->
@@ -384,7 +393,7 @@ internal fun NeedsYouCard(
                                 stillErrorById = stillErrorById - changedIds
                                 showStillOlder = false
                                 undoTarget = UndoTarget.TypedReminders(changed)
-                                statusMessage = "Cleared ${changed.size}."
+                                statusMessage = NeedsYou.olderMarkedNotNeededMessage(changed.size)
                             }
                         },
                     )
@@ -394,7 +403,7 @@ internal fun NeedsYouCard(
                     Text(
                         text = item.title,
                         style = if (visible.size == 1) LivingType.title else LivingType.body.copy(fontWeight = FontWeight.Medium),
-                        color = if (item.kind == NeedsYou.Kind.MODEL_LIMIT) look.amber else look.text,
+                        color = look.text,
                     )
                     if (item.detail.isNotBlank()) {
                         Text(item.detail, style = LivingType.body, color = look.text)
@@ -491,9 +500,6 @@ internal fun NeedsYouCard(
                                         }
                                     }
                                 }
-                                if (!hasKeptPlanForPending && item.actionLabel != "Keep on phone") {
-                                    LivingButton("Keep on phone") { onOpenKeepForPending() }
-                                }
                                 if (item.canNotNow) {
                                     LivingButton(ReminderAsk.ACTION_NOT_NOW) {
                                         GeminiTalkStore.snoozeNeedsYou(context, item.key, todayIso)
@@ -501,16 +507,15 @@ internal fun NeedsYouCard(
                                         statusMessage = "Hidden for now."
                                     }
                                 }
-                                LivingButton("Dismiss") {
-                                    pickingForKey = null
-                                    undoTarget = null
-                                    statusMessage = null
-                                    GeminiTalkController.dismissPending(context)
-                                }
                             }
                             NeedsYou.Kind.REMINDER_PASSED -> {
                                 val isAsk = item.key.startsWith("ask_passed:")
                                 val rawId = if (isAsk) item.key.removePrefix("ask_passed:") else item.key.removePrefix("coach_missed:")
+                                val isSavedPlan = if (isAsk) {
+                                    askKeptItemIdsByKey[item.key]?.let { it in savedPlanIds } == true
+                                } else {
+                                    rawId in savedPlanIds
+                                }
                                 LivingButton(
                                     label = ReminderAsk.ACTION_NEW_TIME,
                                     primary = true,
@@ -520,17 +525,39 @@ internal fun NeedsYouCard(
                                 }
                                 LivingButton(ReminderAsk.ACTION_DONE) {
                                     pickingForKey = null
-                                    undoTarget = null
-                                    statusMessage = null
-                                    if (isAsk) GeminiTalkController.doneReminderAsk(context, rawId)
-                                    else GeminiTalkController.doneReminder(context, rawId)
+                                    if (isAsk) {
+                                        val snap = GeminiTalkController.doneReminderAskWithSnapshot(context, rawId)
+                                        undoTarget = snap?.let { UndoTarget.AskAction(it) }
+                                    } else {
+                                        val snap = GeminiTalkController.doneReminderForCard(context, rawId)
+                                        undoTarget = UndoTarget.PlanCard(snap)
+                                    }
+                                    statusMessage = ReminderAsk.DONE_STATUS
                                 }
-                                LivingButton(ReminderAsk.ACTION_DROP) {
-                                    pickingForKey = null
-                                    undoTarget = null
-                                    statusMessage = null
-                                    if (isAsk) GeminiTalkController.dropReminderAsk(context, rawId)
-                                    else GeminiTalkController.stopReminder(context, rawId)
+                                if (isSavedPlan) {
+                                    LivingButton(KeptPlan.STOP_REMINDER) {
+                                        pickingForKey = null
+                                        if (isAsk) {
+                                            val snap = GeminiTalkController.stopReminderAskWithSnapshot(context, rawId)
+                                            undoTarget = snap?.let { UndoTarget.AskAction(it) }
+                                        } else {
+                                            val snap = GeminiTalkController.stopReminderForCard(context, rawId)
+                                            undoTarget = UndoTarget.PlanCard(snap)
+                                        }
+                                        statusMessage = ReminderAsk.REMINDER_STOPPED_PLAN_KEPT
+                                    }
+                                } else {
+                                    LivingButton(ReminderAsk.ACTION_DROP) {
+                                        pickingForKey = null
+                                        if (isAsk) {
+                                            val snap = GeminiTalkController.dropReminderAskWithSnapshot(context, rawId)
+                                            undoTarget = snap?.let { UndoTarget.AskAction(it) }
+                                        } else {
+                                            val snap = GeminiTalkController.stopReminderForCard(context, rawId)
+                                            undoTarget = UndoTarget.PlanCard(snap)
+                                        }
+                                        statusMessage = ReminderAsk.MARKED_NOT_NEEDED
+                                    }
                                 }
                             }
                             NeedsYou.Kind.CANT_ALERT -> {
@@ -564,7 +591,13 @@ internal fun NeedsYouCard(
                             }
                             NeedsYou.Kind.MODEL_LIMIT -> {
                                 LivingButton(item.actionLabel, primary = true, tone = LivingTone.GO) {
+                                    Redraw.requestTypeReminder()
+                                }
+                                SmallQuietAction(NeedsYou.ACTION_MORE) {
                                     vm.open("accounts", vm.screen)
+                                }
+                                SmallQuietAction(HeavyMoment.HELP_NOW_LABEL) {
+                                    com.kbhatiya999.jarvis.HeavyMomentStore.openHelpNow()
                                 }
                                 if (item.canNotNow) {
                                     LivingButton(ReminderAsk.ACTION_NOT_NOW) {
@@ -692,11 +725,17 @@ internal fun NeedsYouCard(
             }
 
             if (items.size > 1) {
-                LivingButtons {
-                    LivingButton(if (showAll) "Show less" else NeedsYou.moreLabel(items.size - 1)) {
-                        onToggleShowAll()
-                    }
+                val expandLabel = if (showAll) {
+                    "Show less"
+                } else {
+                    NeedsYou.alsoWaitingLine(
+                        hidden = items.drop(1),
+                        stillToDoCount = stillToDo.recent.size + stillToDo.older.size,
+                        questionCount = questionsCount,
+                        handoverCount = handoverCount,
+                    )
                 }
+                QuietExpandLine(expandLabel, onToggleShowAll)
             }
         }
     }
@@ -747,7 +786,7 @@ private fun StillToDoSection(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    SmallQuietAction(if (showMore) "Show less" else "${recent.size - 1} more", onToggleMore)
+                    SmallQuietAction(if (showMore) "Show less" else NeedsYou.moreRemindersLabel(recent.size - 1), onToggleMore)
                 }
                 if (showMore) {
                     recent.drop(1).forEachIndexed { idx, r ->
@@ -773,9 +812,9 @@ private fun StillToDoSection(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SmallQuietAction(if (showOlder) "Hide older" else "${older.size} older", onToggleOlder)
+                SmallQuietAction(if (showOlder) "Hide older" else NeedsYou.olderRemindersLabel(older.size), onToggleOlder)
                 if (showOlder) {
-                    LivingButton("Clear older") { onClearOlder() }
+                    LivingButton(ReminderAsk.ACTION_OLDER_NOT_NEEDED) { onClearOlder() }
                 }
             }
             if (showOlder) {
@@ -840,7 +879,7 @@ private fun StillToDoRow(
         LivingButtons {
             LivingButton("Done", primary = true, tone = LivingTone.GO, onClick = onDone)
             LivingButton("Later", onClick = onLater)
-            SmallQuietAction("Drop", onDrop)
+            SmallQuietAction(ReminderAsk.ACTION_DROP, onDrop)
         }
         if (isPicking) {
             val defaultMinute = remember(reminder.at) {
@@ -853,7 +892,7 @@ private fun StillToDoRow(
 }
 
 @Composable
-private fun SmallQuietAction(label: String, onClick: () -> Unit) {
+internal fun SmallQuietAction(label: String, onClick: () -> Unit) {
     val look = LocalLook.current
     Box(
         Modifier
@@ -864,6 +903,22 @@ private fun SmallQuietAction(label: String, onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
     ) {
         Text(label, style = LivingType.small, color = look.muted, maxLines = 1)
+    }
+}
+
+@Composable
+private fun QuietExpandLine(label: String, onClick: () -> Unit) {
+    val look = LocalLook.current
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .padding(horizontal = 4.dp, vertical = 8.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, style = LivingType.small, color = look.muted)
     }
 }
 

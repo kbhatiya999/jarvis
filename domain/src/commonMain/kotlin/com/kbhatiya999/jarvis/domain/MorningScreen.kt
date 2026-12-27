@@ -55,7 +55,7 @@ object MorningScreen {
         val doors = buildList {
             if (input.questions > 0 && card.kind != NextStep.Kind.QUESTION)
                 add(Door(DoorKind.QUESTIONS, "${input.questions} question${if (input.questions == 1) "" else "s"} for you"))
-            if (input.toSend > 0) add(Door(DoorKind.HAND_OVER, "${input.toSend} to hand over to Gemini"))
+            if (input.toSend > 0) add(Door(DoorKind.HAND_OVER, NeedsYou.notSavedToGeminiLabel(input.toSend)))
         }
 
         val greet = when { input.hour < 12 -> "Morning."; input.hour < 17 -> "Afternoon."; else -> "Evening." }

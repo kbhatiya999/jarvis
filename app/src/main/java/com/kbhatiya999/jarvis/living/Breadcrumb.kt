@@ -51,7 +51,7 @@ internal fun trailOf(route: LivingRoute, page: String?, detail: String?): List<S
         LivingRoute.Calendar -> if (page == "Week" || page == "Month") listOf("Today", page) else listOf("Today")
         LivingRoute.Engage -> listOf("Today", when (page) { "Waiting" -> "Waiting for"; "Checklists" -> "Lists"; else -> "To do" })
         LivingRoute.InTray -> listOf("To sort")
-        LivingRoute.Handover -> listOf("To sort", "Hand over")
+        LivingRoute.Handover -> listOf("To sort", "Send to Gemini")
         LivingRoute.Review -> listOf("Working on", "Weekly look-back") + tail
         LivingRoute.Projects -> listOf("Working on")
         LivingRoute.Horizons -> listOf("Working on", "Horizons")
