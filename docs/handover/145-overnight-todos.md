@@ -1201,3 +1201,35 @@ swipe did not clear it), "N older" and Clear older, a missed reminder, lock scre
 
 Seen on the way, not fixed: "remind me in 1 minute to feed the fish" is saved as "in 1 minute to feed the fish"; the "Move to <date>"
 button has dark text on blue; a toast "Undo: the step about “” lapsed" showed on opening the app.
+
+### 145/40.125 Titles, lapsed-step message and button contrast (to-dos 1-3)
+
+> IN PROGRESS
+
+### 145/40.126 Password copy and memory download kept apart (to-dos 7-9)
+
+> IN PROGRESS
+
+### 145/40.127 Done, Undo and alarm level on saved plans (to-do 10)
+
+> IN PROGRESS
+
+### 145/40.128 Stop listening while I pay, Text on a hard day (to-dos 11, 12)
+
+> IN PROGRESS
+
+### 145/40.129 Plain waiting words and hints (to-dos 4-6, 14)
+
+> IN PROGRESS
+
+### 145/40.130 Next-morning bill note, linked reminders stay (to-dos 13, 22)
+
+> IN PROGRESS
+
+### 145/40.131 Plain typed requests, keep words when talk is down (to-dos 15, 23)
+
+> IN PROGRESS
+
+### 145/40.132 One short Settings page (to-do 16)
+
+> IN PROGRESS
