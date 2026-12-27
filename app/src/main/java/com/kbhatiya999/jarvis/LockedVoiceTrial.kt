@@ -87,7 +87,7 @@ object LockedVoiceTrialRunner {
         context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun bumpRevision() {
-        val run = { revision++ }
+        val run: () -> Unit = { revision++ }
         if (Looper.myLooper() == Looper.getMainLooper()) run() else Handler(Looper.getMainLooper()).post(run)
     }
 
