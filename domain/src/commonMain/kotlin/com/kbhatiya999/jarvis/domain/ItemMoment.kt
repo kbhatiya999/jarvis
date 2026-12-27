@@ -48,6 +48,8 @@ object ItemMoment {
         val isTypedReminder: Boolean = false,
         /** 148/3.1 What the person said about when ([TurnBook.holds]). Ignored for protected items. */
         val hold: Hold? = null,
+        /** 148/8.2 The exact due or ring time, when known. */
+        val itemAtMs: Long? = null,
     )
 
     /** 148/3.1 "Not today, this week": off the card and the voice, still listed, never overdue. On [dayIso] it is back for that day. */
@@ -59,11 +61,13 @@ object ItemMoment {
         /** 148/4.1 Set when the person said done: nothing more is asked about it until [untilIso] has ended. */
         val doneAtMs: Long? = null,
         /**
-         * 148/8.2 The person let an old thing go on [untilIso]: off the cards and the voice for as long as its date is no later
-         * than that. It stays listed; a new date is judged as usual.
+         * 148/8.2 When the person let an old thing go: what had rung or was due by then is off the cards and the voice. It stays
+         * listed. Anything undated or timed later is judged as usual.
          */
-        val letGo: Boolean = false,
-    )
+        val letGoAtMs: Long? = null,
+    ) {
+        val letGo: Boolean get() = letGoAtMs != null
+    }
 
     /** 148/4.1 The day the person ended by saying they were going to bed, and when they said it. */
     data class BedMark(val dayIso: String, val atMs: Long)
@@ -120,7 +124,10 @@ object ItemMoment {
 
         val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
         val hold = item.hold
-        if (hold != null && hold.letGo && !isProtected(item) && (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)) {
+        val letGoAt = hold?.letGoAtMs
+        if (letGoAt != null && item.itemDateIso != null && !isProtected(item) &&
+            (item.itemAtMs?.let { it <= letGoAt } ?: (item.itemDateIso <= hold.untilIso))
+        ) {
             return Decision(
                 state = State.QUIET,
                 showOnCard = false,
@@ -262,10 +269,11 @@ object ItemMoment {
     }
 
     /** 148/3.1 Money, medicine, firm dates and appointments: words alone never take these off the screen. */
-    fun isProtected(item: Item): Boolean = protectedReason(
-        item,
-        (if (item.textHint.isBlank()) item.title else "${item.title} ${item.textHint}").lowercase(),
-    ) != null
+    fun isProtected(item: Item): Boolean {
+        val hay = (if (item.textHint.isBlank()) item.title else "${item.title} ${item.textHint}").lowercase()
+        // 148/8.2 any amount, and the usual words for an appointment
+        return protectedReason(item, hay) != null || PrivacyPolicy.hasAmount(hay) || APPOINTMENT_WORDS_RE.containsMatchIn(hay)
+    }
 
     /** Action button labels for a Next card, keeping the same underlying actions named for what the item is (148/1.2). */
     data class CardLabels(
@@ -425,6 +433,9 @@ object ItemMoment {
     )
     private val MEAL_DOSE_RE = Regex(
         """\btake\b.{0,30}\b(with|after|before)\b.{0,20}\b(breakfast|brunch|lunch|dinner|supper|meal|food)\b""",
+    )
+    private val APPOINTMENT_WORDS_RE = Regex(
+        """\b(appointment|appt|interview|meeting|consultation|check-?up|hearing|exam|flight|booking|reservation|visa)\b""",
     )
     private val EXTRA_MONEY_RE = Regex(
         """\b(split|transfer|loans?|credit\s+card|debit\s+card|tax|taxes|gst|tds|itr|upi|neft|rtgs|imps|repay)\b""",

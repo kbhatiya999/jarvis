@@ -448,7 +448,7 @@ object Rhythms {
     )
     private val HOW_OFTEN = Regex(
         "^${LEAD}how (?:often|many times|many days) (?:did i|have i) (?:go|gone|been|do|done)(?: to)?(?: (?:the|my))?" +
-            "(?: $NAME)??(?: in)? (last month|this month|last week|this week)$",
+            "(?: $NAME)??(?: in)?(?: the)? (last month|this month|last week|this week)$",
     )
     private val COUNT = Regex(
         "^$LEAD(?:$NAME )??(?:(?:make it|change it to) $N (?:days|times)(?: a week)?(?: now)?|$N (?:days|times)(?: a week)? now)$",

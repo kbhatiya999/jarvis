@@ -112,7 +112,11 @@ internal fun NotePage(vm: JarvisViewModel, host: LivingHost, modifier: Modifier 
     }
 
     // Snapshot main-thread-only state on main before sorting/building on Dispatchers.Default.
-    val raw = remember(stamp, reminders, locked) { NoteSource.capture(vm.jarvis, host, locked = locked) }
+    val letGo = remember(reminders, com.kbhatiya999.jarvis.TurnBookBox.revision) {
+        val holds = com.kbhatiya999.jarvis.TurnBookBox.holds(context)
+        reminders.filter { com.kbhatiya999.jarvis.TurnBookBox.letGo(context, it, holds) }.mapTo(HashSet()) { it.id }
+    }
+    val raw = remember(stamp, reminders, locked, letGo) { NoteSource.capture(vm.jarvis, host, locked = locked, letGo = letGo) }
     val snapshot by produceState<NoteSource.Snapshot?>(initialValue = null, raw, faintRev) {
         val faint = withContext(Dispatchers.IO) { PhoneFaint.list(context) }
         value = withContext(Dispatchers.Default) { NoteSource.build(raw, faint) }

@@ -175,7 +175,7 @@ fun CoachHomePane(
         }
         fun shown(r: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder): Boolean {
             // 148/8.2 let go by a yes: typed ones leave this card too
-            if (com.kbhatiya999.jarvis.TurnBookBox.letGo(r, holds)) return false
+            if (com.kbhatiya999.jarvis.TurnBookBox.letGo(context, r, holds)) return false
             val hold = r.aboutId?.let(holds::get) ?: return true
             // 148/4.1 "done" answers what had rung by then, not a later ring
             val doneAt = hold.doneAtMs
@@ -686,6 +686,7 @@ fun CoachHomePane(
         TurnNotice()
         LateWishCard()
         RhythmCards()
+        LetGoFold()
         if (REDRAW) RedrawDay(vm, host, fix = blockingTitle, onFix = { blocking?.let(::fixNeed) }, onLater = { later = true; asked.edit().putString("later_fix", today).apply() }, questions = queueView.needsAskingCount, toSend = queueView.count)
         else {
         // 79: words over the picture always have a backing

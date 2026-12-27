@@ -67,6 +67,8 @@ data class Turn(
         LETGO,
         /** 148/8.2 An old thing the person chose to keep. */
         KEPT,
+        /** 148/8.2 An old thing was shown with "let it go?": it is offered on one day only. */
+        OFFERED,
     }
 
     enum class State { ASKING, APPLIED, DECLINED, UNDONE }
@@ -125,7 +127,7 @@ object TurnBook {
                 // money, medicine, firm dates and appointments are only recorded, never hidden
                 Turn.Kind.DONE -> if (t.detail != KEEPS) holds[t.thing] = ItemMoment.Hold(until, doneAtMs = t.atMs)
                 // 148/8.2 by a yes only
-                Turn.Kind.LETGO, Turn.Kind.LATE -> holds[t.thing] = ItemMoment.Hold(until, letGo = true)
+                Turn.Kind.LETGO, Turn.Kind.LATE -> holds[t.thing] = ItemMoment.Hold(until, letGoAtMs = t.atMs)
                 else -> Unit
             }
         }
@@ -160,7 +162,7 @@ object TurnBook {
 
     /** 148/8.2 Records and the looking-back cards have no message of their own, so no later "yes" can reach them. */
     private fun hasMessage(t: Turn): Boolean = when (t.kind) {
-        Turn.Kind.DONE, Turn.Kind.LOOKED, Turn.Kind.KEPT -> false
+        Turn.Kind.DONE, Turn.Kind.LOOKED, Turn.Kind.KEPT, Turn.Kind.OFFERED -> false
         Turn.Kind.LATE -> t.state == Turn.State.APPLIED
         else -> true
     }
@@ -181,7 +183,9 @@ object TurnBook {
 
     /** "What did you change?" for [todayTurns], the entries of the last day. */
     fun whatChanged(todayTurns: List<Turn>): String {
-        val lines = todayTurns.filter { it.state == Turn.State.APPLIED }.sortedBy { it.atMs }.mapNotNull { t ->
+        val lines = todayTurns.filter { it.state == Turn.State.APPLIED }.sortedBy { it.atMs }.mapNotNull {
+            // this is said aloud: a private name is "that"
+            val t = if (PrivacyPolicy.isSensitive(null, it.name)) it.copy(name = "that") else it
             when (t.kind) {
                 Turn.Kind.WEEK -> "${t.name} stays for this week"
                 Turn.Kind.DAY -> "${t.name} is for ${weekdayName(t.dayIso.orEmpty())}"

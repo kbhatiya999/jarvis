@@ -29,8 +29,14 @@ object LookBack {
         return old.filter {
             it.dateIso >= from && it.dateIso < todayIso &&
                 (it.state == ItemMoment.State.PASSED || it.state == ItemMoment.State.QUIET) &&
-                open(it, turns, holds, todayIso)
+                open(it, turns, holds, todayIso) && !putOffSince(it, turns)
         }.sortedBy { it.dateIso }
+    }
+
+    /** "This week" or a day said on or after its date is an answer: it was heard. */
+    private fun putOffSince(o: Old, turns: List<Turn>): Boolean = turns.any {
+        it.thing == o.thing && it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY) &&
+            it.onIso.orEmpty() >= o.dateIso
     }
 
     /** The line naming them; null when there is nothing to name. It never says missed or overdue. */
@@ -74,22 +80,44 @@ object LookBack {
         name = label(old.title), untilIso = todayIso, onIso = todayIso,
     )
 
-    /** Old things still listed, a few at a time, oldest first. One answered either way is not offered again. */
+    /**
+     * Old things still listed, a few a week, oldest first. Each is offered on one day only, whether or not it is answered, and
+     * one that had a late-wish offer is never offered to let go.
+     */
     fun toOffer(old: List<Old>, turns: List<Turn>, holds: Map<String, ItemMoment.Hold>, todayIso: String): List<Old> {
         val lateFrom = TurnBook.plusDays(todayIso, -LATE_DAYS)
-        // a few a week, so answering one does not bring up the next
-        val since = TurnBook.plusDays(todayIso, -6)
-        val answered = turns.count {
-            (it.kind == Turn.Kind.LETGO || it.kind == Turn.Kind.KEPT) && it.onIso.orEmpty() >= since
-        }
-        return old.filter { o ->
+        val eligible = old.filter { o ->
             o.dateIso < todayIso && o.state == ItemMoment.State.QUIET && open(o, turns, holds, todayIso) &&
                 !(isWish(o.title) && o.dateIso >= lateFrom) &&
                 turns.none {
-                    (it.kind == Turn.Kind.LETGO || it.kind == Turn.Kind.KEPT) && it.thing == o.thing &&
-                        it.onIso.orEmpty() >= o.dateIso
+                    (it.kind == Turn.Kind.LETGO || it.kind == Turn.Kind.KEPT || it.kind == Turn.Kind.LATE) &&
+                        it.thing == o.thing && it.onIso.orEmpty() >= o.dateIso
                 }
-        }.sortedBy { it.dateIso }.take(maxOf(0, OFFER_AT_A_TIME - answered))
+        }.sortedBy { it.dateIso }
+        fun offers(o: Old) = turns.filter { it.kind == Turn.Kind.OFFERED && it.thing == o.thing && it.onIso.orEmpty() >= o.dateIso }
+        val shownToday = eligible.filter { o -> offers(o).any { it.onIso == todayIso } }
+        val since = TurnBook.plusDays(todayIso, -6)
+        val thisWeek = turns
+            .filter {
+                (it.kind == Turn.Kind.OFFERED || it.kind == Turn.Kind.LETGO || it.kind == Turn.Kind.KEPT) &&
+                    it.onIso.orEmpty() >= since
+            }
+            .distinctBy { it.thing }.size
+        val fresh = eligible.filter { offers(it).isEmpty() }.take(maxOf(0, OFFER_AT_A_TIME - thisWeek))
+        return (shownToday + fresh).sortedBy { it.dateIso }
+    }
+
+    /** The record that [old] has been shown; it has no message and changes nothing. */
+    fun offered(id: String, nowMs: Long, todayIso: String, old: Old): Turn =
+        Turn(id, nowMs, old.thing, Turn.Kind.OFFERED, Turn.State.DECLINED, "", name = label(old.title), onIso = todayIso)
+
+    /** What is let go now, newest first, so each can be brought back. */
+    fun letGoList(turns: List<Turn>): List<Turn> {
+        val holds = TurnBook.holds(turns)
+        return turns
+            .filter { it.kind == Turn.Kind.LETGO && it.state == Turn.State.APPLIED && holds[it.thing]?.letGo == true }
+            .sortedByDescending { it.atMs }
+            .distinctBy { it.thing }
     }
 
     /** The person's yes ([go]) or "keep" to one offered thing. */

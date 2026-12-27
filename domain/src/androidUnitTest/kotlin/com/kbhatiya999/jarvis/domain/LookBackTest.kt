@@ -65,7 +65,7 @@ class LookBackTest {
 
     @Test
     fun letGoStaysListedAndANewDateCountsAgain() {
-        val hold = ItemMoment.Hold("2027-01-04", letGo = true)
+        val hold = ItemMoment.Hold("2027-01-04", letGoAtMs = 1_000L)
         fun at(date: String, now: String) = ItemMoment.evaluate(
             ItemMoment.Item(title = "Sort the shed", itemDateIso = date, hold = hold, isTypedReminder = true),
             ItemMoment.Now(now, 12),
@@ -86,8 +86,60 @@ class LookBackTest {
             Turn("turn:w$i", 2L + i, "rhythm:1", Turn.Kind.WENT, Turn.State.APPLIED, "", dayIso = day, onIso = day)
         }
         val read = TurnBook.read(
-            "How often did I go last month?", TurnBook.About(null, todayIso = today), listOf(rhythm) + went, "turn:q", 99L,
+            "How often did I go in the last month?", TurnBook.About(null, todayIso = today), listOf(rhythm) + went, "turn:q", 99L,
         )
         assertEquals("Gym: 2 days noted last month. I started counting on 12 December.", (read as TurnBook.Read.New).turn.reply)
+    }
+
+    @Test
+    fun letGoCoversOnlyWhatWasDueAtTheYes() {
+        val hold = ItemMoment.Hold("2027-01-04", letGoAtMs = 1_000L)
+        fun reason(date: String?, at: Long?) = ItemMoment.evaluate(
+            ItemMoment.Item(title = "Sort the shed", itemDateIso = date, hold = hold, itemAtMs = at),
+            ItemMoment.Now("2027-01-04", 12),
+        ).reason
+        assertEquals(ItemMoment.HELD_REASON, reason("2027-01-04", 900L))
+        assertTrue(reason("2027-01-04", 2_000L) != ItemMoment.HELD_REASON)
+        assertEquals("undated", reason(null, null))
+    }
+
+    @Test
+    fun amountsAndAppointmentsAreProtected() {
+        listOf("Give Sam ₹500", "Interview at the office", "Flight to Pune").forEach {
+            assertTrue(ItemMoment.isProtected(ItemMoment.Item(title = it)), it)
+        }
+    }
+
+    @Test
+    fun anOfferIsMadeOnOneDayOnly() {
+        val things = listOf(old("Sort the shed", "2026-12-01"))
+        val book = listOf(LookBack.offered("turn:1", 1L, today, things.first()))
+        assertEquals(things, LookBack.toOffer(things, book, emptyMap(), today))
+        assertTrue(LookBack.toOffer(things, book, emptyMap(), "2027-01-20").isEmpty())
+        assertNull(TurnBook.open(book, today))
+    }
+
+    @Test
+    fun aThingWithALateWishOfferIsNeverOfferedToLetGo() {
+        val wish = old("Wish Sam happy birthday", "2027-01-02")
+        val book = listOf(LookBack.lateOffer("turn:1", 1L, today, wish))
+        assertTrue(LookBack.toOffer(listOf(wish), book, emptyMap(), "2027-01-20").isEmpty())
+    }
+
+    @Test
+    fun aPutOffSaidOnTheDayWasHeard() {
+        val things = listOf(old("Sort the shed", "2027-01-02"))
+        val said = Turn(
+            "turn:1", 1L, "Sort the shed", Turn.Kind.WEEK, Turn.State.APPLIED, "", untilIso = "2027-01-03", onIso = "2027-01-02",
+        )
+        assertTrue(LookBack.passedLastWeek(things, listOf(said), TurnBook.holds(listOf(said)), today).isEmpty())
+    }
+
+    @Test
+    fun letGoThingsAreListedAndAPrivateNameIsNotSaid() {
+        val gone = LookBack.answer("turn:1", 1L, today, old("Call mum", "2026-12-01"), go = true)
+        assertEquals(listOf("Call mum"), LookBack.letGoList(listOf(gone)).map { it.name })
+        assertTrue(LookBack.letGoList(listOf(gone.copy(state = Turn.State.UNDONE))).isEmpty())
+        assertEquals("In the last day: stopped bringing up that.", TurnBook.whatChanged(listOf(gone)))
     }
 }

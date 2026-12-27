@@ -276,10 +276,12 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
   - The weekly review's past-calendar step (step 3) names what went by in the last seven days, the soup included, once a week, until **OK**.
   - A birthday wish up to three days late is offered on home, on one day only: **Wished** / **Leave it**.
   - On the same review step, up to three old things a week: **Let it go** / **Keep**. A yes writes `LETGO` in the book (ADR-057); no old
-    store changes, nothing is deleted, **Undo** or "bring back <name>" returns it. No answer changes nothing.
+    store changes and nothing is deleted. It covers only what had rung or was due at the yes. Home's folded **Let go** list has **Bring back**.
+    Each thing is offered on one day only (`OFFERED`); no answer changes nothing.
   - Alarms and retries are untouched: a reminder still ahead rings, and its thing is never offered.
   - Money, medicine, firm dates, appointments and private items are never named or offered; the cards are empty on a locked phone.
-- **Rules:** `domain/LookBack.kt`; `Turn.Kind.LOOKED`, `LATE`, `LETGO`, `KEPT`; `ItemMoment.Hold.letGo`.
+- **Rules:** `domain/LookBack.kt`; `Turn.Kind.LOOKED`, `LATE`, `LETGO`, `KEPT`, `OFFERED`; `ItemMoment.Hold.letGoAtMs`.
+  `ItemMoment.isProtected` also covers any amount and common appointment words.
 - **Cut or not covered:**
   - "The weekly talk" is the review screen only. Nothing is spoken or notified, and no voice or Gemini talk names last week.
   - "Move" means let go. There is no "another day" button here; the existing **Still to do** buttons still do that.
@@ -289,7 +291,7 @@ Built 2026-12-28. Not compiled, tested or tried on a phone.
   - Items the working set no longer lists (very old) are not offered; an old reminder for them is.
   - "Went by" includes a thing that was done outside the app: the line says only that nothing was heard.
 - **Files:** `domain/LookBack.kt` (new), `TurnBook.kt`, `Rhythm.kt`, `ItemMoment.kt`, `TurnBookBox.kt`, `living/LookBackCard.kt` (new),
-  `living/ReviewStepper.kt`, `living/CoachHomePane.kt`.
+  `living/ReviewStepper.kt`, `living/CoachHomePane.kt`, `living/NotePage.kt`, `living/NoteSource.kt`, `ItemMomentGate.kt`.
 - **Tests:** `LookBackTest`.
 - **Depends:** 4.1. **Builder:** Claude agent.
 

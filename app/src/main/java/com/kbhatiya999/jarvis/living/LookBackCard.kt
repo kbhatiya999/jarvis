@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -57,6 +60,7 @@ internal fun LookBackCards() {
             LivingButtons { LivingButton("OK") { TurnBookBox.seen(context, week.id) } }
         }
     }
+    LaunchedEffect(offers) { TurnBookBox.offered(context, offers) }
     offers.forEach { item ->
         LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
             Text(item.title, style = LivingType.body, color = look.text)
@@ -65,6 +69,25 @@ internal fun LookBackCards() {
                 LivingButton("Let it go") { TurnBookBox.answerOld(context, item, true) }
                 LivingButton("Keep") { TurnBookBox.answerOld(context, item, false) }
             }
+        }
+    }
+}
+
+/** 148/8.2 Home: what was let go, folded away, each with its way back. Nothing while the phone is locked. */
+@Composable
+internal fun LetGoFold() {
+    val context = LocalContext.current
+    val look = LocalLook.current
+    if (context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true) return
+    var open by remember { mutableStateOf(false) }
+    val gone = remember(TurnBookBox.revision) { TurnBookBox.letGoList(context) }
+    if (gone.isEmpty()) return
+    SmallQuietAction(if (open) "Hide let go" else "Let go (${gone.size})") { open = !open }
+    if (!open) return
+    LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+        gone.forEach { turn ->
+            Text(turn.name, style = LivingType.body, color = look.text)
+            LivingButtons { LivingButton("Bring back") { TurnBookBox.bringBack(context, turn.thing) } }
         }
     }
 }

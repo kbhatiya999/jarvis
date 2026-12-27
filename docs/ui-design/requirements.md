@@ -223,7 +223,7 @@ Current commitments only. **Someday never appears here.** Items put off (tickler
   time: the day off (seven day buttons and **It varies**), then "How did it go?" with **I went**, **Did half**, **Not today**, then, once that is
   answered, push harder **Yes** / **No**. Say it / Type below. Paused shows **Start again**. Never "overdue", never a count of misses.
 
-- **Looking back (`148/8.2`):** on the weekly review's past-calendar step, above the calendar: the message with **Undo** / **OK**, one line naming what went by last week with **OK**, then at most three old things, each "Was for 2 Dec. Let it go?" with **Let it go** and **Keep**. On home, one card for a late birthday wish with **Wished** and **Leave it**. None of these show while the phone is locked. No counts of misses, never "overdue".
+- **Looking back (`148/8.2`):** on the weekly review's past-calendar step, above the calendar: the message with **Undo** / **OK**, one line naming what went by last week with **OK**, then at most three old things, each "Was for 2 Dec. Let it go?" with **Let it go** and **Keep**. On home, one card for a late birthday wish with **Wished** and **Leave it**, and a quiet folded **Let go (N)** that opens to each name with **Bring back**. An offer is shown on one day only. None of these show while the phone is locked. No counts of misses, never "overdue".
 
 - **Urgent help screen (`148/1.1`):** for a medical emergency or abuse, the help screen opens with that kind's own line and **Call <emergency number>** as the first, main button, then the trusted person. No help line and no help-line wording; **Not now** does not rest coaching. Self-harm words keep the screen as before.
 

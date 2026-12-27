@@ -361,12 +361,24 @@ object TurnBookBox {
         val byThing = all.groupBy { thingOf(it.id, it.aboutId) }
         val ringing = all.filter { it.status == TimedReminders.Status.PENDING && it.at > now }
             .mapTo(HashSet()) { thingOf(it.id, it.aboutId) }
+        val ws = jarvis.memory.currentWorkingSet()
+        val plans = ws?.deadlines.orEmpty().associateBy { it.id }
+        val routines = (ws?.routines.orEmpty() + ws?.ruleRoutines.orEmpty()).mapTo(HashSet()) { it.id }
+        // a repeating or waiting thing is not an old day plan
+        fun standing(id: String?): Boolean {
+            if (id == null) return false
+            val entry = catById[id]
+            val plan = plans[id]
+            return id in routines || plan?.repeat != null || plan?.waitingOn != null ||
+                entry != null && ("Routine" in entry.kinds || entry.repeat != null || entry.waitingOn != null)
+        }
         val out = LinkedHashMap<String, LookBack.Old>()
         byThing.forEach { (thing, mine) ->
             val rang = mine.filter {
                 (it.status == TimedReminders.Status.SAID || it.status == TimedReminders.Status.MISSED) &&
                     (it.aboutId == null || it.trackUnanswered) && it.at <= now
             }.maxByOrNull { it.at } ?: return@forEach
+            if (standing(rang.aboutId)) return@forEach
             val entry = rang.aboutId?.let(catById::get)
             if (entry != null && (PrivacyPolicy.isPrivateVisibility(entry.visibility) || entry.archived || entry.doneAtMs != null)) {
                 return@forEach
@@ -386,11 +398,10 @@ object TurnBookBox {
                 isProtected, thing in ringing,
             )
         }
-        jarvis.memory.currentWorkingSet()?.deadlines.orEmpty().forEach { d ->
+        ws?.deadlines.orEmpty().forEach { d ->
             val due = d.dueMs ?: return@forEach
             val entry = catById[d.id]
-            // a repeating or waiting thing is not an old day plan
-            if (due > now || d.doneAtMs != null || d.repeat != null || d.waitingOn != null) return@forEach
+            if (due > now || d.doneAtMs != null || standing(d.id)) return@forEach
             if (PrivacyPolicy.isPrivateVisibility(d.visibility) || entry?.doneAtMs != null || entry?.archived == true) return@forEach
             val linked = byThing[d.id].orEmpty()
             val isProtected = ItemMoment.isProtected(
@@ -466,10 +477,49 @@ object TurnBookBox {
         }
     }
 
-    /** 148/8.2 Whether the person let this rung reminder's thing go. */
-    fun letGo(reminder: TimedReminders.Reminder, holds: Map<String, ItemMoment.Hold>): Boolean {
-        val hold = holds[KeptWords.thingOfReminder(reminder.id, reminder.aboutId)] ?: return false
-        return hold.letGo && dayOf(reminder.at) <= hold.untilIso
+    /** 148/8.2 Whether this reminder had rung when its thing was let go. A protected one is never hidden. */
+    fun letGo(context: Context, reminder: TimedReminders.Reminder, holds: Map<String, ItemMoment.Hold>): Boolean {
+        val at = holds[KeptWords.thingOfReminder(reminder.id, reminder.aboutId)]?.letGoAtMs ?: return false
+        if (reminder.at > at) return false
+        val entry = reminder.aboutId?.let { id ->
+            runCatching { AndroidPlatform.jarvis(context).memory.livingCatalogue().firstOrNull { it.id == id } }.getOrNull()
+        }
+        return !ItemMoment.isProtected(
+            ItemMoment.Item(
+                title = reminder.text,
+                isFirm = entry?.dueKind?.trim()?.lowercase() == "hard",
+                isBill = reminder.billFollowUp || entry?.isBill == true,
+                isAppointment = entry != null && "Appointment" in entry.kinds,
+                textHint = entry?.title.orEmpty(),
+            ),
+        )
+    }
+
+    /** 148/8.2 Records what was just shown, so it is offered on this day only. */
+    fun offered(context: Context, shown: List<LookBack.Old>) {
+        val written = synchronized(lock) {
+            val day = today()
+            val had = all(context).filter { it.kind == Turn.Kind.OFFERED && it.onIso == day }.mapTo(HashSet()) { it.thing }
+            val fresh = shown.filterNot { it.thing in had }
+            fresh.forEach {
+                put(context, LookBack.offered(TurnBook.ID_PREFIX + UUID.randomUUID(), System.currentTimeMillis(), day, it))
+            }
+            fresh.isNotEmpty()
+        }
+        if (written) changed()
+    }
+
+    fun letGoList(context: Context): List<Turn> {
+        revision
+        return LookBack.letGoList(all(context))
+    }
+
+    /** 148/8.2 "Bring back" in the Let go fold. */
+    fun bringBack(context: Context, thing: String) {
+        val mine = all(context).filter { it.thing == thing && it.kind == Turn.Kind.LETGO && it.state == Turn.State.APPLIED }
+        var done = false
+        mine.forEach { done = put(context, it.copy(state = Turn.State.UNDONE)) || done }
+        if (done) changed()
     }
 
     private fun areas(context: Context): List<String> = runCatching {

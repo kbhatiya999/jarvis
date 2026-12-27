@@ -51,7 +51,7 @@ internal object NoteSource {
     )
 
     /** Capture all main-thread-only state before leaving the main thread. */
-    fun capture(jarvis: Jarvis, host: LivingHost, locked: Boolean): RawInput {
+    fun capture(jarvis: Jarvis, host: LivingHost, locked: Boolean, letGo: Set<String> = emptySet()): RawInput {
         val nowMs = System.currentTimeMillis()
         val todayIso = todayIso()
         val qv = jarvis.app.shell.queueView()
@@ -77,7 +77,8 @@ internal object NoteSource {
             inboxRows = host.reads.list(ListKind.INBOX).sections.flatMap { it.rows }.filter { it.id.startsWith("inbox:") },
             stalledProjects = LivingV2.reads.projectIndex().filter { it.stalled },
             catalogue = jarvis.app.tray.livingCatalogue(),
-            reminders = jarvis.agent.timedReminders.items.value,
+            // 148/8.2 reminders let go by a yes are not on the note either
+            reminders = jarvis.agent.timedReminders.items.value.filterNot { it.id in letGo },
             queueSummary = syncSummary,
             readAtLabel = readAtLabel,
             locked = locked,

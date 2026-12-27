@@ -67,6 +67,7 @@ object ItemMomentGate {
             textHint = textHint,
             isTypedReminder = isTypedReminder,
             hold = hold,
+            itemAtMs = dueMs,
         ),
         // what is timed after "going to bed" (a reminder set for later) is not ended by it
         now = nowOf(clock, nowMs, bedEndedDayIso ?: dayEnded?.invoke()?.takeIf { dueMs == null || dueMs <= it.atMs }?.dayIso),
@@ -164,6 +165,8 @@ object ItemMomentGate {
         val itemDueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
         // a done does not reach a later day's step, nor the person's own step timed after it
         val standing = hold?.takeUnless { h ->
+            // 148/8.2 a step timed after the yes was never let go
+            h.letGoAtMs?.let { intention.dueMs > it } == true ||
             h.doneAtMs?.let { clock.localDate(intention.dueMs) > h.untilIso || (isOwn && intention.dueMs > it) } == true
         }
         val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso, hold = standing)
