@@ -30,6 +30,43 @@ sealed class MatchResult<out T> {
 object ItemMatch {
     const val MAX_CHOICES = 3
     const val DEFAULT_EXPIRE_MS = 2 * 60_000L
+    const val NONE_OF_THESE = "None of these"
+    const val KEEP_THESE_WORDS = "Keep these words"
+
+    /**
+     * 145/40.131 Pure matching rule for plain typed requests ("stop the dentist reminder", "delete that").
+     * When [query] is blank (deictic "that"/"this"/"it"), returns [preferredId] when present,
+     * the sole item when only one exists, or [MatchResult.Ambiguous] (up to [MAX_CHOICES]).
+     */
+    fun <T> matchOrRecent(
+        query: String,
+        candidates: List<MatchCandidate<T>>,
+        preferredId: String? = null,
+    ): MatchResult<T> {
+        val unique = candidates.distinctBy { it.id }
+        val q = query.trim()
+        if (q.isNotEmpty()) return match(q, unique)
+        if (preferredId != null) {
+            unique.firstOrNull { it.id == preferredId }?.let { return MatchResult.Exact(it) }
+        }
+        return when {
+            unique.isEmpty() -> MatchResult.None
+            unique.size == 1 -> MatchResult.Exact(unique.first())
+            else -> MatchResult.Ambiguous(unique.take(MAX_CHOICES), unique.size)
+        }
+    }
+
+    /** 145/40.131 Plain button label naming the action and item, e.g. `"Delete: Dentist, Tue 3pm"`. */
+    fun actionLabel(
+        verb: String,
+        title: String,
+        whenLabel: String? = null,
+        maxTitleChars: Int = 28,
+    ): String {
+        val clean = title.lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty().ifEmpty { title.trim() }
+        val short = if (clean.length > maxTitleChars) clean.take(maxTitleChars - 1).trimEnd() + "\u2026" else clean
+        return if (!whenLabel.isNullOrBlank()) "$verb: $short, $whenLabel" else "$verb: $short"
+    }
 
     fun <T> match(
         query: String,

@@ -467,10 +467,52 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         data object NoTime : RemindParse
     }
 
+    /** 145/40.131 One-shot flag so "change my password" lands on Memory with the password section open. */
+    var openChangePasswordOnMemory by mutableStateOf(false)
+    /** 145/40.131 Optional id of the reminder currently shown on screen (used for deictic "delete that" / "stop that reminder"). */
+    var preferredPlainItemId by mutableStateOf<String?>(null)
+    /** 145/40.131 Pending confirmation card for a plain typed request (nothing runs until tapped). */
+    var pendingPlainAction by mutableStateOf<PendingPlainAction?>(null)
+        private set
+    /** 145/40.131 Latest result or Undo payload after confirming a plain typed request. */
+    var lastPlainResult by mutableStateOf<PlainActionResult?>(null)
+        private set
+
+    enum class PlainItemKind { TYPED_REMINDER, SAVED_PLAN }
+    enum class PlainActionKind { STOP_REMINDER, DELETE_ITEM, CHECK_SAVED, CHANGE_PASSWORD, PAYMENT_PAUSE }
+
+    data class PlainActionOption(
+        val id: String,
+        val itemKind: PlainItemKind,
+        val title: String,
+        val whenLabel: String?,
+        val buttonLabel: String,
+    )
+
+    data class PendingPlainAction(
+        val kind: PlainActionKind,
+        val threadId: String,
+        val rawWords: String,
+        val heading: String,
+        val buttonLabel: String? = null,
+        val detail: String? = null,
+        val options: List<PlainActionOption> = emptyList(),
+        val ambiguous: Boolean = false,
+    )
+
+    data class PlainActionResult(
+        val text: String,
+        val undoPlanSnapshot: GeminiTalkController.PlanActionSnapshot? = null,
+        val undoTypedReminder: com.kbhatiya999.jarvis.core.agent.TimedReminders.Reminder? = null,
+        val undoMessage: String? = null,
+    )
+
     sealed interface TextOutcome {
         data object SentToModel : TextOutcome
         data class Reminded(val id: String, val words: String, val atMs: Long) : TextOutcome
         data class NeedsWhen(val words: String, val reason: String) : TextOutcome
+        data object PlainChoice : TextOutcome
+        data class SavedLocally(val message: String) : TextOutcome
         data class Failed(val message: String) : TextOutcome
     }
 
@@ -523,6 +565,8 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         }
         val bypassHeavy = HeavyMomentStore.isCurrentlyBypassed(t)
         stoppedForQuiet = false
+        pendingPlainAction = null
+        lastPlainResult = null
         // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
         val tid = writer?.threadId ?: typedTarget()
         lastTypedThreadId = tid
@@ -577,15 +621,34 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+        // 145/40.131 Plain typed requests (whole messages only): offer a confirmation button, never act without a tap; no match falls through.
+        buildPlainAction(want, tid, t)?.let { action ->
+            pendingPlainAction = action
+            return TextOutcome.PlainChoice
+        }
+        return sendTextNormal(t, tid, bypassHeavy)
+    }
+
+    private fun sendTextNormal(t: String, tid: String, bypassHeavy: Boolean): TextOutcome {
+        val app = getApplication<Application>()
         val memory = jarvis.memory
+        val savedPrefix = "${com.kbhatiya999.jarvis.domain.NeedsYou.SAVED_ON_PHONE}. "
         if (!memory.enabled) {
             if (jarvis.apiKey.value.isNullOrBlank()) {
-                val msg = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
+                val msg = savedPrefix + com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                 jarvis.chats.add(tid, Message.DECISION, msg)
                 lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
-                status = msg
+                status = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                 statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
-                return TextOutcome.Failed(msg)
+                return TextOutcome.SavedLocally(msg)
+            }
+            if (!GeminiTalkController.hasNetwork(app)) {
+                val msg = savedPrefix + "You're offline right now."
+                jarvis.chats.add(tid, Message.DECISION, msg)
+                lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.NETWORK)
+                status = msg
+                statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.NETWORK
+                return TextOutcome.SavedLocally(msg)
             }
             val s = ensureSession(replyThreadId = tid, forTyping = true)
             s.sendText(t, typed = true)
@@ -598,9 +661,19 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             when (answer) {
                 is Answer.UseVoice -> {
                     if (jarvis.apiKey.value.isNullOrBlank()) {
-                        val msg = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
+                        val msg = savedPrefix + com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                         jarvis.chats.add(tid, Message.DECISION, msg)
                         lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
+                        status = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
+                        statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
+                        return@askAsync
+                    }
+                    if (!GeminiTalkController.hasNetwork(app)) {
+                        val msg = savedPrefix + "You're offline right now."
+                        jarvis.chats.add(tid, Message.DECISION, msg)
+                        lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.NETWORK)
+                        status = msg
+                        statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.NETWORK
                         return@askAsync
                     }
                     val s = ensureSession(replyThreadId = tid, forTyping = true)
@@ -611,18 +684,23 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 is Answer.Failed -> {
                     val errKind = answer.kind
-                    val text = errKind?.let {
+                    val body = errKind?.let {
                         if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(it)) {
                             com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                         } else {
                             com.kbhatiya999.jarvis.domain.KeyError.format(it, answer.provider ?: "Gemini", answer.message)
                         }
                     } ?: com.kbhatiya999.jarvis.domain.KeyError.stripTech(answer.message)
+                    val text = savedPrefix + body
                     jarvis.chats.add(tid, Message.DECISION, text)
                     if (errKind != null) {
                         clearedFailureTexts = clearedFailureTexts - text
                         lastTypedError = TypedError(tid, text, errKind)
-                        status = text
+                        status = if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(errKind)) {
+                            com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
+                        } else {
+                            text
+                        }
                         statusKind = errKind
                     }
                 }
@@ -630,6 +708,335 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
         return TextOutcome.SentToModel
+    }
+
+    private fun formatShortWhen(ms: Long?, nowMs: Long): String? {
+        if (ms == null) return null
+        val pattern = if (kotlin.math.abs(ms - nowMs) < 7 * 86_400_000L) "EEE h:mma" else "d MMM h:mma"
+        return java.text.SimpleDateFormat(pattern, java.util.Locale.getDefault())
+            .format(java.util.Date(ms))
+            .replace(":00", "")
+            .replace("AM", "am")
+            .replace("PM", "pm")
+    }
+
+    private fun buildPlainAction(
+        want: com.kbhatiya999.jarvis.domain.FreeWords.Want,
+        tid: String,
+        rawWords: String,
+    ): PendingPlainAction? {
+        val app = getApplication<Application>()
+        val nowMs = System.currentTimeMillis()
+        return when (want) {
+            is com.kbhatiya999.jarvis.domain.FreeWords.Want.StopReminder -> {
+                val typed = jarvis.agent.timedReminders.pending()
+                    .sortedBy { it.at }
+                    .map { r ->
+                        val w = formatShortWhen(r.at, nowMs)
+                        val opt = PlainActionOption(
+                            id = r.id,
+                            itemKind = PlainItemKind.TYPED_REMINDER,
+                            title = r.text,
+                            whenLabel = w,
+                            buttonLabel = com.kbhatiya999.jarvis.domain.ItemMatch.actionLabel("Stop", r.text, w),
+                        )
+                        com.kbhatiya999.jarvis.domain.MatchCandidate(id = r.id, title = r.text, value = opt)
+                    }
+                val coachById = GeminiTalkStore.coachItems(app).associateBy { it.id }
+                val plans = PhoneFaint.list(app)
+                    .filter {
+                        com.kbhatiya999.jarvis.domain.KeptPlan.isCoachedSource(it.source) &&
+                            it.state != com.kbhatiya999.jarvis.domain.Faint.State.NOT_DOING
+                    }
+                    .mapNotNull { item ->
+                        val c = coachById[item.id] ?: return@mapNotNull null
+                        val active = com.kbhatiya999.jarvis.domain.KeptPlan.hasActiveReminder(
+                            preNudgeAtMs = c.preNudgeAtMs,
+                            preNudgeSent = c.preNudgeSent,
+                            remindersUndone = c.remindersUndone,
+                            needsConfirm = c.needsConfirm,
+                            answer = c.answer,
+                            armError = c.armError,
+                            nowMs = nowMs,
+                        )
+                        val scheduled = com.kbhatiya999.jarvis.domain.KeptPlan.hasScheduledReminder(
+                            preNudgeAtMs = c.preNudgeAtMs,
+                            preNudgeSent = c.preNudgeSent,
+                            remindersUndone = c.remindersUndone,
+                            needsConfirm = c.needsConfirm,
+                            answer = c.answer,
+                            nowMs = nowMs,
+                        )
+                        val repeatPending = com.kbhatiya999.jarvis.domain.KeptPlan.hasScheduledRepeat(
+                            level = c.level,
+                            pendingRepeatAtMs = c.pendingRepeatAtMs,
+                            repeatCount = c.repeatCount,
+                            remindersUndone = c.remindersUndone,
+                            preNudgeDismissed = c.preNudgeDismissed,
+                            answer = c.answer,
+                        )
+                        if (!active && !scheduled && !repeatPending) return@mapNotNull null
+                        val short = com.kbhatiya999.jarvis.domain.KeptPlan.shortTitle(item.words)
+                        val w = formatShortWhen(c.preNudgeAtMs ?: c.pendingRepeatAtMs ?: item.dateMs, nowMs)
+                        val opt = PlainActionOption(
+                            id = item.id,
+                            itemKind = PlainItemKind.SAVED_PLAN,
+                            title = short,
+                            whenLabel = w,
+                            buttonLabel = com.kbhatiya999.jarvis.domain.ItemMatch.actionLabel("Stop", short, w),
+                        )
+                        com.kbhatiya999.jarvis.domain.MatchCandidate(id = item.id, title = short, value = opt)
+                    }
+                val candidates = typed + plans
+                when (val hit = com.kbhatiya999.jarvis.domain.ItemMatch.matchOrRecent(want.target, candidates, preferredId = preferredPlainItemId)) {
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Exact -> PendingPlainAction(
+                        kind = PlainActionKind.STOP_REMINDER,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Stop this reminder?",
+                        detail = if (hit.value.itemKind == PlainItemKind.SAVED_PLAN) "The saved plan is kept." else null,
+                        options = listOf(hit.value),
+                        ambiguous = false,
+                    )
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Ambiguous -> PendingPlainAction(
+                        kind = PlainActionKind.STOP_REMINDER,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Which one?",
+                        detail = "Nothing changed yet.",
+                        options = hit.options.map { it.value },
+                        ambiguous = true,
+                    )
+                    com.kbhatiya999.jarvis.domain.MatchResult.None -> null
+                }
+            }
+            is com.kbhatiya999.jarvis.domain.FreeWords.Want.DeleteItem -> {
+                val plans = PhoneFaint.list(app)
+                    .filter {
+                        com.kbhatiya999.jarvis.domain.KeptPlan.isCoachedSource(it.source) &&
+                            it.state != com.kbhatiya999.jarvis.domain.Faint.State.NOT_DOING
+                    }
+                    .sortedByDescending { it.createdMs }
+                    .map { item ->
+                        val short = com.kbhatiya999.jarvis.domain.KeptPlan.shortTitle(item.words)
+                        val w = formatShortWhen(item.dateMs, nowMs)
+                        val opt = PlainActionOption(
+                            id = item.id,
+                            itemKind = PlainItemKind.SAVED_PLAN,
+                            title = short,
+                            whenLabel = w,
+                            buttonLabel = com.kbhatiya999.jarvis.domain.ItemMatch.actionLabel("Delete", short, w),
+                        )
+                        com.kbhatiya999.jarvis.domain.MatchCandidate(id = item.id, title = short, value = opt)
+                    }
+                val typed = jarvis.agent.timedReminders.pending()
+                    .sortedBy { it.at }
+                    .map { r ->
+                        val w = formatShortWhen(r.at, nowMs)
+                        val opt = PlainActionOption(
+                            id = r.id,
+                            itemKind = PlainItemKind.TYPED_REMINDER,
+                            title = r.text,
+                            whenLabel = w,
+                            buttonLabel = com.kbhatiya999.jarvis.domain.ItemMatch.actionLabel("Delete", r.text, w),
+                        )
+                        com.kbhatiya999.jarvis.domain.MatchCandidate(id = r.id, title = r.text, value = opt)
+                    }
+                val candidates = plans + typed
+                when (val hit = com.kbhatiya999.jarvis.domain.ItemMatch.matchOrRecent(want.target, candidates, preferredId = preferredPlainItemId)) {
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Exact -> PendingPlainAction(
+                        kind = PlainActionKind.DELETE_ITEM,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Delete this?",
+                        options = listOf(hit.value),
+                        ambiguous = false,
+                    )
+                    is com.kbhatiya999.jarvis.domain.MatchResult.Ambiguous -> PendingPlainAction(
+                        kind = PlainActionKind.DELETE_ITEM,
+                        threadId = tid,
+                        rawWords = rawWords,
+                        heading = "Which one?",
+                        detail = "Nothing changed yet.",
+                        options = hit.options.map { it.value },
+                        ambiguous = true,
+                    )
+                    com.kbhatiya999.jarvis.domain.MatchResult.None -> null
+                }
+            }
+            com.kbhatiya999.jarvis.domain.FreeWords.Want.CheckSaved -> PendingPlainAction(
+                kind = PlainActionKind.CHECK_SAVED,
+                threadId = tid,
+                rawWords = rawWords,
+                heading = "Check saved status on this phone?",
+                buttonLabel = "Check if it saved",
+                detail = "No internet needed.",
+            )
+            com.kbhatiya999.jarvis.domain.FreeWords.Want.ChangePassword -> PendingPlainAction(
+                kind = PlainActionKind.CHANGE_PASSWORD,
+                threadId = tid,
+                rawWords = rawWords,
+                heading = "Open password change?",
+                buttonLabel = "Change memory password",
+            )
+            com.kbhatiya999.jarvis.domain.FreeWords.Want.PaymentPause -> PendingPlainAction(
+                kind = PlainActionKind.PAYMENT_PAUSE,
+                threadId = tid,
+                rawWords = rawWords,
+                heading = "Stop listening while you pay?",
+                buttonLabel = com.kbhatiya999.jarvis.core.PaymentMode.TITLE,
+            )
+            else -> null
+        }
+    }
+
+    /** 145/40.131 Executes the tapped plain-request confirmation button; never runs without a tap. */
+    fun confirmPlainAction(option: PlainActionOption? = null): PlainActionResult? {
+        val action = pendingPlainAction ?: return null
+        pendingPlainAction = null
+        val app = getApplication<Application>()
+        val tid = action.threadId
+        val result: PlainActionResult? = when (action.kind) {
+            PlainActionKind.STOP_REMINDER -> {
+                val opt = option ?: action.options.singleOrNull() ?: return null
+                when (opt.itemKind) {
+                    PlainItemKind.TYPED_REMINDER -> {
+                        val prev = jarvis.agent.timedReminders.items.value.firstOrNull {
+                            it.id == opt.id && it.status == com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.PENDING
+                        }
+                        val ok = prev != null && jarvis.agent.timedReminders.cancelById(opt.id)
+                        if (ok && prev != null) {
+                            val msg = "Reminder stopped: ${prev.text}."
+                            jarvis.chats.add(tid, Message.DECISION, msg)
+                            PlainActionResult(
+                                text = msg,
+                                undoTypedReminder = prev,
+                                undoMessage = com.kbhatiya999.jarvis.domain.KeptPlan.STOPPED_UNDO,
+                            )
+                        } else {
+                            val msg = "That reminder is no longer waiting."
+                            jarvis.chats.add(tid, Message.DECISION, msg)
+                            PlainActionResult(text = msg)
+                        }
+                    }
+                    PlainItemKind.SAVED_PLAN -> {
+                        val snap = GeminiTalkController.stopReminderWithSnapshot(app, opt.id)
+                        val msg = "Reminder stopped: ${opt.title}. The plan is kept."
+                        jarvis.chats.add(tid, Message.DECISION, msg)
+                        PlainActionResult(
+                            text = "Reminder stopped. The plan is kept.",
+                            undoPlanSnapshot = snap,
+                            undoMessage = com.kbhatiya999.jarvis.domain.KeptPlan.STOPPED_UNDO,
+                        )
+                    }
+                }
+            }
+            PlainActionKind.DELETE_ITEM -> {
+                val opt = option ?: action.options.singleOrNull() ?: return null
+                when (opt.itemKind) {
+                    PlainItemKind.TYPED_REMINDER -> {
+                        val prev = jarvis.agent.timedReminders.items.value.firstOrNull {
+                            it.id == opt.id && it.status == com.kbhatiya999.jarvis.core.agent.TimedReminders.Status.PENDING
+                        }
+                        val ok = prev != null && jarvis.agent.timedReminders.cancelById(opt.id)
+                        if (ok && prev != null) {
+                            val msg = "Deleted: ${prev.text}."
+                            jarvis.chats.add(tid, Message.DECISION, msg)
+                            PlainActionResult(
+                                text = msg,
+                                undoTypedReminder = prev,
+                                undoMessage = "${com.kbhatiya999.jarvis.domain.KeptPlan.DELETED_UNDO} ${prev.text}",
+                            )
+                        } else {
+                            val msg = "That reminder is no longer waiting."
+                            jarvis.chats.add(tid, Message.DECISION, msg)
+                            PlainActionResult(text = msg)
+                        }
+                    }
+                    PlainItemKind.SAVED_PLAN -> {
+                        val snap = GeminiTalkController.deleteKeptPlanWithSnapshot(app, opt.id)
+                        val msg = "Deleted: ${opt.title}."
+                        jarvis.chats.add(tid, Message.DECISION, msg)
+                        PlainActionResult(
+                            text = msg,
+                            undoPlanSnapshot = snap,
+                            undoMessage = "${com.kbhatiya999.jarvis.domain.KeptPlan.DELETED_UNDO} ${opt.title}",
+                        )
+                    }
+                }
+            }
+            PlainActionKind.CHECK_SAVED -> {
+                val v = GeminiTalkController.verdict(app)
+                val line = when (v.status) {
+                    com.kbhatiya999.jarvis.domain.GeminiTalk.SaveStatus.SAVED -> {
+                        listOfNotNull(v.headline.ifBlank { com.kbhatiya999.jarvis.domain.GeminiTalk.VERDICT_SAVED }, v.detail)
+                            .joinToString(" ")
+                    }
+                    com.kbhatiya999.jarvis.domain.GeminiTalk.SaveStatus.NOT_SAVED -> {
+                        listOfNotNull(com.kbhatiya999.jarvis.domain.GeminiTalk.VERDICT_NOT_SAVED + ".", v.failureLine ?: v.detail)
+                            .joinToString(" ")
+                    }
+                    com.kbhatiya999.jarvis.domain.GeminiTalk.SaveStatus.CANNOT_CHECK -> {
+                        listOfNotNull("Can't tell if it saved.", v.failureLine ?: v.detail)
+                            .joinToString(" ")
+                    }
+                    com.kbhatiya999.jarvis.domain.GeminiTalk.SaveStatus.WAITING -> {
+                        listOfNotNull("Still checking if it saved.", v.detail).joinToString(" ")
+                    }
+                    com.kbhatiya999.jarvis.domain.GeminiTalk.SaveStatus.IDLE -> {
+                        val plansCount = PhoneFaint.list(app).count {
+                            com.kbhatiya999.jarvis.domain.KeptPlan.isCoachedSource(it.source) &&
+                                it.state != com.kbhatiya999.jarvis.domain.Faint.State.NOT_DOING
+                        }
+                        val remCount = jarvis.agent.timedReminders.pending().size
+                        val localPart = when {
+                            plansCount == 0 && remCount == 0 -> ""
+                            plansCount > 0 && remCount > 0 -> " You have $plansCount saved plan(s) and $remCount reminder(s) on this phone."
+                            plansCount > 0 -> " You have $plansCount saved plan(s) on this phone."
+                            else -> " You have $remCount reminder(s) on this phone."
+                        }
+                        "Nothing was sent to Gemini recently.$localPart"
+                    }
+                }
+                jarvis.chats.add(tid, Message.DECISION, line)
+                PlainActionResult(text = line)
+            }
+            PlainActionKind.CHANGE_PASSWORD -> {
+                openChangePasswordOnMemory = true
+                open("memory", screen)
+                null
+            }
+            PlainActionKind.PAYMENT_PAUSE -> {
+                PaymentSwitch.enter(app, 0)
+                null
+            }
+        }
+        lastPlainResult = result
+        return result
+    }
+
+    /** 145/40.131 Dismisses the plain-request card without changing anything (typed words stay saved in chat). */
+    fun dismissPlainAction() {
+        pendingPlainAction = null
+    }
+
+    /** 145/40.131 Sends the exact typed words through the normal talk flow (no duplicate user line). */
+    fun keepPlainActionWords(): TextOutcome {
+        val action = pendingPlainAction ?: return TextOutcome.Failed("")
+        pendingPlainAction = null
+        return sendTextNormal(
+            t = action.rawWords,
+            tid = action.threadId,
+            bypassHeavy = HeavyMomentStore.isCurrentlyBypassed(action.rawWords),
+        )
+    }
+
+    fun clearPlainResult() {
+        lastPlainResult = null
+    }
+
+    fun setPlainResultNotice(message: String) {
+        lastPlainResult = PlainActionResult(text = message)
     }
 
     /**
