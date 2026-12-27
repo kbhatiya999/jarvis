@@ -338,7 +338,7 @@ object CoachVoiceRunner {
             return false
         }
         // 148/5.1 the repeating thing was answered today: the ring stands, nothing is asked
-        if (TurnBookBox.rhythmAnswered(app, reminderId, aboutId)) {
+        if (TurnBookBox.rhythmAnswered(app, reminderId, aboutId, reminderAtMs)) {
             JarvisLog.i(TAG, "fallback id=$reminderId reason=already answered today")
             return false
         }
@@ -2993,6 +2993,12 @@ class CoachVoiceService : Service() {
             if (undo && turn.state == Turn.State.ASKING) {
                 turn = TurnBookBox.answer(this, turn.id, false) ?: turn
                 say(turn)
+            } else if (undo && aloud) {
+                // 148/5.1 "cancel" at the day-off question skips it; the thing just saved stays
+                TurnBookBox.say(this, "cancel", turn.thing, setOf(Turn.Kind.RHYTHM))?.let {
+                    turn = it
+                    say(turn)
+                }
             } else if (undo && CoachVoiceRunner.applyUndo(this).applied) {
                 speakLine(CoachTurn.UNDONE_REPLY, "coachbu", liveGate)
                 return turn.copy(state = Turn.State.UNDONE)
@@ -3345,7 +3351,7 @@ class CoachVoiceService : Service() {
                     "another day (for example 'no, Thursday'), says someone else may have paid, mentions another task or a " +
                     "changed number, answers yes or no to what this tool asked, says they are going to bed, asks to bring back " +
                     "something put off, or asks what you changed. Also when they say something repeats (for example 'gym six " +
-                    "days a week', 'three days now', 'pause gym' or 'I went to the gym'). For a new time or " +
+                    "days a week', 'three days now', 'pause gym' or 'I went to the gym'), or says which day is off. For a new time or " +
                     "to move this reminder (for example 'Thursday 6pm', 'tomorrow please') use move_reminder instead. The " +
                     "phone reads their own words and returns exactly what to say.",
             )

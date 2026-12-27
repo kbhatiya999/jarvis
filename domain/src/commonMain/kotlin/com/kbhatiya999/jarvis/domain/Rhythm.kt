@@ -78,7 +78,9 @@ object Rhythms {
         val asked = mine.any { it.dueIso == todayIso || it.movedFromIso == todayIso }
         val askHow = open && !asked && !skipped && days.size < target &&
             TurnBook.weekdayName(todayIso).lowercase() != r.dayOff
-        return Card(r, days.size, target, question(r, todayIso), askHow, reminderAsks)
+        // the day off comes first, then "how did it go?", and the push question only once that is answered
+        val question = question(r, todayIso).takeUnless { it == Question.PUSH && askHow }
+        return Card(r, days.size, target, question, askHow, reminderAsks)
     }
 
     /** The book's holds, plus those of [answered]. A newer or longer put-off of the same reminder stays. */
@@ -263,16 +265,23 @@ object Rhythms {
         }
 
         if (card != null) {
-            val question = question(card, today)
+            // only what the card is showing can be answered
+            val question = card(card, turns, today, about.reminders).question
             val dayOff = DAY_OFF.find(said)?.groupValues?.get(1)
                 ?: if (question == Question.DAY_OFF) {
-                    BARE_DAY.find(said)?.groupValues?.get(1) ?: VARIES.takeIf { said in VARIES_WORDS }
+                    BARE_DAY.find(said)?.groupValues?.get(1)
+                        ?: VARIES.takeIf { said in VARIES_WORDS || said in NO_DAY_OFF || said in SKIP_QUESTION }
                 } else {
                     null
                 }
             if (dayOff != null) {
                 val next = card.copy(dayOff = dayOff, pushFromIso = card.pushFromIso ?: today)
-                val reply = if (dayOff == VARIES) "Okay, it varies, so any days count." else "Okay, ${cap(dayOff)} off."
+                val reply = when {
+                    said in SKIP_QUESTION -> "Okay, I'll skip that. Any days count."
+                    said in NO_DAY_OFF -> "Okay, no day off."
+                    dayOff == VARIES -> "Okay, it varies, so any days count."
+                    else -> "Okay, ${cap(dayOff)} off."
+                }
                 return changed(next, reply)
             }
             if (question == Question.PUSH) {
@@ -314,7 +323,7 @@ object Rhythms {
             )
         }
         // an unsure answer is not a yes: ask once more, then leave it
-        if (card != null && question(card, today) == Question.PUSH && said in UNSURE_WORDS) {
+        if (card != null && said in UNSURE_WORDS && card(card, turns, today, about.reminders).question == Question.PUSH) {
             val next = card.copy(tries = card.tries + 1)
             val reply = if (next.tries < MAX_TRIES) {
                 "I didn't catch a yes or a no. If it gets tight, shall I push harder?"
@@ -366,6 +375,8 @@ object Rhythms {
         "maybe", "perhaps", "possibly", "not sure", "i'm not sure", "dunno", "i don't know", "don't know", "i guess", "sometimes",
         "it depends", "depends", "we'll see", "hmm", "kind of", "sort of", "not really",
     )
+    private val NO_DAY_OFF = setOf("no", "nope")
+    private val SKIP_QUESTION = setOf("cancel", "skip")
     private val NUMBERS = listOf("one", "two", "three", "four", "five", "six", "seven")
     private val NOT_LETTERS = Regex("""[^\p{L}']+""")
     private val FILLERS = setOf(

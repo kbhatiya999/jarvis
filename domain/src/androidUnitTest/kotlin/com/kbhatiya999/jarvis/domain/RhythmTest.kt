@@ -61,6 +61,9 @@ class RhythmTest {
         val r = gym()
         assertEquals(Rhythms.Question.DAY_OFF, card().question)
         say("sunday", r.id)
+        assertTrue(card().askHow)
+        assertNull(card().question)
+        say("not today", r.id)
         assertEquals(Rhythms.Question.PUSH, card().question)
         say("maybe", r.id)
         assertEquals(Rhythms.Question.PUSH, card().question)
@@ -73,6 +76,7 @@ class RhythmTest {
     fun silenceIsAskedOnceMoreOnly() {
         val r = gym()
         say("sunday", r.id)
+        say("i went", r.id, today = "2026-12-29")
         assertEquals(Rhythms.Question.PUSH, card("2026-12-29").question)
         assertNull(card("2026-12-30").question)
     }
@@ -175,5 +179,23 @@ class RhythmTest {
         assertEquals(6, Rhythms.all(book).single().perWeek)
         say("yes")
         assertEquals(2, Rhythms.all(book).single().perWeek)
+    }
+
+    @Test
+    fun noOrCancelAtTheDayOffQuestion() {
+        val r = gym()
+        assertEquals("Okay, no day off.", reply(say("no", r.id)))
+        book.removeAt(book.lastIndex)
+        assertEquals("Okay, I'll skip that. Any days count.", reply(say("cancel", r.id)))
+        assertEquals(Rhythms.VARIES, Rhythms.all(book).single().dayOff)
+    }
+
+    @Test
+    fun aReminderTimedAfterTheAnswerIsNotHeld() {
+        val r = gym()
+        say("i went", r.id)
+        val old = Rhythms.Reminder("local-rem:1", "Gym", monday, open = true)
+        val answeredAt = Rhythms.answered(book, listOf(old))["local-rem:1"]?.doneAtMs
+        assertEquals(book.last().atMs, answeredAt)
     }
 }

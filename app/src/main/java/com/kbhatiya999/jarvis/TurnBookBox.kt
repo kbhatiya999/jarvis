@@ -134,8 +134,11 @@ object TurnBookBox {
         TurnBook.isBookSentence(words, all(context), today(), System.currentTimeMillis())
 
     /** 148/5.1 The repeating thing was already answered today, so a ring of this reminder asks nothing. */
-    fun rhythmAnswered(context: Context, reminderId: String, aboutId: String?): Boolean =
-        Rhythms.answered(all(context), rhythmReminders(context))[thingOf(reminderId, aboutId)]?.untilIso == today()
+    fun rhythmAnswered(context: Context, reminderId: String, aboutId: String?, reminderAtMs: Long): Boolean {
+        val hold = Rhythms.answered(all(context), rhythmReminders(context))[thingOf(reminderId, aboutId)] ?: return false
+        // one timed after the answer still speaks and retries
+        return hold.untilIso == today() && reminderAtMs <= (hold.doneAtMs ?: return false)
+    }
 
     /** 148/5.1 What a question just asked aloud was about, so a voice talk can take its answer. */
     fun askedAloud(context: Context): String? = TurnBook.open(all(context), today())

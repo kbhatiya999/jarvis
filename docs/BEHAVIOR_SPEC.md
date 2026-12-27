@@ -445,8 +445,8 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 - **Setup:** the usual day off is asked on the first day only. "If it gets tight, shall I push harder?" is asked that day and once more; silence or an unclear answer is not a yes. A yes is only noted (nothing pushes yet).
 - **Week:** Monday to Sunday. Distinct days count: "I went" (today or "yesterday"), "did half", or Done on a reminder that says only the name. A week started part way asks only for the days left. Never "overdue", nothing carries over.
 - **Asking:** "How did it go?" from the first day, not on the day off, when paused, after "not today", once the week's count is reached, or when today's reminder of the same name asks. Reminders still ring.
-- **Never twice:** after "I went" (today) or "not today", a reminder of the same name is not asked about that day; one set for later still rings. A moved or answered reminder of today counts as asked. A late Done counts on the reminder's day.
-- **Yes:** away from its own card only a fresh question (two minutes) takes a yes. "Make it two days" with no name asks first. After a spoken yes the day off is asked aloud.
+- **Never twice:** after "I went" (today) or "not today", a reminder of the same name is not asked about that day; one set for later still rings, speaks and retries. A moved or answered reminder of today counts as asked. A late Done counts on the reminder's day.
+- **Yes:** away from its own card only a fresh question (two minutes) takes a yes. "Make it two days" with no name asks first. After a spoken yes the day off is asked aloud; "no" there means none, "cancel" skips the question. The card asks the day off, then "How did it go?", then the push question.
 - **Changing:** "three days now" (with more than one, it asks which), "pause gym" / "gym off", "gym back on", "under <area>" on its card. A private name is said back as "that".
 - **Live talk:** `skip_today` becomes the week hold when the whole sentence says "this week"; new times go to `move_reminder`. **Undo** (spoken, either talk) reverses the newest change, book or coach. A save that fails says so.
 
