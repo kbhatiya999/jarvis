@@ -172,6 +172,16 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- 145/40.134 Trial T1: microphone foreground service for locked-phone offline speak-and-listen trial. -->
+        <service
+            android:name=".LockedVoiceTrialService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
+        <receiver
+            android:name=".LockedVoiceTrialCancelReceiver"
+            android:exported="false" />
+
         <!-- D-139 (145/40.99): Short foreground service that rings a "Must not miss" plan alarm for at most 60 s. -->
         <service
             android:name=".PlanAlarmService"
