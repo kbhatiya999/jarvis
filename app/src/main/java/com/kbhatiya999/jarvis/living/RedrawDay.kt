@@ -70,6 +70,8 @@ internal object Redraw {
     var clearDraftMatch by mutableStateOf("")
     /** 145/40.127 Held outside the composable so Stop-reminder Undo survives leaving Home while the app runs. */
     var stoppedRemUndo by mutableStateOf<Pair<String, TimedReminders.Reminder?>?>(null)
+    /** 148/4.1 The reminder whose Undo takes back a Done; a Stop's Undo leaves the book alone. */
+    var doneUndoId: String? = null
     /** 145/40.129 Signals [RedrawBar] to focus the bottom input box when "Type a reminder" is tapped. */
     var focusBoxSignal by mutableIntStateOf(0)
 
@@ -109,7 +111,7 @@ internal object Redraw {
             return
         }
         // 148/3.1 "what did you change?", "going to bed" and "bring back ..." are for the book, never read as anything else
-        if (com.kbhatiya999.jarvis.domain.TurnBook.isBookSentence(trimmed)) {
+        if (com.kbhatiya999.jarvis.TurnBookBox.isBookSentence(vm.getApplication(), trimmed)) {
             vm.sendText(trimmed)
             shape = Shape.Talk
             host.open(LivingRoute.Home)
@@ -355,6 +357,10 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                                     }
                                 } else {
                                     if (vm.jarvis.agent.timedReminders.restore(prev)) {
+                                        if (Redraw.doneUndoId == prev.id) {
+                                            com.kbhatiya999.jarvis.TurnBookBox.notDoneReminder(context, prev)
+                                            Redraw.doneUndoId = null
+                                        }
                                         val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
                                         vm.jarvis.chats.add(tid, Message.DECISION, "Reminder restored: ${prev.text}.")
                                         acted++
@@ -601,6 +607,7 @@ private fun RemindedShape(
         LivingButtons {
             LivingButton("Change") { picking = !picking }
             LivingButton(KeptPlan.STOP_REMINDER) {
+                Redraw.doneUndoId = null
                 if (isPending) {
                     val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull {
                         it.id == s.id && it.status == TimedReminders.Status.PENDING
@@ -632,6 +639,7 @@ private fun RemindedShape(
                     val prev = liveRem
                     if (vm.jarvis.agent.timedReminders.dismiss(s.id)) {
                         prev?.let { com.kbhatiya999.jarvis.TurnBookBox.doneReminder(context, it) }
+                        Redraw.doneUndoId = prev?.id
                         com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, s.id)
                         val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
                         vm.jarvis.chats.add(tid, Message.DECISION, "Reminder dismissed: ${s.words}.")

@@ -162,7 +162,11 @@ object ItemMomentGate {
         hold: ItemMoment.Hold? = null,
     ): Boolean {
         val itemDueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
-        val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso, hold = hold)
+        // a done does not reach a later day's step, nor the person's own step timed after it
+        val standing = hold?.takeUnless { h ->
+            h.doneAtMs?.let { clock.localDate(intention.dueMs) > h.untilIso || (isOwn && intention.dueMs > it) } == true
+        }
+        val dec = checkStep(intention, deadline, entry, clock, nowMs, isSlot = isSlot, bedEndedDayIso = bedEndedDayIso, hold = standing)
         if (dec.reason == ItemMoment.DONE_REASON || (!isOwn && dec.reason == ItemMoment.HELD_REASON)) return false
         return when (dec.state) {
             ItemMoment.State.PASSED -> false

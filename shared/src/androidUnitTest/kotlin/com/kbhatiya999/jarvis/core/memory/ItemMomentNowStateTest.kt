@@ -5,7 +5,9 @@ import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
+import com.kbhatiya999.jarvis.domain.ItemMoment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.serialization.json.JsonArray
@@ -258,5 +260,18 @@ class ItemMomentNowStateTest {
         )
         val quietSteps = WakeCandidates.steps(quietWs, emptyList(), quietNow, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, clock = clock)
         assertEquals(listOf("q-next", "q-own"), quietSteps.map { it.aboutId })
+    }
+
+    @Test fun ownStepTimedAfterADoneStillRings() {
+        val clock = Jarvis.fresh(FakePlatform(0L)).agent.clock
+        val doneAt = clock.parseLocal("2026-12-28T10:00")!!
+        val hold = ItemMoment.Hold("2026-12-28", doneAtMs = doneAt)
+        fun allows(at: String, isOwn: Boolean) = ItemMomentGate.allowsStep(
+            Intention("d-plants", "Water the plants", clock.parseLocal(at)!!), null, null, clock, doneAt, isOwn, hold = hold,
+        )
+        assertTrue(allows("2026-12-28T18:00", isOwn = true))
+        assertFalse(allows("2026-12-28T18:00", isOwn = false))
+        assertFalse(allows("2026-12-28T09:00", isOwn = true))
+        assertTrue(allows("2026-12-29T09:00", isOwn = false))
     }
 }

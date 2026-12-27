@@ -162,9 +162,21 @@ class TurnBookTest {
         assertTrue(soupAt("2026-12-30", hold).showOnCard)
     }
 
-    @Test fun bringingBackWhatWasNeverPutOffChangesNothing() {
-        assertEquals(Turn.Kind.TOLD, turn("bring back the soup").kind)
-        assertEquals(Turn.Kind.TOLD, turn("bring it back").kind)
+    @Test fun bringingBackWhatWasNeverPutOffIsLeftToBeCaptured() {
+        assertNull(read("bring back milk"))
+        assertNull(read("bring it back"))
+        assertTrue(!TurnBook.isBookSentence("bring back milk", emptyList(), monday))
+        val week = turn("not today, let's try this week")
+        assertTrue(TurnBook.isBookSentence("bring back the soup", listOf(week), monday))
+        assertTrue(!TurnBook.isBookSentence("bring back milk", listOf(week), monday))
+    }
+
+    @Test fun aDoneAlsoStopsAsksAboutAnItemDatedLater() {
+        val dec = ItemMoment.evaluate(
+            ItemMoment.Item(title = "Water the plants", itemDateIso = "2027-01-01", hold = TurnBook.holds(listOf(done()))["i1"]),
+            ItemMoment.Now(monday, 12),
+        )
+        assertEquals(ItemMoment.DONE_REASON, dec.reason)
     }
 
     @Test fun goingToBedEndsTheDayOnlyInTheEvening() {

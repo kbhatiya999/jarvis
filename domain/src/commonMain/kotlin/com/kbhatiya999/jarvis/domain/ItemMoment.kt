@@ -115,9 +115,9 @@ object ItemMoment {
 
         val currentEffectiveDay = effectiveDayIso(now.dateIso, now.hour, now.dayEndHour)
         val hold = item.hold
-        // a hold ends after its last day; an item dated later than that keeps its date
+        // a hold ends after its last day; a put-off leaves an item dated later than that alone, a done does not
         if (hold != null && currentEffectiveDay <= hold.untilIso && !isProtected(item) &&
-            (item.itemDateIso == null || item.itemDateIso <= hold.untilIso)
+            (hold.doneAtMs != null || item.itemDateIso == null || item.itemDateIso <= hold.untilIso)
         ) {
             val done = hold.doneAtMs != null
             val picked = !done && hold.dayIso == currentEffectiveDay

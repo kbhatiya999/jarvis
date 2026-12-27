@@ -239,6 +239,11 @@ class GeminiAccountWatcher : AccessibilityService() {
         if (next == Step.OPEN_CREATE_SKILL && !result.ok) r.steps.removeAll(setOf(Step.FILL_SKILL, Step.SAVE_SKILL))
         if (next == Step.FILL_SKILL && !result.ok) r.steps.remove(Step.SAVE_SKILL)
         // 13/7.2 In a Task chat the toolbar has "Task progress", not "New chat", so no new chat can be opened and the avatar is not there: skip the account check (it would only time out)
+        // 148/4.2 a run that only types must not type into an old chat: stop here, the words stay copied
+        if (next == Step.NEW_CHAT && !result.ok && Step.SEND !in r.steps && Step.FILL in r.steps) {
+            r.steps.clear()
+            r.accountLine = "Nothing was typed. Your words are copied: paste them into a new chat."
+        }
         if (next == Step.NEW_CHAT && !result.ok && r.steps.firstOrNull() == Step.CHECK_ACCOUNT) {
             r.steps.removeFirst()
             r.results += Result(Step.CHECK_ACCOUNT, false, "no new chat")

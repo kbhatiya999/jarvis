@@ -135,9 +135,11 @@ object TurnBook {
     fun isWhatChanged(words: String): Boolean = WHAT_CHANGED.containsMatchIn(clean(words))
 
     /** 148/4.1 A sentence for the book that needs no card: what changed, going to bed, bring something back. */
-    fun isBookSentence(words: String): Boolean {
+    fun isBookSentence(words: String, turns: List<Turn>, todayIso: String): Boolean {
         val sentence = "${clean(words)} "
-        return isWhatChanged(words) || BED.matches(sentence) || BRING_BACK.matches(sentence)
+        // "bring back milk" with nothing put off by that name is an ordinary thing to capture
+        return isWhatChanged(words) || BED.matches(sentence) ||
+            (BRING_BACK.matches(sentence) && read(words, About(thing = null, todayIso = todayIso), turns, "", 0L) != null)
     }
 
     /** "What did you change?" for [todayTurns], the entries of the last day. */
@@ -243,7 +245,7 @@ object TurnBook {
         about: About,
         turns: List<Turn>,
         turn: (Turn.Kind, String, Turn.State) -> Turn,
-    ): Read {
+    ): Read? {
         val held = holds(turns)
         val putOff = turns
             .filter { it.state == Turn.State.APPLIED && (it.kind == Turn.Kind.WEEK || it.kind == Turn.Kind.DAY) }
@@ -259,13 +261,9 @@ object TurnBook {
         } else {
             putOff.filter { t -> clean(t.name).split(' ').any { it in words && it != "it" } }
         }
+        if (found.isEmpty()) return null
         val one = found.singleOrNull() ?: return Read.New(
-            turn(
-                Turn.Kind.TOLD,
-                if (found.isEmpty()) "I found nothing put off by that name, so nothing changed."
-                else "More than one matches. Say bring it back on its own card.",
-                Turn.State.APPLIED,
-            ),
+            turn(Turn.Kind.TOLD, "More than one matches. Say bring it back on its own card.", Turn.State.APPLIED),
         )
         return Read.New(
             turn(Turn.Kind.BACK, "Okay, ${one.name} is back for today.", Turn.State.APPLIED)

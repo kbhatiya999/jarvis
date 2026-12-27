@@ -123,6 +123,9 @@ object TurnBookBox {
         return holds + reminders.mapNotNull { r -> r.aboutId?.let(holds::get)?.let { "local-rem:${r.id}" to it } }
     }
 
+    /** 148/4.1 See [TurnBook.isBookSentence]. */
+    fun isBookSentence(context: Context, words: String): Boolean = TurnBook.isBookSentence(words, all(context), today())
+
     /** The message still to be shown, with its buttons. */
     fun open(context: Context): Turn? {
         revision
