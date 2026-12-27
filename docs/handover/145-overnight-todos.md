@@ -1204,7 +1204,12 @@ button has dark text on blue; a toast "Undo: the step about “” lapsed" showe
 
 ### 145/40.125 Titles, lapsed-step message and button contrast (to-dos 1-3)
 
-> IN PROGRESS
+Done in code (not compiled, tested or run on emulator per instructions; `ios/` untouched; no new tests).
+
+- **Reminder titles (to-do 1):** Added pure `commonMain` `ReminderAsk.stripLeadingTimeTo` in `domain/ReminderAsk.kt` (strips one or more leading time phrases only when followed by `"to "`, keeping `"in 2 weeks of leave forms"` and blank/short remainders intact) and called it from `ReminderAsk.displayName` (after stripping the leading `"remind me ..."` prefix; trailing dates kept so existing `ReminderAskTest` assertions stay true). Updated `DateWords.stripReminderWords` in `core-coach/` to reuse `ReminderAsk.stripLeadingTimeTo`, tighten `dateTail` to require whitespace boundaries, drop the blind `removePrefix("to ")`, and capitalise the first letter only when words were stripped. Routed spoken reminder titles in `shared/` `PhoneEdits.remind` and `EditLane.remind` through `DateWords.stripReminderWords` (after running `subjectless`, `isDoubtful`, and `isReadyByText` on raw words), matching `JarvisViewModel.sendText`. Already-saved reminders are untouched.
+- **Lapsed-step Undo (to-do 2):** Added `PhoneChangeLog.undoableNewIds(changes, seenIds)` in `core-coach/.../local/PhoneChanges.kt` (skips `bookkeeping`, `RAISED`, `CAPTURE`, queued, and non-`UNSENT` entries) and guarded `PhoneChangeLog.undo` against `c.bookkeeping` so lapsed/spoke entries remain queued. Wired `LivingShell.kt` to populate `undoIds` via `undoableNewIds`, invoke `undoChange` on every id without short-circuiting, and show `"Too late to undo"` via `note` when any returns `false`.
+- **Filled button contrast (to-do 3):** Updated `LivingButton` in `app/.../living/LivingKit.kt` to use the existing `look.onMove` and `look.onWarn` foreground colours for filled `MOVE` and `DESTRUCTIVE` buttons in both light and dark themes.
+- Updated `docs/BEHAVIOR_SPEC.md` and `docs/ui-design/requirements.md`.
 
 ### 145/40.126 Password copy and memory download kept apart (to-dos 7-9)
 

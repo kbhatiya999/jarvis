@@ -344,7 +344,11 @@ fun LivingShell(vm: JarvisViewModel) {
     var undoIds by remember { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(changes) {
         val ids = changes.map { it.id }.toSet()
-        seenChanges?.let { before -> (ids - before).toList().takeIf { it.isNotEmpty() }?.let { undoIds = it } }
+        seenChanges?.let { before ->
+            com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog.undoableNewIds(changes, before)
+                .takeIf { it.isNotEmpty() }
+                ?.let { undoIds = it }
+        }
         seenChanges = ids
     }
     LaunchedEffect(undoIds) { if (undoIds.isNotEmpty()) { delay(20_000); undoIds = emptyList() } }
@@ -578,8 +582,9 @@ fun LivingShell(vm: JarvisViewModel) {
                 val one = changes.firstOrNull { it.id == undoIds.first() }
                 val what = if (undoIds.size > 1) "${undoIds.size} changes" else one?.let { com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText.describe(it) { at -> com.kbhatiya999.jarvis.PhoneClock.describe(at) }.take(48) }.orEmpty()
                 LivingButton(if (what.isEmpty()) "Undo" else "Undo: $what", primary = true) {
-                    undoIds.forEach { shell.undoChange(it) }
+                    val allUndone = undoIds.map { shell.undoChange(it) }.all { it }
                     undoIds = emptyList()
+                    if (!allUndone) note = "Too late to undo"
                 }
             }
             choices?.let { c ->

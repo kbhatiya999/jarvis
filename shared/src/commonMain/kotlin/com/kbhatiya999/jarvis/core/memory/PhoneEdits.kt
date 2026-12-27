@@ -104,20 +104,21 @@ internal class PhoneEdits(
     }
 
     private suspend fun remind(call: ToolCall, byId: Map<String, Candidate>, capture: suspend () -> String?): EditWrites.Applied {
-        val text = PhoneTools.arg(call, "text")
-        require(text.isNotEmpty()) { "what should I remind you about" }
-        if (ReminderFollowUp.subjectless(text)) return EditWrites.Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
+        val rawText = PhoneTools.arg(call, "text")
+        require(rawText.isNotEmpty()) { "what should I remind you about" }
+        if (ReminderFollowUp.subjectless(rawText)) return EditWrites.Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
         // T69: a doubtful line (venting, joke, TV speech) never arms an alarm by itself; real bills still pass.
-        if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(text)) {
+        if (com.kbhatiya999.jarvis.domain.RemarkPolicy.isDoubtful(rawText)) {
             capture()
             return EditWrites.Applied("Did you mean to set a reminder for that? I did not arm an alarm yet.", ok = false)
         }
+        val text = DateWords.stripReminderWords(rawText)
         val at = timeOf(PhoneTools.arg(call, "at"))
         val about = byId[PhoneTools.arg(call, "about")]?.takeIf { it.kind != "said" }
         val cutoffMs = about?.dueMs ?: at
         val isHard = PhoneTools.arg(call, "due_kind").equals("hard", ignoreCase = true) ||
             about?.dueKind == "hard" ||
-            ReminderFollowUp.isReadyByText(text)
+            ReminderFollowUp.isReadyByText(rawText)
         val (every, left) = ReminderFollowUp.repeatOf(
             PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null },
             PhoneTools.arg(call, "repeat_times").ifEmpty { null },

@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.ReminderAsk
+
 /**
  * 86/1.2 A date said in words, read on the phone: "tomorrow", "friday 3pm", "in 2 weeks", "18 dec", "kal", or `2026-12-18T15:00`.
  * The screen always shows what was understood and the person confirms it.
@@ -81,13 +83,14 @@ object DateWords {
     }
 
     /**
-     * Strips leading/trailing date and time phrases from a reminder body (e.g.
-     * "pay the electricity bill on Friday" -> "pay the electricity bill") so the
-     * reminder title stays readable while keeping the original words intact.
+     * 145/40.125 Strips leading time phrases followed by `"to "` (shared with [ReminderAsk.stripLeadingTimeTo])
+     * and trailing date/time phrases from a reminder body (e.g. "in 1 minute to feed the fish" -> "Feed the fish",
+     * "pay the electricity bill on Friday" -> "Pay the electricity bill"). Phrases without `"to "` at the start
+     * (e.g. "in 2 weeks of leave forms") and uncertain remainders are kept unchanged.
      */
     fun stripReminderWords(body: String): String {
         val dateTail = Regex(
-            """\s*\b(?:on|at|by|for|this|next|in|after)?\s*(?:""" +
+            """\s+(?:(?:on|at|by|for|this|next|in|after)\s+)?(?:""" +
                 """day after tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj|""" +
                 """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
                 """next week|next month|""" +
@@ -102,24 +105,18 @@ object DateWords {
                 """)\s*$""",
             RegexOption.IGNORE_CASE,
         )
-        val dateHead = Regex(
-            """^\s*(?:on|at|this|next|in)?\s*(?:""" +
-                """day after tomorrow|tomorrow|tmrw|kal|today|tonight|aaj|""" +
-                """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
-                """\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)""" +
-                """)\s+(?:to\s+)?""",
-            RegexOption.IGNORE_CASE,
-        )
-        var s = body.trim()
+        val original = body.trim()
+        var s = ReminderAsk.stripLeadingTimeTo(original)
         repeat(3) {
             val next = dateTail.replace(s, "").trim()
             if (next.length >= 2) s = next
         }
-        repeat(2) {
-            val next = dateHead.replace(s, "").trim()
-            if (next.length >= 2) s = next
+        if (s.isBlank()) return original
+        return if (s != original) {
+            s.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        } else {
+            s
         }
-        return s.removePrefix("to ").trim().ifBlank { body.trim() }
     }
 
     private fun hour(h: Int, half: String) = when (half) {
