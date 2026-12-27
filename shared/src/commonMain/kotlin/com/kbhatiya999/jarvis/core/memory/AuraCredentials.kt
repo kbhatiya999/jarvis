@@ -37,6 +37,15 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
     }
 
     companion object {
+        const val DOWNLOAD_MEMORY_TITLE = "Download all my memory"
+        const val DOWNLOAD_MEMORY_NOTE = "A file of what Jarvis remembers. Jarvis cannot load it back yet. It is not your login."
+        const val PASSWORD_COPY_BUTTON = "Save a copy of your password"
+        const val PASSWORD_COPY_NONE_YET = "Password not saved anywhere else yet."
+        const val SEARCH_DRIVE_BUTTON = "Search Drive"
+
+        /** Status line shown beside the database login when the user confirmed saving a spare copy. */
+        fun passwordCopySavedLine(dateLabel: String): String = "You said you saved a copy on $dateLabel."
+
         private const val KEY_URI = "NEO4J_URI"
         private const val KEY_USER = "NEO4J_USERNAME"
         private const val KEY_PASSWORD = "NEO4J_PASSWORD"
@@ -511,7 +520,7 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
          */
         fun tryRewriteFileText(original: String, updated: AuraCredentials): RewriteResult {
             if (original.isEmpty()) {
-                return RewriteResult.Unsafe("This file is empty or does not use one KEY=value line per setting. Use Save a copy instead.")
+                return RewriteResult.Unsafe("This file is empty or does not use one KEY=value line per setting. Use $PASSWORD_COPY_BUTTON instead.")
             }
             val replacements = linkedMapOf<String, String?>(
                 KEY_URI to updated.url?.takeIf { it.isNotBlank() },
@@ -522,7 +531,7 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             for ((key, value) in replacements) {
                 if (value == null) continue
                 if ('\n' in value || '\r' in value) {
-                    return RewriteResult.Unsafe("A value contains a line break, so it cannot be saved in place. Use Save a copy instead.")
+                    return RewriteResult.Unsafe("A value contains a line break, so it cannot be saved in place. Use $PASSWORD_COPY_BUTTON instead.")
                 }
                 if (key == KEY_PASSWORD && isPlaceholderPassword(value)) {
                     return RewriteResult.Unsafe("Type the real password before saving changes to the file.")
@@ -549,7 +558,7 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                 if (trimmed.startsWith("#")) {
                     val afterHash = trimmed.substring(1).trimStart()
                     if (afterHash.isNotEmpty() && matchKeyAt(afterHash, 0) == null && containsAnyKeyMatch(afterHash)) {
-                        return RewriteResult.Unsafe("A comment line also contains settings. Use Save a copy instead.")
+                        return RewriteResult.Unsafe("A comment line also contains settings. Use $PASSWORD_COPY_BUTTON instead.")
                     }
                     otherLines.add(content)
                     out.append(content).append(ending)
@@ -560,10 +569,10 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                 if (clean != null) {
                     val (canonicalKey, rawKey, eqIndex) = clean
                     if (!isCleanValueSide(withoutBom, eqIndex, canonicalKey)) {
-                        return RewriteResult.Unsafe("A setting line has extra text or another setting on it. Use Save a copy instead.")
+                        return RewriteResult.Unsafe("A setting line has extra text or another setting on it. Use $PASSWORD_COPY_BUTTON instead.")
                     }
                     if (!seen.add(canonicalKey)) {
-                        return RewriteResult.Unsafe("The file repeats a setting line. Use Save a copy instead.")
+                        return RewriteResult.Unsafe("The file repeats a setting line. Use $PASSWORD_COPY_BUTTON instead.")
                     }
                     val newValue = replacements[canonicalKey]
                     if (newValue != null) {
@@ -583,7 +592,7 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                             ) && parseKeyValues(normStart).keys.none { it in EDITABLE_KEYS } &&
                             normStart.indexOf('=') > 0
                         if (!isAuraMeta) {
-                            return RewriteResult.Unsafe("Some settings are not on clean KEY=value lines. Use Save a copy instead.")
+                            return RewriteResult.Unsafe("Some settings are not on clean KEY=value lines. Use $PASSWORD_COPY_BUTTON instead.")
                         }
                     }
                     otherLines.add(content)
@@ -592,7 +601,7 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             }
 
             if (seen.isEmpty()) {
-                return RewriteResult.Unsafe("No clean KEY=value setting lines were found. Use Save a copy instead.")
+                return RewriteResult.Unsafe("No clean KEY=value setting lines were found. Use $PASSWORD_COPY_BUTTON instead.")
             }
 
             for ((key, value) in replacements) {
@@ -608,18 +617,18 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
             val rewritten = out.toString()
             // Mandatory round-trip check: every updated value matches and every other line is preserved identically.
             val parsedBack = parse(rewritten)
-                ?: return RewriteResult.Unsafe("Could not verify the updated file safely. Use Save a copy instead.")
+                ?: return RewriteResult.Unsafe("Could not verify the updated file safely. Use $PASSWORD_COPY_BUTTON instead.")
             if (updated.url != null && updated.url.isNotBlank() && parsedBack.url != updated.url) {
-                return RewriteResult.Unsafe("Could not verify the updated Address safely. Use Save a copy instead.")
+                return RewriteResult.Unsafe("Could not verify the updated Address safely. Use $PASSWORD_COPY_BUTTON instead.")
             }
             if (updated.user != null && updated.user.isNotBlank() && parsedBack.user != updated.user) {
-                return RewriteResult.Unsafe("Could not verify the updated User safely. Use Save a copy instead.")
+                return RewriteResult.Unsafe("Could not verify the updated User safely. Use $PASSWORD_COPY_BUTTON instead.")
             }
             if (updated.database != null && updated.database.isNotBlank() && parsedBack.database != updated.database) {
-                return RewriteResult.Unsafe("Could not verify the updated Database safely. Use Save a copy instead.")
+                return RewriteResult.Unsafe("Could not verify the updated Database safely. Use $PASSWORD_COPY_BUTTON instead.")
             }
             if (updated.password != null && updated.password.isNotEmpty() && parsedBack.password != updated.password) {
-                return RewriteResult.Unsafe("Could not verify the updated Password safely. Use Save a copy instead.")
+                return RewriteResult.Unsafe("Could not verify the updated Password safely. Use $PASSWORD_COPY_BUTTON instead.")
             }
             val rewrittenOthers = ArrayList<String>()
             val rewrittenSeen = HashSet<String>()
@@ -628,14 +637,14 @@ data class AuraCredentials(val url: String?, val user: String?, val password: St
                 val clean = parseCleanEditableLine(withoutBom)
                 if (clean != null) {
                     if (!rewrittenSeen.add(clean.first)) {
-                        return RewriteResult.Unsafe("Could not verify the updated file safely. Use Save a copy instead.")
+                        return RewriteResult.Unsafe("Could not verify the updated file safely. Use $PASSWORD_COPY_BUTTON instead.")
                     }
                 } else {
                     rewrittenOthers.add(content)
                 }
             }
             if (rewrittenOthers != otherLines) {
-                return RewriteResult.Unsafe("Could not confirm every other line would stay untouched. Use Save a copy instead.")
+                return RewriteResult.Unsafe("Could not confirm every other line would stay untouched. Use $PASSWORD_COPY_BUTTON instead.")
             }
             return RewriteResult.Safe(rewritten)
         }

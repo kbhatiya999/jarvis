@@ -252,7 +252,11 @@ private fun SettingsSearchResults(
         Triple("Stop everything now", "Payment mode: pauses listening, speaking, notices and reading the screen", "settings"),
         Triple("Memory", memorySummary(settings), "memory"),
         Triple("Sync", "Waiting for Gemini, Reconnect, and Test", "gemini"),
-        Triple("Export your memory", "A copy you can keep", "memory-export"),
+        Triple(
+            com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+            com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_NOTE,
+            "memory-export",
+        ),
         Triple("Phone copy snapshot", "What the phone's copy of your memory holds", "advanced"),
         Triple("Google accounts", geminiHubSummary(settings), "google-account"),
         Triple("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet", "gemini-connector"),
@@ -521,7 +525,11 @@ fun PrivacyScreen(vm: JarvisViewModel) {
         }
         Group("Chats") { PrefRow("Clear all Jarvis chats", "Deletes every chat with Jarvis from this phone. Friends' chats and your Neo4j memory are not touched", onClick = { confirmForget = true }, last = true) }
         Group("Your memory") {
-            PrefRow("Export memory", "Save a copy of what Jarvis remembers", onClick = { vm.open("memory-export", "privacy") })
+            PrefRow(
+                com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
+                com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_NOTE,
+                onClick = { vm.open("memory-export", "privacy") },
+            )
             PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "privacy") }) { MemoryChip(settings) }
             PrefRow("Sync", "Waiting for Gemini, Reconnect, and Test", onClick = { vm.open("gemini", "privacy") })
             PrefRow("Phone copy snapshot", "What the phone's copy of your memory holds", onClick = { vm.open("advanced", "privacy") }, last = true)

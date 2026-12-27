@@ -1208,7 +1208,11 @@ button has dark text on blue; a toast "Undo: the step about “” lapsed" showe
 
 ### 145/40.126 Password copy and memory download kept apart (to-dos 7-9)
 
-> IN PROGRESS
+- **`shared/.../core/memory/AuraCredentials.kt` (`commonMain`):** Added shared wording constants (`DOWNLOAD_MEMORY_TITLE`, `DOWNLOAD_MEMORY_NOTE`, `PASSWORD_COPY_BUTTON`, `PASSWORD_COPY_NONE_YET`, `SEARCH_DRIVE_BUTTON`) and `passwordCopySavedLine(dateLabel)`, and updated `RewriteResult.Unsafe` messages to name **Save a copy of your password**.
+- **`app/SettingsScreen.kt`, `app/SettingsHubs.kt`, `app/MemoryScreen.kt`:** Renamed graph export to **Download all my memory** with `"A file of what Jarvis remembers. Jarvis cannot load it back yet. It is not your login."` (including `MemoryExportScreen` button `"Download all my memory"` / `"Downloading…"`). Renamed `"Save a copy (Google Drive)…"` and the recovery `"Save a copy"` button (and rewrite/failure messages) to **Save a copy of your password**. By the login, shows `"Password not saved anywhere else yet."` when no Drive copy is recorded, or `"You said you saved a copy on <d MMM>."` after confirmation. Renamed `"Search Drive for file"` to **Search Drive**, extracted `DriveSearchDialog` (Payment-mode guarded), and added `HadSavedCopyBlock` in `NeoSection` when no login is configured in Aura sign-in mode so fresh installs see the status line and **Search Drive** immediately without duplicating it in `PasswordBlock`.
+- **`app/MemoryPageScreen.kt`:** Separated **Download all my memory** into its own **Your memory copy** group, apart from **Your password** and **Database tools**. Added **Change memory password** (showing the password-copy status line), expanding inline to `"Change it on the database website first, then put the new one here."`, **Open the website** (Payment-mode guarded), masked password box with **Show**/**Hide**, and **Save** (reuses `testPasswordConnection`, `plainTestErrorCause`, and `writeDraftAsync`; offers **Save without testing** after a failed test, or keeps the password in the encrypted draft when address/user are missing).
+- **Docs:** Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb`, builds, or new tests run). `ios/` untouched; `AuraCredentials.kt` changes are pure `commonMain`.
 
 ### 145/40.127 Done, Undo and alarm level on saved plans (to-do 10)
 
