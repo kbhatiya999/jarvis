@@ -284,7 +284,7 @@ fun LivingShell(vm: JarvisViewModel) {
             .map { f -> ArcItem(f.title.take(22)) { vm.showPage(S.AREAS, "Folder:${f.id}") } }
         listOf(
             ArcSector("My day", 0, listOf(place("My day", LivingRoute.Home), place("Coming up", LivingRoute.Calendar), page(S.LISTS, "Next", contexts, "To do"), page(S.LISTS, "Waiting", label = "Waiting for"), page(S.LISTS, "Checklists", label = "Lists"), page(S.CALENDAR, "Week"), page(S.CALENDAR, "Month"))),
-            ArcSector("To sort", LivingData.reads.inboxCount(), listOf(place("To sort", LivingRoute.InTray), place("Hand over", LivingRoute.Handover), ArcItem("To send") { host.openQueue() })),
+            ArcSector("To sort", LivingData.reads.inboxCount(), listOf(place("To sort", LivingRoute.InTray), place("Send to Gemini", LivingRoute.Handover), ArcItem("To send") { host.openQueue() })),
             ArcSector("Working on", LivingV2.reads.projectIndex().count { it.stalled }, listOf(
                 place("Weekly look-back", LivingRoute.Review), place("Working on", LivingRoute.Projects), ArcItem("Horizons", levels) { host.open(LivingRoute.Horizons) },
                 place("Maybe later", LivingRoute.Someday), place("Day plan", LivingRoute.DayPlan), place("Journal", LivingRoute.Journal),

@@ -111,7 +111,7 @@ internal fun OrbPanel(
             EverythingRow("Ask", "search notes, tasks and archive") {
                 leave { host.open(LivingRoute.Search) }
             }
-            EverythingRow("Hand over", "review and send to Gemini") {
+            EverythingRow("Send to Gemini", "review waiting items and send") {
                 leave { host.open(LivingRoute.Handover) }
             }
             EverythingRow(

@@ -87,7 +87,7 @@ fun ReviewPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 if (raw > 0 || journal > 0) LivingCard {
                     kicker("Inbox and journal")
                     small("$raw captures and $journal journal entries are waiting to be sorted.")
-                    LivingButtons { LivingButton("Hand over") { host.open(LivingRoute.Handover) } }
+                    LivingButtons { LivingButton("Send to Gemini") { host.open(LivingRoute.Handover) } }
                 }
                 if (stale.isNotEmpty()) LivingCard {
                     kicker("Stale, unfiled items (${stale.size})")

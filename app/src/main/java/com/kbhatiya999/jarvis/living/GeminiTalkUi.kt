@@ -204,7 +204,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
             }
         }
         if (keptPlanCount > 0) {
-            LivingButton("See kept plans ($keptPlanCount)") {
+            LivingButton("Your plans ($keptPlanCount)") {
                 showPicker = false
                 showSignedOutChoice = false
                 showKeepPlan = false
@@ -486,7 +486,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         }
         if (cards.size > 1) {
             LivingButtons {
-                LivingButton(if (showAllCards) "Show less" else "${cards.size - 1} more from Gemini") {
+                LivingButton(if (showAllCards) "Show less" else "Show ${cards.size - 1} more") {
                     showAllCards = !showAllCards
                 }
             }

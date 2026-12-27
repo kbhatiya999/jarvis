@@ -68,11 +68,87 @@ object NeedsYou {
         val extraNote: String? = null,
     )
 
+    const val TALK_STOPPED_TITLE = "I can't talk right now."
+    const val TALK_STOPPED_DETAIL = "Reminders still work: type \"remind me at 5pm to call\"."
+    const val TALK_STOPPED_FULL = "I can't talk right now. Reminders still work: type \"remind me at 5pm to call\"."
+    const val ACTION_TYPE_REMINDER = "Type a reminder"
+    const val ACTION_MORE = "More"
+
     /** W72 agreed: Plain label for the collapsed count on the Needs you card. */
     fun moreLabel(remaining: Int): String = when {
         remaining <= 0 -> ""
         remaining == 1 -> "1 other thing needs you"
         else -> "$remaining other things need you"
+    }
+
+    /** 145/40.129 Plain reminder expansion count (never bare "2 more"). */
+    fun moreRemindersLabel(count: Int): String = when {
+        count <= 0 -> ""
+        count == 1 -> "1 more reminder"
+        else -> "$count more reminders"
+    }
+
+    /** 145/40.129 Plain older reminder expansion count (never bare "3 older"). */
+    fun olderRemindersLabel(count: Int): String = when {
+        count <= 0 -> ""
+        count == 1 -> "1 older reminder"
+        else -> "$count older reminders"
+    }
+
+    /** 145/40.129 Status message after marking older unanswered typed reminders not needed. */
+    fun olderMarkedNotNeededMessage(count: Int): String =
+        if (count == 1) "Marked 1 not needed." else "Marked $count not needed."
+
+    /** 145/40.129 Plain count label for things waiting to be saved to Gemini. */
+    fun notSavedToGeminiLabel(count: Int): String =
+        if (count == 1) "1 thing not saved to Gemini yet" else "$count things not saved to Gemini yet"
+
+    /**
+     * 145/40.129 Quiet summary of hidden Needs-you items using kinds and counts only (never saved words).
+     * Shows at most three kinds, then "and N more" when additional items remain.
+     */
+    fun alsoWaitingLine(
+        hidden: List<Item>,
+        stillToDoCount: Int = 1,
+        questionCount: Int = 1,
+        handoverCount: Int = 1,
+    ): String {
+        if (hidden.isEmpty()) return ""
+        val order = linkedMapOf<String, Int>()
+        for (item in hidden) {
+            val (bucket, addCount) = when (item.kind) {
+                Kind.REMINDER_AHEAD, Kind.REMINDER_PASSED, Kind.CANT_ALERT -> "reminder" to 1
+                Kind.STILL_TO_DO -> "reminder" to stillToDoCount.coerceAtLeast(1)
+                Kind.SAVE_UNCONFIRMED -> "save_check" to 1
+                Kind.PERMISSION_OFF -> "permission" to 1
+                Kind.MODEL_LIMIT -> "talk_stopped" to 1
+                Kind.QUESTION_WAITING -> "question" to questionCount.coerceAtLeast(1)
+                Kind.HANDOVER_WAITING -> "not_saved_gemini" to handoverCount.coerceAtLeast(1)
+                Kind.MEMORY_SIGNED_OUT -> "memory_sign_in" to 1
+                Kind.SETUP_UNFINISHED -> "setup_step" to 1
+            }
+            order[bucket] = (order[bucket] ?: 0) + addCount
+        }
+        val entries = order.entries.toList()
+        val shownParts = entries.take(3).map { (bucket, count) ->
+            when (bucket) {
+                "reminder" -> if (count == 1) "a reminder" else "$count reminders"
+                "save_check" -> if (count == 1) "a save check" else "$count save checks"
+                "permission" -> if (count == 1) "a phone setting" else "$count phone settings"
+                "talk_stopped" -> "talking paused"
+                "question" -> if (count == 1) "a question" else "$count questions"
+                "not_saved_gemini" -> "$count not saved to Gemini"
+                "memory_sign_in" -> "memory sign-in"
+                else -> if (count == 1) "a setup step" else "$count setup steps"
+            }
+        }
+        val restCount = entries.drop(3).sumOf { it.value }
+        val joined = shownParts.joinToString(", ")
+        return if (restCount > 0) {
+            "Also waiting: $joined and $restCount more"
+        } else {
+            "Also waiting: $joined"
+        }
     }
 
     /**
@@ -174,9 +250,10 @@ object NeedsYou {
                 Item(
                     kind = Kind.MODEL_LIMIT,
                     key = "model_limit",
-                    title = "Free limit reached",
-                    detail = "Wait a bit, or check your key in API keys.",
-                    actionLabel = "API keys",
+                    title = TALK_STOPPED_TITLE,
+                    detail = TALK_STOPPED_DETAIL,
+                    actionLabel = ACTION_TYPE_REMINDER,
+                    secondaryActions = listOf(ACTION_MORE),
                     canNotNow = true,
                 ),
             )
@@ -200,9 +277,9 @@ object NeedsYou {
                 Item(
                     kind = Kind.HANDOVER_WAITING,
                     key = "handover_waiting",
-                    title = if (n == 1) "1 item to hand over" else "$n items to hand over",
-                    detail = "Ready to paste or hand over to Gemini.",
-                    actionLabel = "Hand over",
+                    title = notSavedToGeminiLabel(n),
+                    detail = "Open the list to review and send.",
+                    actionLabel = "See them",
                     canNotNow = true,
                 ),
             )

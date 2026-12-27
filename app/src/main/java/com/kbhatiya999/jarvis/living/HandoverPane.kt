@@ -79,7 +79,7 @@ fun HandoverPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Mod
         modifier.verticalScroll(rememberScrollState()),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-        LivingHeader("Hand over", subtitle) {
+        LivingHeader("Send to Gemini", subtitle) {
             LivingButton("Back") { host.back() }
         }
 

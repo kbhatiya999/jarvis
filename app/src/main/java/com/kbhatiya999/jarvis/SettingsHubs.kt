@@ -134,7 +134,7 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
                 onClick = { vm.open("gemini-connector", "set-gemini") },
             )
             PrefRow("Skill", skillSummary(settings, ws), onClick = { vm.open("gemini-skill", "set-gemini") }) { SkillChip(settings, ws) }
-            PrefRow("Hand over", "Review and send waiting items to Gemini", onClick = { vm.open("gemini", "set-gemini") }, last = true)
+            PrefRow("Send to Gemini", "Review and send waiting items to Gemini", onClick = { vm.open("gemini", "set-gemini") }, last = true)
         }
         Group("Advanced") {
             PrefRow("Gemini automation (experimental)", "Helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-gemini") }, last = true)

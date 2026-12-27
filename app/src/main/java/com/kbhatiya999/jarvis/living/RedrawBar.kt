@@ -39,7 +39,10 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kbhatiya999.jarvis.JarvisViewModel
@@ -88,6 +91,14 @@ internal fun RedrawBar(
     val context = LocalContext.current
     val view = LocalView.current
     var words by rememberSaveable { mutableStateOf("") }
+    val focusRequester = remember { FocusRequester() }
+    val focusSig = Redraw.focusBoxSignal
+    LaunchedEffect(focusSig) {
+        if (focusSig > 0) {
+            runCatching { focusRequester.requestFocus() }
+            Redraw.focusBoxSignal = 0
+        }
+    }
     LaunchedEffect(words) { onDraftChanged(words) }
     val draftSig = com.kbhatiya999.jarvis.HeavyMomentStore.draftSignal
     LaunchedEffect(draftSig) {
@@ -152,9 +163,17 @@ internal fun RedrawBar(
         OutlinedTextField(
             value = words,
             onValueChange = { words = it },
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.weight(1f).focusRequester(focusRequester),
             textStyle = LivingType.body,
-            placeholder = { Text("Type\u2026", style = LivingType.body, color = look.muted, maxLines = 1) },
+            placeholder = {
+                Text(
+                    "remind me at 5pm to call",
+                    style = LivingType.body,
+                    color = look.muted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             maxLines = 3,
             shape = RoundedCornerShape(20.dp),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),

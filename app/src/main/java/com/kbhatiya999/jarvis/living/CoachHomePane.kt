@@ -218,6 +218,19 @@ fun CoachHomePane(
             reminderOffers.passed.forEach { put("ask_passed:${it.id}", it.words) }
         }
     }
+    val askKeptItemIdsByKey = remember(reminderOffers) {
+        buildMap {
+            reminderOffers.passed.forEach { ask ->
+                ask.keptItemId?.let { put("ask_passed:${ask.id}", it) }
+            }
+        }
+    }
+    val savedPlanIds = remember(faintRev) {
+        PhoneFaint.list(context)
+            .filter { KeptPlan.isCoachedSource(it.source) && it.state != Faint.State.NOT_DOING }
+            .map { it.id }
+            .toSet()
+    }
 
     val aheadRefs = reminderOffers.ahead.map { ask ->
         val isFuture = ask.dueMs?.let { it > nowMs } == true
@@ -498,6 +511,10 @@ fun CoachHomePane(
                 hasKeptPlanForPending = hasKeptPlanForPending,
                 didNotRingByKey = didNotRingByKey,
                 askWordsByKey = askWordsByKey,
+                askKeptItemIdsByKey = askKeptItemIdsByKey,
+                savedPlanIds = savedPlanIds,
+                questionsCount = questionsNow,
+                handoverCount = handoverNow,
                 todayIso = today,
                 nowMs = nowMs,
                 showAll = showRest,
@@ -604,23 +621,30 @@ fun CoachHomePane(
                 }
             } else {
                 val cannotState = snapshot.state as? ConversationState.Cannot
+                val needKeys = cannotState != null && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)
                 val statusText = when (val s = snapshot.state) {
                     ConversationState.Listening -> "Listening…"
                     ConversationState.Thinking -> "Thinking…"
                     ConversationState.Speaking -> "Speaking…"
-                    is ConversationState.Cannot -> s.why.ifBlank { "Can't listen right now" }
+                    is ConversationState.Cannot -> if (needKeys) NeedsYou.TALK_STOPPED_FULL else s.why.ifBlank { "Can't listen right now" }
                     ConversationState.Idle -> ""
                 }
                 Text(
                     text = statusText,
                     style = LivingType.body,
                     color = look.text,
-                    maxLines = 2,
+                    maxLines = if (needKeys) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (cannotState != null && com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(cannotState.kind)) {
+                if (needKeys) {
                     LivingButtons {
-                        LivingButton("API keys") { vm.open("accounts", vm.screen) }
+                        LivingButton(NeedsYou.ACTION_TYPE_REMINDER, primary = true, tone = LivingTone.GO) {
+                            Redraw.requestTypeReminder()
+                        }
+                        SmallQuietAction(NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
+                        SmallQuietAction(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL) {
+                            com.kbhatiya999.jarvis.HeavyMomentStore.openHelpNow()
+                        }
                     }
                 }
             }
@@ -692,12 +716,44 @@ private fun SetupGate.Need.isPermissionNeed(): Boolean = when (this) {
     -> false
 }
 
-private fun SetupGate.Need.toStepRef(): NeedsYou.StepRef = NeedsYou.StepRef(
-    key = name,
-    title = title,
-    why = why,
-    actionLabel = needButtonLabel(this),
-)
+private fun SetupGate.Need.toStepRef(): NeedsYou.StepRef = when (this) {
+    SetupGate.Need.NOTIFICATIONS -> NeedsYou.StepRef(
+        key = name,
+        title = "A phone setting is off",
+        why = "Reminders may not ring while notifications are off.",
+        actionLabel = "Turn on",
+    )
+    SetupGate.Need.BATTERY -> NeedsYou.StepRef(
+        key = name,
+        title = "A phone setting is off",
+        why = "Reminders may not ring on time while battery saving restricts Jarvis.",
+        actionLabel = "Turn on",
+    )
+    SetupGate.Need.ACCESSIBILITY -> NeedsYou.StepRef(
+        key = name,
+        title = "A phone setting is off",
+        why = "Sending to Gemini and screen-reading wake won't work until this is on.",
+        actionLabel = "Turn on",
+    )
+    SetupGate.Need.MICROPHONE -> NeedsYou.StepRef(
+        key = name,
+        title = "A phone setting is off",
+        why = "Talking to Jarvis and voice wake won't work until the mic is allowed.",
+        actionLabel = "Turn on",
+    )
+    SetupGate.Need.NOTIFICATION_ACCESS -> NeedsYou.StepRef(
+        key = name,
+        title = "A phone setting is off",
+        why = "Your wake phrase routine won't start Jarvis until this is on.",
+        actionLabel = "Turn on",
+    )
+    else -> NeedsYou.StepRef(
+        key = name,
+        title = title,
+        why = why,
+        actionLabel = needButtonLabel(this),
+    )
+}
 
 private fun needButtonLabel(need: SetupGate.Need): String = when (need) {
     SetupGate.Need.HEY_GOOGLE_ROUTINE -> "Set up"

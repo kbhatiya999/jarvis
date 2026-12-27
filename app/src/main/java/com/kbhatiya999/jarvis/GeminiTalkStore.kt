@@ -1836,6 +1836,10 @@ object GeminiTalkController {
     fun doneReminderWithSnapshot(context: Context, itemId: String): PlanActionSnapshot =
         doneReminderInternal(context, itemId, recordUndo = true)
 
+    /** 145/40.129 Same as [doneReminder], returning an Undo snapshot for inline card Undo without duplicating a plan row. */
+    fun doneReminderForCard(context: Context, itemId: String): PlanActionSnapshot =
+        doneReminderInternal(context, itemId, recordUndo = false)
+
     private fun doneReminderInternal(context: Context, itemId: String, recordUndo: Boolean): PlanActionSnapshot {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
@@ -1911,6 +1915,10 @@ object GeminiTalkController {
     /** 145/40.127 Same as [stopReminder], persisting an Undo snapshot so multiple actions and restarts never lose it. */
     fun stopReminderWithSnapshot(context: Context, itemId: String): PlanActionSnapshot =
         stopReminderInternal(context, itemId, recordUndo = true)
+
+    /** 145/40.129 Same as [stopReminder], returning an Undo snapshot for inline card Undo without duplicating a plan row. */
+    fun stopReminderForCard(context: Context, itemId: String): PlanActionSnapshot =
+        stopReminderInternal(context, itemId, recordUndo = false)
 
     private fun stopReminderInternal(context: Context, itemId: String, recordUndo: Boolean): PlanActionSnapshot {
         val app = context.applicationContext
@@ -2707,9 +2715,71 @@ object GeminiTalkController {
         }
     }
 
+    private fun restoreCoachItemForCard(context: Context, prevCoach: GeminiTalk.CoachItem, nowMs: Long) {
+        val state = KeptPlan.restoreReminderState(
+            preNudgeAtMs = prevCoach.preNudgeAtMs,
+            preNudgeSent = prevCoach.preNudgeSent,
+            preNudgeDismissed = prevCoach.preNudgeDismissed,
+            remindersUndone = prevCoach.remindersUndone,
+            needsConfirm = prevCoach.needsConfirm,
+            answer = prevCoach.answer,
+            level = prevCoach.level,
+            pendingRepeatAtMs = prevCoach.pendingRepeatAtMs,
+            repeatCount = prevCoach.repeatCount,
+            nowMs = nowMs,
+        )
+        GeminiTalkStore.upsertCoachItem(context, prevCoach)
+        if (state == KeptPlan.RestoreReminderState.REARM_INITIAL || state == KeptPlan.RestoreReminderState.REARM_REPEAT) {
+            GeminiCoachAlarms.arm(context, prevCoach)
+        }
+    }
+
+    /** 145/40.129 Restores a card's Done/Stop/Not-needed coach reminder (re-arming only if still future). */
+    fun undoCardPlanAction(context: Context, snapshot: PlanActionSnapshot) {
+        val app = context.applicationContext
+        val prevCoach = snapshot.coachItem ?: return
+        restoreCoachItemForCard(app, prevCoach, System.currentTimeMillis())
+    }
+
+    /** 145/40.129 Full snapshot for inline Undo on a "Still need it?" reminder ask card. */
+    data class AskActionSnapshot(
+        val ask: ReminderAsk.Ask,
+        val prevCoachItems: List<GeminiTalk.CoachItem>,
+    )
+
+    private fun snapshotCoachOffersForAsk(
+        context: Context,
+        ask: ReminderAsk.Ask,
+        includeId: String? = null,
+    ): List<GeminiTalk.CoachItem> {
+        val askAsArrived = listOf(
+            GeminiTalk.ArrivedItem(
+                id = ask.id,
+                title = ask.words,
+                kindLabel = "plan",
+                where = "",
+            ),
+        )
+        return GeminiTalkStore.coachItems(context).filter { c ->
+            if (includeId != null && c.id == includeId) return@filter true
+            val samePlan = ask.keptItemId != null && c.id == ask.keptItemId
+            val wordsMatch = samePlan ||
+                KeptPlan.isDuplicatePlan(c.title, ask.words) ||
+                GeminiTalk.strongMatchArrived(c.title, askAsArrived).isNotEmpty()
+            wordsMatch && (c.needsConfirm || samePlan)
+        }
+    }
+
     fun doneReminderAsk(context: Context, askId: String) {
+        doneReminderAskWithSnapshot(context, askId)
+    }
+
+    /** 145/40.129 Marks a reminder ask Done and returns an Undo snapshot covering the ask and touched coach items. */
+    fun doneReminderAskWithSnapshot(context: Context, askId: String): AskActionSnapshot? {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        val prevAsk = GeminiTalkStore.reminderAsks(app).firstOrNull { it.id == askId } ?: return null
+        val prevCoaches = snapshotCoachOffersForAsk(app, prevAsk, includeId = prevAsk.keptItemId)
         val ask = GeminiTalkStore.updateReminderAsk(app, askId) {
             it.copy(
                 status = ReminderAsk.Status.DONE,
@@ -2717,16 +2787,22 @@ object GeminiTalkController {
                 snoozeReturnAtMs = null,
                 answeredAtMs = now,
             )
-        }
-        ask?.keptItemId?.let { kid -> doneReminder(app, kid) }
-        if (ask != null) {
-            clearMatchingCoachOffers(app, ask, answer = "yes", nowMs = now, excludeId = ask.keptItemId)
-        }
+        } ?: return null
+        ask.keptItemId?.let { kid -> doneReminder(app, kid) }
+        clearMatchingCoachOffers(app, ask, answer = "yes", nowMs = now, excludeId = ask.keptItemId)
+        return AskActionSnapshot(ask = prevAsk, prevCoachItems = prevCoaches)
     }
 
     fun dropReminderAsk(context: Context, askId: String) {
+        dropReminderAskWithSnapshot(context, askId)
+    }
+
+    /** 145/40.129 Marks a reminder ask Not needed and returns an Undo snapshot covering the ask and touched coach items. */
+    fun dropReminderAskWithSnapshot(context: Context, askId: String): AskActionSnapshot? {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        val prevAsk = GeminiTalkStore.reminderAsks(app).firstOrNull { it.id == askId } ?: return null
+        val prevCoaches = snapshotCoachOffersForAsk(app, prevAsk)
         val updated = GeminiTalkStore.updateReminderAsk(app, askId) {
             it.copy(
                 status = ReminderAsk.Status.DROPPED,
@@ -2734,9 +2810,37 @@ object GeminiTalkController {
                 snoozeReturnAtMs = null,
                 answeredAtMs = now,
             )
-        }
-        if (updated != null) {
-            clearMatchingCoachOffers(app, updated, answer = "not_doing", nowMs = now)
+        } ?: return null
+        clearMatchingCoachOffers(app, updated, answer = "not_doing", nowMs = now)
+        return AskActionSnapshot(ask = prevAsk, prevCoachItems = prevCoaches)
+    }
+
+    /** 145/40.129 Stops the reminder on a saved-plan ask while keeping the plan, returning an Undo snapshot. */
+    fun stopReminderAskWithSnapshot(context: Context, askId: String): AskActionSnapshot? {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val prevAsk = GeminiTalkStore.reminderAsks(app).firstOrNull { it.id == askId } ?: return null
+        val prevCoaches = snapshotCoachOffersForAsk(app, prevAsk, includeId = prevAsk.keptItemId)
+        val updated = GeminiTalkStore.updateReminderAsk(app, askId) {
+            it.copy(
+                status = ReminderAsk.Status.DROPPED,
+                snoozedDayIso = null,
+                snoozeReturnAtMs = null,
+                answeredAtMs = now,
+            )
+        } ?: return null
+        updated.keptItemId?.let { kid -> stopReminderInternal(app, kid, recordUndo = false) }
+        clearMatchingCoachOffers(app, updated, answer = "not_doing", nowMs = now, excludeId = updated.keptItemId)
+        return AskActionSnapshot(ask = prevAsk, prevCoachItems = prevCoaches)
+    }
+
+    /** 145/40.129 Restores a "Still need it?" ask and its touched coach items (re-arming only if still future). */
+    fun undoAskAction(context: Context, snapshot: AskActionSnapshot) {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        GeminiTalkStore.restoreReminderAsk(app, snapshot.ask)
+        snapshot.prevCoachItems.forEach { prev ->
+            restoreCoachItemForCard(app, prev, now)
         }
     }
 
