@@ -4,6 +4,7 @@ import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.Feature
 import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.agent.Trigger
+import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 
@@ -181,6 +182,8 @@ object WakePlanner {
         attentionAt: Long? = null,
         /** 70/3 True when an active [AttentionPacer] hard cutoff has 0 to 45 min remaining. */
         attentionImminentHard: Boolean = false,
+        /** 148/1.2 Catalogue entries so [WakeCandidates.steps] checks each planned step against its item's date. */
+        catById: Map<String, CatalogueEntry> = emptyMap(),
     ): WakePlan? {
         if (!rules.enabled) return null
         val afterTalk = if (log.lastSpokeAt > 0) log.lastSpokeAt + gap(rules, log) else 0L
@@ -188,7 +191,7 @@ object WakePlanner {
         val earliest = maxOf(fastEarliest, afterTalk)
         val c = ArrayList<WakePlan>()
         // 30/3.2 + 70/3 Hard/own cutoffs within 45m bypass ledger cooldown and afterTalk delay.
-        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived).forEach {
+        WakeCandidates.steps(ws, slots, now, talkedAbout, exactMoveIds, exactTimers, ledger, derived, catById = catById, clock = clock).forEach {
             val baseEarliest = if (WakeCandidates.isFastLaneCutoff(it, ws, now)) fastEarliest else earliest
             c += WakePlan(maxOf(WakeCandidates.effectiveMs(it, ledger, ws, now), baseEarliest), WakeReason.PLANNED, it.aboutId, it.moveId)
         }
@@ -362,15 +365,18 @@ object WakeSituation {
         else if (i != null) { append(i.action).append(" about \"").append(c.title).append("\" (id ").append(c.id).append(")"); if (i.reason.isNotBlank() && e.visibility == "normal") append(", because ").append(i.reason) }
         else append("the deadline \"").append(c.title).append("\" (id ").append(c.id).append(")")
         if (c.dueMs != null && e.slot == null) {
-            val isFirm = ws?.deadlines?.firstOrNull { it.id == c.id }?.hard == true
+            val dl = ws?.deadlines?.firstOrNull { it.id == c.id }
+            val itemDueMs = dl?.dueMs ?: c.dueMs
+            val isFirm = dl?.hard == true || dl?.dueKind?.trim()?.lowercase() == "hard"
             val dec = com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.check(
-                title = c.title,
-                dueMs = c.dueMs,
+                title = dl?.title ?: c.title,
+                dueMs = itemDueMs,
                 clock = clock,
                 nowMs = now,
                 isFirm = isFirm,
+                textHint = if (dl?.title != null && dl.title != c.title) c.title else "",
             )
-            append(", ").append(if (c.dueMs < now && (dec.allowOverdueLabel || isFirm)) "was due " else "due ").append(clock.describe(c.dueMs))
+            append(", ").append(if (itemDueMs < now && (dec.allowOverdueLabel || isFirm)) "was due " else "due ").append(clock.describe(itemDueMs))
         }
         if (c.urgency > 0) append(" [urgency ").append(c.urgency).append(" of ").append(Urgency.MAX).append(']')
         append('.')

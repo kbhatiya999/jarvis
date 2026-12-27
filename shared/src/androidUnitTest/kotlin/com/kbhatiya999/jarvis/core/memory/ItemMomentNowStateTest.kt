@@ -4,6 +4,7 @@ import com.kbhatiya999.jarvis.core.FakePlatform
 import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.memory.local.Catalogue
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.Intention
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,5 +108,117 @@ class ItemMomentNowStateTest {
         assertFalse("soup" in brief.lowercase(), "passed soup must not appear in NowBrief")
         assertTrue("Pay electricity bill" in brief)
         assertTrue("File tax form" in brief)
+    }
+
+    @Test fun plannedNudgeUsesItemDateAndSkipsPassedMeal() {
+        val probe = Jarvis.fresh(FakePlatform(0L))
+        val clock = probe.agent.clock
+        val nowMs = clock.parseLocal("2026-12-28T00:45")!!
+        val soupDue = clock.parseLocal("2026-12-27T19:00")!!
+        val billDue = clock.parseLocal("2026-12-26T23:59")!!
+        val stepToday = clock.parseLocal("2026-12-28T09:00")!!
+        val lunchNow = clock.parseLocal("2026-12-28T16:00")!!
+        val lunchDue = clock.parseLocal("2026-12-28T13:00")!!
+        val lunchStep = clock.parseLocal("2026-12-28T16:30")!!
+
+        val deadlines = JsonArray(
+            listOf(
+                buildJsonObject {
+                    put("id", JsonPrimitive("d-soup"))
+                    put("title", JsonPrimitive("Make soothing tomato soup"))
+                    put("due_ms", JsonPrimitive(soupDue))
+                    put("hard", JsonPrimitive(false))
+                    put("vis", JsonPrimitive("normal"))
+                    put("horizon", JsonPrimitive("today"))
+                    put("due_kind", JsonPrimitive("soft"))
+                },
+                buildJsonObject {
+                    put("id", JsonPrimitive("d-bill"))
+                    put("title", JsonPrimitive("Pay electricity bill"))
+                    put("due_ms", JsonPrimitive(billDue))
+                    put("hard", JsonPrimitive(true))
+                    put("vis", JsonPrimitive("normal"))
+                    put("horizon", JsonPrimitive("today"))
+                    put("due_kind", JsonPrimitive("hard"))
+                },
+            ),
+        )
+        val ws = WorkingSet(
+            readAt = nowMs,
+            connection = conn,
+            tz = "UTC",
+            ready = true,
+            profile = emptyMap(),
+            intentions = listOf(
+                Intention("d-soup", "Make soothing tomato soup", stepToday, moveId = "m-soup"),
+                Intention("c-bfast", "Make warm oats breakfast", stepToday, moveId = "m-bfast"),
+                Intention("d-bill", "Pay electricity bill", stepToday, moveId = "m-bill"),
+            ),
+            sections = JsonObject(mapOf("deadlines" to deadlines)),
+            handshake = Contract.Handshake(Contract.EXPECTED_SKILL_VERSION, Contract.SCHEMA_VERSION, Contract.FEATURES.toSet(), nowMs),
+            unsortedRaw = 0,
+            unsortedInbox = 0,
+            oldestUnsortedMs = null,
+            geminiBy = "gemini:24",
+        )
+        val catById = mapOf(
+            "d-soup" to CatalogueEntry("d-soup", listOf("Task"), "Make soothing tomato soup", null, "active", dueMs = soupDue, dueKind = "soft", horizon = "today"),
+            "c-bfast" to CatalogueEntry("c-bfast", listOf("Task"), "Make warm oats breakfast", null, "active", dueMs = soupDue, dueKind = "soft", horizon = "today"),
+            "d-bill" to CatalogueEntry("d-bill", listOf("Task"), "Pay electricity bill", null, "active", dueMs = billDue, dueKind = "hard", horizon = "today", isBill = true),
+        )
+
+        val steps = WakeCandidates.steps(ws, emptyList(), nowMs, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, catById = catById, clock = clock)
+        assertEquals(listOf("d-bill"), steps.map { it.aboutId })
+
+        val plan = WakePlanner.next(nowMs, ws, WakeRules(enabled = true, quietHours = false, floor = false), WakeLog(), 0L, 0L, clock, catById = catById)
+        assertNotNull(plan)
+        assertEquals(WakeReason.PLANNED, plan.reason)
+        assertEquals("d-bill", plan.aboutId)
+
+        val billEntry = WakeCandidates.Entry(
+            SpeakPolicy.Candidate("d-bill", SpeakPolicy.Origin.STEP, 2, stepToday, "Pay electricity bill"),
+            intention = ws.intentions.first { it.aboutId == "d-bill" },
+        )
+        val desc = WakeSituation.describe(
+            plan = plan,
+            ws = ws,
+            now = nowMs,
+            clock = clock,
+            senses = null,
+            pendingHandOffs = emptyList(),
+            log = WakeLog(),
+            spoken = listOf(billEntry),
+            offered = listOf(
+                WakeCandidates.Entry(
+                    SpeakPolicy.Candidate("d-bill", SpeakPolicy.Origin.STEP, 2, stepToday, "Pay electricity bill"),
+                    intention = ws.intentions.first { it.aboutId == "d-bill" },
+                ),
+            ),
+        )
+        assertTrue(clock.describe(billDue) in desc, "WakeSituation must describe the item's date, not the step's")
+        assertFalse(clock.describe(stepToday) in desc, "WakeSituation must not substitute the step's time for the item's date")
+
+        val lunchWs = ws.copy(
+            intentions = listOf(Intention("d-lunch", "Have lunch with Sam", lunchStep, moveId = "m-lunch")),
+            sections = JsonObject(
+                mapOf(
+                    "deadlines" to JsonArray(
+                        listOf(
+                            buildJsonObject {
+                                put("id", JsonPrimitive("d-lunch"))
+                                put("title", JsonPrimitive("Have lunch with Sam"))
+                                put("due_ms", JsonPrimitive(lunchDue))
+                                put("hard", JsonPrimitive(false))
+                                put("vis", JsonPrimitive("normal"))
+                                put("horizon", JsonPrimitive("today"))
+                                put("due_kind", JsonPrimitive("soft"))
+                            },
+                        ),
+                    ),
+                ),
+            ),
+        )
+        val lunchSteps = WakeCandidates.steps(lunchWs, emptyList(), lunchNow, emptyList(), emptySet(), emptyList(), Ledger.EMPTY, clock = clock)
+        assertEquals(listOf("d-lunch"), lunchSteps.map { it.aboutId })
     }
 }

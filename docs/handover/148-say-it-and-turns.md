@@ -40,15 +40,18 @@ guide; a builder who needs another file says so before editing it. `CoachVoice.k
 - **Risk:** the offline recogniser is limited to a word list. Try a second recogniser without the list first; a kept recording (private, on the
   phone) is the fallback.
 
-### 148/1.2 Last night's dinner stays gone (planned)
+### 148/1.2 Last night's dinner stays gone (built; tests not run here)
 
 - **Why:** what the owner saw, and the gaps the review of `145/40.145` found.
-- **Done when:** a planned nudge about a meal whose time has passed never arrives or is spoken; "have lunch with Sam" is not a meal to cook;
-  tapping a rung reminder's line opens it; a dinner card says "Made it / Another day / Not making it" and a bill "Paid" (the same actions as
-  today, named properly).
-- **Files:** `domain/.../ItemMoment.kt`, `ItemMomentGate.kt`, `core-coach/.../WakeCandidates.kt`, `Wake.kt` and their callers,
-  `living/RedrawDay.kt`, `TodayNext.kt`. The nudge uses the item's date, not the step's.
-- **Depends:** nothing. **Builder:** agy. If its allowance runs out, a Claude agent finishes.
+- **Done:**
+  - `domain/.../ItemMoment.kt`: breakfast/brunch, lunch, and dinner/soup/meal all accept up to four describing words between the verb (`make`/`making`/`cook`/`eat`/`have`/`serve`/`grab`/`prep`) and the meal, while `SOCIAL_MEAL_RE` keeps `have`/`having`/`eat`/`eating`/`grab`/`grabbing ... <meal> with <person>` (such as `"have lunch with Sam"`) out of meal expiry. Added `ItemMoment.CardLabels` and `ItemMoment.cardLabels(...)` (`Made it` / `Another day` / `Not making it` with `showDirectDrop = true` for non-protected meals; `Paid` for bills; `Done` / `Not now` / `Drop` otherwise).
+  - `core-coach/.../ItemMomentGate.kt`: added `checkStep(...)` to evaluate a planned step against its item's date (`deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs`, keeping a routine slot's own time).
+  - `core-coach/.../WakeCandidates.kt`, `Wake.kt`, `shared/.../AttentionUseCase.kt`, `WakeLifecycleUseCase.kt`: `WakeCandidates.steps` gates planned steps with `ItemMomentGate.checkStep` when `clock != null`; `WakePlanner.next` accepts `catById` and passes `catById` and `clock` through; `AttentionUseCase` and `WakeLifecycleUseCase` pass `clock = c` (and `catById` in `planNextWake`); `WakeSituation.describeItem` uses the item's date (`dl?.dueMs ?: c.dueMs`) and `dueKind`.
+  - `app/.../living/RedrawDay.kt`: `openLine` finds non-cancelled `local-rem:` reminders in `items.value` (not just `pending()`); `RemindedShape` titles rung reminders `"Reminder rang: ..."`, re-arms them with `moveById(..., includeRung = true)`, and stops them via `dismiss` + `TypedReminderActions.cancelNotice`.
+  - `app/.../living/TodayNext.kt`: `NextStepCard` applies `ItemMoment.cardLabels` to the existing Done / Not now / Drop / Cancel actions without changing what they do (direct **Not making it** on meal cards, **Paid** on bills, **Made it** / **Not making it** on local meal reminder appointments).
+  - Tests added in `domain/.../ItemMomentTest.kt` and `shared/.../ItemMomentNowStateTest.kt`; updated `docs/BEHAVIOR_SPEC.md` and `docs/ui-design/requirements.md`. Not compiled or run in this session (gradle/tilt/adb/tests were forbidden).
+- **Files:** `domain/.../ItemMoment.kt`, `core-coach/.../ItemMomentGate.kt`, `core-coach/.../WakeCandidates.kt`, `Wake.kt`, `shared/.../AttentionUseCase.kt`, `WakeLifecycleUseCase.kt`, `app/.../living/RedrawDay.kt`, `TodayNext.kt`, `domain/.../ItemMomentTest.kt`, `shared/.../ItemMomentNowStateTest.kt`, `docs/BEHAVIOR_SPEC.md`, `docs/ui-design/requirements.md`.
+- **Depends:** nothing. **Builder:** agy.
 
 ## Wave 2: say anything, anywhere
 

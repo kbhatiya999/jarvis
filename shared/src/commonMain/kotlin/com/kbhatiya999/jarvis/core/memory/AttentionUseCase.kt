@@ -176,7 +176,7 @@ internal class AttentionUseCase(
         val dm = currentDayMode()
         val slots = todaySlots(ws)
         val catById = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associateBy { it.id }
-        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, at, settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger, dayMode = dm, catById = catById), dm)
+        val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, at, settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger, dayMode = dm, catById = catById, clock = c), dm)
         val urgent = Batch.order(
             WakeCandidates.entries(WakePlan(at, WakeReason.MORNING), ws, at, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null, catById = catById, clock = c)
                 .map { it.candidate }.filter { it.origin.kind == SpeakPolicy.Kind.ITEM && it.urgency >= budget.voiceFromUrgency },
@@ -208,10 +208,12 @@ internal class AttentionUseCase(
         val rules = wakeRules().copy(floor = false, morning = false, eveningHour = null)
         val log = settings.wakeLog()
         val hard = ws?.deadlines.orEmpty().filter { it.hard }.map { it.id }.toSet()
+        val catById = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associateBy { it.id }
         var plan = WakePlanner.next(
             now(), ws?.copy(intentions = ws.intentions.filter { it.aboutId in hard }), rules, log, settings.quietUntil, settings.geminiQuotaUntil, clock(),
             agent.timedReminders.exactMoveIds(), exactTimers = agent.timedReminders.exactTimers(), talkedAbout = settings.talkAbout(),
             ledger = settings.ledger(), derived = derivedRaises(ws),
+            catById = catById,
         )
         nightSortAt(ws)?.let { night -> if (plan == null || night < plan!!.at) plan = WakePlan(night, WakeReason.NIGHT_SORT) }
         val next = plan

@@ -102,6 +102,36 @@ object ItemMomentGate {
         bedEndedDayIso = bedEndedDayIso,
     )
 
+    /**
+     * 148/1.2 Evaluate a planned step against its item's date (deadline or catalogue entry) instead of the step's time,
+     * falling back to the step's time only when the item has no date of its own.
+     * Routine slots use their own slot time so a stale catalogue date never hides a daily routine.
+     */
+    fun checkStep(
+        intention: Intention,
+        deadline: WorkingSet.Deadline?,
+        entry: CatalogueEntry?,
+        clock: AgentClock,
+        nowMs: Long,
+        isSlot: Boolean = false,
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision {
+        val title = deadline?.title ?: entry?.title ?: intention.about
+        val hint = if (title != intention.about) intention.about else ""
+        val dueMs = if (isSlot) intention.dueMs else (deadline?.dueMs ?: entry?.dueMs ?: intention.dueMs)
+        return check(
+            title = title,
+            dueMs = dueMs,
+            clock = clock,
+            nowMs = nowMs,
+            isFirm = deadline?.hard == true || deadline?.dueKind?.trim()?.lowercase() == "hard" || entry?.dueKind?.trim()?.lowercase() == "hard",
+            isBill = entry?.isBill == true,
+            isAppointment = entry != null && "Appointment" in entry.kinds,
+            textHint = hint,
+            bedEndedDayIso = bedEndedDayIso,
+        )
+    }
+
     fun checkReminder(
         reminder: TimedReminders.Reminder,
         meta: Meta?,

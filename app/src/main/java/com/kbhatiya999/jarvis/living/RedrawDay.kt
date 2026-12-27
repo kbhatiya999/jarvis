@@ -255,9 +255,11 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
         if (id == null) return
         if (id.startsWith("local-rem:")) {
             val rid = id.removePrefix("local-rem:")
-            vm.jarvis.agent.timedReminders.pending().firstOrNull { it.id == rid }?.let { r ->
-                Redraw.shape = Redraw.Shape.Reminded(r.id, r.text, r.at, unsynced = r.aboutId == null)
-            }
+            vm.jarvis.agent.timedReminders.items.value
+                .firstOrNull { it.id == rid && it.status != TimedReminders.Status.CANCELLED }
+                ?.let { r ->
+                    Redraw.shape = Redraw.Shape.Reminded(r.id, r.text, r.at, unsynced = r.aboutId == null)
+                }
             return
         }
         host.open(LivingRoute.Item(id))
@@ -498,6 +500,7 @@ private fun RemindedShape(
     var billDeclined by remember(s.id) { mutableStateOf(false) }
     val timedItems = vm.jarvis.agent.timedReminders.items.observe()
     val liveRem = timedItems.firstOrNull { it.id == s.id }
+    val isPending = liveRem == null || liveRem.status == TimedReminders.Status.PENDING
     val feedSnap by com.kbhatiya999.jarvis.core.ConversationFeed.snapshot.collectAsState()
     val heavyRev = com.kbhatiya999.jarvis.HeavyMomentStore.revision
     val notifsOff = remember(s.id, picking) { !com.kbhatiya999.jarvis.areNotificationsEnabled(context) }
@@ -517,7 +520,12 @@ private fun RemindedShape(
         SimpleDateFormat("EEEE d MMMM, h:mm a", Locale.getDefault()).format(java.util.Date(s.atMs))
     }
     LivingCard {
-        Text("Reminder set: ${s.words}", style = LivingType.title, color = look.text)
+        val heading = when (liveRem?.status) {
+            TimedReminders.Status.SAID, TimedReminders.Status.MISSED -> "Reminder rang: ${s.words}"
+            TimedReminders.Status.QUIET -> "Reminder (quiet): ${s.words}"
+            else -> "Reminder set: ${s.words}"
+        }
+        Text(heading, style = LivingType.title, color = look.text)
         Text(whenLabel, style = LivingType.body, color = look.text)
         Text(
             if (s.unsynced) "On this phone only \u00b7 not on your calendar." else "Not on your calendar.",
@@ -570,16 +578,27 @@ private fun RemindedShape(
         LivingButtons {
             LivingButton("Change") { picking = !picking }
             LivingButton(KeptPlan.STOP_REMINDER) {
-                val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull {
-                    it.id == s.id && it.status == TimedReminders.Status.PENDING
-                }
-                val cancelled = vm.jarvis.agent.timedReminders.cancelById(s.id)
-                if (cancelled) {
-                    val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
-                    vm.jarvis.chats.add(tid, Message.DECISION, "Reminder stopped: ${s.words}.")
-                    onStopped(prev)
+                if (isPending) {
+                    val prev = vm.jarvis.agent.timedReminders.items.value.firstOrNull {
+                        it.id == s.id && it.status == TimedReminders.Status.PENDING
+                    }
+                    val cancelled = vm.jarvis.agent.timedReminders.cancelById(s.id)
+                    if (cancelled) {
+                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder stopped: ${s.words}.")
+                        onStopped(prev)
+                    } else {
+                        host.note(Outcome.NOT_SAVED)
+                    }
                 } else {
-                    host.note(Outcome.NOT_SAVED)
+                    val dismissed = vm.jarvis.agent.timedReminders.dismiss(s.id)
+                    if (dismissed) {
+                        com.kbhatiya999.jarvis.TypedReminderActions.cancelNotice(context, s.id)
+                        val tid = vm.jarvis.chats.peekTyped() ?: vm.jarvis.chats.typedThread()
+                        vm.jarvis.chats.add(tid, Message.DECISION, "Reminder stopped: ${s.words}.")
+                    } else {
+                        host.note(Outcome.NOT_SAVED)
+                    }
                 }
                 Redraw.shape = Redraw.Shape.Day
             }
@@ -587,7 +606,7 @@ private fun RemindedShape(
         }
         if (picking) {
             DateWordsField(s.atMs, 9 * 60) { newMs ->
-                when (val res = vm.jarvis.agent.timedReminders.moveById(s.id, newMs)) {
+                when (val res = vm.jarvis.agent.timedReminders.moveById(s.id, newMs, includeRung = true)) {
                     is TimedReminders.Result.Ok -> {
                         error = null
                         picking = false

@@ -248,4 +248,57 @@ class ItemMomentTest {
         assertFalse(nextMorning.allowSpeechAndContext)
         assertFalse(nextMorning.showOnCard)
     }
+
+    @Test fun breakfastAndLunchAllowDescribingWordsAndKeepSocialMeals() {
+        val afterBreakfast = ItemMoment.Now(dateIso = "2026-12-28", hour = 11, minute = 0)
+        val beforeBreakfast = ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0)
+        for (title in listOf("Make warm masala oats breakfast", "Prep quick protein breakfast", "Making light brunch")) {
+            val item = ItemMoment.Item(title = title, itemDateIso = "2026-12-28", itemHour = 8)
+            assertEquals(ItemMoment.State.LIVE, ItemMoment.evaluate(item, beforeBreakfast).state, title)
+            assertEquals(ItemMoment.State.PASSED, ItemMoment.evaluate(item, afterBreakfast).state, title)
+        }
+
+        val afterLunch = ItemMoment.Now(dateIso = "2026-12-28", hour = 16, minute = 0)
+        val beforeLunch = ItemMoment.Now(dateIso = "2026-12-28", hour = 13, minute = 0)
+        for (title in listOf("Cook light veggie lunch today", "Make quick spicy lunch", "Make lunch with leftover dal")) {
+            val item = ItemMoment.Item(title = title, itemDateIso = "2026-12-28", itemHour = 13)
+            assertEquals(ItemMoment.State.LIVE, ItemMoment.evaluate(item, beforeLunch).state, title)
+            assertEquals(ItemMoment.State.PASSED, ItemMoment.evaluate(item, afterLunch).state, title)
+        }
+
+        val nextMorning = ItemMoment.Now(dateIso = "2026-12-29", hour = 9, minute = 0)
+        for (title in listOf("Have lunch with Sam", "Have quick lunch with Sam", "Grab breakfast with Mom", "Eat dinner with friends")) {
+            val item = ItemMoment.Item(title = title, itemDateIso = "2026-12-28", itemHour = 13)
+            assertEquals(ItemMoment.State.LIVE, ItemMoment.evaluate(item, afterLunch).state, "$title must not expire as a meal")
+            assertEquals(ItemMoment.State.QUIET, ItemMoment.evaluate(item, nextMorning).state, "$title must stay QUIET, not PASSED")
+            assertTrue(ItemMoment.evaluate(item, nextMorning).showOnTodoList, "$title must stay on To do")
+        }
+    }
+
+    @Test fun cardLabelsNameDinnerAndBillActionsClearly() {
+        val dinner = ItemMoment.cardLabels("Make soothing tomato soup in instant pot today")
+        assertEquals("Made it", dinner.done)
+        assertEquals("Another day", dinner.later)
+        assertEquals("Not making it", dinner.drop)
+        assertEquals("Not making it", dinner.dropLocal)
+        assertEquals("Not making it?", dinner.dropPrompt)
+        assertEquals("Yes, not making it", dinner.dropConfirm)
+        assertTrue(dinner.showDirectDrop)
+
+        val bill = ItemMoment.cardLabels("Pay electricity bill")
+        assertEquals("Paid", bill.done)
+        assertEquals("Not now", bill.later)
+        assertFalse(bill.showDirectDrop)
+
+        val flaggedBill = ItemMoment.cardLabels("Power co", isBill = true)
+        assertEquals("Paid", flaggedBill.done)
+
+        for (title in listOf("Renew passport", "Take medicine after dinner", "Iron with dinner", "Split dinner with friends", "Have lunch with Sam", "Call Alex")) {
+            val labels = ItemMoment.cardLabels(title)
+            assertEquals("Done", labels.done, title)
+            assertEquals("Not now", labels.later, title)
+            assertEquals("Drop", labels.drop, title)
+            assertFalse(labels.showDirectDrop, title)
+        }
+    }
 }

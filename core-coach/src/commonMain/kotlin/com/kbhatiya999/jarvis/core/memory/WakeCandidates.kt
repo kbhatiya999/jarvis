@@ -1,10 +1,12 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Candidate
 import com.kbhatiya999.jarvis.core.memory.SpeakPolicy.Origin
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.Intention
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
 import com.kbhatiya999.jarvis.domain.NudgePolicy
 
@@ -33,6 +35,7 @@ object WakeCandidates {
         derived: List<Intention> = emptyList(),
         dayMode: DayMode = DayMode.OFFICE,
         catById: Map<String, CatalogueEntry> = emptyMap(),
+        clock: AgentClock? = null,
     ): List<Intention> {
         val visibleSlots = (if (dayMode == DayMode.OFFICE) slots else slots.filterNot { DayMode.shouldSuppress(it.title, dayMode) })
             .filter { ContainmentGate.checkById(it.routineId, catById, now, it.title).show }
@@ -66,7 +69,15 @@ object WakeCandidates {
                     !WakePlanner.isCoveredByTimer(exactTimers, it) &&
                     !ledger.handled(ReminderIdentity.key(it.aboutId, it.dueMs).toString()) &&
                     (isOwn(it) || (it.aboutId !in parkedIds && it.aboutId !in staleUndatedIds && it.aboutId !in suppressedIds && !DayMode.shouldSuppress(it.about, dayMode))) &&
-                    ContainmentGate.checkById(it.aboutId, catById, now, it.about).show
+                    ContainmentGate.checkById(it.aboutId, catById, now, it.about).show &&
+                    (clock == null || ItemMomentGate.checkStep(
+                        intention = it,
+                        deadline = ws?.deadlines?.firstOrNull { d -> d.id == it.aboutId },
+                        entry = catById[it.aboutId],
+                        clock = clock,
+                        nowMs = now,
+                        isSlot = it.moveId?.startsWith(RoutineSchedule.SLOT_PREFIX) == true,
+                    ).allowSpeechAndContext)
             }
     }
 
