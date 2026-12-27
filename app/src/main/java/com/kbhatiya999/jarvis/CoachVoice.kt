@@ -33,6 +33,7 @@ import androidx.core.content.ContextCompat
 import com.kbhatiya999.jarvis.core.Chats
 import com.kbhatiya999.jarvis.core.ConversationFeed
 import com.kbhatiya999.jarvis.core.ConversationState
+import com.kbhatiya999.jarvis.core.Jarvis
 import com.kbhatiya999.jarvis.core.JarvisLog
 import com.kbhatiya999.jarvis.core.LiveSession
 import com.kbhatiya999.jarvis.core.Message
@@ -51,6 +52,7 @@ import com.kbhatiya999.jarvis.core.memory.DirectKnob
 import com.kbhatiya999.jarvis.core.memory.RoutineSchedule
 import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.domain.CoachTurn
+import com.kbhatiya999.jarvis.domain.KeyErrorKind
 import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 import com.kbhatiya999.jarvis.living.LivingData
 import com.kbhatiya999.jarvis.living.LivingPhoneData
@@ -115,6 +117,7 @@ object CoachVoiceRunner {
         val linkedPriorStatus: String = "active",
         val linkedIsRoutine: Boolean = false,
         val linkedOutcome: LivingOutcome? = null,
+        val linkedDropped: Boolean = false,
     )
 
     private fun prefs(context: Context) =
@@ -475,6 +478,54 @@ object CoachVoiceRunner {
                 }
                 val priorStatus = if (entry?.status == "waiting") "waiting" else "active"
                 val living = (LivingData.actions as? LivingPhoneData) ?: LivingPhoneData(jarvis)
+                if (actionName == "drop_for_good") {
+                    if (!memory.enabled) {
+                        val noun = if (isRoutine) "routine" else "item"
+                        JarvisLog.i(TAG, "drop refused id=$reminderId: linked $noun while memory is off")
+                        return@runOnMainBlocking ApplyOutcome(
+                            false,
+                            "I can't drop a linked $noun while memory is off, so I left it open.",
+                        )
+                    }
+                    val outcome = runCatching { living.drop(realAboutId) }.getOrElse {
+                        JarvisLog.w(TAG, "drop failed id=$reminderId for linked item $realAboutId", it)
+                        return@runOnMainBlocking ApplyOutcome(
+                            false,
+                            "I couldn't drop that linked item, so I kept it open.",
+                        )
+                    }
+                    if (outcome != LivingOutcome.APPLIED && outcome != LivingOutcome.QUEUED_FOR_GEMINI && outcome != LivingOutcome.SAVED_WILL_SYNC) {
+                        JarvisLog.w(TAG, "drop not applied id=$reminderId outcome=${outcome.name}")
+                        return@runOnMainBlocking ApplyOutcome(
+                            false,
+                            "I couldn't drop that linked item, so I kept it open.",
+                        )
+                    }
+                    lastChange = LastChange(
+                        before = before,
+                        changedAtMs = nowMs,
+                        linkedItemId = realAboutId,
+                        linkedPriorStatus = priorStatus,
+                        linkedIsRoutine = isRoutine,
+                        linkedOutcome = outcome,
+                        linkedDropped = true,
+                    )
+                    cancelRetry(app, reminderId)
+                    reminders.dismiss(reminderId)
+                    TypedReminderActions.cancelNotice(app, reminderId)
+                    JarvisLog.i(TAG, "applied id=$reminderId action=drop_for_good linked=true routine=$isRoutine outcome=${outcome.name}")
+                    val noun = if (isRoutine) "routine" else "item"
+                    val msg = if (outcome == LivingOutcome.APPLIED) {
+                        CoachTurn.DROPPED_REPLY
+                    } else {
+                        "I stopped the reminder and queued a request to drop that $noun. It is not deleted yet until Gemini applies it."
+                    }
+                    return@runOnMainBlocking ApplyOutcome(
+                        applied = true,
+                        reply = msg,
+                        allowUndoWindow = true,
+                    )
+                }
                 val outcome = runCatching { living.done(realAboutId) }.getOrElse {
                     JarvisLog.w(TAG, "done failed id=$reminderId for linked item $realAboutId", it)
                     return@runOnMainBlocking ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
@@ -497,7 +548,7 @@ object CoachVoiceRunner {
                 JarvisLog.i(TAG, "applied id=$reminderId action=$actionName linked=true outcome=${outcome.name}")
                 return@runOnMainBlocking ApplyOutcome(
                     applied = true,
-                    reply = if (actionName == "drop_for_good") CoachTurn.DROPPED_REPLY else CoachTurn.DONE_REPLY,
+                    reply = CoachTurn.DONE_REPLY,
                     allowUndoWindow = true,
                 )
             }
@@ -577,7 +628,7 @@ object CoachVoiceRunner {
         return runOnMainBlocking {
             val jarvis = AndroidPlatform.jarvis(app)
             val linkedId = change.linkedItemId
-            if (linkedId != null) {
+            if (linkedId != null && !change.linkedDropped) {
                 (LivingData.actions as? LivingPhoneData)?.clearDoneTodayLocal(linkedId)
                 val memory = jarvis.memory
                 memory.changes.all()
@@ -595,8 +646,13 @@ object CoachVoiceRunner {
             }
             jarvis.agent.timedReminders.restoreSnapshot(change.before)
             lastChange = null
-            JarvisLog.i(TAG, "applied id=${change.before.id} action=undo linked=${linkedId != null}")
-            ApplyOutcome(true, CoachTurn.UNDONE_REPLY)
+            JarvisLog.i(TAG, "applied id=${change.before.id} action=undo linked=${linkedId != null} dropped=${change.linkedDropped}")
+            val reply = if (change.linkedDropped) {
+                "The reminder is back. If a drop request was already sent to Gemini, you may need to cancel it there."
+            } else {
+                CoachTurn.UNDONE_REPLY
+            }
+            ApplyOutcome(true, reply)
         } ?: ApplyOutcome(false, CoachTurn.NOTHING_TO_UNDO_REPLY)
     }
 
@@ -1348,25 +1404,30 @@ class CoachVoiceService : Service() {
                 return
             }
 
-            val hasKey = runCatching {
+            val keyState = runCatching {
                 val latch = CountDownLatch(1)
-                var ok = false
+                var state = Jarvis.LiveKeyState.MISSING
                 main.post {
-                    ok = AndroidPlatform.jarvis(this).apiKey.value != null
+                    state = AndroidPlatform.jarvis(this).ensureUsableLiveGeminiKey()
                     latch.countDown()
                 }
-                latch.await(1_000L, TimeUnit.MILLISECONDS) && ok
-            }.getOrDefault(false)
+                if (latch.await(1_000L, TimeUnit.MILLISECONDS)) state else Jarvis.LiveKeyState.MISSING
+            }.getOrDefault(Jarvis.LiveKeyState.MISSING)
             val hasNetwork = GeminiTalkController.hasNetwork(this)
 
             val liveSkipReason = when {
-                !hasKey -> "no API key"
+                keyState == Jarvis.LiveKeyState.MISSING -> "no API key"
+                keyState == Jarvis.LiveKeyState.ALL_RESTING -> "credits depleted"
                 !hasNetwork -> "no network"
                 else -> null
             }
 
             if (liveSkipReason != null) {
                 JarvisLog.i(TAG, "fallback id=$reminderId reason=$liveSkipReason")
+                if (keyState == Jarvis.LiveKeyState.ALL_RESTING) {
+                    LiveKeyAlerts.notifyExhausted(this, KeyErrorKind.CREDITS_DEPLETED, speakNow = false)
+                    speakNoticeBlocking(reminderId, sensitive, text, CoachTurn.ALLOWANCE_OUT_SPEECH, "allowance", markAllowanceSpoken = true)
+                }
                 executeTurn(
                     reminderId = reminderId,
                     text = text,
@@ -1466,10 +1527,13 @@ class CoachVoiceService : Service() {
     ) {
         private val jarvis = AndroidPlatform.jarvis(this@CoachVoiceService)
         private val userTurnBuf = StringBuilder()
+        private var lastUserUtterance = ""
+        private val realToolResults = mutableListOf<String>()
         private var session: LiveSession? = null
         private var writer: Chats.Writer? = null
         private var done = false
         private var everReady = false
+        private var firstAudioReceived = false
         private var jarvisSpoke = false
         private var userSpoke = false
         private var micStarted = false
@@ -1485,14 +1549,20 @@ class CoachVoiceService : Service() {
                 finish(reason = "connect timeout", fallbackReason = "live connect timeout", suppressDigest = true)
             }
         }
+        private val firstAudioTimeout = Runnable {
+            if (!done && !firstAudioReceived && !jarvisSpoke && !userSpoke && !appliedClose && !userAnsweredKeepOpen) {
+                JarvisLog.i(TAG, "fallback id=$reminderId reason=live first audio timeout")
+                finish(reason = "live first audio timeout", fallbackReason = "live first audio timeout", suppressDigest = true)
+            }
+        }
         private val maxSessionTimeout = Runnable {
             if (!done) {
-                finish(reason = "max session time", fallbackReason = null)
+                finish(reason = "max session time", fallbackReason = null, speakReceipt = true)
             }
         }
         private val silenceTimeout = Runnable {
             if (!done) {
-                finish(reason = "silence", fallbackReason = null)
+                finish(reason = "silence", fallbackReason = null, speakReceipt = true)
             }
         }
         private val endFallback = Runnable {
@@ -1523,13 +1593,16 @@ class CoachVoiceService : Service() {
         }
         private val micSilenceCheck = Runnable {
             if (done || !micStarted || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return@Runnable
+            val mySessionId = MicHub.audioSessionId
+            if (mySessionId <= 0) return@Runnable
             val am = getSystemService(AudioManager::class.java) ?: return@Runnable
-            val silenced = am.activeRecordingConfigurations.any { it.isClientSilenced }
+            val silenced = am.activeRecordingConfigurations.any {
+                it.clientAudioSessionId == mySessionId && it.isClientSilenced
+            }
             if (silenced) {
                 val reason = "live mic silenced by Android"
                 JarvisLog.i(TAG, "fallback id=$reminderId reason=$reason")
-                val tryOffline = !jarvisSpoke && !appliedClose && !userAnsweredKeepOpen
-                finish(reason = reason, fallbackReason = if (tryOffline) reason else null)
+                finish(reason = reason, fallbackReason = null, speakReceipt = true)
             }
         }
         private val micOpenCheck = Runnable {
@@ -1537,8 +1610,7 @@ class CoachVoiceService : Service() {
             if (!MicHub.recording) {
                 val reason = "live mic did not open"
                 JarvisLog.i(TAG, "fallback id=$reminderId reason=$reason")
-                val tryOffline = !jarvisSpoke && !appliedClose && !userAnsweredKeepOpen
-                finish(reason = reason, fallbackReason = if (tryOffline) reason else null)
+                finish(reason = reason, fallbackReason = null, speakReceipt = true)
             }
         }
 
@@ -1553,6 +1625,11 @@ class CoachVoiceService : Service() {
                 if (name == "unlock_private_reminder") {
                     if (!sensitive) {
                         reply(toolResult("Not needed; details are already available."))
+                        return
+                    }
+                    if (!userSpoke || !CoachTurn.isClearYes(lastUserUtterance)) {
+                        JarvisLog.i(TAG, "tool id=$reminderId name=unlock_private_reminder result=refused_no_yes")
+                        reply(toolError("Do not unlock yet: the user has not clearly said yes to hearing this personal reminder."))
                         return
                     }
                     privateUnlocked = true
@@ -1579,6 +1656,7 @@ class CoachVoiceService : Service() {
                         if (out.applied) {
                             appliedClose = true
                             userAnsweredKeepOpen = false
+                            realToolResults += "marked it done"
                         }
                         JarvisLog.i(TAG, "tool id=$reminderId name=mark_done applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
@@ -1586,7 +1664,10 @@ class CoachVoiceService : Service() {
                     "mark_partly_done" -> {
                         val note = args.strArg("note")
                         val out = CoachVoiceRunner.applyPartlyDone(this@CoachVoiceService, reminderId, note)
-                        if (out.applied) userAnsweredKeepOpen = true
+                        if (out.applied) {
+                            userAnsweredKeepOpen = true
+                            realToolResults += "noted it as partly done and kept it open"
+                        }
                         JarvisLog.i(TAG, "tool id=$reminderId name=mark_partly_done applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
                     }
@@ -1596,6 +1677,8 @@ class CoachVoiceService : Service() {
                         if (out.applied) {
                             appliedClose = true
                             userAnsweredKeepOpen = false
+                            realToolResults += out.reply.trimEnd('.')
+                                .replaceFirstChar { if (it.isUpperCase()) it.lowercase() else it.toString() }
                         }
                         JarvisLog.i(TAG, "tool id=$reminderId name=move_reminder applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
@@ -1605,6 +1688,8 @@ class CoachVoiceService : Service() {
                         if (out.applied) {
                             appliedClose = true
                             userAnsweredKeepOpen = false
+                            realToolResults += out.reply.trimEnd('.')
+                                .replaceFirstChar { if (it.isUpperCase()) it.lowercase() else it.toString() }
                         }
                         JarvisLog.i(TAG, "tool id=$reminderId name=skip_today applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
@@ -1619,6 +1704,11 @@ class CoachVoiceService : Service() {
                             if (out.applied) {
                                 appliedClose = true
                                 userAnsweredKeepOpen = false
+                                realToolResults += if ("queued" in out.reply.lowercase()) {
+                                    "stopped the reminder and queued a request to drop it"
+                                } else {
+                                    "dropped it for good"
+                                }
                             }
                             JarvisLog.i(TAG, "tool id=$reminderId name=drop_for_good applied=${out.applied}")
                             reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
@@ -1627,7 +1717,10 @@ class CoachVoiceService : Service() {
                     "add_note" -> {
                         val note = args.strArg("note")
                         val out = CoachVoiceRunner.applyAddNote(this@CoachVoiceService, reminderId, note)
-                        if (out.applied) userAnsweredKeepOpen = true
+                        if (out.applied) {
+                            userAnsweredKeepOpen = true
+                            realToolResults += "saved a note"
+                        }
                         JarvisLog.i(TAG, "tool id=$reminderId name=add_note applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
                     }
@@ -1641,6 +1734,7 @@ class CoachVoiceService : Service() {
                         if (out.applied) {
                             appliedClose = false
                             userAnsweredKeepOpen = true
+                            realToolResults += "undid the last change"
                         }
                         JarvisLog.i(TAG, "tool id=$reminderId name=undo_last_change applied=${out.applied}")
                         reply(if (out.applied) toolResult(out.reply) else toolError(out.reply))
@@ -1658,6 +1752,10 @@ class CoachVoiceService : Service() {
                 if (done) return
                 everReady = true
                 main.removeCallbacks(connectTimeout)
+                if (!firstAudioReceived) {
+                    main.removeCallbacks(firstAudioTimeout)
+                    main.postDelayed(firstAudioTimeout, CoachTurn.LIVE_FIRST_AUDIO_TIMEOUT_MS)
+                }
                 JarvisLog.i(TAG, "live opened id=$reminderId sensitive=$sensitive")
                 updateNotification(
                     text = if (sensitive && !privateUnlocked) null else "Talking about reminder…",
@@ -1685,6 +1783,7 @@ class CoachVoiceService : Service() {
                     return
                 }
                 userSpoke = true
+                lastUserUtterance = soFar
                 writer?.userDelta(delta)
                 ConversationFeed.delta(SpeakerWho.YOU, delta, state = ConversationState.Listening)
                 armSilence(CoachTurn.LIVE_FOLLOWUP_SILENCE_MS)
@@ -1693,7 +1792,9 @@ class CoachVoiceService : Service() {
             override fun onJarvisText(delta: String) {
                 if (done) return
                 SongPlaybackService.pause(this@CoachVoiceService)
+                firstAudioReceived = true
                 jarvisSpoke = true
+                main.removeCallbacks(firstAudioTimeout)
                 writer?.jarvisDelta(delta)
                 ConversationFeed.delta(SpeakerWho.JARVIS, delta, state = ConversationState.Speaking)
                 main.removeCallbacks(silenceTimeout)
@@ -1705,6 +1806,7 @@ class CoachVoiceService : Service() {
 
             override fun onTurnComplete() {
                 if (done) return
+                if (userTurnBuf.isNotBlank()) lastUserUtterance = userTurnBuf.toString()
                 userTurnBuf.setLength(0)
                 writer?.closeTurn()
                 ConversationFeed.finishTurn(
@@ -1739,19 +1841,35 @@ class CoachVoiceService : Service() {
 
             override fun onClosed(reason: String?) {
                 if (done) return
-                val errReason = CoachTurn.offlineFallbackReason(session?.lastErrorKind)
+                val activeSession = session
+                val errKind = activeSession?.lastErrorKind
+                val errReason = CoachTurn.offlineFallbackReason(errKind)
+                val exhausted = activeSession?.allKeysExhausted == true
+                if (exhausted) {
+                    LiveKeyAlerts.notifyExhausted(
+                        this@CoachVoiceService,
+                        errKind ?: KeyErrorKind.CREDITS_DEPLETED,
+                        speakNow = false,
+                    )
+                }
                 when {
-                    !everReady -> {
+                    !everReady || exhausted -> {
                         JarvisLog.i(TAG, "fallback id=$reminderId reason=$errReason")
-                        finish(reason = errReason, fallbackReason = errReason, suppressDigest = true)
+                        finish(
+                            reason = errReason,
+                            fallbackReason = errReason,
+                            suppressDigest = true,
+                            speakAllowanceOnce = exhausted,
+                        )
                     }
                     !jarvisSpoke && !userSpoke && !appliedClose && !userAnsweredKeepOpen -> {
-                        val why = if (session?.lastErrorKind != null) errReason else "live closed before speaking"
+                        val why = if (errKind != null) errReason else "live closed before speaking"
                         JarvisLog.i(TAG, "fallback id=$reminderId reason=$why")
                         finish(reason = why, fallbackReason = why, suppressDigest = true)
                     }
                     else -> {
-                        finish(reason = reason ?: "closed by Gemini", fallbackReason = null)
+                        val closeWhy = if (errKind != null) errReason else (reason ?: "closed by Gemini")
+                        finish(reason = closeWhy, fallbackReason = null, speakReceipt = !(endRequested && jarvisSpoke && errKind == null))
                     }
                 }
             }
@@ -1778,7 +1896,16 @@ class CoachVoiceService : Service() {
                 speakOnly = false,
                 interruptible = true,
                 toolsOverride = coachTools,
+                followMemory = false,
             )
+            s.onAudioArrived = {
+                main.post {
+                    if (!done) {
+                        firstAudioReceived = true
+                        main.removeCallbacks(firstAudioTimeout)
+                    }
+                }
+            }
             session = s
             s.talk.where = "${if (locked) "lock screen" else "unlocked"}, reminder coach"
             writer = jarvis.chats.writerFor(s.talk)
@@ -1811,10 +1938,13 @@ class CoachVoiceService : Service() {
             fallbackReason: String?,
             suppressDigest: Boolean = false,
             skipRetry: Boolean = false,
+            speakReceipt: Boolean = false,
+            speakAllowanceOnce: Boolean = false,
         ) {
             if (done) return
             done = true
             main.removeCallbacks(connectTimeout)
+            main.removeCallbacks(firstAudioTimeout)
             main.removeCallbacks(maxSessionTimeout)
             main.removeCallbacks(silenceTimeout)
             main.removeCallbacks(endFallback)
@@ -1838,8 +1968,23 @@ class CoachVoiceService : Service() {
             ConversationFeed.endTalk()
             JarvisLog.i(TAG, "ended id=$reminderId mode=live reason=$reason acted=$appliedClose keepOpen=$userAnsweredKeepOpen spoke=$jarvisSpoke userSpoke=$userSpoke")
 
+            val shouldSpeakAllowance = speakAllowanceOnce && !cancelled && !AndroidPlatform.paymentOn(this@CoachVoiceService)
+            val silentExit = reason in setOf("heavy moment", "cancelled", "payment mode", "the chat screen took over", "stopped", "gate closed before live connect")
+            val shouldSpeakReceipt = speakReceipt && !silentExit && !cancelled && !AndroidPlatform.paymentOn(this@CoachVoiceService)
+            val receiptLine = if (shouldSpeakReceipt) {
+                if ("mic silenced" in reason || "mic did not open" in reason) {
+                    if (realToolResults.isEmpty()) CoachTurn.MIC_BLOCKED_SPEECH
+                    else CoachTurn.closingReceipt(reason, realToolResults.toList(), appliedClose, userAnsweredKeepOpen)
+                } else {
+                    CoachTurn.closingReceipt(reason, realToolResults.toList(), appliedClose, userAnsweredKeepOpen)
+                }
+            } else null
+
             if (fallbackReason != null && !cancelled && !AndroidPlatform.paymentOn(this@CoachVoiceService)) {
                 turnThread = Thread({
+                    if (shouldSpeakAllowance) {
+                        speakNoticeBlocking(reminderId, sensitive, text, CoachTurn.ALLOWANCE_OUT_SPEECH, "allowance", markAllowanceSpoken = true)
+                    }
                     executeTurn(
                         reminderId = reminderId,
                         text = text,
@@ -1862,6 +2007,19 @@ class CoachVoiceService : Service() {
                     CoachVoiceRunner.scheduleSingleRetry(this@CoachVoiceService, reminderId)
                 }
                 CoachVoiceRunner.postSilentFallback(this@CoachVoiceService, reminderId, text, aboutId, sensitive)
+            }
+
+            if (receiptLine != null || shouldSpeakAllowance) {
+                val line = if (shouldSpeakAllowance) CoachTurn.ALLOWANCE_OUT_SPEECH else receiptLine!!
+                val kind = if (shouldSpeakAllowance) "allowance" else "receipt"
+                turnThread = Thread({
+                    try {
+                        speakNoticeBlocking(reminderId, sensitive, text, line, kind, markAllowanceSpoken = shouldSpeakAllowance)
+                    } finally {
+                        releaseTurnResources(reminderId, wakeLock, heldActiveListener)
+                    }
+                }, "jarvis-coach-receipt").apply { start() }
+                return
             }
             releaseTurnResources(reminderId, wakeLock, heldActiveListener)
         }
@@ -2306,6 +2464,24 @@ class CoachVoiceService : Service() {
         return null
     }
 
+    private fun speakNoticeBlocking(
+        reminderId: String,
+        sensitive: Boolean,
+        reminderText: String,
+        line: String,
+        kind: String,
+        markAllowanceSpoken: Boolean = false,
+    ) {
+        if (cancelled || AndroidPlatform.paymentOn(this)) return
+        if (CoachVoiceRunner.isOtherTalkActive(ignoreSelfLive = true)) return
+        if (!CoachVoiceRunner.evaluateGate(this, sensitive, reminderText).allowed) return
+        if (markAllowanceSpoken && !LiveKeyAlerts.claimSpeak(this)) return
+        val ok = speakLine(line, "coachx") {
+            !cancelled && !AndroidPlatform.paymentOn(this) && !CoachVoiceRunner.isOtherTalkActive(ignoreSelfLive = true)
+        }
+        if (ok) JarvisLog.i(TAG, "spoke id=$reminderId kind=$kind")
+    }
+
     private fun speakLine(text: String, prefix: String, shouldContinue: () -> Boolean): Boolean {
         if (!shouldContinue()) return false
         val ok = SystemVoice.speakBlocking(
@@ -2592,6 +2768,109 @@ class CoachVoiceService : Service() {
                 optional = setOf("reason"),
             )
             return JsonArray(listOf(JsonObject(mapOf("functionDeclarations" to JsonArray(list)))))
+        }
+    }
+}
+
+/**
+ * 145/40.139 Notification + single spoken alert when every saved Gemini key is out of talking
+ * allowance (credits depleted, rate limit, or rejected). Never logs or displays a key.
+ */
+internal object LiveKeyAlerts {
+    private const val TAG = CoachTurn.LOG_TAG
+    private const val PREFS = "jarvis_coach_voice"
+    private const val KEY_LAST_SPOKEN_MS = "allowance_last_spoken_ms"
+    private const val KEY_LAST_KEY_ID = "allowance_last_key_id"
+    private const val SPEAK_COOLDOWN_MS = 30 * 60_000L
+    const val NOTIF_ID = 49512
+
+    private val lock = Any()
+
+    /** Atomically checks and records that the allowance-out sentence may be spoken now (once per exhaustion wave). */
+    fun claimSpeak(context: Context, nowMs: Long = System.currentTimeMillis()): Boolean {
+        val app = context.applicationContext
+        val currentKeyId = readActiveGeminiKeyId(app)
+        return synchronized(lock) {
+            val sp = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            val lastMs = sp.getLong(KEY_LAST_SPOKEN_MS, 0L)
+            val lastKey = sp.getString(KEY_LAST_KEY_ID, "").orEmpty()
+            val withinCooldown = lastMs > 0L && nowMs - lastMs < SPEAK_COOLDOWN_MS && lastKey == currentKeyId
+            if (withinCooldown) return@synchronized false
+            sp.edit()
+                .putLong(KEY_LAST_SPOKEN_MS, nowMs)
+                .putString(KEY_LAST_KEY_ID, currentKeyId)
+                .apply()
+            true
+        }
+    }
+
+    private fun readActiveGeminiKeyId(app: Context): String {
+        val read = {
+            runCatching {
+                AndroidPlatform.jarvis(app).memory.settings.activeKey(dev.freellm.Provider.GEMINI)?.id.orEmpty()
+            }.getOrDefault("")
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) return read()
+        val latch = CountDownLatch(1)
+        var id = ""
+        Handler(Looper.getMainLooper()).post {
+            try {
+                id = read()
+            } finally {
+                latch.countDown()
+            }
+        }
+        return try {
+            if (latch.await(1_000L, TimeUnit.MILLISECONDS)) id else ""
+        } catch (_: InterruptedException) {
+            ""
+        }
+    }
+
+    /** Posts the tap-to-open-API-keys notification and optionally speaks the single line once. */
+    fun notifyExhausted(context: Context, kind: KeyErrorKind, speakNow: Boolean) {
+        val app = context.applicationContext
+        if (AndroidPlatform.paymentOn(app)) return
+        CoachVoiceRunner.ensureChannels(app)
+        val openKeys = PendingIntent.getActivity(
+            app,
+            NOTIF_ID,
+            Intent(app, MainActivity::class.java)
+                .putExtra(MainActivity.EXTRA_OPEN, "accounts")
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val text = "Unlock later and add another Gemini key to keep talking."
+        val n = NotificationCompat.Builder(app, CoachVoiceRunner.ALERT_CHANNEL)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle("Talking allowance ran out")
+            .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setContentIntent(openKeys)
+            .setAutoCancel(true)
+            .build()
+        try {
+            app.getSystemService(NotificationManager::class.java)?.notify(NOTIF_ID, n)
+        } catch (e: SecurityException) {
+            JarvisLog.w(TAG, "cannot post allowance notification", e)
+        }
+        JarvisLog.w(TAG, "all Gemini keys exhausted kind=${kind.name.lowercase()} notified=true")
+        if (speakNow && claimSpeak(app)) {
+            val decision = VoicePolicy.decide(
+                VoiceRequest(kind = VoiceKind.AGENT_REPLY, needActive = false),
+                VoiceSnapshot.of(app, needActive = false),
+            )
+            if (decision.allowed) {
+                SystemVoice.speak(
+                    context = app,
+                    text = CoachTurn.ALLOWANCE_OUT_SPEECH,
+                    utteranceId = SystemVoice.nextId("allowance"),
+                    usage = AudioAttributes.USAGE_MEDIA,
+                )
+            }
         }
     }
 }

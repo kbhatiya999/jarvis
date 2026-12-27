@@ -34,6 +34,11 @@ object MicHub {
     var recording: Boolean = false
         private set
 
+    /** 145/40.139 Audio session ID of the active [AudioRecord] (0 when closed), so silence checks match only our recorder. */
+    @Volatile
+    var audioSessionId: Int = 0
+        private set
+
     /** True while a recording thread has been requested and [AudioRecord] is still opening. */
     @Volatile
     var starting: Boolean = false
@@ -108,6 +113,7 @@ object MicHub {
                     if (rec == null) {
                         starting = false
                         recording = false
+                        audioSessionId = 0
                         onRecordingChanged?.invoke(false)
                         val hadListeners = synchronized(this) {
                             thread = null
@@ -122,6 +128,7 @@ object MicHub {
                     }
                     starting = false
                     recording = true
+                    audioSessionId = rec.audioSessionId
                     onRecordingChanged?.invoke(true)
                     echoCancel = want
                     buf = ByteArray(if (want) SESSION_CHUNK else IDLE_CHUNK)
@@ -136,6 +143,7 @@ object MicHub {
         } finally {
             starting = false
             recording = false
+            audioSessionId = 0
             onRecordingChanged?.invoke(false)
             synchronized(this) {
                 if (thread === Thread.currentThread()) {

@@ -45,7 +45,7 @@ private const val DEAF_AFTER_MS = 8_000L
 
 class LiveSession(
     private val jarvis: VoiceHost,
-    private val apiKey: String,
+    private var apiKey: String,
     private val systemPrompt: String,
     private val listener: Listener,
     private val speakOnly: Boolean = false,
@@ -79,6 +79,8 @@ class LiveSession(
     private var goAwaySeen = false
     private var resumeAttempts = 0
     private var resumes = 0
+    private var keyRotations = 0
+    private var firstAudioNotified = false
     private var gate: CompletableDeferred<Unit>? = null
     // 16/2.2: the talk's recap, waiting to be given back to the voice once the user is not mid-turn (context sent over speech can block the audio).
     private var heldRecap: String? = null
@@ -89,6 +91,9 @@ class LiveSession(
     private val activeModel: String get() = VOICE_MODELS[modelIdx]
     /** Typed cause of the last close error, set where the socket/model error arises (null on normal close). */
     var lastErrorKind: com.kbhatiya999.jarvis.domain.KeyErrorKind? = null
+        private set
+    /** True when the live session ran out of usable Gemini keys after trying rotation. */
+    var allKeysExhausted: Boolean = false
         private set
     /** True when the session was opened specifically to answer a typed line (never opens the mic or speaks a wake word). */
     var openedForTyping: Boolean = false
@@ -145,6 +150,32 @@ class LiveSession(
                         JarvisLog.w(TAG, "voice model $failedModel failed (${JarvisLog.redact(drop.describe())}); trying $activeModel")
                         continue
                     }
+                    // 145/40.139: on limit, credits depleted, or refused key, rest this key, silently switch to the next saved Gemini key, and reconnect once per remaining key.
+                    val dropKind = drop.errorKind()
+                    if (dropKind != null && isRotatableKeyError(dropKind) && keyRotations < MAX_KEY_ROTATIONS) {
+                        val rotated = onRotateKey?.invoke(dropKind, drop.describe())?.takeIf { it.isNotBlank() }
+                        if (rotated != null) {
+                            apiKey = rotated
+                            keyRotations++
+                            modelIdx = 0
+                            resumeHandle = null
+                            goAwaySeen = false
+                            ready = false
+                            gate = null
+                            replying = false
+                            replyStartedAt = 0
+                            // Preserve existing listeners/turns silently when rotating mid-talk.
+                            resumeAttempts = if (everReady) 1 else 0
+                            JarvisLog.i(TAG, "switched live API key silently (rotation $keyRotations) after ${dropKind.name.lowercase()}")
+                            continue
+                        }
+                        allKeysExhausted = true
+                        JarvisLog.w(TAG, "voice session ended on $activeModel (${JarvisLog.redact(drop.describe())}): no other Gemini key left")
+                        lastErrorKind = dropKind
+                        reason = drop.reason()
+                        try { onAllKeysExhausted?.invoke(dropKind) } catch (e: Exception) { JarvisLog.w(TAG, "onAllKeysExhausted error: ${e.message}") }
+                        break
+                    }
                     // 16/2.1: the server closes a connection after about ten minutes (it warns with goAway first) and networks drop; the talk goes on
                     // over a new connection with the resumption handle, inside this session: the listener sees no close.
                     if (shouldResume(resumeHandle, drop, goAwaySeen, resumeAttempts)) {
@@ -154,7 +185,7 @@ class LiveSession(
                         continue
                     }
                     JarvisLog.w(TAG, "voice session ended on $activeModel (${JarvisLog.redact(drop.describe())})")
-                    lastErrorKind = drop.errorKind()
+                    lastErrorKind = dropKind
                     reason = drop.reason()
                     break
                 }
@@ -420,6 +451,15 @@ class LiveSession(
 
     /** A tool's result (its text) that arrived after this session closed (the answer would otherwise be lost): the holder shows it elsewhere. */
     var onLateToolResult: ((name: String, text: String) -> Unit)? = null
+
+    /** 145/40.139 Called once when the first spoken audio chunk (or TTS delta) arrives from Gemini. */
+    var onAudioArrived: (() -> Unit)? = null
+
+    /** 145/40.139 Rests the failing Gemini key and returns the next usable key secret, or null if none remain. */
+    var onRotateKey: ((failedKind: com.kbhatiya999.jarvis.domain.KeyErrorKind, rawDescribe: String) -> String?)? = null
+
+    /** 145/40.139 Called once when a key failure has no remaining Gemini key to rotate to. */
+    var onAllKeysExhausted: ((com.kbhatiya999.jarvis.domain.KeyErrorKind) -> Unit)? = null
 
     /** Loudness (RMS of 16-bit little-endian PCM) above which a chunk counts as someone talking. */
     /** Loudness of 16-bit little-endian PCM (RMS, of 32767). */
@@ -713,6 +753,10 @@ class LiveSession(
         content.obj("modelTurn")?.arr("parts")?.forEach { p ->
             if (dropReply || silent || rantMode) return@forEach
             (p as? JsonObject)?.obj("inlineData")?.str("data")?.takeIf { it.isNotEmpty() }?.let {
+                if (!firstAudioNotified) {
+                    firstAudioNotified = true
+                    try { onAudioArrived?.invoke() } catch (_: Exception) {}
+                }
                 val pcm = B64.unstd(it)
                 voiceArrived(pcm.size)
                 if ((audio as? SpeechFromText)?.speaksFromText != true) audio.play(pcm)
@@ -753,6 +797,10 @@ class LiveSession(
             // Safety net: the model sometimes voices a stage direction instead of staying quiet.
             if (!silent && !rantMode && isPlaceholder(jarvisTurn.toString())) goSilent("placeholder \"${JarvisLog.snippet(jarvisTurn.toString(), 30)}\"")
             if (!silent && !rantMode) {
+                if (!firstAudioNotified && (audio as? SpeechFromText)?.speaksFromText == true) {
+                    firstAudioNotified = true
+                    try { onAudioArrived?.invoke() } catch (_: Exception) {}
+                }
                 listener.onJarvisText(it)
                 if (!dropReply) (audio as? SpeechFromText)?.takeIf { s -> s.speaksFromText }?.speakText(it)
             }
@@ -929,13 +977,30 @@ class LiveSession(
         /** "<no speech>", "{pause}", "[silence]", "(no response)"...: a stage direction, not something to say. */
         private val PLACEHOLDER = Regex("""^\s*([<{\[][^>}\]]*[>}\]]|\((silence|pause|no speech|no response|nothing)[^)]*\))""", RegexOption.IGNORE_CASE)
 
+        fun isCreditsDepleted(raw: String): Boolean {
+            val m = raw.lowercase()
+            return "prepayment" in m ||
+                "credits are depleted" in m ||
+                "credit depleted" in m ||
+                "insufficient credit" in m ||
+                "out of credit" in m ||
+                ("credit" in m && "depleted" in m)
+        }
+
+        fun isRotatableKeyError(kind: com.kbhatiya999.jarvis.domain.KeyErrorKind?): Boolean =
+            kind == com.kbhatiya999.jarvis.domain.KeyErrorKind.CREDITS_DEPLETED ||
+                kind == com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT ||
+                kind == com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
+
         /** Classifies a raw socket/API error where it arises — never run on display text or user words. */
         fun classifyError(raw: String, code: Int? = null): com.kbhatiya999.jarvis.domain.KeyErrorKind {
             val m = raw.lowercase()
             val explicitKeyError = "api key" in m || "invalid key" in m || "api_key_invalid" in m || "key not valid" in m || "unauthorized" in m || "401" in m
             val modelUnavailable = "not found" in m || "not supported" in m || "does not exist" in m || "unknown model" in m || "deprecated" in m
             return when {
-                quotaHit(code, raw) || "credit" in m || "depleted" in m || "prepayment" in m || "billing" in m || "quota" in m || "429" in m || "resource_exhausted" in m ->
+                isCreditsDepleted(raw) ->
+                    com.kbhatiya999.jarvis.domain.KeyErrorKind.CREDITS_DEPLETED
+                quotaHit(code, raw) || "billing" in m || "quota" in m || "429" in m || "resource_exhausted" in m ->
                     com.kbhatiya999.jarvis.domain.KeyErrorKind.LIMIT
                 explicitKeyError ->
                     com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
@@ -956,7 +1021,7 @@ class LiveSession(
             if (everReady || currentIdx + 1 >= VOICE_MODELS.size) return false
             val m = (drop.message + " " + drop.failed.orEmpty()).lowercase()
             val explicitKeyError = "api key" in m || "invalid key" in m || "api_key_invalid" in m || "key not valid" in m || "401" in m
-            if (explicitKeyError || quotaHit(drop.code, m)) return false
+            if (explicitKeyError || quotaHit(drop.code, m) || isCreditsDepleted(m)) return false
             return drop.code == 1007 || drop.code == 1008 || drop.code == 1003 ||
                 "not found" in m || "not supported" in m || "unknown model" in m || "does not exist" in m
         }
@@ -980,7 +1045,7 @@ class LiveSession(
         fun shouldResume(handle: String?, drop: Drop, goAway: Boolean, attempts: Int): Boolean = when {
             handle.isNullOrEmpty() -> false
             attempts >= MAX_RESUME_ATTEMPTS -> false
-            quotaHit(drop.code, drop.message) -> false
+            quotaHit(drop.code, drop.message) || isCreditsDepleted(drop.message) -> false
             drop.code == 1007 || drop.code == 1008 -> false
             goAway || drop.failed != null -> true
             else -> drop.code != 1000
@@ -1006,6 +1071,7 @@ class LiveSession(
         private const val TAG = "Live"
         const val SILENCE_MS = 2000 // 15/2.2: a pause of two seconds, not a breath, ends a turn
         const val MAX_RESUME_ATTEMPTS = 3
+        const val MAX_KEY_ROTATIONS = 5
         const val CUT_IN_WINDOW_MS = 3000L // 16/2.3: talked over this soon after it began, Jarvis came in too early
         private const val RESUME_BACKOFF_MS = 500L
         private const val EARLY_CHUNKS = 160 // about 10 s of 64 ms chunks

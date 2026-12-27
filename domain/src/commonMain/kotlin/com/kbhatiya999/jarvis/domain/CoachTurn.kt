@@ -26,6 +26,7 @@ object CoachTurn {
     const val SECOND_TRY_DELAY_MS = 15 * 60_000L
 
     const val LIVE_CONNECT_TIMEOUT_MS = 10_000L
+    const val LIVE_FIRST_AUDIO_TIMEOUT_MS = 8_000L
     const val LIVE_OPEN_SILENCE_MS = 15_000L
     const val LIVE_FOLLOWUP_SILENCE_MS = 20_000L
     const val LIVE_MAX_SESSION_MS = 4 * 60_000L
@@ -38,6 +39,9 @@ object CoachTurn {
     const val ONE_DAY_MS = 24L * 60L * 60L * 1000L
 
     const val OFFLINE_PREFACE = "I can only take short answers right now."
+    const val ALLOWANCE_OUT_SPEECH = KeyError.LIVE_ALLOWANCE_EXHAUSTED
+    const val MIC_BLOCKED_SPEECH =
+        "I can't hear you right now because the microphone is blocked. I'll keep this reminder open."
     const val PRIVACY_LOCK_TITLE = "Something private is due"
     const val PRIVACY_LOCK_TEXT = "Unlock to see details"
     const val PRIVACY_QUESTION = "Something personal is due, okay to say it here?"
@@ -125,12 +129,59 @@ object CoachTurn {
     }
 
     fun offlineFallbackReason(kind: KeyErrorKind?): String = when (kind) {
+        KeyErrorKind.CREDITS_DEPLETED -> "credits depleted"
         KeyErrorKind.LIMIT -> "free limit reached"
         KeyErrorKind.KEY -> "API key rejected"
         KeyErrorKind.MODEL -> "live voice model unavailable"
         KeyErrorKind.NETWORK -> "no network"
         KeyErrorKind.BUSY -> "live voice busy"
         KeyErrorKind.OTHER, null -> "live failed to connect"
+    }
+
+    /**
+     * Strict consent check for unlocking a private reminder in a live talk:
+     * requires non-blank user speech with a clear yes (English or Hinglish) and no negation.
+     */
+    fun isClearYes(rawText: String?): Boolean {
+        val text = rawText?.lowercase()?.replace(NON_WORD_RE, " ")?.replace(MULTI_SPACE_RE, " ")?.trim()
+            .orEmpty()
+        if (text.isEmpty()) return false
+        if (CLEAR_NO_RE.containsMatchIn(text)) return false
+        return CLEAR_YES_RE.containsMatchIn(text)
+    }
+
+    /**
+     * Builds a brief spoken receipt from real tool outcomes when a live talk ends without
+     * Jarvis already finishing its goodbye (network loss, limit, silence, time cap, mic block).
+     */
+    fun closingReceipt(
+        reason: String,
+        toolResults: List<String>,
+        appliedClose: Boolean,
+        keptOpen: Boolean,
+    ): String {
+        val summary = when {
+            toolResults.isNotEmpty() -> {
+                val joined = toolResults.distinct().joinToString(", and ")
+                joined.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() } + "."
+            }
+            appliedClose -> "Your change is saved."
+            keptOpen -> "I kept it open."
+            else -> "Nothing was changed."
+        }
+        val r = reason.lowercase()
+        val prefix = when {
+            "credits depleted" in r -> return ALLOWANCE_OUT_SPEECH
+            "network" in r || "connection" in r -> "I lost the connection."
+            "limit" in r || "quota" in r -> "My talking limit ran out."
+            "api key" in r -> "My talking key stopped working."
+            "max session" in r || "time limit" in r -> "We hit the time limit."
+            "silence" in r -> "I didn't hear anything, so I'm stopping here."
+            "mic silenced" in r || "mic did not open" in r || "mic blocked" in r ->
+                "I can't hear you right now because the microphone is blocked."
+            else -> "The call ended."
+        }
+        return "$prefix $summary"
     }
 
     fun liveOpeningCue(sensitive: Boolean): String = if (sensitive) {
@@ -338,4 +389,10 @@ object CoachTurn {
 
     private val NON_WORD_RE = Regex("""[^a-z0-9\s]""")
     private val MULTI_SPACE_RE = Regex("""\s+""")
+    private val CLEAR_YES_RE = Regex(
+        """\b(?:yes|yeah|yep|yup|sure|okay|ok|fine|go ahead|tell me|say it|please do|you can|haan|han|ha|ji|theek hai|thik hai|batao|bolo|chalo|aage)\b""",
+    )
+    private val CLEAR_NO_RE = Regex(
+        """\b(?:no|nope|nah|dont|don t|not now|not here|later|busy|wait|stop|quiet|cancel|nahi|nhi|na|mat|baad mein|abhi nahi)\b""",
+    )
 }

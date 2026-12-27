@@ -63,6 +63,80 @@ class Jarvis private constructor(override val platform: Platform) : VoiceHost {
     /** Plan 75 (#32): Called when the active persona plugin changes by voice or settings so the UI theme updates live. */
     var onPersonaPluginChanged: ((com.kbhatiya999.jarvis.core.persona.PersonaPlugin) -> Unit)? = null
 
+    /** 145/40.139 Called when a live voice talk exhausts every usable Gemini key (posts notification + single spoken line). */
+    var onLiveKeysExhausted: ((com.kbhatiya999.jarvis.domain.KeyErrorKind) -> Unit)? = null
+
+    enum class LiveKeyState { READY, ALL_RESTING, MISSING }
+
+    /** Ensures the active Gemini key for live talks is not currently resting; switches to the next non-resting saved key if needed. */
+    fun ensureUsableLiveGeminiKey(): LiveKeyState {
+        val now = platform.nowMillis()
+        val settings = memory.settings
+        val entries = settings.keyEntries(dev.freellm.Provider.GEMINI).filter { it.hasKey }
+        if (entries.isEmpty()) {
+            return if (!apiKey.value.isNullOrBlank()) LiveKeyState.READY else LiveKeyState.MISSING
+        }
+        val active = settings.activeKey(dev.freellm.Provider.GEMINI)
+        if (active != null && active.hasKey && settings.keyRestUntil(dev.freellm.Provider.GEMINI, active.id, now) == 0L) {
+            return LiveKeyState.READY
+        }
+        val next = entries.firstOrNull { settings.keyRestUntil(dev.freellm.Provider.GEMINI, it.id, now) == 0L }
+        if (next != null) {
+            settings.useKey(dev.freellm.Provider.GEMINI, next.id)
+            JarvisLog.i("Live", "switched to non-resting Gemini key \"${next.label}\" before live talk")
+            return LiveKeyState.READY
+        }
+        return LiveKeyState.ALL_RESTING
+    }
+
+    /** Rests the active Gemini key after a live failure and switches to the next untried non-resting key (never logging secrets). */
+    fun rotateLiveGeminiKey(
+        triedIds: MutableSet<String>,
+        failedKind: com.kbhatiya999.jarvis.domain.KeyErrorKind,
+    ): String? {
+        val now = platform.nowMillis()
+        val settings = memory.settings
+        val p = dev.freellm.Provider.GEMINI
+        val active = settings.activeKey(p)
+        val failedGroup = active?.let { settings.keyGroup(p, it.id) }
+        if (active != null) {
+            triedIds += active.id
+            val restMs = when (failedKind) {
+                com.kbhatiya999.jarvis.domain.KeyErrorKind.CREDITS_DEPLETED -> LIVE_CREDITS_REST_MS
+                com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY -> LIVE_REFUSED_REST_MS
+                else -> LIVE_LIMIT_REST_MS
+            }
+            settings.restKey(p, active.id, now + restMs)
+            if (failedKind == com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY) {
+                settings.setKeyRefused(p, active.id, true)
+            }
+            val pingKind = when (failedKind) {
+                com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY -> dev.freellm.PingKind.KEY
+                else -> dev.freellm.PingKind.QUOTA
+            }
+            val note = when (failedKind) {
+                com.kbhatiya999.jarvis.domain.KeyErrorKind.CREDITS_DEPLETED -> "Prepayment credits depleted"
+                com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY -> "API key rejected"
+                else -> "Live voice limit reached"
+            }
+            settings.noteKeyHealth(p, active.id, ok = false, note = note, kind = pingKind)
+            JarvisLog.w("Live", "rested Gemini key \"${active.label}\" after ${failedKind.name.lowercase()}")
+        }
+        val entries = settings.keyEntries(p).filter { it.hasKey }
+        val activeIdx = if (active != null) entries.indexOfFirst { it.id == active.id }.coerceAtLeast(0) else 0
+        val ordered = entries.drop(activeIdx + 1) + entries.take(activeIdx)
+        val next = ordered.firstOrNull { entry ->
+            entry.id !in triedIds &&
+                settings.keyRestUntil(p, entry.id, now) == 0L &&
+                (failedKind == com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY || failedGroup == null || settings.keyGroup(p, entry.id) != failedGroup)
+        } ?: return null
+        val secret = settings.keyValue(p, next.id)?.takeIf { it.isNotBlank() } ?: return null
+        triedIds += next.id
+        settings.useKey(p, next.id)
+        JarvisLog.i("Live", "rotated live Gemini key to \"${next.label}\"")
+        return secret
+    }
+
     fun saveApiKey(key: String) {
         val k = key.trim()
         platform.secrets.set("api_key", k)
@@ -100,25 +174,39 @@ class Jarvis private constructor(override val platform: Platform) : VoiceHost {
         speakOnly: Boolean = false,
         interruptible: Boolean = true,
         toolsOverride: VoiceTools? = null,
-    ) = LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible, toolsOverride = toolsOverride).also { s ->
-        // 15/2.3: words said when a talk is cut (no turn end) are kept as said, whatever the voice model made of them.
-        s.onSpeechKept = { words -> memory.keepSaid(words) }
-        // 16/3.1: the whole talk goes into the inbox as one Capture when it ends.
-        s.onTalkEnded = { talk ->
-            // 145/30.1 every talk is kept, questions too
-            val taken = memory.captureTalk(talk)
-            chats.voiceClosed(talk)
-            // 22/3.6: a talk captured or queued has its words in the inbox, under the id it has as a Capture: its thread may be pruned.
-            if (taken && talk.turns.any { it.user.isNotBlank() }) chats.captured(talk.id, talk.captureId ?: talk.id)
+        followMemory: Boolean = true,
+    ): LiveSession {
+        ensureUsableLiveGeminiKey()
+        val triedKeyIds = mutableSetOf<String>()
+        memory.settings.activeKey(dev.freellm.Provider.GEMINI)?.id?.let { triedKeyIds += it }
+        return LiveSession(this, apiKey.value ?: "", systemPrompt, listener, speakOnly, interruptible, toolsOverride = toolsOverride).also { s ->
+            s.onRotateKey = { failedKind, _ -> rotateLiveGeminiKey(triedKeyIds, failedKind) }
+            s.onAllKeysExhausted = { kind -> onLiveKeysExhausted?.invoke(kind) }
+            if (followMemory) {
+                // 15/2.3: words said when a talk is cut (no turn end) are kept as said, whatever the voice model made of them.
+                s.onSpeechKept = { words -> memory.keepSaid(words) }
+                // 16/3.1: the whole talk goes into the inbox as one Capture when it ends.
+                s.onTalkEnded = { talk ->
+                    // 145/30.1 every talk is kept, questions too
+                    val taken = memory.captureTalk(talk)
+                    chats.voiceClosed(talk)
+                    // 22/3.6: a talk captured or queued has its words in the inbox, under the id it has as a Capture: its thread may be pruned.
+                    if (taken && talk.turns.any { it.user.isNotBlank() }) chats.captured(talk.id, talk.captureId ?: talk.id)
+                }
+                s.onTurnLogged = { talk -> memory.followTalk(talk) }
+                memory.talkStarted() // 16/4.7
+                // 16/5.1: the owner's names as the transcription's vocabulary; a model that refuses them is remembered and not sent them again.
+                val people = (listOf(contacts.myName.value) + contacts.contacts.value.map { it.name }).filter { it.isNotBlank() }
+                s.vocabulary = memory.vocabulary(people, LiveSession.MODEL)
+                s.talk.names = memory.knownNames(people) // 16/5.3
+                s.onVocabularyRefused = { why -> memory.settings.vocabularyRefusedBy = LiveSession.MODEL; JarvisLog.w("Jarvis", "the live model refused the vocabulary: $why") }
+            } else {
+                // 145/40.139 Coach reminder talks suppress background memory follow/whisper/sweep so unrelated questions or duplicate changes never intrude.
+                s.talk.whisper = null
+                s.onTalkEnded = { talk -> chats.voiceClosed(talk) }
+            }
+            chats.openVoice(s.talk) // 22/3.1: the talk's own thread; its origin is the talk's `where` once the first line is kept
         }
-        s.onTurnLogged = { talk -> memory.followTalk(talk) }
-        chats.openVoice(s.talk) // 22/3.1: the talk's own thread; its origin is the talk's `where` once the first line is kept
-        memory.talkStarted() // 16/4.7
-        // 16/5.1: the owner's names as the transcription's vocabulary; a model that refuses them is remembered and not sent them again.
-        val people = (listOf(contacts.myName.value) + contacts.contacts.value.map { it.name }).filter { it.isNotBlank() }
-        s.vocabulary = memory.vocabulary(people, LiveSession.MODEL)
-        s.talk.names = memory.knownNames(people) // 16/5.3
-        s.onVocabularyRefused = { why -> memory.settings.vocabularyRefusedBy = LiveSession.MODEL; JarvisLog.w("Jarvis", "the live model refused the vocabulary: $why") }
     }
 
     /** Accepts a contact request: adds the contact and delivers its message. */
@@ -127,6 +215,9 @@ class Jarvis private constructor(override val platform: Platform) : VoiceHost {
     }
 
     companion object {
+        private const val LIVE_LIMIT_REST_MS = 15 * 60_000L
+        private const val LIVE_CREDITS_REST_MS = 6 * 3_600_000L
+        private const val LIVE_REFUSED_REST_MS = 24 * 3_600_000L
         private var instance: Jarvis? = null
 
         fun setUp(platform: Platform): Jarvis = instance ?: Jarvis(platform).also {
