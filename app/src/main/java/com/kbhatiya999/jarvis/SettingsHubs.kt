@@ -144,46 +144,60 @@ fun GeminiAccountsHubScreen(vm: JarvisViewModel) {
 
 @Composable
 fun AdvancedSettingsScreen(vm: JarvisViewModel) {
+    Page("Advanced", onBack = { vm.closeScreen() }) {
+        TechnicalSettingsRows(vm, origin = "set-advanced")
+    }
+}
+
+/** 145/40.132 Shared technical rows rendered inside Help under "For whoever is fixing this" and by the kept `set-advanced` route. */
+@Composable
+internal fun TechnicalSettingsRows(vm: JarvisViewModel, origin: String) {
     val context = LocalContext.current
     val models = vm.jarvis.app.models.live()
     val settings = vm.jarvis.app.choices.live()
     var firstPiece by remember { mutableStateOf(com.kbhatiya999.jarvis.living.FirstPiece.on(context)) }
-    Page("Advanced", onBack = { vm.closeScreen() }) {
-        Group("First piece") {
-            PrefSwitch(
-                "First piece",
-                if (firstPiece) "Shows the Note door on My day" else "Off (today's app unchanged)",
-                firstPiece,
-                last = true,
-            ) {
-                com.kbhatiya999.jarvis.living.FirstPiece.set(context, it)
-                firstPiece = it
-                CalendarAlarms.replanNow(context)
-            }
+    val inHelp = origin == "help"
+    Group("First piece") {
+        PrefSwitch(
+            "First piece",
+            if (firstPiece) "Shows the Note door on My day" else "Off (today's app unchanged)",
+            firstPiece,
+            last = true,
+        ) {
+            com.kbhatiya999.jarvis.living.FirstPiece.set(context, it)
+            firstPiece = it
+            CalendarAlarms.replanNow(context)
         }
-        Group("Search & repair") {
-            PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", "set-advanced") }) { PermissionsChip() }
-            PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", "set-advanced") })
-            PrefRow("Setup and repair", "Search all settings or run a check", onClick = { vm.open("set-repair", "set-advanced") })
-            PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", "set-advanced") }, last = true)
+    }
+    Group("Search & repair") {
+        if (inHelp) {
+            PrefRow("Something is not working", "Search settings and fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", origin) })
         }
-        Group("Models & keys") {
-            PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", "set-advanced") }) { KeysChip(models) }
-            PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", "set-advanced") })
-            PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", "set-advanced") })
-            PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", "set-advanced") }, last = true)
+        PrefRow("Permissions (full list)", permissionsSummary(), onClick = { vm.open("permissions", origin) }) { PermissionsChip() }
+        PrefRow("Self-check", "Tests each part and says which one is not working", onClick = { vm.open("check", origin) })
+        if (!inHelp) {
+            PrefRow("Setup and repair", "Search all settings or run a check", onClick = { vm.open("set-repair", origin) })
         }
-        Group("Memory & Gemini tools") {
-            PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", "set-advanced") }) { MemoryChip(settings) }
-            PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", "set-advanced") })
-            PrefRow("Gemini automation", "Experimental helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", "set-advanced") })
-            PrefRow("Google Home wake", "Hey Google routine wake setup", onClick = { vm.open("routine", "set-advanced") })
-            PrefRow("Diagnostics", "Shadow typed changes and phone copy snapshot", onClick = { vm.open("set-diag", "set-advanced") }, last = true)
-        }
-        Group("Look & language") {
-            PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", "set-advanced") })
-            PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", "set-advanced") })
-            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "set-advanced") }, last = true)
+        PrefRow("Run setup again", "The step-by-step setup, from the start", onClick = { settings.setupHidden = false; vm.open("setup", origin) }, last = true)
+    }
+    Group("Models & keys") {
+        PrefRow("API keys", keysSummary(models), onClick = { vm.open("accounts", origin) }) { KeysChip(models) }
+        PrefRow("Models", modelsSummary(models), onClick = { vm.open("models", origin) })
+        PrefRow("Usage", "Model call prompts, token sizes, and recent calls", onClick = { vm.open("calls", origin) })
+        PrefRow("Logs", "What Jarvis did, to read or share", onClick = { vm.open("logs", origin) }, last = true)
+    }
+    Group("Memory & Gemini tools") {
+        PrefRow("Memory", memorySummary(settings), onClick = { vm.open("memory", origin) }) { MemoryChip(settings) }
+        PrefRow("Gemini and accounts", geminiHubSummary(settings), onClick = { vm.open("set-gemini", origin) })
+        PrefRow("Gemini automation", "Experimental helper, hand-off routing, and auto-fill", onClick = { vm.open("gemini-automation", origin) })
+        PrefRow("Google Home wake", "Hey Google routine wake setup", onClick = { vm.open("routine", origin) })
+        PrefRow("Diagnostics", "Shadow typed changes and phone copy snapshot", onClick = { vm.open("set-diag", origin) }, last = true)
+    }
+    Group("Look & language") {
+        PrefRow("Languages", languageSummary(vm), onClick = { vm.open("languages", origin) })
+        PrefRow("Appearance", themeSummary(), onClick = { vm.open("appearance", origin) }, last = inHelp)
+        if (!inHelp) {
+            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", origin) }, last = true)
         }
     }
 }

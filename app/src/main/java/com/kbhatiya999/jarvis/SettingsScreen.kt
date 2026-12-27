@@ -3,22 +3,33 @@ package com.kbhatiya999.jarvis
 import com.kbhatiya999.jarvis.core.ListenMode
 import com.kbhatiya999.jarvis.core.SettingsMerged
 import com.kbhatiya999.jarvis.core.memory.Memory
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.kbhatiya999.jarvis.core.presenter.SettingsGroup
+import com.kbhatiya999.jarvis.domain.HeavyMoment
+import com.kbhatiya999.jarvis.living.LivingType
 import com.kbhatiya999.jarvis.living.LocalLook
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Color
@@ -33,81 +44,150 @@ import com.kbhatiya999.jarvis.core.memory.MemoryState
 import dev.freellm.Provider
 import com.kbhatiya999.jarvis.core.memory.SetupGuide
 
-/** T85a / T131 Five rows in plain words, plus If something is wrong and Advanced. Nothing deleted. */
+/** 145/40.132 Short Settings page: Stop listening while I pay, Help now, Trusted person, one Fix line when broken, then six plain rows (Quiet, Voice, Reminders, My memory and password, Looks, Help). Technical rows live inside Help under "For whoever is fixing this". Nothing removed. */
 @Composable
 fun SettingsScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     val choices = vm.jarvis.app.choices.live()
     val shell = vm.jarvis.app.shell
-    val active = vm.jarvis.active
     val listening = rememberActiveSwitch(vm)
     var changed by remember { androidx.compose.runtime.mutableIntStateOf(0) } // these values are not observable
     fun set(change: () -> Unit) { change(); changed++ }
     changed
-    val look = LocalLook.current
     val fanOn = remember(changed) { FanExtras.on(context) }
+    val (permStatus, _) = rememberPermissionStatus()
+    val rev = HeavyMomentStore.revision
+    val trusted = remember(context, rev) { HeavyMomentStore.trustedPerson(context) }
+    val phonePicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            HeavyMomentStore.readPickedPhone(context, result.data?.data)?.let { person ->
+                HeavyMomentStore.saveTrustedPerson(context, person)
+            }
+        }
+    }
+    var showAllExpired by rememberSaveable { mutableStateOf(false) }
+
     Page("Settings", onBack = { vm.closeScreen() }) {
-        // a setup step that was ready and needs doing again is the one thing shown before your settings
+        PauseRow(vm)
+
+        Group("Support") {
+            PrefRow(
+                HeavyMoment.HELP_NOW_LABEL,
+                HeavyMoment.HELP_NOW_SUMMARY_SETTINGS_SCREEN,
+                onClick = { HeavyMomentStore.openHelpNow() },
+            )
+            PrefRow(
+                HeavyMoment.TRUSTED_PERSON_TITLE,
+                trusted?.let { HeavyMoment.trustedPersonSummary(it.name, it.number) } ?: HeavyMoment.TRUSTED_PERSON_EMPTY_SUMMARY,
+                onClick = { runCatching { phonePicker.launch(HeavyMomentStore.pickTrustedPhoneIntent()) } },
+                last = true,
+            )
+        }
+
+        // One Fix line only when a setup step that was ready needs doing again; extra fixes expand inline so every Fix link still lands.
         val expired = vm.jarvis.app.setup.setupExpired()
         if (expired.isNotEmpty()) Block(tone = CardTone.Highlight) {
-            Text("Needs your attention", fontWeight = FontWeight.SemiBold, fontSize = 17.sp, color = look.amber)
-            expired.forEach { e -> PrefRow(e.cause, "", onClick = { e.route?.let { vm.open(it, "settings") } }) { Chip("Fix", ChipKind.Warn) } }
+            val first = expired.first()
+            PrefRow(first.cause, null, onClick = { first.route?.let { vm.open(it, "settings") } }, last = expired.size == 1) {
+                Chip("Fix", ChipKind.Warn)
+            }
+            if (expired.size > 1) {
+                val rest = expired.drop(1)
+                PrefRow(
+                    if (showAllExpired) "Hide other fixes" else "Show ${rest.size} more",
+                    onClick = { showAllExpired = !showAllExpired },
+                    last = !showAllExpired,
+                )
+                if (showAllExpired) {
+                    rest.forEachIndexed { idx, e ->
+                        PrefRow(
+                            e.cause,
+                            null,
+                            onClick = { e.route?.let { vm.open(it, "settings") } },
+                            last = idx == rest.lastIndex,
+                        ) { Chip("Fix", ChipKind.Warn) }
+                    }
+                }
+            }
         }
 
         val quietUntil = choices.quietUntil
         val quiet = quietUntil > System.currentTimeMillis()
         fun hush(q: Memory.QuietFor) = set { QuietMode.stopSounds(context, vm); shell.quietFor(q) }
         val quietText = if (quiet) "Silent till ${java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(quietUntil))}" else "Not silenced"
+        val reminderSummary = when {
+            !permStatus.notifications && !permStatus.batteryUnrestricted -> "Notifications off · battery saving on"
+            !permStatus.notifications -> "Notifications are off"
+            !permStatus.batteryUnrestricted -> "Battery saving is on"
+            else -> "Notifications and battery on"
+        }
 
-        Group("Five things.") {
+        Group {
             DailyChoiceInline(
-                "Silence for a while",
-                quietText,
+                "Quiet",
+                "$quietText · quiet hours, my day, weekly review",
                 listOf("1 hour" to false, "Till 6 pm" to false, "Till 7 am" to false, "Off" to !quiet),
+                onClick = { vm.open("jarvis", "settings") },
             ) { i -> if (i == 3) set { shell.clearQuiet() } else hush(listOf(Memory.QuietFor.HOUR, Memory.QuietFor.EVENING, Memory.QuietFor.TOMORROW)[i]) }
             PrefRow(
-                "Listening and voice",
+                "Voice",
                 "${if (listening.mode == ListenMode.OFF) "not listening" else "listening"}; ${languageSummary(vm)}",
                 onClick = { vm.open("talking", "settings") },
             )
             PrefRow(
-                "My day",
-                quietSummary(vm),
-                onClick = { vm.open("jarvis", "settings") },
+                "Reminders",
+                reminderSummary,
+                onClick = { vm.open("permissions", "settings") },
             )
             PrefRow(
-                "Look and fan extras",
+                "My memory and password",
+                "${memorySummary(choices)} · data and privacy",
+                onClick = { vm.open("memory", "settings") },
+            ) { MemoryChip(choices) }
+            PrefRow(
+                "Looks",
                 "${themeSummary()}; ${if (fanOn) "extras on" else "extras off"}",
                 onClick = { vm.open("appearance", "settings") },
             )
             PrefRow(
-                "Your data",
-                "export, recordings, chats, memory",
-                onClick = { vm.open("privacy", "settings") },
+                "Help",
+                "Everyday guide and tools for fixing",
+                onClick = { vm.open("help", "settings") },
                 last = true,
             )
         }
-
-        Group("If something is wrong") {
-            PrefRow(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL, com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_SUMMARY_SETTINGS_SCREEN, onClick = { HeavyMomentStore.openHelpNow() })
-            PrefRow("Something is not working", "Fix reminders, listening, or Gemini", onClick = { vm.open("set-repair", "settings") })
-            PrefRow("Advanced", "Keys, models, logs, permissions, tools", onClick = { vm.open("set-advanced", "settings") }, last = true)
-        }
-
-        PauseRow(vm) // "Stop everything" stands apart
     }
 }
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun DailyChoiceInline(title: String, now: String, options: kotlin.collections.List<Pair<String, Boolean>>, pick: (Int) -> Unit) {
+private fun DailyChoiceInline(
+    title: String,
+    now: String,
+    options: kotlin.collections.List<Pair<String, Boolean>>,
+    onClick: (() -> Unit)? = null,
+    last: Boolean = false,
+    pick: (Int) -> Unit,
+) {
     val look = LocalLook.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(title, fontSize = 17.sp, fontWeight = FontWeight.Normal, color = look.text)
-        Text(now, fontSize = 14.sp, color = look.muted)
-        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            options.forEachIndexed { i, (label, on) -> AppButton(label, if (on) ButtonKind.Primary else ButtonKind.Secondary, compact = true) { pick(i) } }
+    Column {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                Modifier.fillMaxWidth().let { if (onClick != null) it.clickable(onClick = onClick).heightIn(min = 44.dp) else it },
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = LivingType.body.copy(fontWeight = FontWeight.Medium), color = look.text)
+                    Text(now, style = LivingType.small, color = look.muted)
+                }
+                if (onClick != null) Text("›", color = look.muted, fontSize = 20.sp)
+            }
+            androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                options.forEachIndexed { i, (label, on) -> AppButton(label, if (on) ButtonKind.Primary else ButtonKind.Secondary, compact = true) { pick(i) } }
+            }
         }
+        if (!last) HorizontalDivider(color = look.line, thickness = 0.7.dp)
     }
 }
 
@@ -228,8 +308,7 @@ fun SetupRepairScreen(vm: JarvisViewModel) {
         Block { Text(com.kbhatiya999.jarvis.domain.PrivacyPolicy.VOICE_TO_TEXT_NOTICE_SHORT, fontSize = 14.sp, color = look.muted) }
         Group("Everything else") {
             PrefRow("Your data", "Export, recordings, chats, memory", onClick = { vm.open("privacy", "settings") }) { MemoryChip(settings) }
-            PrefRow("Advanced", "Permissions, keys, models, logs", onClick = { vm.open("set-advanced", "settings") })
-            PrefRow("Help", "How Jarvis works in everyday moments", onClick = { vm.open("help", "settings") }, last = true)
+            PrefRow("Help", "Everyday guide and tools for fixing", onClick = { vm.open("help", "settings") }, last = true)
         }
     }
 }
@@ -248,9 +327,10 @@ private fun SettingsSearchResults(
     val allRows = listOf(
         Triple("Memory & data", "Memory, sync, export and the phone copy", "set-memory"),
         Triple("Gemini & accounts", geminiHubSummary(settings), "set-gemini"),
-        Triple("Advanced", "Keys, models, logs, permissions, tools", "set-advanced"),
+        Triple("For whoever is fixing this", "Keys, models, logs, permissions, tools", "help"),
         Triple(com.kbhatiya999.jarvis.core.PaymentMode.TITLE, "Stops listening, speaking, notices and reading the screen while you pay", "settings"),
-        Triple("Memory", memorySummary(settings), "memory"),
+        Triple("My memory and password", "${memorySummary(settings)} · password copy and download", "memory"),
+        Triple("Reminders", "Notifications, battery, and start after restart", "permissions"),
         Triple("Sync", "Waiting for Gemini, Reconnect, and Test", "gemini"),
         Triple(
             com.kbhatiya999.jarvis.core.memory.AuraCredentials.DOWNLOAD_MEMORY_TITLE,
@@ -262,19 +342,21 @@ private fun SettingsSearchResults(
         Triple("Connector", if (settings.connectorAdded) "${com.kbhatiya999.jarvis.core.memory.GeminiSkill.CONNECTOR_NAME}, added" else "Not added yet", "gemini-connector"),
         Triple("Skill", skillSummaryLine, "gemini-skill"),
         Triple("Automation", "Gemini helper, hand-off routing, and auto-fill", "gemini-automation"),
-        Triple("Quiet & voice", quietSummary(vm), "jarvis"),
+        Triple("Quiet", "${quietSummary(vm)} · quiet hours, my day, weekly review", "jarvis"),
         Triple("Voice", talkingSummary(vm), "talking"),
         Triple("Google Home wake", "Hey Google routine wake & lock-screen setup, per Google account", "routine"),
         Triple("Permissions", permissionsSummary(), "permissions"),
         Triple("Privacy", "Talk recordings and the chats kept on this phone", "privacy"),
         Triple("Languages", languageSummary(vm), "languages"),
-        Triple("Appearance", themeSummary(), "appearance"),
+        Triple("Looks", "Appearance: ${themeSummary()}", "appearance"),
         Triple("Fan extras", "A persona in a few moments; off until you turn it on", "appearance"),
         Triple("API keys", keysSummary(models), "accounts"),
         Triple("Models", modelsSummary(models), "models"),
         Triple("Usage", "Model call prompts, token sizes, and recent calls", "calls"),
         Triple("Logs", "What Jarvis did, to read or share", "logs"),
         Triple("Run setup again", "The step-by-step setup, from the start", "setup"),
+        Triple(HeavyMoment.HELP_NOW_LABEL, HeavyMoment.HELP_NOW_SUMMARY_SETTINGS_SCREEN, "help"),
+        Triple(HeavyMoment.TRUSTED_PERSON_TITLE, "One tap away on a hard day", "help"),
         Triple("Help", "How Jarvis works in everyday moments", "help"),
     )
     val matches = allRows.filter { (t, d, _) -> t.contains(q, ignoreCase = true) || d.contains(q, ignoreCase = true) }

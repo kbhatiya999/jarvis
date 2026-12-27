@@ -156,7 +156,7 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "gemini-skill" -> GeminiSkillScreen(vm)
                         vm.screen == "google-account" -> GoogleAccountScreen(vm)
                         vm.screen == "advanced" -> AdvancedScreen(vm)
-                        vm.screen == "help" -> HelpScreen(vm)
+                        vm.screen == "help" -> kept.SaveableStateProvider("help") { HelpScreen(vm) }
                         vm.screen == "languages" -> LanguagesScreen(vm)
                         vm.screen == "check" -> CheckScreen(vm)
                         vm.screen == "logs" -> LogsScreen(vm)

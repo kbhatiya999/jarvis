@@ -207,6 +207,15 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 last = true,
             )
         }
+        // 145/40.132 The person's own recordings, chats, and phone-copy controls stay under My memory and password, not in the fixer section.
+        Group {
+            PrefRow(
+                "Your data & privacy",
+                "Recordings, clear chats, voice notice, and phone copy",
+                onClick = { vm.open("privacy", "memory") },
+                last = true,
+            )
+        }
         if (hasConfig) {
             FirstTimeSetupGuide(startOpen = false) { vm.open("setup", "memory") }
         }
