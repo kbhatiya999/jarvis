@@ -2,6 +2,8 @@ package com.kbhatiya999.jarvis.living
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -10,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -344,22 +347,56 @@ internal fun KeepPlanBox(
     }
 }
 
+/** 145/40.127 Short status line with optional Undo snapshot for Delete, Stop reminder, and Done. */
+internal data class PlanFeedback(
+    val message: String,
+    val undo: GeminiTalkController.PlanActionSnapshot? = null,
+)
+
+/** 145/40.127 Calm inline status + Undo (or Got it) row shared by KeptPlansCard and GeminiTalkHomeSection. */
+@Composable
+internal fun PlanFeedbackRow(
+    feedback: PlanFeedback,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val look = LocalLook.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = feedback.message,
+            style = LivingType.small,
+            color = look.muted,
+            modifier = Modifier.weight(1f),
+        )
+        if (feedback.undo != null) {
+            LivingButton(KeptPlan.UNDO_LABEL) { onUndo() }
+        } else {
+            LivingButton("Got it") { onDismiss() }
+        }
+    }
+}
+
 /**
- * W46 + W44: Summary row for one kept plan.
+ * W46 + W44 + 145/40.127: Summary row for one kept plan.
  * Shows and uses ONLY stored dates (never re-parses relative words like "tomorrow 3pm").
- * Offers one-tap **Stop reminder** whenever a reminder is scheduled, even if notifications are off.
+ * Offers Done (keeps the plan findable) and Stop reminder whenever a reminder applies,
+ * and Delete plan acts at once with Undo.
  */
 @Composable
 internal fun KeptPlanRow(
     item: Faint.Item,
     coach: GeminiTalk.CoachItem?,
     showKeptPrefix: Boolean = true,
+    onFeedback: ((PlanFeedback) -> Unit)? = null,
     onChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
     var editing by remember(item.id) { mutableStateOf(false) }
-    var confirmDelete by remember(item.id) { mutableStateOf(false) }
     var confirmRemind by remember(item.id) { mutableStateOf(false) }
     var pickLevel by remember(item.id) { mutableStateOf(coach?.level ?: KeptPlan.ReminderLevel.ONCE) }
     var refreshTick by remember(item.id) { mutableStateOf(0) }
@@ -373,6 +410,7 @@ internal fun KeptPlanRow(
     val coachStopped = coach?.remindersUndone == true
     val coachNeedsConfirm = coach?.needsConfirm == true
     val coachAnswer = coach?.answer
+    val coachDone = coachAnswer == "yes"
     val coachArmError = coach?.armError
     val coachLevel = coach?.level ?: KeptPlan.ReminderLevel.ONCE
     val coachRepeatPending = coach != null && KeptPlan.hasScheduledRepeat(
@@ -406,6 +444,8 @@ internal fun KeptPlanRow(
         !coachStopped &&
         !coachNeedsConfirm &&
         coachAnswer == null
+    val hasReminder = reminderActive || reminderScheduled || coachRepeatPending || reminderIsPast ||
+        (coachSent && coachAnswer == null && !coachStopped)
     val reminderLabel = remember(coachPreAt) { coachPreAt?.let { PhoneFaint.formatDateLabel(it) } }
     val baseStatusLine = KeptPlan.reminderStateLabel(
         hasDate = itemDateMs != null,
@@ -415,12 +455,18 @@ internal fun KeptPlanRow(
         stopped = coachStopped,
         armError = coachArmError,
         isPast = reminderIsPast,
+        done = coachDone,
     )
-    val statusLine = if ((reminderActive || reminderScheduled || coachRepeatPending) && coachArmError == null) {
-        "$baseStatusLine \u00b7 ${coachLevel.label}"
-    } else {
-        baseStatusLine
-    }
+    val statusLine = KeptPlan.statusWithLevel(
+        baseStatus = baseStatusLine,
+        level = coachLevel,
+        active = reminderActive,
+        scheduled = reminderScheduled,
+        repeatPending = coachRepeatPending,
+        reminderAtLabel = reminderLabel,
+        armError = coachArmError,
+        fullScreenAllowed = canFullScreen,
+    )
     val futureDateMs = itemDateMs?.takeIf { it > now }
     val adjustQuiet: (Long) -> Long = remember(context) { { ms -> VoiceSnapshot.nextQuietEndMs(context, ms) } }
     val rowRemindOptions = remember(futureDateMs, now / 60_000L, refreshTick) {
@@ -466,18 +512,16 @@ internal fun KeptPlanRow(
             style = LivingType.small,
             color = if (coachArmError != null || reminderIsPast) look.amber else look.muted,
         )
-
-        if (confirmDelete) {
-            Text("Delete this plan from your phone?", style = LivingType.small, color = look.warn)
+        if (coachLevel == KeptPlan.ReminderLevel.MUST_NOT_MISS && !canFullScreen && (reminderActive || reminderScheduled)) {
+            Text(KeptPlan.FULL_SCREEN_NOT_ALLOWED, style = LivingType.small, color = look.amber)
             LivingButtons {
-                LivingButton(KeptPlan.DELETE_PLAN, primary = true, tone = LivingTone.DESTRUCTIVE) {
-                    GeminiTalkController.deleteKeptPlan(context, item.id)
-                    confirmDelete = false
-                    onChanged()
+                LivingButton(KeptPlan.OPEN_FULL_SCREEN_SETTINGS) {
+                    GeminiCoachAlarms.openFullScreenIntentSettings(context)
                 }
-                LivingButton("Cancel") { confirmDelete = false }
             }
-        } else if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
+        }
+
+        if (confirmRemind && futureDateMs != null && rowRemindOptions.hasAny) {
             Text("Pick one reminder (neither is on until tapped):", style = LivingType.small, color = look.text)
             ReminderLevelPicker(
                 selected = pickLevel,
@@ -513,15 +557,17 @@ internal fun KeptPlanRow(
             }
         } else {
             LivingButtons {
-                if (coachRepeatPending) {
+                if (hasReminder) {
                     LivingButton(KeptPlan.ACTION_DONE, tone = LivingTone.GO) {
-                        GeminiTalkController.doneReminder(context, item.id)
+                        val snap = GeminiTalkController.doneReminderWithSnapshot(context, item.id)
+                        onFeedback?.invoke(PlanFeedback(KeptPlan.DONE_UNDO, snap))
                         onChanged()
                     }
                 }
                 if (reminderActive || reminderScheduled || coachRepeatPending) {
                     LivingButton(KeptPlan.STOP_REMINDER) {
-                        GeminiTalkController.stopReminder(context, item.id)
+                        val snap = GeminiTalkController.stopReminderWithSnapshot(context, item.id)
+                        onFeedback?.invoke(PlanFeedback(KeptPlan.STOPPED_UNDO, snap))
                         onChanged()
                     }
                 } else if (futureDateMs != null && rowRemindOptions.hasAny) {
@@ -531,15 +577,23 @@ internal fun KeptPlanRow(
                     }
                 }
                 LivingButton("Change") { editing = true }
-                LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) { confirmDelete = true }
+                LivingButton(KeptPlan.DELETE_PLAN, tone = LivingTone.DESTRUCTIVE) {
+                    val snap = GeminiTalkController.deleteKeptPlanWithSnapshot(context, item.id)
+                    onFeedback?.invoke(PlanFeedback(KeptPlan.DELETED_UNDO, snap))
+                    onChanged()
+                }
             }
         }
     }
 }
 
-/** W46: Lists plans kept on this phone (reusing `PhoneFaint` + `GeminiTalkStore`). */
+/** W46 + 145/40.127: Lists plans kept on this phone (reusing `PhoneFaint` + `GeminiTalkStore`). */
 @Composable
 internal fun KeptPlansCard(
+    feedback: PlanFeedback? = null,
+    onFeedback: ((PlanFeedback) -> Unit)? = null,
+    onUndo: (() -> Unit)? = null,
+    onDismissFeedback: (() -> Unit)? = null,
     onClose: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -556,6 +610,13 @@ internal fun KeptPlansCard(
     }
     LivingCard {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (feedback != null) {
+                PlanFeedbackRow(
+                    feedback = feedback,
+                    onUndo = { onUndo?.invoke() },
+                    onDismiss = { onDismissFeedback?.invoke() },
+                )
+            }
             Text(
                 if (plans.isEmpty()) "No plans on this phone yet" else "Plans on this phone (${plans.size})",
                 style = LivingType.title,
@@ -565,7 +626,11 @@ internal fun KeptPlansCard(
                 Text("No database, key, or email needed to keep a plan here.", style = LivingType.small, color = look.muted)
             } else {
                 plans.forEach { item ->
-                    KeptPlanRow(item = item, coach = coachById[item.id])
+                    KeptPlanRow(
+                        item = item,
+                        coach = coachById[item.id],
+                        onFeedback = onFeedback,
+                    )
                 }
             }
             LivingButtons {
@@ -593,7 +658,7 @@ private fun rememberCanUseFullScreenIntent(): Boolean {
     return allowed
 }
 
-/** D-139 (W56): Content-sized level chips ("Once", "Keep until done", "Must not miss") with plain one-line meaning. */
+/** D-139 / 145/40.127: Content-sized level chips ("Once", "Keep until done", "Ring like an alarm") with plain one-line meaning. */
 @Composable
 private fun ReminderLevelPicker(
     selected: KeptPlan.ReminderLevel,

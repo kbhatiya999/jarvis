@@ -1212,7 +1212,17 @@ button has dark text on blue; a toast "Undo: the step about “” lapsed" showe
 
 ### 145/40.127 Done, Undo and alarm level on saved plans (to-do 10)
 
-> IN PROGRESS
+Built batch D (to-do 10) following the **Agreed (2026-12-27)** section of `docs/design-v2/25-next-todos.md`:
+
+- **`domain/.../KeptPlan.kt` (`commonMain`):** Renamed `ReminderLevel.MUST_NOT_MISS.label` from `"Must not miss"` to `"Ring like an alarm"` (keeping `key = "urgent"` and the calls/driving/Do Not Disturb meaning) and `OPEN_FULL_SCREEN_SETTINGS` to `"Allow"`. Added Undo/feedback constants (`DELETED_UNDO`, `STOPPED_UNDO`, `DONE_UNDO`, `UNDO_LABEL`, `BACK_NO_REMINDER_PASSED`), `done: Boolean = false` on `reminderStateLabel`, `statusWithLevel` (`"Will ring like an alarm: <time>"` only when active, error-free, and full-screen is allowed), and `restoreReminderState` (`NONE`, `REARM_INITIAL`, `REARM_REPEAT`, `PASSED`).
+- **`core-coach/.../core/agent/TimedReminders.kt` (`commonMain`):** Added `restorePending(reminder)` to restore a cancelled `PENDING` reminder with its exact id, text, time, and links and re-schedule its alarm, returning `false` when its time has passed.
+- **`app/.../PhoneFaint.kt`:** Added `restorePlan(context, item)` (replaces by id or appends with `syncAlarms = false`).
+- **`app/.../GeminiCoachAlarms.kt`:** Updated `ensurePlanAlarmChannel` name/description (no early return, matching `ensurePlanChannel`), muted errors, and alarm notification title to `"Ring like an alarm"`.
+- **`app/.../GeminiTalkStore.kt`:** Added `PlanActionKind`, `PlanActionSnapshot`, `UndoPlanResult`, `doneReminderWithSnapshot`, `stopReminderWithSnapshot`, `deleteKeptPlanWithSnapshot`, and `undoPlanAction` (existing `doneReminder`/`stopReminder`/`deleteKeptPlan` delegate to them). Undo restores words, date, time, level, dropped `PENDING` asks, and pending-talk links; if a pending reminder's time passed, keeps the plan with no reminder and returns `"Back, with no reminder: that time has passed."`.
+- **`app/.../living/KeptPlansUi.kt` & `app/.../living/GeminiTalkUi.kt`:** Removed the delete confirm dialog (`Delete plan` acts at once with `"Deleted."` + `Undo`). Shown **Done** on any saved plan with a reminder (future, repeating, muted-but-scheduled, past-unfired, or fired-unanswered), keeping it findable with `"Done."` and offering `"Done."` + `Undo`. **Stop reminder** offers `"Reminder stopped."` + `Undo`. Hoisted `PlanFeedback` to `GeminiTalkHomeSection` (shown inside `KeptPlansCard` while open, else above cards) so Undo survives deleting the last plan or leaving `VerdictCard`. Added pop-up fallback note + **Allow** directly on `KeptPlanRow` when `Ring like an alarm` is active/scheduled while full-screen alarms are blocked.
+- **`app/.../living/RedrawDay.kt`:** Renamed `RemindedShape`'s `"Undo"` button to `"Stop reminder"` and added `"Reminder stopped."` + `Undo` using `TimedReminders.restorePending` (showing `"Back, with no reminder: that time has passed."` when expired).
+- **Docs:** Updated `docs/ui-design/requirements.md` and `docs/BEHAVIOR_SPEC.md`.
+- **Not compiled, not tested** (per instructions: no `./gradlew`, `uv`, `tilt`, `mise`, `adb`, tests, or new tests run). `ios/` untouched; `domain/` and `core-coach/` edits are pure `commonMain`.
 
 ### 145/40.128 Stop listening while I pay, Text on a hard day (to-dos 11, 12)
 

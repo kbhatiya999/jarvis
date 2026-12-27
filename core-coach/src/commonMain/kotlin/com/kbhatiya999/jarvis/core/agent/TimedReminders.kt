@@ -176,6 +176,23 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return true
     }
 
+    /** 145/40.127 Restores a cancelled [Status.PENDING] reminder with its exact words, time and links, and re-schedules it. Returns false if its time has passed. */
+    fun restorePending(reminder: Reminder): Boolean {
+        if (reminder.status != Status.PENDING) return false
+        if (reminder.at <= agent.now) return false
+        val current = items.value.firstOrNull { it.id == reminder.id }
+        if (current != null && current.status != Status.CANCELLED) return false
+        val restored = reminder.copy(heldUntil = null)
+        val updated = if (current != null) {
+            items.value.map { if (it.id == reminder.id) restored else it }
+        } else {
+            items.value + restored
+        }
+        save(updated)
+        agent.schedule(timerId(restored.id), restored.at)
+        return true
+    }
+
     /** 145/40.124 Restores multiple previously dismissed [Status.SAID] or [Status.MISSED] reminders in one save without re-scheduling or re-posting. */
     fun restoreAll(reminders: List<Reminder>): Int {
         val valid = reminders.filter { it.status == Status.SAID || it.status == Status.MISSED }

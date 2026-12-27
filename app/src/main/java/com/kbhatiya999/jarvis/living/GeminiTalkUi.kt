@@ -77,6 +77,13 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
     var pickingForId by remember { mutableStateOf<String?>(null) }
     var notedReminderAsk by remember { mutableStateOf(false) }
     var notedWords by remember { mutableStateOf("") }
+    var planFeedback by remember { mutableStateOf<PlanFeedback?>(null) }
+
+    fun handlePlanUndo() {
+        val snap = planFeedback?.undo ?: return
+        val res = GeminiTalkController.undoPlanAction(context, snap)
+        planFeedback = res.message?.let { PlanFeedback(it) }
+    }
 
     val expectedEmail = settings.webEmail()
     val hasSavedMemoryConfig = settings.hasSavedMemoryConfig
@@ -343,6 +350,17 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
         }
     }
 
+    val floatingFeedback = planFeedback?.takeUnless { showKeptPlans }
+    if (floatingFeedback != null) {
+        LivingCard {
+            PlanFeedbackRow(
+                feedback = floatingFeedback,
+                onUndo = { handlePlanUndo() },
+                onDismiss = { planFeedback = null },
+            )
+        }
+    }
+
     if (cards.isNotEmpty()) {
         val visible = if (showAllCards) cards else cards.take(1)
         visible.forEach { card ->
@@ -360,6 +378,10 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     )
                 }
                 HomeGeminiCard.KeptPlans -> KeptPlansCard(
+                    feedback = planFeedback,
+                    onFeedback = { planFeedback = it },
+                    onUndo = { handlePlanUndo() },
+                    onDismissFeedback = { planFeedback = null },
                     onClose = { showKeptPlans = false },
                 )
                 HomeGeminiCard.SignedOutChoice -> LivingCard {
@@ -415,6 +437,7 @@ internal fun GeminiTalkHomeSection(vm: JarvisViewModel) {
                     onRetry = {
                         GeminiTalkController.retryOtherWay(context) { res -> launchNotice = res.message }
                     },
+                    onFeedback = { planFeedback = it },
                     onSetup = { route -> vm.open(route, vm.screen) },
                     onDismiss = {
                         launchNotice = null
@@ -536,6 +559,7 @@ private fun VerdictCard(
     talkRev: Int,
     look: LivingLook,
     onRetry: () -> Unit,
+    onFeedback: ((PlanFeedback) -> Unit)? = null,
     onSetup: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -608,6 +632,7 @@ private fun VerdictCard(
                     item = keptItem,
                     coach = keptCoach,
                     showKeptPrefix = false,
+                    onFeedback = onFeedback,
                 )
                 LivingButtons {
                     LivingButton(KeptPlan.DONE_PLAN_STAYS, primary = true, tone = LivingTone.GO) { onDismiss() }

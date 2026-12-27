@@ -1666,10 +1666,41 @@ object GeminiTalkController {
         return GeminiCoachAlarms.arm(app, updated)
     }
 
+    /** 145/40.127 Action kind recorded so Undo restores the exact pre-action state. */
+    enum class PlanActionKind { DELETED, STOPPED, DONE }
+
+    /** 145/40.127 Full snapshot taken before deleting a plan or stopping/finishing its reminder. */
+    data class PlanActionSnapshot(
+        val kind: PlanActionKind,
+        val itemId: String,
+        val faintItem: Faint.Item? = null,
+        val coachItem: GeminiTalk.CoachItem? = null,
+        val droppedAsks: List<ReminderAsk.Ask> = emptyList(),
+        val prevPendingAttemptId: String? = null,
+        val prevPendingKeptId: String? = null,
+        val prevPendingWordsKept: Boolean = false,
+        val prevPendingDatesKept: Boolean = false,
+        val prevPendingKeptInCard: Boolean = false,
+    )
+
+    /** 145/40.127 Outcome of undoing a delete, stop, or done action on a kept plan. */
+    data class UndoPlanResult(
+        val restored: Boolean,
+        val message: String? = null,
+        val armError: String? = null,
+    )
+
     /** D-139: Notification/card "Done" — cancels all pending alarms & repeats and clears the notification. */
     fun doneReminder(context: Context, itemId: String) {
+        doneReminderWithSnapshot(context, itemId)
+    }
+
+    /** 145/40.127 Same as [doneReminder], returning a snapshot so Undo restores words, date, time and level. */
+    fun doneReminderWithSnapshot(context: Context, itemId: String): PlanActionSnapshot {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
+        val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -1683,6 +1714,12 @@ object GeminiTalkController {
                 answeredAtMs = now,
             )
         }
+        return PlanActionSnapshot(
+            kind = PlanActionKind.DONE,
+            itemId = itemId,
+            faintItem = prevFaint,
+            coachItem = prevCoach,
+        )
     }
 
     /**
@@ -1725,8 +1762,15 @@ object GeminiTalkController {
 
     /** W44/W50/D-139: One-tap "Stop reminder" — cancels the alarm, repeats, and notification while keeping the plan. */
     fun stopReminder(context: Context, itemId: String) {
+        stopReminderWithSnapshot(context, itemId)
+    }
+
+    /** 145/40.127 Same as [stopReminder], returning a snapshot so Undo restores words, date, time and level. */
+    fun stopReminderWithSnapshot(context: Context, itemId: String): PlanActionSnapshot {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
+        val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
+        val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
@@ -1737,6 +1781,12 @@ object GeminiTalkController {
                 answeredAtMs = now,
             )
         }
+        return PlanActionSnapshot(
+            kind = PlanActionKind.STOPPED,
+            itemId = itemId,
+            faintItem = prevFaint,
+            coachItem = prevCoach,
+        )
     }
 
     /** W49 (145/40.94): Persists the plan kept from the result card's box on its pending hand-off so it survives restarts. */
@@ -1755,32 +1805,129 @@ object GeminiTalkController {
 
     /** W46: Explicitly deletes a kept plan from `PhoneFaint`, `GeminiTalkStore`, cancels its alarm, and clears `wordsKept` if pending referred to it. */
     fun deleteKeptPlan(context: Context, itemId: String) {
+        deleteKeptPlanWithSnapshot(context, itemId)
+    }
+
+    /** 145/40.127 Deletes a kept plan immediately and returns a snapshot so Undo restores words, date, time, level and links. */
+    fun deleteKeptPlanWithSnapshot(context: Context, itemId: String): PlanActionSnapshot {
         val app = context.applicationContext
-        val deletedWords = PhoneFaint.list(app).firstOrNull { it.id == itemId }?.words
-        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
-        GeminiTalkStore.removeCoachItem(app, itemId)
-        PhoneFaint.delete(app, itemId)
-        GeminiTalkStore.reminderAsks(app)
+        val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
+        val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
+        val deletedWords = prevFaint?.words
+        val droppedAsks = GeminiTalkStore.reminderAsks(app)
             .filter { it.status == ReminderAsk.Status.PENDING && it.keptItemId == itemId }
-            .forEach { ask ->
-                GeminiTalkStore.updateReminderAsk(app, ask.id) {
-                    it.copy(status = ReminderAsk.Status.DROPPED, snoozedDayIso = null, snoozeReturnAtMs = null)
-                }
-            }
         val p = GeminiTalkStore.pending(app)
-        if (p.active) {
-            val sameKept = p.keptItemId == itemId || (
+        val sameKept = p.active && (
+            p.keptItemId == itemId || (
                 p.keptItemId == null &&
                     p.wordsKept &&
                     deletedWords != null &&
                     KeptPlan.isDuplicatePlan(p.words, deletedWords)
                 )
-            if (sameKept) {
-                GeminiTalkStore.updatePendingIfMatch(app, p.attemptId) {
-                    it.copy(wordsKept = false, datesKept = false, keptItemId = null, keptInCard = false)
+            )
+        GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.removeCoachItem(app, itemId)
+        PhoneFaint.delete(app, itemId)
+        droppedAsks.forEach { ask ->
+            GeminiTalkStore.updateReminderAsk(app, ask.id) {
+                it.copy(status = ReminderAsk.Status.DROPPED, snoozedDayIso = null, snoozeReturnAtMs = null)
+            }
+        }
+        if (sameKept) {
+            GeminiTalkStore.updatePendingIfMatch(app, p.attemptId) {
+                it.copy(wordsKept = false, datesKept = false, keptItemId = null, keptInCard = false)
+            }
+        }
+        return PlanActionSnapshot(
+            kind = PlanActionKind.DELETED,
+            itemId = itemId,
+            faintItem = prevFaint,
+            coachItem = prevCoach,
+            droppedAsks = droppedAsks,
+            prevPendingAttemptId = if (sameKept) p.attemptId else null,
+            prevPendingKeptId = if (sameKept) p.keptItemId else null,
+            prevPendingWordsKept = if (sameKept) p.wordsKept else false,
+            prevPendingDatesKept = if (sameKept) p.datesKept else false,
+            prevPendingKeptInCard = if (sameKept) p.keptInCard else false,
+        )
+    }
+
+    /**
+     * 145/40.127 Restores words, date, time and level from [snapshot].
+     * If the reminder time has passed, restores the plan with NO reminder and returns [KeptPlan.BACK_NO_REMINDER_PASSED].
+     */
+    fun undoPlanAction(context: Context, snapshot: PlanActionSnapshot): UndoPlanResult {
+        val app = context.applicationContext
+        val now = System.currentTimeMillis()
+        val faint = snapshot.faintItem
+        val prevCoach = snapshot.coachItem
+        var timePassed = false
+        var armError: String? = null
+
+        if (snapshot.kind == PlanActionKind.DELETED && faint != null) {
+            PhoneFaint.restorePlan(app, faint)
+        }
+
+        if (prevCoach != null) {
+            val state = KeptPlan.restoreReminderState(
+                preNudgeAtMs = prevCoach.preNudgeAtMs,
+                preNudgeSent = prevCoach.preNudgeSent,
+                preNudgeDismissed = prevCoach.preNudgeDismissed,
+                remindersUndone = prevCoach.remindersUndone,
+                needsConfirm = prevCoach.needsConfirm,
+                answer = prevCoach.answer,
+                level = prevCoach.level,
+                pendingRepeatAtMs = prevCoach.pendingRepeatAtMs,
+                repeatCount = prevCoach.repeatCount,
+                nowMs = now,
+            )
+            when (state) {
+                KeptPlan.RestoreReminderState.REARM_INITIAL,
+                KeptPlan.RestoreReminderState.REARM_REPEAT,
+                -> {
+                    GeminiTalkStore.upsertCoachItem(app, prevCoach)
+                    armError = GeminiCoachAlarms.arm(app, prevCoach)
+                }
+                KeptPlan.RestoreReminderState.PASSED -> {
+                    timePassed = true
+                    val cleared = prevCoach.copy(
+                        preNudgeAtMs = null,
+                        pendingRepeatAtMs = null,
+                        remindersUndone = false,
+                        remindersAnnounced = false,
+                        armError = null,
+                    )
+                    GeminiTalkStore.upsertCoachItem(app, cleared)
+                }
+                KeptPlan.RestoreReminderState.NONE -> {
+                    GeminiTalkStore.upsertCoachItem(app, prevCoach)
                 }
             }
         }
+
+        if (snapshot.kind == PlanActionKind.DELETED) {
+            snapshot.droppedAsks.forEach { ask ->
+                GeminiTalkStore.restoreReminderAsk(app, ask)
+            }
+            val attempt = snapshot.prevPendingAttemptId
+            if (!attempt.isNullOrBlank()) {
+                GeminiTalkStore.updatePendingIfMatch(app, attempt) { p ->
+                    p.copy(
+                        keptItemId = snapshot.prevPendingKeptId,
+                        wordsKept = snapshot.prevPendingWordsKept,
+                        datesKept = snapshot.prevPendingDatesKept,
+                        keptInCard = snapshot.prevPendingKeptInCard,
+                    )
+                }
+            }
+        }
+
+        val message = when {
+            timePassed -> KeptPlan.BACK_NO_REMINDER_PASSED
+            !armError.isNullOrBlank() -> armError
+            else -> null
+        }
+        return UndoPlanResult(restored = true, message = message, armError = armError)
     }
 
     /** Fix #3: person explicitly confirmed "Yes, remind me" for the stated reminder time. */
