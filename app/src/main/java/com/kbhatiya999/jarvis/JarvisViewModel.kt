@@ -567,6 +567,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         stoppedForQuiet = false
         pendingPlainAction = null
         lastPlainResult = null
+        lastTypedError = null
         // W1: save the person's exact words locally BEFORE anything else (network, session, or model).
         val tid = writer?.threadId ?: typedTarget()
         lastTypedThreadId = tid
