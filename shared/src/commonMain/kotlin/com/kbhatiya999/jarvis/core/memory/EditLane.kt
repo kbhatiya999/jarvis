@@ -442,11 +442,19 @@ class EditWrites(
 
     /** A reminder: a step on an item that exists, or a Task in the inbox (from the user's words) and a step on that. */
     private suspend fun remind(call: ToolCall, byId: Map<String, Candidate>, capture: suspend () -> String?): Applied {
-        val text = PhoneTools.arg(call, "text")
-        require(text.isNotEmpty()) { "what should I remind you about" }
+        val rawText = PhoneTools.arg(call, "text")
+        require(rawText.isNotEmpty()) { "what should I remind you about" }
         // 14/5.1 a reminder always says what it is for: "remind me in 5 minutes" alone is asked about, and nothing is planned.
-        if (ReminderFollowUp.subjectless(text)) return Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
+        if (ReminderFollowUp.subjectless(rawText)) return Applied("Remind you about what? Tell me what it is for and I will set it.", ok = false)
         val at = timeOf(PhoneTools.arg(call, "at"))
+        val nowMs = now()
+        val text = DateWords.stripReminderWords(
+            rawText,
+            today = RoutineSchedule.Day.parse(clock.localDate(nowMs)),
+            target = DateWords.saidAt(clock, at),
+            targetAtMs = at,
+            nowMs = nowMs,
+        )
         val about = byId[PhoneTools.arg(call, "about")]
         var queued = false
         val want: String
@@ -473,7 +481,7 @@ class EditWrites(
         val cutoffMs = about?.dueMs ?: at
         val isHard = PhoneTools.arg(call, "due_kind").equals("hard", ignoreCase = true) ||
             about?.dueKind == "hard" ||
-            ReminderFollowUp.isReadyByText(text)
+            ReminderFollowUp.isReadyByText(rawText)
         // 70/1 Urgency-scaled cadence from T_remaining = cutoff - now when repeat_* omitted, clamped to cutoff.
         val (every, left) = ReminderFollowUp.repeatOf(
             PhoneTools.arg(call, "repeat_every_minutes").ifEmpty { null },

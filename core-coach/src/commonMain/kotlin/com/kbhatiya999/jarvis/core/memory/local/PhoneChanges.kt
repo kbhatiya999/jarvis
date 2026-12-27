@@ -233,7 +233,7 @@ class PhoneChangeLog(private val platform: Platform) {
      */
     fun undo(id: String): Boolean {
         val c = get(id) ?: return false
-        if (c.status != ChangeStatus.UNSENT || c.transport == Transport.CAPTURE || c.queued) return false
+        if (c.bookkeeping || c.status != ChangeStatus.UNSENT || c.transport == Transport.CAPTURE || c.queued) return false
         set(entries.value.filterNot { it.id == id })
         return true
     }
@@ -300,6 +300,21 @@ class PhoneChangeLog(private val platform: Platform) {
         const val STALE_MS = 3 * 86_400_000L
         /** 33/4.2 Retained for reference only; 138/1.1 stopped pruning `SENT`/`NEEDS_ASKING` `PHONE_CHANGE` entries by age. */
         const val UNSETTLED_MAX_AGE_MS = 14 * 86_400_000L
+
+        /**
+         * 145/40.125 Ids of newly seen phone changes that can be offered Undo in the banner.
+         * Leaves out bookkeeping (`SPOKE`, `LAPSED`) and `RAISED`, as well as anything already
+         * sent, queued, or stored as a Capture (which cannot be undone).
+         */
+        fun undoableNewIds(changes: List<PhoneChange>, seenIds: Set<String>): List<String> =
+            changes.filter {
+                it.id !in seenIds &&
+                    !it.bookkeeping &&
+                    it.kind != ChangeKind.RAISED &&
+                    it.status == ChangeStatus.UNSENT &&
+                    it.transport != Transport.CAPTURE &&
+                    !it.queued
+            }.map { it.id }
 
         fun toJson(c: PhoneChange) = JsonObject(mapOf(
             "id" to JsonPrimitive(c.id), "at" to JsonPrimitive(c.at), "kind" to JsonPrimitive(c.kind.name),

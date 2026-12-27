@@ -194,7 +194,11 @@ fun LivingButton(
     }
     val fg = when {
         !enabled -> look.muted
-        primary -> if (tone == LivingTone.NEUTRAL || tone == LivingTone.GO) look.onGo else Color(0xFF0B0B0F)
+        primary -> when (tone) {
+            LivingTone.MOVE -> look.onMove
+            LivingTone.DESTRUCTIVE -> look.onWarn
+            LivingTone.NEUTRAL, LivingTone.GO -> look.onGo
+        }
         tone == LivingTone.NEUTRAL -> look.text
         else -> colour
     }

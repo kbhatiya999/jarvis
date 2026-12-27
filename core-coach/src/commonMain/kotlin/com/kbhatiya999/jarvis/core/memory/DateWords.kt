@@ -1,5 +1,7 @@
 package com.kbhatiya999.jarvis.core.memory
 
+import com.kbhatiya999.jarvis.domain.ReminderAsk
+
 /**
  * 86/1.2 A date said in words, read on the phone: "tomorrow", "friday 3pm", "in 2 weeks", "18 dec", "kal", or `2026-12-18T15:00`.
  * The screen always shows what was understood and the person confirms it.
@@ -80,46 +82,114 @@ object DateWords {
         return if (day == null && minute == null) null else Said(day, minute)
     }
 
+    private val DATE_TAIL_RE = Regex(
+        """\s+(?:""" +
+            """(?:(?:on|by|this|next)\s+)?(?:day after tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj)|""" +
+            """next\s+(?:week|month)|""" +
+            """(?:in|after)\s+(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|week|month)s?|""" +
+            """(?:(?:on|by|this)\s+)?\d{4}-\d{2}-\d{2}|""" +
+            """(?:(?:on|by|this)\s+)?\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|""" +
+            """(?:(?:on|by|this)\s+)?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?|""" +
+            """(?:(?:on|by)\s+)?the \d{1,2}(?:st|nd|rd|th)|""" +
+            """(?:(?:at|by)\s+)?\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|""" +
+            """(?:(?:at|by)\s+)?\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)|""" +
+            """at \d{1,2}|""" +
+            """(?:on|this|next)\s+(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
+            """(?:at|on|this|in\s+the)\s+(?:noon|morning|afternoon|evening|night)""" +
+            """)\s*$""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val PART_OF_DAY_TAIL_RE = Regex("""\b(morning|afternoon|evening|night|noon)\b\s*$""", RegexOption.IGNORE_CASE)
+
+    /** Local [Said] for an epoch timestamp using [clock] (DST- and offset-safe, e.g. Asia/Kolkata). */
+    fun saidAt(clock: com.kbhatiya999.jarvis.core.agent.AgentClock, ms: Long): Said? {
+        val date = clock.localDate(ms)
+        val day = RoutineSchedule.Day.parse(date) ?: return null
+        val dayStart = clock.parseLocal("${date}T00:00")
+        val minute = if (dayStart != null) {
+            ((ms - dayStart) / 60_000L).toInt().coerceIn(0, 1439)
+        } else {
+            clock.hour(ms).coerceIn(0, 23) * 60
+        }
+        return Said(day, minute)
+    }
+
+    private fun tailMatchesTarget(
+        phrase: String,
+        today: RoutineSchedule.Day?,
+        target: Said?,
+        targetAtMs: Long?,
+        nowMs: Long?,
+    ): Boolean {
+        if (target == null && targetAtMs == null) return true
+        val relMs = readRelativeOffsetMs(phrase)
+        if (relMs != null) {
+            return targetAtMs != null && nowMs != null &&
+                kotlin.math.abs((nowMs + relMs) - targetAtMs) <= 2 * 60_000L
+        }
+        val part = PART_OF_DAY_TAIL_RE.find(phrase)?.groupValues?.get(1)?.lowercase()
+        if (part != null) {
+            if (today != null && phrase.startsWith("this ", ignoreCase = true) && target?.day != null && target.day != today) {
+                return false
+            }
+            val minute = target?.minute ?: return false
+            val h = minute / 60
+            return when (part) {
+                "morning" -> h in 4..11
+                "noon" -> h in 11..13
+                "afternoon" -> h in 12..17
+                "evening" -> h in 16..21
+                "night" -> h >= 19 || h <= 4
+                else -> false
+            }
+        }
+        if (today == null || target == null) return false
+        val parsed = read(phrase, today) ?: return false
+        if (parsed.day != null) {
+            val tDay = target.day ?: return false
+            val sameDay = parsed.day == tDay ||
+                (WEEKDAY.containsMatchIn(phrase.lowercase()) && tDay.epochDay == today.epochDay && parsed.day.isoDow == tDay.isoDow)
+            if (!sameDay) return false
+        }
+        if (parsed.minute != null) {
+            val tMin = target.minute ?: return false
+            if (parsed.minute != tMin) return false
+        }
+        return true
+    }
+
     /**
-     * Strips leading/trailing date and time phrases from a reminder body (e.g.
-     * "pay the electricity bill on Friday" -> "pay the electricity bill") so the
-     * reminder title stays readable while keeping the original words intact.
+     * 145/40.125 Strips leading time phrases followed by `"to "` (shared with [ReminderAsk.stripLeadingTimeTo])
+     * and trailing date/time phrases from a reminder body (e.g. "in 1 minute to feed the fish" -> "Feed the fish",
+     * "pay the electricity bill on Friday" -> "Pay the electricity bill"). Bare `noon`/`morning`/`afternoon`/
+     * `evening`/`night`/day names and `for <day>` are kept; when [target] or [targetAtMs] is supplied, a trailing
+     * date/time phrase is dropped only when it matches the time being set.
      */
-    fun stripReminderWords(body: String): String {
-        val dateTail = Regex(
-            """\s*\b(?:on|at|by|for|this|next|in|after)?\s*(?:""" +
-                """day after tomorrow|parso|parson|tomorrow|tmrw|kal|today|tonight|aaj|""" +
-                """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
-                """next week|next month|""" +
-                """(?:\d{1,3}|a|an|one|two|three|four|five|six|seven|eight|nine|ten)\s*(?:min|mins|minute|minutes|hr|hrs|hour|hours|day|week|month)s?|""" +
-                """\d{4}-\d{2}-\d{2}|""" +
-                """\d{1,2}(?:st|nd|rd|th)? (?:of )?(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*|""" +
-                """(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}(?:st|nd|rd|th)?|""" +
-                """the \d{1,2}(?:st|nd|rd|th)|""" +
-                """\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|""" +
-                """\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)|""" +
-                """at \d{1,2}|noon|morning|afternoon|evening""" +
-                """)\s*$""",
-            RegexOption.IGNORE_CASE,
-        )
-        val dateHead = Regex(
-            """^\s*(?:on|at|this|next|in)?\s*(?:""" +
-                """day after tomorrow|tomorrow|tmrw|kal|today|tonight|aaj|""" +
-                """(?:mon|tue|tues|wed|wednes|thu|thur|thurs|fri|sat|satur|sun)(?:day)?|""" +
-                """\d{1,2}:\d{2}\s*(?:a\.?m\.?|p\.?m\.?)?|\d{1,2}\s*(?:a\.?m\.?|p\.?m\.?)""" +
-                """)\s+(?:to\s+)?""",
-            RegexOption.IGNORE_CASE,
-        )
-        var s = body.trim()
-        repeat(3) {
-            val next = dateTail.replace(s, "").trim()
-            if (next.length >= 2) s = next
+    fun stripReminderWords(
+        body: String,
+        today: RoutineSchedule.Day? = null,
+        target: Said? = null,
+        targetAtMs: Long? = null,
+        nowMs: Long? = null,
+    ): String {
+        val original = body.trim()
+        var s = ReminderAsk.stripLeadingTimeTo(original)
+        var i = 0
+        while (i < 3) {
+            val m = DATE_TAIL_RE.find(s) ?: break
+            val phrase = m.value.trim()
+            if (!tailMatchesTarget(phrase, today, target, targetAtMs, nowMs)) break
+            val next = s.removeRange(m.range).trim()
+            if (next.length < 2) break
+            s = next
+            i++
         }
-        repeat(2) {
-            val next = dateHead.replace(s, "").trim()
-            if (next.length >= 2) s = next
+        if (s.isBlank()) return original
+        return if (s != original) {
+            s.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
+        } else {
+            s
         }
-        return s.removePrefix("to ").trim().ifBlank { body.trim() }
     }
 
     private fun hour(h: Int, half: String) = when (half) {
