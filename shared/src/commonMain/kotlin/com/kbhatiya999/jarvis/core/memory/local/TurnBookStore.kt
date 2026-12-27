@@ -50,6 +50,7 @@ class TurnBookStore(private val platform: Platform) : TurnBookPort {
                     seen = str("seen") == "true",
                     onIso = str("on"),
                     reminderId = str("reminder"),
+                    reminderAtMs = (o["reminderAt"] as? JsonPrimitive)?.longOrNull,
                 )
             }
         } catch (_: Exception) {
@@ -77,6 +78,7 @@ class TurnBookStore(private val platform: Platform) : TurnBookPort {
                         if (t.seen) put("seen", JsonPrimitive("true"))
                         t.onIso?.let { put("on", JsonPrimitive(it)) }
                         t.reminderId?.let { put("reminder", JsonPrimitive(it)) }
+                        t.reminderAtMs?.let { put("reminderAt", JsonPrimitive(it)) }
                     },
                 )
             },

@@ -2958,9 +2958,12 @@ class CoachVoiceService : Service() {
                 say(turn)
                 continue
             }
-            if (raw is RawListen.Heard && CoachTurn.parseUndoAnswer(raw.text) == CoachTurn.UndoAnswer.UNDO &&
-                CoachVoiceRunner.applyUndo(this).applied
-            ) {
+            val undo = raw is RawListen.Heard && CoachTurn.parseUndoAnswer(raw.text) == CoachTurn.UndoAnswer.UNDO
+            // "cancel" to a question only says no to it; it never reverses an earlier change
+            if (undo && turn.state == Turn.State.ASKING) {
+                turn = TurnBookBox.answer(this, turn.id, false) ?: turn
+                say(turn)
+            } else if (undo && CoachVoiceRunner.applyUndo(this).applied) {
                 speakLine(CoachTurn.UNDONE_REPLY, "coachbu", liveGate)
                 return turn.copy(state = Turn.State.UNDONE)
             }

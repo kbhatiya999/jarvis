@@ -24,6 +24,7 @@ import java.util.concurrent.ConcurrentHashMap
  * No key and no network are used. Callers save the words first ([KeptWordsBox]); neither words nor names are logged.
  */
 object TurnBookBox {
+    private const val MOVE_FAILED = "I couldn't read that time. Say a time like 6 pm."
     private val lock = Any()
 
     /** Bumped on every change so cards redraw. */
@@ -39,7 +40,24 @@ object TurnBookBox {
     private val beforeMove = ConcurrentHashMap<String, TimedReminders.Reminder>()
 
     private fun all(context: Context): List<Turn> = synchronized(lock) {
-        cached ?: store(context).all().also { cached = it }
+        val turns = cached ?: store(context).all().also { cached = it }
+        withoutStaleMoves(context, turns)
+    }
+
+    /** A move question is declined once its reminder was moved or ended any other way. */
+    private fun withoutStaleMoves(context: Context, turns: List<Turn>): List<Turn> {
+        val asking = turns.filter { it.kind == Turn.Kind.MOVE && it.state == Turn.State.ASKING }
+        if (asking.isEmpty()) return turns
+        val reminders = runCatching { AndroidPlatform.jarvis(context).agent.timedReminders.items.value }.getOrNull() ?: return turns
+        val stale = asking.filter { turn ->
+            val now = reminders.firstOrNull { it.id == turn.reminderId }
+            now == null || now.status == TimedReminders.Status.CANCELLED || now.at != turn.reminderAtMs
+        }
+        if (stale.isEmpty()) return turns
+        stale.forEach { put(context, it.copy(state = Turn.State.DECLINED, seen = true)) }
+        // posted, as a screen may be reading the book right now
+        Handler(Looper.getMainLooper()).post { revision++ }
+        return store(context).all().also { cached = it }
     }
 
     private fun put(context: Context, turn: Turn): Boolean = synchronized(lock) {
@@ -110,7 +128,10 @@ object TurnBookBox {
             .filter { it.thing == turn.thing && it.state == Turn.State.APPLIED && it.kind in held }
             .maxByOrNull { it.atMs }
             ?.takeIf { it.kind == turn.kind && it.untilIso == turn.untilIso && it.dayIso == turn.dayIso }
-        val next = if (same == null) turn else turn.copy(id = same.id)
+        val asked = turn.reminderId?.let { rid ->
+            AndroidPlatform.jarvis(context).agent.timedReminders.items.value.firstOrNull { it.id == rid }?.at
+        }
+        val next = turn.copy(id = same?.id ?: turn.id, reminderAtMs = asked)
         return if (put(context, next)) next else notSaved(turn.thing)
     }
 
@@ -158,7 +179,8 @@ object TurnBookBox {
             AndroidPlatform.jarvis(context).agent.timedReminders.items.value.firstOrNull { it.id == rid }
         }.getOrNull()
         val out = CoachVoiceRunner.applyMove(context, rid, asking.detail.orEmpty())
-        if (!out.applied || before == null) return asking.copy(state = Turn.State.DECLINED, reply = out.reply)
+        // the failure text of applyMove is written for the model, so it is never said
+        if (!out.applied || before == null) return asking.copy(state = Turn.State.DECLINED, reply = MOVE_FAILED)
         beforeMove[asking.id] = before
         return asking.copy(state = Turn.State.APPLIED, reply = out.reply)
     }

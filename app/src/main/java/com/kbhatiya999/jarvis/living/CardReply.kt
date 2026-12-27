@@ -42,6 +42,7 @@ import com.kbhatiya999.jarvis.TurnBookBox
 import com.kbhatiya999.jarvis.domain.Turn
 import com.kbhatiya999.jarvis.Ui
 import com.kbhatiya999.jarvis.domain.KeptWords
+import com.kbhatiya999.jarvis.observe
 
 private const val SAVED = "Saved"
 private const val NO_SPEECH = "This phone has no speech input. Type it instead."
@@ -102,7 +103,9 @@ internal object CardWords {
 internal fun TurnNotice() {
     val context = LocalContext.current
     val look = LocalLook.current
-    val turn = remember(TurnBookBox.revision) { TurnBookBox.open(context) } ?: return
+    // a reminder moved elsewhere closes its move question
+    val reminders = remember { AndroidPlatform.jarvis(context).agent.timedReminders }.items.observe()
+    val turn = remember(TurnBookBox.revision, reminders) { TurnBookBox.open(context) } ?: return
     LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
         Text(turn.reply, style = LivingType.body, color = look.text)
         LivingButtons {

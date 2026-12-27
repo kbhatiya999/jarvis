@@ -31,6 +31,8 @@ data class Turn(
     val onIso: String? = null,
     /** [Kind.MOVE]: the reminder to move; [detail] holds the new time in the person's words. */
     val reminderId: String? = null,
+    /** [Kind.MOVE]: when the reminder was set for as it was asked; a different time since makes the question stale. */
+    val reminderAtMs: Long? = null,
 ) {
     enum class Kind {
         /** Not today, this week. */
