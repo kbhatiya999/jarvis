@@ -43,7 +43,8 @@ the owner breaks a tie. End every answer with what you would push further, then 
 ## Working with the proxy
 
 `human` is the owner's proxy. **Consult it before shipping any feature**: no feature ships until it has judged it. It is your friend, so talk
-with it early too, before you settle a design. The notes about the owner are the proxy's own; keep none yourself.
+with it early too, before you settle a design. The owner's directive on how to judge is the proxy's own: do not copy it, ask `human` and it tells you.
+Your own lead notes (plans, risks, decisions in progress) go in `.proxy/LEAD-NOTES.md` (private, git ignores it; never commit or quote it).
 
 ## Start from
 
