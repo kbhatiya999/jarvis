@@ -180,12 +180,13 @@ class Chats internal constructor(private val platform: Platform) {
      * The typed thread that is current, without making one: one the owner started with New chat ([typedThread] with `newChat`); else the voice talk that is open; else the
      * typed thread last used no more than [Talks.GAP_MS] ago; else the voice thread that just closed within [Talks.GAP_MS] so its lines stay visible. Null when there is none.
      */
-    fun peekTyped(now: Long = now()): String? {
+    fun peekTyped(now: Long = now(), includeClosedVoice: Boolean = true): String? {
         fun recent(id: String?) = id?.takeIf { thread(it)?.let { t -> now - t.lastAt <= Talks.GAP_MS } == true }
         recent(pinnedId)?.let { return it }
         voiceId?.let { return it }
         recent(typedId)?.let { return it }
         val latestTyped = byId.values.filter { it.kind == ThreadKind.TYPED }.maxByOrNull { it.lastAt }?.takeIf { now - it.lastAt <= Talks.GAP_MS }
+        if (!includeClosedVoice) return latestTyped?.id
         val closedVoice = recent(lastClosedVoiceId)?.let { byId[it] }
         return when {
             latestTyped != null && closedVoice != null -> if (closedVoice.lastAt > latestTyped.lastAt) closedVoice.id else latestTyped.id
@@ -194,9 +195,9 @@ class Chats internal constructor(private val platform: Platform) {
         }
     }
 
-    /** The thread a typed line goes to: [peekTyped], or a new typed thread. [newChat] always starts a new one (and typed lines go to it, even while a voice talk goes on). */
+    /** The thread a typed line goes to: [peekTyped] (excluding a closed voice thread), or a new typed thread. [newChat] always starts a new one (and typed lines go to it, even while a voice talk goes on). */
     fun typedThread(now: Long = now(), newChat: Boolean = false): String {
-        if (!newChat) peekTyped(now)?.let { return it }
+        if (!newChat) peekTyped(now, includeClosedVoice = false)?.let { return it }
         val id = ThreadIds.typed(now)
         fresh[id] = ChatThread(id, ThreadKind.TYPED, "", now, now, "typed")
         typedId = id

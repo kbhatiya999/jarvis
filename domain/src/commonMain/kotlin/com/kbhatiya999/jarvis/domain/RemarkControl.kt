@@ -68,6 +68,8 @@ object RemarkControl {
         Regex("""(?i)^(.+?)\s+badal\s+(?:gaya|gayi)(?:\s+hai)?$"""),
     )
 
+    private val REMINDER_OR_COMPOUND_FORGET = Regex("""(?i)\b(?:reminder|reminders|alarm|alarms)\b|\band\b""")
+
     /** Detects English or Hinglish remark-control intents from spoken or typed text. */
     fun detect(raw: String): Intent? {
         val clean = raw.trim().trimEnd('.', '!', '?', ' ').trim()
@@ -87,6 +89,8 @@ object RemarkControl {
             val m = re.matchEntire(clean) ?: continue
             val target = m.groupValues.getOrNull(1)?.trim()?.trim('"', '\'', ' ')?.ifBlank { null }
             val normalized = target?.lowercase()?.takeUnless { it == "that" || it == "this" }
+            // 145/40.143 Do not swallow reminder/alarm cancellations or compound commands as remark hides.
+            if (normalized != null && REMINDER_OR_COMPOUND_FORGET.containsMatchIn(clean)) return null
             return Intent.Forget(if (target == null) null else normalized)
         }
         for (re in CHANGED_PATTERNS) {
