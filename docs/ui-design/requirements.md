@@ -632,3 +632,7 @@ capture, search and going anywhere.
   - Returning from AI Studio with a key-like value on the clipboard (outside Payment mode) offers **`"Paste this key for <email>?"`** and never pastes without a tap.
   - Existing stored keys without an email appear as **`"Email not set"`** with **`"Set email"`** so no stored key is ever lost.
   - Everything else on the Gemini tab sits below inside a collapsed **Other Gemini details** section. Other provider tabs are unchanged.
+- **Constant in-app memory sign-in bar (`145/40.141`, ADR-051):**
+  - While memory is not signed in (`!neo4jConfigured`), a bar reading **`"Not signed in to your memory."`** with a **`"Sign in"`** button (to the existing sign-in flow) stays pinned at the top of the main screen and every other app screen (including the key setup screen).
+  - It cannot be dismissed or snoozed and disappears once signed in. No trial, no countdown, no lock-out, no notifications, and nothing over other apps.
+  - Setup choices no longer present staying local as permanent (`"Skip Gemini: use only this phone"` → `"Skip Gemini for now"`), and the duplicate dismissible `"Memory is signed out."` home card is removed.

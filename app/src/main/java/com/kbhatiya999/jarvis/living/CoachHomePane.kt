@@ -339,25 +339,9 @@ fun CoachHomePane(
             }
     }
 
-    val showMemoryNotice = remember(talkRev, memoryNotReady, settings.paymentMode, today, saveUnconfirmedRef, pendingVerdict) {
-        GeminiTalkStore.shouldShowSignedOutLine(context, memoryNotReady, settings.paymentMode, today) &&
-            !(saveUnconfirmedRef != null && pendingVerdict.signedOutNotice) &&
-            !(pendingTalk.active && pendingVerdict.status != GeminiTalk.SaveStatus.IDLE && pendingVerdict.signedOutNotice)
-    }
-    LaunchedEffect(showMemoryNotice, today) {
-        if (showMemoryNotice) GeminiTalkStore.markSignedOutLineShown(context, today)
-    }
-    val memoryNoticeRef = if (showMemoryNotice) {
-        val notSetUp = memoryLinkState == GeminiTalk.MemoryLinkState.NOT_SET_UP
-        NeedsYou.StepRef(
-            key = "memory_signed_out",
-            title = if (notSetUp) "Memory is not set up." else "Memory is signed out.",
-            why = "Plans still stay on this phone.",
-            actionLabel = if (notSetUp) "Set up" else "Sign in",
-            route = "memory",
-            canNotNow = true,
-        )
-    } else null
+    // 145/40.141 Replaced by the non-dismissible MemorySignedOutBanner pinned at the top of every screen.
+    val showMemoryNotice = false
+    val memoryNoticeRef: NeedsYou.StepRef? = null
 
     val unsnoozedPermissions = permissionNeeds
         .filter { it != blocking }

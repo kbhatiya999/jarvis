@@ -418,3 +418,9 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - **Reverses** the part of ADR-019 that left no way to make a new repeating habit. The online schema does not change: no new `:Routine` nodes are written.
 - **Privacy:** one spoken yes at setup lets Jarvis say that thing's name and session aloud from then on. Pain and body matters it raises itself still ask each time.
 - **Not here:** goals as their own kind (their retirement stands until a separate decision).
+
+## ADR-051 · Constant in-app memory sign-in bar, no dismissal (owner, 2026-12-27; `145/40.141`)
+
+- **Owner decision.** Reverses the silent/dismissible signed-out memory banner (W38/`memory_signed_out` snooze) and `"use only this phone"` wording that presented local-only mode as permanent.
+- Whenever memory is not signed in (`!neo4jConfigured`), `"Not signed in to your memory."` with a `"Sign in"` button stays visible at the top of every app screen. It cannot be dismissed or snoozed and disappears once signed in.
+- **Explicitly not built:** no trial period, no countdown, no lock-out, no notification, and nothing drawn over other apps. In-app display only.

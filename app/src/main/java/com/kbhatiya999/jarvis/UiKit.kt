@@ -27,9 +27,13 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -704,50 +708,61 @@ internal val LocalPageScrollKey = androidx.compose.runtime.compositionLocalOf<St
 internal val LocalPageScrollStore = androidx.compose.runtime.compositionLocalOf<MutableMap<String, Int>?> { null }
 
 /**
- * 69/2 Pinned high-attention banner when Jarvis Memory / Neo4j auth is signed out, expired, or disconnected.
- * Uses error container tint (`Ui.BadBg`) with left accent bar (`Ui.Bad`) and 1-tap `Sign in` to Memory reconnect/sign-in.
+ * 69/2, 145/40.141 Always-visible top sign-in bar while memory is not signed in.
+ * In-app only; cannot be dismissed or snoozed; disappears once memory is signed in.
  */
 @Composable
-fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?) {
+fun MemorySignedOutBanner(vm: JarvisViewModel, originScreen: String?, topInset: Boolean = false) {
     val context = LocalContext.current
     val setup = vm.jarvis.app.setup
     val settings = vm.jarvis.app.choices.live()
     val look = LocalLook.current
     var busy by remember { mutableStateOf(false) }
-    Row(Modifier.fillMaxWidth().background(look.red.copy(alpha = 0.14f)).height(IntrinsicSize.Min)) {
-        Box(Modifier.width(4.dp).fillMaxHeight().background(look.red))
-        Row(
-            Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                "Memory signed out — changes stay local until you sign in",
-                color = look.text,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            AppButton(if (busy) "Opening…" else "Sign in", ButtonKind.Danger, enabled = !busy, compact = true) {
-                if (settings.connectionMode == com.kbhatiya999.jarvis.core.memory.ConnectionMode.OAUTH && settings.mcpUrl.isNotBlank()) {
-                    busy = true
-                    SignInStatus.message = null
-                    SignInStatus.origin = originScreen ?: "chat"
-                    setup.startSignIn { page, _ ->
-                        busy = false
-                        if (page != null) {
-                            GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
-                        } else {
-                            vm.open("memory", originScreen)
+    val topMod = if (topInset) Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)) else Modifier
+    Column(Modifier.fillMaxWidth().background(look.red.copy(alpha = 0.14f)).then(topMod)) {
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+            Box(Modifier.width(4.dp).fillMaxHeight().background(look.red))
+            Row(
+                Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Not signed in to your memory.",
+                    color = look.text,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f),
+                )
+                AppButton(if (busy) "Opening…" else "Sign in", ButtonKind.Danger, enabled = !busy, compact = true) {
+                    val mode = settings.connectionMode
+                    val url = settings.mcpUrl
+                    val openLogin = { if (originScreen != "memory-login") vm.open("memory-login", originScreen) }
+                    if (mode == com.kbhatiya999.jarvis.core.memory.ConnectionMode.OAUTH && url.isNotBlank()) {
+                        busy = true
+                        SignInStatus.message = null
+                        SignInStatus.origin = "memory-login"
+                        setup.startSignIn { page, error ->
+                            busy = false
+                            if (page != null) {
+                                val msg = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
+                                if (msg.startsWith("Stopped")) {
+                                    SignInStatus.message = msg
+                                    openLogin()
+                                }
+                            } else {
+                                SignInStatus.message = error?.let { "Failed: $it" } ?: "Failed: could not start sign-in."
+                                openLogin()
+                            }
                         }
+                    } else {
+                        openLogin()
                     }
-                } else {
-                    vm.open("memory", originScreen)
                 }
             }
         }
+        HorizontalDivider(color = look.line, thickness = 0.7.dp)
     }
-    HorizontalDivider(color = look.line, thickness = 0.7.dp)
 }
 
 /** A page: the band with a back arrow, a title and an optional [action] at the right, optional pinned [banner], then [content], which scrolls, then an optional [bottom] that stays put under it (a message bar). */

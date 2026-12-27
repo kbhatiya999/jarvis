@@ -110,5 +110,5 @@ internal fun AccountPicker(settings: com.kbhatiya999.jarvis.core.app.AppChoices)
 
 @Composable
 private fun SkipGemini(settings: com.kbhatiya999.jarvis.core.app.AppChoices) {
-    AppButton("Skip Gemini: use only this phone", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
+    AppButton("Skip Gemini for now", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
 }

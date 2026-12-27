@@ -17,6 +17,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -104,12 +109,14 @@ class MainActivity : ComponentActivity() {
                     // Any text on any screen can be selected and copied (long-press); the chat list scopes it per message (see ChatScreen).
                     // Jarvis opens once it has a key for every required provider (Gemini; Groq, OpenRouter, and NVIDIA are optional): this screen asks for each missing one, with the page that makes it.
                     val keySettings = vm.jarvis.memory.settings.live()
+                    val memorySignedIn = keySettings.neo4jConfigured
                     // 104/1.1 A required permission that is off puts "Finish setup" in front of everything (after the keys); "Skip for now" lasts until the app is closed.
                     val (gateStatus, gateRefresh) = rememberPermissionStatus()
                     val gateMissing = setupGateMissing(this@MainActivity, keySettings.setupGate, keySettings.geminiHomeConfirmed, gateStatus)
                     val screenPrefs = remember { getSharedPreferences("jarvis_screens", MODE_PRIVATE) }
                     var skippedKey by remember { mutableStateOf(screenPrefs.getBoolean("key_screen_skipped", false)) }
-                    val keyScreen = vm.editingKey || (!skippedKey && (vm.jarvis.apiKey.observe().isNullOrBlank() || keySettings.missingKeys().isNotEmpty()))
+                    val keyScreen = vm.screen != "memory-login" && vm.screen != "google-account" &&
+                        (vm.editingKey || (!skippedKey && (vm.jarvis.apiKey.observe().isNullOrBlank() || keySettings.missingKeys().isNotEmpty())))
                     androidx.compose.runtime.CompositionLocalProvider(
                         com.kbhatiya999.jarvis.living.LocalLook provides com.kbhatiya999.jarvis.living.LivingLook.plain(),
                         LocalManageAccounts provides (if (keyScreen) null else ({ vm.open("google-account", vm.screen) })),
@@ -122,6 +129,20 @@ class MainActivity : ComponentActivity() {
                     // 84/9.1 one shell: the living UI, with the settings and setup forms over it.
                     // 145/40.116 Render HeavyMomentScreen ON TOP inside a Box so underlying input boxes keep all state on "Not now".
                     Box(Modifier.fillMaxSize()) {
+                    // 145/40.141 Always-visible top sign-in bar while memory is not signed in (all screens, in-app only).
+                    Column(Modifier.fillMaxSize()) {
+                    if (!memorySignedIn) {
+                        MemorySignedOutBanner(vm, originScreen = vm.screen, topInset = true)
+                    }
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .let { m ->
+                                if (!memorySignedIn) m.consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))
+                                else m
+                            },
+                    ) {
                     when {
                         keyScreen -> KeyScreen(vm) {
                             skippedKey = true
@@ -164,6 +185,8 @@ class MainActivity : ComponentActivity() {
                         vm.screen == "calls" -> CallsScreen(vm)
                         vm.screen == "setup" -> SetupScreen(vm)
                         else -> kept.SaveableStateProvider("living") { com.kbhatiya999.jarvis.living.LivingShell(vm) }
+                    }
+                    }
                     }
                     if (HeavyMomentStore.isOpen) {
                         HeavyMomentScreen(

@@ -95,7 +95,7 @@ private fun Overview(vm: JarvisViewModel, steps: List<SetupStep>, open: (SetupSt
                         androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             AppButton(when (s.state) { StepState.DONE -> "Open again"; StepState.CURRENT -> "Continue"; else -> "Open" }, if (s.state == StepState.CURRENT) ButtonKind.Primary else ButtonKind.Open, s.state != StepState.WAITING, compact = true, onClick = go)
                             if (complete) AppButton("Back to the chat", ButtonKind.Text, compact = true) { vm.go(null) }
-                            else if (s.id in setOf(SetupStepId.CONNECTOR, SetupStepId.SKILL, SetupStepId.TEST)) AppButton("Skip Gemini: use only this phone", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
+                            else if (s.id in setOf(SetupStepId.CONNECTOR, SetupStepId.SKILL, SetupStepId.TEST)) AppButton("Skip Gemini for now", ButtonKind.Text, compact = true) { settings.geminiSkipped = true }
                         }
                     },
                 )

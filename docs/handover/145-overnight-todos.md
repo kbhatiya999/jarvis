@@ -1435,3 +1435,14 @@ Replaced the Gemini tab's unlabelled `"Key 1"` / unnamed `"Replace"` layout on *
   - Added `GeminiOtherDetails(vm)` (active key status, ping list, voice note, `GoogleUserPicker`, `Test key` / `More ▾` with `"New key for <email>"`, billing tier link, `Keys saved` list) and optional `replaceTitle` on `KeyForm`.
   - Made `clipboardText` `internal` for reuse.
 - **Not compiled, not tested** (per task instructions: no gradle/tilt/adb/tests run). `ios/` untouched; no `shared/` changes.
+
+### 145/40.141 Constant in-app memory sign-in bar
+
+Owner order (2026-12-27, final revision — no trial, no countdown, no lock-out, in-app only): `"Not signed in to your memory."` with a `"Sign in"` button stays visible at the top of every app screen until memory is signed in.
+
+- **`app/src/main/java/com/kbhatiya999/jarvis/UiKit.kt`:** Updated `MemorySignedOutBanner` text to `"Not signed in to your memory."`, added optional `topInset` (using `WindowInsets.safeDrawing.only(WindowInsetsSides.Top)` so it sits cleanly below the status bar / cutout when pinned at the root), and wired **`"Sign in"`** to the existing sign-in flow (starts Aura OAuth when OAuth + MCP URL are set, falling back to `"memory-login"` with any error/payment-paused message; otherwise opens `"memory-login"` directly). Uses local `val`s for cross-module properties.
+- **`app/src/main/java/com/kbhatiya999/jarvis/MainActivity.kt`:** Pinned `MemorySignedOutBanner` at the top of the root `Column` whenever `!keySettings.neo4jConfigured`, covering `KeyScreen`, `LivingShell`, and every other screen (while keeping `HeavyMomentScreen` overlaid on top of the outer `Box`). Consumed top `safeDrawing` inset on the screen container when the bar is shown to avoid double top padding, and allowed `"memory-login"` / `"google-account"` past `KeyScreen` so tapping **`"Sign in"`** works from the key screen too. Disappears immediately once `neo4jConfigured` becomes true. No notifications, no overlay over other apps, no trial, no countdown, no lock-out.
+- **`app/src/main/java/com/kbhatiya999/jarvis/living/CoachHomePane.kt`:** Disabled the duplicate dismissible/snoozable `memory_signed_out` home card now replaced by the non-dismissible top bar.
+- **`app/src/main/java/com/kbhatiya999/jarvis/GeminiSteps.kt`, `SetupScreen.kt`:** Reworded `"Skip Gemini: use only this phone"` to `"Skip Gemini for now"` so local-only use is not presented as permanent.
+- **Docs:** Updated `docs/BEHAVIOR_SPEC.md`, `docs/ui-design/requirements.md`, appended `ADR-051` in `docs/DECISIONS.md`, and added this entry.
+- **Not compiled, not tested** (per task instructions: no gradle/tilt/adb/tests run). `ios/` untouched; no `shared/` or `domain/` changes.
