@@ -1,5 +1,9 @@
 # Voice coach: decisions and to-dos
 
+> **Overruled by the owner, 2026-12-27. Do not build from this page yet.** Jarvis must speak first and converse hands-free with the
+> phone locked on a table: no tap, no Talk button. If something needs the app, it asks for an unlock and then does it. The "talks only
+> after a tap" answer (by proxy) and everything built on it below is to be redone.
+
 **Status: agreed 2026-12-27** by methods, wellbeing, design, voice, lead and the human proxy (the proxy from a
 description only). Nothing here is built. The owner says go. Read from code, not tried on a phone. "Built" means merged and `tilt:build` passed. Free tiers only,
 Android only, `shared/` stays iOS-compatible.
