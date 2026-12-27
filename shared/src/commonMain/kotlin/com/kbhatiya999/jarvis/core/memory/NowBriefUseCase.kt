@@ -8,6 +8,7 @@ import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
+import com.kbhatiya999.jarvis.domain.ItemMoment
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeText
 import com.kbhatiya999.jarvis.core.memory.local.StepOrder
 import com.kbhatiya999.jarvis.core.memory.local.WorkingSet
@@ -126,14 +127,25 @@ internal class NowBriefUseCase(
                     ItemMomentGate.checkDeadline(it, ce, c, t).allowSpeechAndContext
             }
             .sortedWith(compareByDescending<WorkingSet.Deadline> { it.slipping(t) }.thenByDescending { it.horizon == "today" }.thenByDescending { it.urgency(t) }.thenBy { it.dueMs ?: Long.MAX_VALUE })
-        val primary = state.primary?.takeIf { it.id !in hidden && ok(it.visibility) }
+        val primary = state.primary?.takeIf { p ->
+            p.id !in hidden && ok(p.visibility) &&
+                ItemMomentGate.check(
+                    title = p.title,
+                    dueMs = p.dueMs,
+                    clock = c,
+                    nowMs = t,
+                    isFirm = p.hard,
+                    isBill = allById[p.id]?.isBill == true,
+                    isAppointment = allById[p.id]?.let { "Appointment" in it.kinds } == true,
+                ).allowSpeechAndContext
+        }
         val pickId = primary?.id ?: open.firstOrNull()?.id
         val pickTitle = primary?.title ?: open.firstOrNull()?.title
         val pickDue = primary?.dueMs ?: open.firstOrNull()?.dueMs
         val overdue = open.filter {
             val ce = allById[it.id]
-            it.id != pickId &&
-                ItemMomentGate.checkDeadline(it, ce, c, t).allowOverdueLabel
+            val dec = ItemMomentGate.checkDeadline(it, ce, c, t)
+            it.id != pickId && (it.slipping(t) || (it.dueMs?.let { d -> d < t } == true && (dec.state == ItemMoment.State.OWED || it.hard || ce?.isBill == true)))
         }
         val cutoffs = open.filter { it.hard && it.id != pickId && it.dueMs?.let { d -> d >= t && dayStart != null && d < dayStart + 86_400_000L } == true }.take(3)
 

@@ -178,7 +178,7 @@ internal class AttentionUseCase(
         val catById = catalogue.value.takeIf { it.connection == connectionKey() }?.items.orEmpty().associateBy { it.id }
         val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, at, settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger, dayMode = dm, catById = catById), dm)
         val urgent = Batch.order(
-            WakeCandidates.entries(WakePlan(at, WakeReason.MORNING), ws, at, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null, catById = catById)
+            WakeCandidates.entries(WakePlan(at, WakeReason.MORNING), ws, at, steps, slots.filterNot { DayMode.shouldSuppress(it.title, dm) }, ledger, settings.batchRules(), budget.voiceFromUrgency, null, catById = catById, clock = c)
                 .map { it.candidate }.filter { it.origin.kind == SpeakPolicy.Kind.ITEM && it.urgency >= budget.voiceFromUrgency },
         ).take((maxItems - passed.size).coerceAtLeast(1))
         val openNormalRoutines = slots.any { it.open && it.visibility == "normal" }

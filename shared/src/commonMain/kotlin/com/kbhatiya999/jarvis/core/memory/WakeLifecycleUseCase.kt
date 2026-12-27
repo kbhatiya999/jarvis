@@ -262,7 +262,7 @@ internal class WakeLifecycleUseCase(
             val talkStillWaiting = log.waitTries > 0 && (log.retryAt > 0 || plan.reason == WakeReason.RETRY) // 79/review: retryAt was already zeroed on a RETRY wake
             val catById = projectedCatalogue().associateBy { it.id }
             val steps = WakeCandidates.forDayMode(WakeCandidates.steps(ws, slots, now(), settings.talkAbout(), agent.timedReminders.exactMoveIds(), agent.timedReminders.exactTimers(), ledger0, derivedRaises(ws), catById = catById), dm)
-            val rawEntries = WakeCandidates.entries(plan, ws, now(), steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD), catById = catById)
+            val rawEntries = WakeCandidates.entries(plan, ws, now(), steps, slots, ledger0, gateRules(), budget.voiceFromUrgency, log.pendingTalkAbout, useFit = Contract.supports(ws?.handshake, Contract.F_PLAN_RECORD), catById = catById, clock = c)
             val entries = if (plan.reason == WakeReason.RETRY && log.pendingTalkTag == MORNING_TAG) {
                 rawEntries.map { it.copy(candidate = it.candidate.copy(origin = SpeakPolicy.Origin.RHYTHM)) }
             } else {

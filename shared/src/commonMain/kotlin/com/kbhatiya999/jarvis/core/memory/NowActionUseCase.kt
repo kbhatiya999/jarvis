@@ -113,7 +113,11 @@ internal class NowActionUseCase(
         val input = dayInput()
         val plan = input?.let { LivingDay.build(it) }
         val nowMin = input?.nowMin ?: ((t - startOfDayMs) / 60_000L).toInt().coerceIn(0, 1439)
-        val built = NowPicker.build(plan, nowMin, readyCards(), ws, routines, gtdFilter, blockedNowIds.value, itemDepends, t, c::describe)
+        val catById = projectedCatalogue().associateBy { it.id }
+        val momentHiddenIds = ws?.deadlines.orEmpty()
+            .filterNot { d -> com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.checkDeadline(d, catById[d.id], c, t).showOnCard }
+            .mapTo(HashSet()) { it.id }
+        val built = NowPicker.build(plan, nowMin, readyCards(), ws, routines, gtdFilter, blockedNowIds.value + momentHiddenIds, itemDepends, t, c::describe)
         val totalOverdue = maxOf(built.overdueNudgesCount, staleUndatedNudges().size)
         return if (totalOverdue != built.overdueNudgesCount) built.copy(overdueNudgesCount = totalOverdue) else built
     }
