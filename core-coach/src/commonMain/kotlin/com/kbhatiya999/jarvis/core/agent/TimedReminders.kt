@@ -485,13 +485,6 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val id = (trigger as Trigger.Timer).id.removePrefix(PREFIX)
         val r = items.value.firstOrNull { it.id == id } ?: return Outcome.Silent("reminder $id no longer exists")
         if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
-        val meta = r.aboutId?.takeIf { it.isNotBlank() }?.let { momentMeta?.invoke(it) }
-        val momentDecision = com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
-            .checkReminder(r, meta, agent.clock, agent.now, treatOnTimeAsLive = true)
-        if (!momentDecision.allowSpeechAndContext) {
-            // 145/40.145 Never speak or rewrite a stored reminder whose moment has passed.
-            return Outcome.Silent("reminder $id ${momentDecision.reason}")
-        }
         val decision = gate?.invoke(r.aboutId, r.text, agent.now)
         if (decision != null && !decision.show) {
             val wakeAt = (decision.state as? com.kbhatiya999.jarvis.domain.Containment.State.Held)?.untilMs

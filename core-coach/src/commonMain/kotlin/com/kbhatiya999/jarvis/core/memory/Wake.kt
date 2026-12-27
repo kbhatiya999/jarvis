@@ -361,7 +361,17 @@ object WakeSituation {
         if (e.slot != null) append("the routine \"").append(c.title).append("\" (id ").append(c.id).append("), its window is ending and nothing was reported")
         else if (i != null) { append(i.action).append(" about \"").append(c.title).append("\" (id ").append(c.id).append(")"); if (i.reason.isNotBlank() && e.visibility == "normal") append(", because ").append(i.reason) }
         else append("the deadline \"").append(c.title).append("\" (id ").append(c.id).append(")")
-        if (c.dueMs != null && e.slot == null) append(", ").append(if (c.dueMs < now) "was due " else "due ").append(clock.describe(c.dueMs))
+        if (c.dueMs != null && e.slot == null) {
+            val isFirm = ws?.deadlines?.firstOrNull { it.id == c.id }?.hard == true
+            val dec = com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.check(
+                title = c.title,
+                dueMs = c.dueMs,
+                clock = clock,
+                nowMs = now,
+                isFirm = isFirm,
+            )
+            append(", ").append(if (c.dueMs < now && (dec.allowOverdueLabel || isFirm)) "was due " else "due ").append(clock.describe(c.dueMs))
+        }
         if (c.urgency > 0) append(" [urgency ").append(c.urgency).append(" of ").append(Urgency.MAX).append(']')
         append('.')
         // 40/4.2 the history is the phone's own count, said in its words; whatever they answer is passed on, nothing is dropped or moved by you

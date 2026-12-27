@@ -48,6 +48,7 @@ object ItemMomentGate {
         isFuturePendingAlarm: Boolean = false,
         isAppointment: Boolean = false,
         textHint: String = "",
+        isTypedReminder: Boolean = false,
         bedEndedDayIso: String? = null,
     ): ItemMoment.Decision = ItemMoment.evaluate(
         item = ItemMoment.Item(
@@ -59,6 +60,7 @@ object ItemMomentGate {
             isFuturePendingAlarm = isFuturePendingAlarm,
             isAppointment = isAppointment,
             textHint = textHint,
+            isTypedReminder = isTypedReminder,
         ),
         now = nowOf(clock, nowMs, bedEndedDayIso),
     )
@@ -120,6 +122,7 @@ object ItemMomentGate {
             isFuturePendingAlarm = isPendingFuture,
             isAppointment = meta?.isAppointment == true,
             textHint = meta?.title.orEmpty(),
+            isTypedReminder = reminder.aboutId == null,
             bedEndedDayIso = bedEndedDayIso,
         )
     }
