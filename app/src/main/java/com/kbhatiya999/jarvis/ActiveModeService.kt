@@ -172,6 +172,7 @@ class ActiveModeService : Service() {
     private val recheckWake: Runnable = Runnable { refreshWake() }
     private var destroyed = false
     @Volatile private var stoppedExplicitly = false
+    @Volatile private var micOpenFailed = false
     private var shownText: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -205,14 +206,25 @@ class ActiveModeService : Service() {
             return
         }
         instance = this
-        MicHub.onRecordingChanged = { rec -> PhoneAbilitiesController.onMicRecordingChanged(applicationContext, rec) }
+        PhoneAbilitiesController.ensureMicHook(applicationContext)
         MicHub.onOpenFailed = {
-            if (!AndroidPlatform.paymentOn(applicationContext) && settings.activeEnabled) {
-                PhoneAbilitiesController.onListenerDied(
-                    context = applicationContext,
-                    causeKey = "mic_open_failed",
-                    message = "I can't hear you. The microphone could not start.",
-                )
+            main.post {
+                if (instance === this && !destroyed) {
+                    micOpenFailed = true
+                    wake?.stop()
+                    wake = null
+                    holdWake(false)
+                    if (session == null) update(idleText())
+                    if (!AndroidPlatform.paymentOn(applicationContext) && settings.activeEnabled) {
+                        PhoneAbilitiesController.onListenerDied(
+                            context = applicationContext,
+                            causeKey = "mic_open_failed",
+                            message = "I can't hear you. The microphone could not start.",
+                        )
+                    } else {
+                        PhoneAbilitiesController.bump()
+                    }
+                }
             }
         }
         PhoneAbilitiesController.bump()
@@ -267,7 +279,13 @@ class ActiveModeService : Service() {
         // Listening all the time, or (also while "always" rests to save battery) only during a conversation, so
         // "Jarvis power down" and "Jarvis" to cut it off still work. startSession() and end() look again.
         val want = !heldForSpeech && !heldForLaunch && ready && ((always && wakePaused == null) || session != null)
+        // Discard a dead WakeListener object (e.g. after model load failure) so refreshWake can recreate it.
+        if (wake != null && wake?.alive != true) {
+            wake?.stop()
+            wake = null
+        }
         if (want && wake == null) {
+            micOpenFailed = false
             wake = WakeListener(
                 this,
                 onName = { main.post { nameSaid() } },
@@ -276,7 +294,7 @@ class ActiveModeService : Service() {
             wake?.stop()
             wake = null
         }
-        holdWake(hyper && wake != null)
+        holdWake(hyper && wake?.alive == true)
         val why = when {
             hyper && !ready -> "hyper mode needs the speech model"
             hyper -> "hyper: always listening"
@@ -286,7 +304,7 @@ class ActiveModeService : Service() {
             always -> "always on"
             else -> "only during conversations"
         }
-        val state = "${if (wake != null) "listening" else "not listening"} ($why)"
+        val state = "${if (wake?.alive == true) "listening" else "not listening"} ($why)"
         if (state != lastWakeState) {
             lastWakeState = state
             JarvisLog.i(TAG, "phrase listener: $state")
@@ -505,6 +523,12 @@ class ActiveModeService : Service() {
             ACTION_TEST -> appOpened("Jarvis test", force = true)
             ACTION_TALK -> talk(intent.getStringExtra(EXTRA_CONTEXT))
             ACTION_REFRESH -> refreshWake()
+            ACTION_RESTART_WAKE -> {
+                micOpenFailed = false
+                wake?.stop()
+                wake = null
+                refreshWake()
+            }
             ACTION_WAKE -> if (intent.getBooleanExtra(EXTRA_ROUTINE, false)) wakeAfterGoogle() else wakePhrase()
             ACTION_SLEEP -> powerDown()
             ACTION_TOGGLE_RANT -> toggleRantFromService()
@@ -530,7 +554,6 @@ class ActiveModeService : Service() {
         streaming = false
         if (wasActiveInstance) {
             instance = null
-            MicHub.onRecordingChanged = null
             MicHub.onOpenFailed = null
             screenOffSince = null
             jarvis.onMessageArrived = null
@@ -1139,6 +1162,7 @@ class ActiveModeService : Service() {
         private const val ACTION_TEST = "com.kbhatiya999.jarvis.TEST"
         private const val ACTION_TALK = "com.kbhatiya999.jarvis.TALK"
         private const val ACTION_REFRESH = "com.kbhatiya999.jarvis.REFRESH_WAKE"
+        private const val ACTION_RESTART_WAKE = "com.kbhatiya999.jarvis.RESTART_WAKE"
         private const val ACTION_WAKE = "com.kbhatiya999.jarvis.WAKE"
         private const val ACTION_SLEEP = "com.kbhatiya999.jarvis.SLEEP"
         private const val ACTION_TOGGLE_RANT = "com.kbhatiya999.jarvis.TOGGLE_RANT"
@@ -1165,6 +1189,16 @@ class ActiveModeService : Service() {
 
         /** True while the offline "Jarvis" listener thread is alive. */
         val wakeAlive: Boolean get() = instance?.wake?.alive == true
+
+        /** True while the wake listener is loading its offline model or waiting for [MicHub] to finish opening. */
+        val wakeStarting: Boolean
+            get() = instance?.let { svc ->
+                val w = svc.wake ?: return@let false
+                w.isLoading || (w.alive && !MicHub.recording && MicHub.starting && !svc.micOpenFailed)
+            } == true
+
+        /** True while the wake listener is intentionally paused (speaking, locked trial, or Gemini hand-off). */
+        val wakeHeld: Boolean get() = instance?.let { it.heldForSpeech || it.heldForLaunch } == true
 
         /** True while a live talk session is actively capturing mic audio. */
         val sessionMicActive: Boolean get() = instance?.let { it.session != null && it.micOn } == true
@@ -1358,6 +1392,13 @@ class ActiveModeService : Service() {
                 return
             }
             if (running) context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_REFRESH))
+        }
+
+        /** Explicitly stops, discards, and recreates the wake listener inside a running service. */
+        fun restartWake(context: Context) {
+            if (AndroidPlatform.paymentOn(context)) return
+            if (running) context.startService(Intent(context, ActiveModeService::class.java).setAction(ACTION_RESTART_WAKE))
+            else start(context)
         }
 
         fun test(context: Context) {

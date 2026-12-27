@@ -530,8 +530,7 @@ fun CoachHomePane(
                                         if (!granted(context, Manifest.permission.RECORD_AUDIO)) {
                                             micLauncher.launch(Manifest.permission.RECORD_AUDIO)
                                         } else {
-                                            ActiveModeService.start(context)
-                                            PhoneAbilitiesController.onModeEnabled(context)
+                                            PhoneAbilitiesController.restartListening(context)
                                         }
                                     }
                                     PhoneAbilities.FixKind.TURN_ON_LISTENING -> {

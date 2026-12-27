@@ -284,15 +284,18 @@ class MainActivity : ComponentActivity() {
             }
         }
         if (settings.activeEnabled && mic && !ActiveModeService.running) ActiveModeService.start(this)
-        // 145/40.136 (V1): run once per foreground open, after ActiveModeService start has been requested.
-        if (checkAbilitiesOnResume) {
-            checkAbilitiesOnResume = false
-            PhoneAbilitiesController.onAppOpened(this)
-        }
+        val talkPending = (talkOnResume || rantOnResume) && mic
+        if (talkPending) PhoneAbilitiesController.setTalkLaunchPending(true)
         if (talkOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].talkNow()
         talkOnResume = false
         if (rantOnResume && mic) ViewModelProvider(this)[JarvisViewModel::class.java].toggleRantMode()
         rantOnResume = false
+        if (talkPending) PhoneAbilitiesController.setTalkLaunchPending(false)
+        // 145/40.136 (V1): run once per foreground open, after talk launch and ActiveModeService start have been requested.
+        if (checkAbilitiesOnResume) {
+            checkAbilitiesOnResume = false
+            PhoneAbilitiesController.onAppOpened(this, talkStarting = talkPending)
+        }
         if (attentionOnResume) {
             attentionOnResume = false
             val kindFilter = attentionKindOnResume

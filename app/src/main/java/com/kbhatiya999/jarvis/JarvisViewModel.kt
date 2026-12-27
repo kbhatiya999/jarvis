@@ -373,6 +373,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             }
             ensureSession().startMic()
             listening = true
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
             talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
             armTalkIdleTimeout()
@@ -402,6 +403,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             val s = ensureSession()
             s.startMic()
             listening = true
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
             talkSessionStartedAt = System.currentTimeMillis()
             keepAlive(true)
             s.setRantMode(true, "ui_chip")
@@ -412,6 +414,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             if (!listening) {
                 cur.startMic()
                 listening = true
+                PhoneAbilitiesController.setVmTalkCapturing(getApplication(), true)
                 talkSessionStartedAt = System.currentTimeMillis()
                 keepAlive(true)
             }
@@ -1180,6 +1183,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         connected = false
         if (listening) keepAlive(false)
         listening = false
+        PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
         writer?.closeTurn()
         writer = null
         if (hadSession) com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
@@ -1199,6 +1203,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         connected = false
         if (listening) keepAlive(false)
         listening = false
+        PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
         writer = null
         com.kbhatiya999.jarvis.core.ConversationFeed.endTalk()
     }
@@ -1391,6 +1396,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             connected = false
             if (listening) keepAlive(false)
             listening = false
+            PhoneAbilitiesController.setVmTalkCapturing(getApplication(), false)
             jarvis.memory.updateRantUi(false)
             status = shownReason ?: ""
             statusKind = finalKind

@@ -122,8 +122,7 @@ internal object SettingCatalog {
                                             if (!granted(context, android.Manifest.permission.RECORD_AUDIO)) {
                                                 gate.inspect(if (vm.settings.hyper) Preflight.Target.HYPER_MODE else Preflight.Target.ACTIVE_MODE)
                                             } else {
-                                                ActiveModeService.start(context)
-                                                PhoneAbilitiesController.onModeEnabled(context)
+                                                PhoneAbilitiesController.restartListening(context)
                                             }
                                         }
                                         com.kbhatiya999.jarvis.domain.PhoneAbilities.FixKind.ALLOW_MIC ->

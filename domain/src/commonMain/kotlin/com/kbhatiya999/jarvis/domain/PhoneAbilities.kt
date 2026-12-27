@@ -78,6 +78,9 @@ object PhoneAbilities {
         val speechModel: SpeechModelState,
         val listenerServiceAlive: Boolean,
         val listenerRecording: Boolean,
+        val listenerStarting: Boolean = false,
+        val listenerHeld: Boolean = false,
+        val talkCapturing: Boolean = false,
         val listenerStartFailed: Boolean = false,
         val micPermission: Boolean,
         val notificationsPermission: Boolean,
@@ -107,15 +110,19 @@ object PhoneAbilities {
         val lockedTrial: AbilityStatus get() = get(AbilityId.LOCKED_TRIAL)
 
         /**
-         * "Listening" means the listener service is alive, can hear, and is actually recording —
+         * "Listening" means the mic is live right now — either during an active talk ([FactsSnapshot.talkCapturing])
+         * or because the wake listener service is alive, can hear, and is actually recording —
          * never merely that a setting says Active or Always listening.
          */
         val isListening: Boolean
-            get() = !snapshot.paymentPause &&
-                snapshot.chosenMode != ChosenListenMode.OFF &&
-                hearName.works &&
-                snapshot.listenerServiceAlive &&
-                snapshot.listenerRecording
+            get() = !snapshot.paymentPause && (
+                snapshot.talkCapturing || (
+                    snapshot.chosenMode != ChosenListenMode.OFF &&
+                        hearName.works &&
+                        snapshot.listenerServiceAlive &&
+                        snapshot.listenerRecording
+                    )
+                )
 
         /** Short header wording for the top of the home screen. */
         val headerText: String
@@ -123,6 +130,8 @@ object PhoneAbilities {
                 isListening -> "● Listening"
                 snapshot.paymentPause || snapshot.chosenMode == ChosenListenMode.OFF -> "Not listening"
                 snapshot.speechModel is SpeechModelState.Downloading -> "Getting my hearing"
+                snapshot.listenerHeld -> "Paused briefly"
+                snapshot.listenerStarting -> "Starting…"
                 hearName.works -> "Ready"
                 else -> "Not listening"
             }
@@ -140,6 +149,27 @@ object PhoneAbilities {
                 snapshot.speechModel is SpeechModelState.Missing &&
                 snapshot.network.unmeteredWifi
 
+        /** Stable key for the current hearing failure cause, or null when nothing needs announcing. */
+        fun hearFailureCauseKey(): String? {
+            if (!showHomeHearBanner) return null
+            if (snapshot.speechModel is SpeechModelState.Downloading) return null
+            return when (val m = snapshot.speechModel) {
+                is SpeechModelState.LoadFailed -> "model_load_failed"
+                is SpeechModelState.DownloadFailed -> "model_download_failed:${m.reason}"
+                is SpeechModelState.Missing -> "model_missing:${snapshot.network.unmeteredWifi}"
+                else -> when (hearName.fix) {
+                    FixKind.ALLOW_MIC -> "mic_missing"
+                    FixKind.START_LISTENING -> when {
+                        !snapshot.listenerServiceAlive && snapshot.listenerStartFailed -> "service_start_failed"
+                        !snapshot.listenerServiceAlive -> "service_destroyed"
+                        else -> "not_recording"
+                    }
+                    FixKind.OPEN_VOICE_SETTINGS -> "quiet_paused:${snapshot.quietPauseReason ?: ""}"
+                    else -> hearName.fix.name
+                }
+            }
+        }
+
         /** Spoken sentence for app open when it cannot hear, or null when nothing needs saying. */
         fun spokenAtOpenWhy(): String? {
             if (!showHomeHearBanner) return null
@@ -150,8 +180,12 @@ object PhoneAbilities {
         /** Plain status line for Voice settings so the chosen mode is never confused with real hearing. */
         fun voiceModeStatusText(): String = when {
             snapshot.paymentPause -> "Stopped while paying."
-            snapshot.chosenMode == ChosenListenMode.OFF -> "Off."
-            isListening -> "Listening now."
+            snapshot.chosenMode == ChosenListenMode.OFF ->
+                if (snapshot.talkCapturing) "Listening during a talk. Wake mode is off." else "Off."
+            isListening && hearName.works -> "Listening now."
+            snapshot.talkCapturing -> "Listening during a talk. Can't hear its name yet: ${hearName.why}"
+            snapshot.listenerHeld -> "Paused briefly while speaking or handing off."
+            snapshot.listenerStarting -> "Starting listening…"
             hearName.works -> "Set to ${snapshot.chosenMode.label}. Ready to hear its name during a talk."
             else -> "Set to ${snapshot.chosenMode.label}, but can't hear yet: ${hearName.why}"
         }
@@ -231,6 +265,18 @@ object PhoneAbilities {
                 "Resting to save battery (${s.quietPauseReason ?: "quiet hours"}).",
                 "Voice settings",
                 FixKind.OPEN_VOICE_SETTINGS,
+            )
+            s.listenerHeld -> status(
+                AbilityState.WORKS,
+                "Paused briefly while speaking or handing off.",
+                null,
+                FixKind.NONE,
+            )
+            s.listenerStarting -> status(
+                AbilityState.WORKS,
+                "Starting listening…",
+                null,
+                FixKind.NONE,
             )
             s.alwaysNeedsName && !s.listenerRecording -> status(
                 AbilityState.BROKE,

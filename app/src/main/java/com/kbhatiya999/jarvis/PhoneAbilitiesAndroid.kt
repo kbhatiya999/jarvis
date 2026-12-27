@@ -37,8 +37,9 @@ import kotlinx.coroutines.delay
 /**
  * 145/40.136 (V1, ADR-046): The single Android adapter that builds [PhoneAbilities.FactsSnapshot]
  * from real device facts, owns the offline speech-model download, announces state changes through
- * [SystemVoice] (honoring existing quiet/payment/call/DND holds), vibrates + shows text when media
- * volume is 0, and alerts once per cause if the listener stops while it should be on.
+ * [SystemVoice] (honoring existing quiet/payment/call/DND holds and never speaking over a talk or
+ * busy voice), vibrates + shows text when media volume is 0, and alerts once per cause if the
+ * listener stops while it should be on.
  *
  * Privacy: everything stays on the phone; never logs audio or spoken words.
  */
@@ -46,6 +47,7 @@ object PhoneAbilitiesController {
     private const val TAG = "Abilities"
     private const val PREFS = "jarvis_hearing_state"
     private const val KEY_LAST_DEAD_CAUSE = "last_dead_cause"
+    private const val KEY_LAST_SPOKEN_CAUSE = "last_spoken_cause"
     private const val KEY_MODEL_LOAD_FAIL = "model_load_failed_reason"
     private const val HEARING_ALERT_CHANNEL = "jarvis_hearing_alert"
     private const val HEARING_ALERT_NOTIF_ID = 49401
@@ -69,9 +71,11 @@ object PhoneAbilitiesController {
         private set
 
     @Volatile private var autoDownloadAttemptedThisOpen = false
-    @Volatile private var openSpokenThisOpen = false
     @Volatile private var awaitingReadyAnnouncement = false
     @Volatile private var cachedTtsAvailable: Boolean? = null
+    @Volatile private var vmTalkCapturing = false
+    @Volatile private var talkLaunchPending = false
+    @Volatile private var micHookInstalled = false
 
     fun bump() {
         val run: () -> Unit = { revision++ }
@@ -81,6 +85,25 @@ object PhoneAbilitiesController {
     fun dismissNotice() {
         val run: () -> Unit = { lastNotice = null; revision++ }
         if (Looper.myLooper() == Looper.getMainLooper()) run() else main.post(run)
+    }
+
+    /** Wires [MicHub.onRecordingChanged] once using applicationContext so both wake and talk paths update live. */
+    fun ensureMicHook(context: Context) {
+        if (micHookInstalled) return
+        val app = context.applicationContext
+        micHookInstalled = true
+        MicHub.onRecordingChanged = { rec -> onMicRecordingChanged(app, rec) }
+    }
+
+    fun setVmTalkCapturing(context: Context, capturing: Boolean) {
+        ensureMicHook(context)
+        vmTalkCapturing = capturing
+        bump()
+    }
+
+    fun setTalkLaunchPending(pending: Boolean) {
+        talkLaunchPending = pending
+        bump()
     }
 
     private fun prefs(context: Context) =
@@ -115,8 +138,23 @@ object PhoneAbilitiesController {
         }
     }
 
+    private fun savedLastSpokenCause(context: Context): String? =
+        prefs(context).getString(KEY_LAST_SPOKEN_CAUSE, null)
+
+    private fun saveLastSpokenCause(context: Context, causeKey: String) {
+        prefs(context).edit().putString(KEY_LAST_SPOKEN_CAUSE, causeKey).apply()
+    }
+
+    private fun clearSpokenCause(context: Context) {
+        val p = prefs(context)
+        if (p.contains(KEY_LAST_SPOKEN_CAUSE)) {
+            p.edit().remove(KEY_LAST_SPOKEN_CAUSE).apply()
+        }
+    }
+
     fun onExplicitStop(context: Context) {
         clearDeadCause(context)
+        clearSpokenCause(context)
         awaitingReadyAnnouncement = false
         runCatching {
             context.applicationContext.getSystemService(NotificationManager::class.java)
@@ -127,8 +165,10 @@ object PhoneAbilitiesController {
 
     fun onModeEnabled(context: Context) {
         val app = context.applicationContext
+        ensureMicHook(app)
         awaitingReadyAnnouncement = true
         clearDeadCause(app)
+        clearSpokenCause(app)
         bump()
         val report = evaluate(app)
         if (report.shouldAutoDownloadModel) {
@@ -137,11 +177,32 @@ object PhoneAbilitiesController {
         }
     }
 
-    /** Called once per foreground open (after ActiveModeService start has been requested). */
-    fun onAppOpened(context: Context) {
+    /** Restarts listening for real — even if [ActiveModeService] is already running with a dead or stuck wake listener. */
+    fun restartListening(context: Context) {
         val app = context.applicationContext
+        ensureMicHook(app)
+        val jarvis = AndroidPlatform.jarvis(app)
+        jarvis.active.enabled = true
+        clearDeadCause(app)
+        clearSpokenCause(app)
+        clearModelLoadFailure(app)
+        awaitingReadyAnnouncement = true
+        bump()
+        if (ActiveModeService.running) {
+            ActiveModeService.restartWake(app)
+        } else {
+            ActiveModeService.start(app)
+        }
+    }
+
+    /**
+     * Called once per foreground open (after any pending talk launch and ActiveModeService start have been requested).
+     * Auto-download retries once per foreground open; spoken warnings repeat only when the cause changes.
+     */
+    fun onAppOpened(context: Context, talkStarting: Boolean = false) {
+        val app = context.applicationContext
+        ensureMicHook(app)
         autoDownloadAttemptedThisOpen = false
-        openSpokenThisOpen = false
         cachedTtsAvailable = null
         bump()
         val initial = evaluate(app)
@@ -153,6 +214,8 @@ object PhoneAbilitiesController {
             startDownload(app, manual = false)
             return
         }
+        if (talkStarting || isTalkOrVoiceBusy(app)) return
+
         // If the service was just asked to start (cold launch), give onCreate() a moment before speaking a problem.
         val startingNow = !initial.snapshot.listenerServiceAlive &&
             initial.snapshot.micPermission &&
@@ -160,28 +223,28 @@ object PhoneAbilitiesController {
             !initial.snapshot.listenerStartFailed
         if (startingNow) {
             main.postDelayed({
-                if (openSpokenThisOpen) return@postDelayed
-                val after = evaluate(app)
-                val why = after.spokenAtOpenWhy()
-                if (why != null) {
-                    openSpokenThisOpen = true
-                    speakOrVibrateAndShow(app, why)
-                }
+                if (isTalkOrVoiceBusy(app)) return@postDelayed
+                speakCurrentFailureOnce(app)
             }, 1_500L)
             return
         }
-        if (!openSpokenThisOpen) {
-            val why = initial.spokenAtOpenWhy()
-            if (why != null) {
-                openSpokenThisOpen = true
-                speakOrVibrateAndShow(app, why)
-            }
+        speakCurrentFailureOnce(app)
+    }
+
+    private fun speakCurrentFailureOnce(app: Context) {
+        val report = evaluate(app)
+        val causeKey = report.hearFailureCauseKey() ?: return
+        val why = report.spokenAtOpenWhy() ?: return
+        if (savedLastSpokenCause(app) == causeKey) return
+        if (speakOrVibrateAndShow(app, why)) {
+            saveLastSpokenCause(app, causeKey)
         }
     }
 
     /** Single owner for downloading the ~40 MB offline speech model. */
     fun startDownload(context: Context, manual: Boolean = true) {
         val app = context.applicationContext
+        ensureMicHook(app)
         if (downloadProgress != null) return
         if (!manual && !evaluate(app).shouldAutoDownloadModel) return
         main.post {
@@ -209,11 +272,17 @@ object PhoneAbilitiesController {
                         downloadError = plain
                         awaitingReadyAnnouncement = false
                         bump()
-                        speakOrVibrateAndShow(app, "Getting my hearing failed. $plain")
+                        val causeKey = "model_download_failed:$plain"
+                        if (savedLastSpokenCause(app) != causeKey) {
+                            if (speakOrVibrateAndShow(app, "Getting my hearing failed. $plain")) {
+                                saveLastSpokenCause(app, causeKey)
+                            }
+                        }
                     } else {
                         downloadError = null
                         clearModelLoadFailure(app)
                         clearDeadCause(app)
+                        clearSpokenCause(app)
                         bump()
                         val jarvis = AndroidPlatform.jarvis(app)
                         if (!AndroidPlatform.paymentOn(app) &&
@@ -226,7 +295,6 @@ object PhoneAbilitiesController {
                                 ActiveModeService.start(app)
                             }
                         }
-                        // Check immediately in case the listener is already recording.
                         maybeAnnounceReady(app)
                     }
                 }
@@ -244,14 +312,17 @@ object PhoneAbilitiesController {
     private fun maybeAnnounceReady(app: Context) {
         main.post {
             val report = evaluate(app)
-            if (!report.isListening) return@post
+            if (!report.hearName.works || !report.isListening) return@post
+            if (report.snapshot.talkCapturing) return@post
             clearDeadCause(app)
+            clearSpokenCause(app)
             runCatching {
                 app.getSystemService(NotificationManager::class.java)?.cancel(HEARING_ALERT_NOTIF_ID)
             }
             if (awaitingReadyAnnouncement) {
-                awaitingReadyAnnouncement = false
-                speakOrVibrateAndShow(app, PhoneAbilities.SAY_CAN_HEAR_NOW)
+                if (speakOrVibrateAndShow(app, PhoneAbilities.SAY_CAN_HEAR_NOW)) {
+                    awaitingReadyAnnouncement = false
+                }
             }
         }
     }
@@ -268,14 +339,18 @@ object PhoneAbilitiesController {
         if (p.getString(KEY_LAST_DEAD_CAUSE, null) == causeKey) return
         p.edit().putString(KEY_LAST_DEAD_CAUSE, causeKey).apply()
         awaitingReadyAnnouncement = true
-        openSpokenThisOpen = true
         postDeathNotification(app, message)
-        speakOrVibrateAndShow(app, message)
+        if (savedLastSpokenCause(app) != causeKey) {
+            if (speakOrVibrateAndShow(app, message)) {
+                saveLastSpokenCause(app, causeKey)
+            }
+        }
     }
 
     /** Builds the pure facts snapshot from real device and service state. */
     fun buildSnapshot(context: Context): PhoneAbilities.FactsSnapshot {
         val app = context.applicationContext
+        ensureMicHook(app)
         val jarvis = AndroidPlatform.jarvis(app)
         val active = jarvis.active
         val audio = app.getSystemService(AudioManager::class.java)
@@ -300,11 +375,15 @@ object PhoneAbilitiesController {
         val mediaVolZero = (audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0) == 0
         val dndOn = nm != null && nm.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL
         val inCall = audio != null && (CallPath.otherCall(audio) || audio.mode == AudioManager.MODE_RINGTONE)
+        val talkCapturing = isTalkCapturing()
 
         return PhoneAbilities.FactsSnapshot(
             speechModel = modelState,
             listenerServiceAlive = ActiveModeService.running,
             listenerRecording = ActiveModeService.isListenerRecording(),
+            listenerStarting = ActiveModeService.wakeStarting,
+            listenerHeld = ActiveModeService.wakeHeld,
+            talkCapturing = talkCapturing,
             listenerStartFailed = ActiveModeService.lastStartFailedAt(app) > 0L,
             micPermission = granted(app, Manifest.permission.RECORD_AUDIO),
             notificationsPermission = areNotificationsEnabled(app),
@@ -325,6 +404,19 @@ object PhoneAbilitiesController {
 
     fun evaluate(context: Context): PhoneAbilities.Report =
         PhoneAbilities.evaluate(buildSnapshot(context))
+
+    private fun isTalkCapturing(): Boolean =
+        MicHub.recording && (ActiveModeService.sessionMicActive || vmTalkCapturing || VoiceChatService.running)
+
+    private fun isTalkOrVoiceBusy(context: Context): Boolean =
+        talkLaunchPending ||
+            ActiveModeService.awake ||
+            ActiveModeService.sessionMicActive ||
+            vmTalkCapturing ||
+            VoiceChatService.running ||
+            OneJarvis.chat != null ||
+            SystemVoice.isBusy ||
+            isTalkCapturing()
 
     fun readNetworkKind(context: Context): PhoneAbilities.NetworkKind {
         val cm = context.getSystemService(ConnectivityManager::class.java) ?: return PhoneAbilities.NetworkKind.NONE
@@ -352,15 +444,18 @@ object PhoneAbilitiesController {
     }
 
     /**
-     * Speaks [text] through [SystemVoice] using the app's existing quiet, payment, call, and DND holds.
+     * Speaks [text] through [SystemVoice] using the app's existing quiet, payment, call, and DND holds,
+     * and never speaks over a live talk, pending talk launch, active recording, or busy [SystemVoice].
      * When media volume is 0, vibrates and shows the message instead of speaking silently.
+     *
+     * Returns true if the message was actually delivered (spoken or vibrated+shown), false if held.
      */
-    private fun speakOrVibrateAndShow(context: Context, text: String) {
+    private fun speakOrVibrateAndShow(context: Context, text: String): Boolean {
         val app = context.applicationContext
-        if (AndroidPlatform.paymentOn(app)) return
-        main.post {
-            lastNotice = text
-            revision++
+        if (AndroidPlatform.paymentOn(app)) return false
+        if (isTalkOrVoiceBusy(app)) {
+            JarvisLog.i(TAG, "hearing message held (talk or voice busy)")
+            return false
         }
         val snap = VoiceSnapshot.of(app, needActive = false)
         val held = LockedVoiceTrial.holdReason(
@@ -370,7 +465,11 @@ object PhoneAbilitiesController {
         )
         if (held != null || snap.quietUntilActive || snap.quietHoursNow || !snap.aloudAtAll) {
             JarvisLog.i(TAG, "hearing message held from speech (${held ?: "quiet"})")
-            return
+            return false
+        }
+        main.post {
+            lastNotice = text
+            revision++
         }
         val am = app.getSystemService(AudioManager::class.java)
         val mediaVol = am?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0
@@ -379,7 +478,7 @@ object PhoneAbilitiesController {
             main.post {
                 Toast.makeText(app, text, Toast.LENGTH_LONG).show()
             }
-            return
+            return true
         }
         SystemVoice.speak(
             context = app,
@@ -387,6 +486,7 @@ object PhoneAbilitiesController {
             usage = AudioAttributes.USAGE_MEDIA,
             timeoutMs = 15_000L,
         )
+        return true
     }
 
     private fun vibrateOnce(context: Context) {
@@ -503,7 +603,7 @@ internal fun rememberPhoneAbilities(vm: JarvisViewModel): PhoneAbilities.Report 
             tick++
         }
     }
-    return remember(rev, tick, vm.settings.activeEnabled, vm.settings.hyper) {
+    return remember(rev, tick, vm.settings.activeEnabled, vm.settings.hyper, vm.listening) {
         PhoneAbilitiesController.evaluate(context)
     }
 }

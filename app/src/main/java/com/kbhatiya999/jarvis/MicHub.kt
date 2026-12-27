@@ -34,7 +34,12 @@ object MicHub {
     var recording: Boolean = false
         private set
 
-    /** Hook notified on recording state changes (wired by [ActiveModeService]). */
+    /** True while a recording thread has been requested and [AudioRecord] is still opening. */
+    @Volatile
+    var starting: Boolean = false
+        private set
+
+    /** Hook notified on recording state changes (wired by [PhoneAbilitiesController]). */
     @Volatile
     var onRecordingChanged: ((Boolean) -> Unit)? = null
 
@@ -47,7 +52,10 @@ object MicHub {
     fun add(listener: (ByteArray) -> Unit, echoCancel: Boolean) {
         if (AndroidPlatform.denied(Capability.MIC) != null) return // 145/40.128 blocked while stopped for paying
         listeners.add(Listener(listener, echoCancel))
-        if (thread == null) thread = Thread { run() }.apply { name = "jarvis-mic"; start() }
+        if (thread == null) {
+            starting = true
+            thread = Thread { run() }.apply { name = "jarvis-mic"; start() }
+        }
     }
 
     @Synchronized
@@ -98,6 +106,7 @@ object MicHub {
                     rec?.let { close(it) }
                     rec = open(want)
                     if (rec == null) {
+                        starting = false
                         recording = false
                         onRecordingChanged?.invoke(false)
                         val hadListeners = synchronized(this) {
@@ -111,6 +120,7 @@ object MicHub {
                         }
                         return
                     }
+                    starting = false
                     recording = true
                     onRecordingChanged?.invoke(true)
                     echoCancel = want
@@ -124,6 +134,7 @@ object MicHub {
                 }
             }
         } finally {
+            starting = false
             recording = false
             onRecordingChanged?.invoke(false)
             synchronized(this) {
