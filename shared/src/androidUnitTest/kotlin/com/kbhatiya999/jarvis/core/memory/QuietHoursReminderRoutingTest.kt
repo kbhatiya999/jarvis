@@ -31,7 +31,7 @@ class QuietHoursReminderRoutingTest {
         override fun writeFile(name: String, text: String) {}
         override fun deleteFile(name: String) {}
         override fun notify(title: String, text: String) { plain += title to text }
-        override fun notifyReminder(title: String, text: String, sensitive: Boolean) {
+        override fun notifyReminder(title: String, text: String, sensitive: Boolean, aboutId: String?) {
             reminders += Triple(title, text, sensitive)
         }
         override fun createAudio(speakOnly: Boolean): AudioIO = error("no audio in tests")

@@ -421,8 +421,8 @@ shows the name and the new time. A time alone keeps the reminder's day (next day
 
 ## Answer any card in your own words (`living/CardReply.kt`, `148/2.1`)
 
-- **Where:** home cards and coach questions have **Say it** and **Type**; typed and item reminder notices have **Say or type** (a small box with both). Not yet: Gemini talk cards, step and day plan screens, Coach page cards, coaching plan alarms, full-screen alert.
-- **What happens:** danger words open help first, by kind, and are not kept unless the person says "I didn't mean that". Everything else is kept (`KeptWord.thing` = item id, `local-rem:<id>` or `card:<name>`), shown on that card as "You said: ..." with "Saved", and listed in **To sort** until added to the inbox or binned. Even a bare "done" is kept.
+- **Where:** home cards and coach questions have **Say it** and **Type**; typed and item reminder notices have **Say or type** (a small box with both). Not yet (`148/2.2`): coaching plan alarms, full-screen alert, Gemini talk cards, step and day plan screens, Coach page cards. My day has none.
+- **What happens:** danger words open help first, by kind, and are not kept unless the person says "I didn't mean that". Everything else is kept (`KeptWord.thing` = item id, `local-rem:<id>` or `card:<name>`), shown on that card as "You said: ..." with "Saved", and listed in **To sort** until added to the inbox or binned. A `card:` name is reused, so those cards show only today's words; item and reminder cards show all of their own. Even a bare "done" is kept.
 - **It changes nothing:** no reminder, item or memory changes, and no model is called, so key and network make no difference (`148/3.1` will make words act).
 
 ## Constant in-app memory sign-in bar (`MainActivity`, `UiKit`, `CoachHomePane`, `145/40.141`, ADR-051)

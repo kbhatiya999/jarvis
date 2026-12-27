@@ -133,10 +133,8 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
     override fun notifyPrivate(title: String, text: String) = post(title, text, true)
 
     /** 145/40.117 Person-set timed reminder: uses main's original CHANNEL/importance so it matches pre-feature audio/DND/call behaviour. */
-    override fun notifyReminder(title: String, text: String, sensitive: Boolean) = postReminder(title, text, sensitive, null)
-
     /** 148/2.1 With [aboutId], the notice also offers "Say or type". */
-    fun postReminder(title: String, text: String, sensitive: Boolean, aboutId: String?) {
+    override fun notifyReminder(title: String, text: String, sensitive: Boolean, aboutId: String?) {
         if (denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
         val nm = context.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, "Messages from other Jarvises", NotificationManager.IMPORTANCE_DEFAULT))

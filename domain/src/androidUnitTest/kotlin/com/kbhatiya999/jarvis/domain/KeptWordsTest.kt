@@ -42,7 +42,15 @@ class KeptWordsTest {
             KeptWord("kept:3", 3L, "other", thing = "gym"),
             KeptWord("kept:4", 4L, "from the talk"),
         )
-        assertEquals(listOf("kept:1"), KeptWords.onThing(all, "soup").map { it.id })
+        assertEquals(listOf("kept:1"), KeptWords.onThing(all, "soup", todayStartMs = 100L).map { it.id })
+    }
+
+    @Test fun aSharedCardNameShowsOnlyTodaysWords() {
+        val all = listOf(
+            KeptWord("kept:1", 50L, "yesterday", thing = "card:swamped"),
+            KeptWord("kept:2", 150L, "today", thing = "card:swamped"),
+        )
+        assertEquals(listOf("kept:2"), KeptWords.onThing(all, "card:swamped", todayStartMs = 100L).map { it.id })
     }
 
     @Test fun aCardKeepsItsThingAsItChanges() {

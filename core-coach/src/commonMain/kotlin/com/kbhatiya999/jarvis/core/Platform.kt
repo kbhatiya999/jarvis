@@ -26,8 +26,8 @@ interface Platform {
     /** 145/5.2 [notify] for something private: nothing of it shows on a locked phone. */
     fun notifyPrivate(title: String, text: String) = notify(title, text)
 
-    /** 145/40.117 [notify] for a dated reminder the person set themself: still rings inside quiet hours (respects DND). */
-    fun notifyReminder(title: String, text: String, sensitive: Boolean = false) =
+    /** 145/40.117 [notify] for a dated reminder the person set themself: still rings inside quiet hours (respects DND). 148/2.1 [aboutId] is what it can be answered about. */
+    fun notifyReminder(title: String, text: String, sensitive: Boolean = false, aboutId: String? = null) =
         if (sensitive) notifyPrivate(title, text) else notify(title, text)
 
     /** 145/40.123 True on platforms that post a Done/Later notice even when a typed reminder was spoken (Android). */

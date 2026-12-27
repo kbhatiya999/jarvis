@@ -385,7 +385,6 @@ internal fun RedrawDay(vm: JarvisViewModel, host: LivingHost, fix: String?, onFi
                             LivingButtons { LivingButton("and ${shown.upcoming.size - 3} more coming up") { allUpcoming = true } }
                         }
                     }
-                    CardReply("card:day")
                 }
                 GeminiTalkHomeSection(vm)
                 if (FirstPiece.on(context)) LivingButtons { LivingButton("Note") { host.open(LivingRoute.Note) } }

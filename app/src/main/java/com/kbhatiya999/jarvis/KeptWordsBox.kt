@@ -15,6 +15,7 @@ import com.kbhatiya999.jarvis.domain.KeptWords
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Calendar
 import java.util.UUID
 
 /**
@@ -54,8 +55,15 @@ object KeptWordsBox {
     }
 
     /** 148/2.1 The sentences to show on the card about [thing], oldest first. */
-    fun onThing(context: Context, thing: String): List<KeptWord> =
-        synchronized(lock) { KeptWords.onThing(store(context).all(), thing) }
+    fun onThing(context: Context, thing: String): List<KeptWord> {
+        val today = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        return synchronized(lock) { KeptWords.onThing(store(context).all(), thing, today) }
+    }
 
     /** 148/2.1 A reminder moved to a new id keeps its sentences on its card. */
     fun follow(context: Context, from: String, to: String) {

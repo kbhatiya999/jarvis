@@ -68,8 +68,13 @@ object KeptWords {
         else -> "card:$key"
     }
 
-    /** 148/2.1 What a card shows: its own sentences that are still waiting to be decided. */
-    fun onThing(words: List<KeptWord>, thing: String): List<KeptWord> = words.filter { it.thing == thing && !it.sent }
+    /**
+     * 148/2.1 What a card shows: its own sentences that are still waiting to be decided. A `card:` name is shared by later, unrelated
+     * cards, so those show only what was said since [todayStartMs]; an item or reminder shows all of its own.
+     */
+    fun onThing(words: List<KeptWord>, thing: String, todayStartMs: Long): List<KeptWord> = words.filter {
+        it.thing == thing && !it.sent && (!thing.startsWith("card:") || it.atMs >= todayStartMs)
+    }
 
     fun title(word: KeptWord): String = word.text.ifBlank { RECORDING_TITLE }
 

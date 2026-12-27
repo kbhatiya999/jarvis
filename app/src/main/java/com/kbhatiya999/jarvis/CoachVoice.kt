@@ -395,8 +395,7 @@ object CoachVoiceRunner {
             platform.notifyTypedReminder(reminderId, text, sensitive)
         } else {
             // 148/2.1 the notice shown when the coach cannot speak can be answered
-            (platform as? AndroidPlatform)?.postReminder("Reminder", text, sensitive, aboutId)
-                ?: platform.notifyReminder("Reminder", text, sensitive)
+            platform.notifyReminder("Reminder", text, sensitive, aboutId)
         }
     }
 

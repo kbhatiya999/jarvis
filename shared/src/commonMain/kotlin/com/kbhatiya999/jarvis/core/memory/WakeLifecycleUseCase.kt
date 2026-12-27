@@ -94,8 +94,8 @@ internal class WakeLifecycleUseCase(
     private val handOffHost: () -> HandOffHost?,
     private val proactiveHost: () -> ProactiveHost?,
     private val notify: (title: String, text: String) -> Unit,
-    private val notifyReminder: (title: String, text: String, sensitive: Boolean) -> Unit = { t, x, _ -> notify(t, x) },
-    private val notifyTypedReminder: (id: String, text: String, sensitive: Boolean) -> Unit = { _, x, s -> notifyReminder("Reminder", x, s) },
+    private val notifyReminder: (title: String, text: String, sensitive: Boolean, aboutId: String?) -> Unit = { t, x, _, _ -> notify(t, x) },
+    private val notifyTypedReminder: (id: String, text: String, sensitive: Boolean) -> Unit = { _, x, s -> notifyReminder("Reminder", x, s, null) },
     private val eveningLookBack: () -> Boolean,
     private val privateAloud: () -> String,
     private val ifCannotSpeak: () -> String,
@@ -832,7 +832,7 @@ internal class WakeLifecycleUseCase(
                     if (typedId != null) {
                         notifyTypedReminder(typedId, shown, o.sensitive)
                     } else {
-                        notifyReminder(o.fallbackTitle, shown, o.sensitive)
+                        notifyReminder(o.fallbackTitle, shown, o.sensitive, o.aboutId)
                     }
                     // 145/40.124 + 145/40.130 Keep interrupted reminders (typed or linked) SAID after the fallback notice so they stay on home and do not hold a pending slot.
                     if (reverted != null) {

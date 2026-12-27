@@ -3810,7 +3810,7 @@ class Memory internal constructor(
             handOffHost = { handOffHost },
             proactiveHost = { proactiveHost },
             notify = { title, text -> jarvis.platform.notify(title, text) },
-            notifyReminder = { title, text, sensitive -> jarvis.platform.notifyReminder(title, text, sensitive) },
+            notifyReminder = { title, text, sensitive, aboutId -> jarvis.platform.notifyReminder(title, text, sensitive, aboutId) },
             notifyTypedReminder = { id, text, sensitive -> jarvis.platform.notifyTypedReminder(id, text, sensitive) },
             eveningLookBack = { jarvis.active.eveningLookBack },
             privateAloud = { jarvis.active.privateAloud },

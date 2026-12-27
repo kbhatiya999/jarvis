@@ -202,7 +202,8 @@ object HeavyMomentStore {
             postSupportNotification(app)
             runCatching {
                 val intent = Intent(app, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    // CLEAR_TOP: from another task (CardSayActivity) this must reuse the open app, not stack a second one
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                     .putExtra(MainActivity.EXTRA_HEAVY_MOMENT, true)
                 app.startActivity(intent)
             }

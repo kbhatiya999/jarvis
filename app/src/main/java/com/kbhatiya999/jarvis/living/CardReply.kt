@@ -24,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -36,13 +37,17 @@ import androidx.core.app.NotificationCompat
 import com.kbhatiya999.jarvis.AndroidPlatform
 import com.kbhatiya999.jarvis.HeavyMomentStore
 import com.kbhatiya999.jarvis.KeptWordsBox
+import com.kbhatiya999.jarvis.LockScreenNotifications
 import com.kbhatiya999.jarvis.Ui
 import com.kbhatiya999.jarvis.domain.KeptWords
-import com.kbhatiya999.jarvis.domain.PrivacyPolicy
 
 private const val SAVED = "Saved"
 private const val NO_SPEECH = "This phone has no speech input. Type it instead."
 private const val HINT = "Say it your way"
+private const val NOT_CAUGHT = "I did not catch that. Type it."
+
+/** 148/2.1 Unsaved typing by thing, so it is still there when a card changes, goes and comes back. In memory only: not yet checked or saved. */
+private val drafts = mutableStateMapOf<String, String>()
 
 /**
  * 148/2.1 A sentence said or typed on a card or a notice. It changes nothing: danger words go to help first, everything else is kept with
@@ -78,7 +83,7 @@ internal object CardWords {
         id = KeptWordsBox.newId(),
         text = words,
         // a private thing's name is not stored with the words (148/1.1)
-        about = about?.takeUnless { it.isBlank() || PrivacyPolicy.isSensitive(null, it) },
+        about = about?.takeUnless { it.isBlank() || LockScreenNotifications.isItemSensitive(context, thing, it) },
         thing = thing,
     ) != null
 }
@@ -89,13 +94,13 @@ internal fun CardReply(thing: String, about: String? = null) {
     val context = LocalContext.current
     val look = LocalLook.current
     val said = remember(thing, KeptWordsBox.revision) { KeptWordsBox.onThing(context, thing) }
-    var typing by rememberSaveable(thing) { mutableStateOf(false) }
-    var draft by rememberSaveable(thing) { mutableStateOf("") }
+    val draft = drafts[thing].orEmpty()
+    var typing by rememberSaveable(thing) { mutableStateOf(draft.isNotEmpty()) }
     var failed by remember(thing) { mutableStateOf(false) }
     // also clears the box when the words were kept from the help screen ("I didn't mean that")
     LaunchedEffect(said.lastOrNull()?.id) {
         if (draft.isNotBlank() && said.lastOrNull()?.text == draft.trim()) {
-            draft = ""
+            drafts.remove(thing)
             typing = false
         }
     }
@@ -106,11 +111,11 @@ internal fun CardReply(thing: String, about: String? = null) {
             Text(SAVED, style = LivingType.small, color = look.go)
         }
         if (typing) {
-            LivingField(draft, { draft = it; failed = false }, HINT)
+            LivingField(draft, { drafts[thing] = it; failed = false }, HINT)
             LivingButtons {
                 LivingButton("Save", primary = true, enabled = draft.isNotBlank()) {
                     when (CardWords.say(context, draft, thing, about)) {
-                        CardWords.Said.SAVED -> { draft = ""; typing = false }
+                        CardWords.Said.SAVED -> { drafts.remove(thing); typing = false }
                         CardWords.Said.NOT_SAVED -> failed = true
                         CardWords.Said.HELP -> Unit
                     }
@@ -142,7 +147,12 @@ class CardSayActivity : ComponentActivity() {
         } else {
             null
         }
-        if (!heard.isNullOrBlank()) save(heard, fromVoice = true) else if (!showBox) finish()
+        if (!heard.isNullOrBlank()) {
+            save(heard, fromVoice = true)
+        } else {
+            line = NOT_CAUGHT
+            showBox = true
+        }
     }
 
     private val thing: String get() = intent.getStringExtra(EXTRA_THING).orEmpty()

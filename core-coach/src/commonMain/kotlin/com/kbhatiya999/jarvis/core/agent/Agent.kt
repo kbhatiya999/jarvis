@@ -172,7 +172,7 @@ class Agent constructor(private val platform: Platform, val scope: CoroutineScop
                     if (typedReminderId != null) {
                         platform.notifyTypedReminder(typedReminderId, outcome.fallbackText, outcome.sensitive)
                     } else if (outcome.source == TimedReminders.SOURCE) {
-                        platform.notifyReminder(outcome.fallbackTitle, outcome.fallbackText, outcome.sensitive)
+                        platform.notifyReminder(outcome.fallbackTitle, outcome.fallbackText, outcome.sensitive, outcome.aboutId)
                     } else if (outcome.sensitive) {
                         platform.notifyPrivate(outcome.fallbackTitle, outcome.fallbackText)
                     } else {
