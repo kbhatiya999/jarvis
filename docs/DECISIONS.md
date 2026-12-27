@@ -344,3 +344,8 @@ Replaces copy-down pause on direct children in `Overlay.kt`, `ReorgRequest.kt`, 
 2. **Verify saves against the hand-off's own `baselineVersion`.** Extend `awaitSyncBumpAndRefresh` with `baselineOverride: Long? = null` so `GeminiAccountWatcher`'s auto-return watcher cannot hide a bump from the home standby check, and use token overlap against arrived catalogue items so unrelated bumps are worded honestly instead of falsely claimed as saved.
 3. **Separate coaching alarms from `FaintAlarms` for `source = "gemini"` items.** `FaintAlarms.sync` skips `source == "gemini"` so `GeminiCoachAlarms` owns the exact pre-nudge + post-ask pair with explicit UI disclosure, **Undo reminders**, quiet-hour/silence/Payment-mode/containment gating, lock-screen masking, and one-shot limits.
 4. **Tradeoff:** Token-overlap matching is heuristic and cannot prove semantic equivalence when Gemini heavily rewords an item; in that case the UI stays honest (`"Not confirmed saved"` / `"Memory updated"`) rather than making an unsupported claim. Zero model calls are added.
+
+## ADR-042 · Jarvis may speak first and listen on a locked phone (T1, `145/40.134`, 2026-12-27)
+
+- **Decision (owner, 2026-12-27):** Jarvis may speak first and listen for a short offline answer on a locked phone, starting with Trial T1 (`LockedVoiceTrial`, **Settings → Voice → "Trial: speak first when locked"**). Reverses `86/2.1` (ask-first rule) for this capability.
+- **Guardrails:** Payment mode, phone/VoIP calls, and Do Not Disturb still hold it and record why. Silence is never yes. No audio or heard words beyond `yes`, `no`, or `later` are logged or stored.

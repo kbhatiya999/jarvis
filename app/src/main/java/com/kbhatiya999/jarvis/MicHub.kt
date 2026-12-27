@@ -51,6 +51,21 @@ object MicHub {
         thread?.interrupt()
     }
 
+    /** 145/40.134 Waits briefly until no listener or recording thread remains active (before an exclusive trial capture). */
+    fun waitUntilIdle(timeoutMs: Long): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val idle = synchronized(this) { listeners.isEmpty() && thread == null }
+            if (idle) return true
+            try {
+                Thread.sleep(25L)
+            } catch (_: InterruptedException) {
+                return false
+            }
+        }
+        return synchronized(this) { listeners.isEmpty() && thread == null }
+    }
+
     @Synchronized
     private fun stillNeeded(): Boolean {
         if (listeners.isNotEmpty() && AndroidPlatform.denied(Capability.MIC) == null) return true

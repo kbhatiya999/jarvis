@@ -5,6 +5,8 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.min
 import kotlin.math.sin
@@ -18,6 +20,8 @@ object Chime {
         WAKE(listOf(523.25, 783.99, 1046.5), 110, 0.55f), // C5 G5 C6: "powering up"
         ALREADY(listOf(880.0, 880.0), 90, 0.5f), // A5 A5: "I'm here"
         SLEEP(listOf(783.99, 523.25), 130, 0.3f), // G5 C5: "going quiet"
+        TRIAL_OPEN(listOf(523.25, 659.25), 120, 0.35f), // C5 E5: soft two-note open
+        TRIAL_CLOSE(listOf(659.25, 523.25), 110, 0.25f), // E5 C5: soft two-note close
     }
 
     private const val RATE = 24000
@@ -26,14 +30,14 @@ object Chime {
     private var track: AudioTrack? = null
 
     /** Plays [kind]; [done] runs on the main thread when it has finished. */
-    fun play(kind: Kind, done: () -> Unit = {}) {
+    fun play(kind: Kind, done: () -> Unit = {}, usage: Int = AudioAttributes.USAGE_ASSISTANT) {
         stop()
         val pcm = tones(kind)
         val t = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_ASSISTANT)
+                        .setUsage(usage)
                         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                         .build()
                 )
@@ -59,6 +63,19 @@ object Chime {
             if (track === t) stop()
             done()
         }, ms + 60)
+    }
+
+    /** Plays [kind] and waits for it to finish. Must be called off the main thread. */
+    fun playBlocking(kind: Kind, usage: Int = AudioAttributes.USAGE_ASSISTANT) {
+        if (Looper.myLooper() == Looper.getMainLooper()) return
+        val latch = CountDownLatch(1)
+        val waitMs = kind.notes.size * (kind.noteMs + GAP_MS).toLong() + 600L
+        main.post { play(kind, done = { latch.countDown() }, usage = usage) }
+        try {
+            latch.await(waitMs, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            main.post { stop() }
+        }
     }
 
     fun stop() {

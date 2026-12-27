@@ -184,6 +184,11 @@ class AgentAlarmReceiver : BroadcastReceiver() {
             GeminiCoachAlarms.fire(context, id)
             return
         }
+        // 145/40.134 Trial T1: handle before payment-mode notify block so payment holds and stops the service cleanly.
+        if (id.startsWith(LockedVoiceTrialRunner.ALARM_PREFIX)) {
+            LockedVoiceTrialRunner.onAlarm(context, id)
+            return
+        }
         // 145/40.130 Optional one-time silent next-morning bill follow-up (checks payment/quiet/heavy pause itself).
         if (id.startsWith(BillFollowUps.PREFIX_TIMED) || id.startsWith(BillFollowUps.PREFIX_COACH)) {
             BillFollowUps.fire(context, id)
@@ -212,6 +217,10 @@ class AgentRearmReceiver : BroadcastReceiver() {
         FaintAlarms.rearm(context)
         GeminiCoachAlarms.rearm(context)
         PaymentSwitch.rearmTimer(context)
+        val trialReason = if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) "app updated" else "phone restarted"
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            LockedVoiceTrialRunner.onBootOrReplace(context, trialReason)
+        }
         val wasArmed = AgentAndroid.isArmed
         val agent = AndroidPlatform.jarvis(context).agent
         if (wasArmed) agent.rearm()

@@ -1,8 +1,13 @@
 package com.kbhatiya999.jarvis
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -17,7 +22,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.kbhatiya999.jarvis.core.ActiveMode
 import com.kbhatiya999.jarvis.core.HourRange
@@ -25,6 +33,7 @@ import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
+import com.kbhatiya999.jarvis.domain.LockedVoiceTrial
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
@@ -173,6 +182,7 @@ fun CoachingLimitsScreen(vm: JarvisViewModel) {
  * 24/4.1 Talking & voice (screen `talking`): how a talk goes (how long it waits, cutting it off, the chimes, the names it listens for) and how you wake it by voice (the word "Jarvis", its battery
  * floor, the speech model, the App watcher); the Google Home routine is its own page one row under the listening mode (27/4.3). The listening mode is the first row. Recordings are in Privacy & data, one row away.
  */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun TalkingScreen(vm: JarvisViewModel) {
     val look = LocalLook.current
@@ -181,6 +191,35 @@ fun TalkingScreen(vm: JarvisViewModel) {
     vm.jarvis.app.choices.live()
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val watcherOn = rememberA11yOn()
+    // 145/40.134 Trial T1 state & history (phone-only, reactive on revision bump).
+    val trialRev = LockedVoiceTrialRunner.revision
+    val armedAtMs = remember(context, trialRev) { LockedVoiceTrialRunner.armedPlannedAtMs(context) }
+    val trialRuns = remember(context, trialRev) { LockedVoiceTrialRunner.loadRuns(context) }
+    var trialOpen by remember { mutableStateOf(armedAtMs > 0L) }
+    var trialNote by remember { mutableStateOf<String?>(null) }
+    var pendingTrialDelay by remember { mutableStateOf<Long?>(null) }
+    val trialMicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val delay = pendingTrialDelay
+        pendingTrialDelay = null
+        if (granted && delay != null) {
+            val res = LockedVoiceTrialRunner.start(context, delay)
+            trialNote = res.message
+            if (res.ok) trialOpen = true
+        } else if (!granted) {
+            trialNote = "Allow the microphone first so the trial can listen."
+        }
+    }
+    fun startTrial(delayMs: Long) {
+        trialOpen = true
+        val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (micGranted) {
+            val res = LockedVoiceTrialRunner.start(context, delayMs)
+            trialNote = res.message
+        } else {
+            pendingTrialDelay = delayMs
+            trialMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     Page("Voice", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
@@ -206,6 +245,78 @@ fun TalkingScreen(vm: JarvisViewModel) {
                 else if (vm.wakeModelReady) Chip("Ready", ChipKind.Ok) else AppButton("Download", ButtonKind.Primary) { vm.downloadModel() }
             }
             vm.wakeError?.let { GroupNote(it, look.red) }
+        }
+
+        // 145/40.134 Trial T1: speak first and listen offline on a locked phone.
+        Group("Trial") {
+            PrefRow(
+                LockedVoiceTrial.ROW_TITLE,
+                when {
+                    armedAtMs > 0L -> "Scheduled for ${LockedVoiceTrialRunner.formatClockTime(armedAtMs)}"
+                    trialRuns.isNotEmpty() -> "Last run: ${trialRuns.first().outcome.label}"
+                    else -> "Offline chime, question, and yes / no / later"
+                },
+                onClick = { trialOpen = !trialOpen },
+                last = true,
+            ) {
+                if (armedAtMs > 0L) Chip("Armed", ChipKind.Ok)
+            }
+        }
+        if (trialOpen || armedAtMs > 0L) {
+            Block {
+                if (armedAtMs > 0L) {
+                    Text(
+                        LockedVoiceTrial.ARMED_INSTRUCTION,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = look.text,
+                    )
+                    Text(
+                        "Scheduled for ${LockedVoiceTrialRunner.formatClockTime(armedAtMs)}. Keep media volume above 0.",
+                        fontSize = 13.sp,
+                        color = look.muted,
+                    )
+                    AppButton(LockedVoiceTrial.CANCEL_LABEL, ButtonKind.Secondary, compact = true) {
+                        LockedVoiceTrialRunner.cancel(context)
+                        trialNote = null
+                    }
+                } else {
+                    Text(
+                        "Offline, no network, no model call. Chimes, asks “Can you talk?” on media volume, and listens for yes, no, or later.",
+                        fontSize = 13.sp,
+                        color = look.muted,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AppButton(LockedVoiceTrial.START_TWO_MIN_LABEL, ButtonKind.Primary, compact = true) {
+                            startTrial(LockedVoiceTrial.TWO_MIN_MS)
+                        }
+                        AppButton(LockedVoiceTrial.START_ONE_HOUR_LABEL, ButtonKind.Secondary, compact = true) {
+                            startTrial(LockedVoiceTrial.ONE_HOUR_MS)
+                        }
+                        AppButton(LockedVoiceTrial.CANCEL_LABEL, ButtonKind.Text, compact = true) {
+                            trialOpen = false
+                            trialNote = null
+                        }
+                    }
+                }
+                trialNote?.let { Text(it, fontSize = 13.sp, color = look.muted) }
+                BlockDivider()
+                Text("Past runs (this phone only)", fontSize = 14.sp, fontWeight = FontWeight.Medium, color = look.text)
+                if (trialRuns.isEmpty()) {
+                    Text("No runs yet.", fontSize = 13.sp, color = look.muted)
+                } else {
+                    trialRuns.forEach { run ->
+                        Text(
+                            LockedVoiceTrial.formatRunLine(run, LockedVoiceTrialRunner::formatClockTime),
+                            fontSize = 13.sp,
+                            color = look.text,
+                        )
+                    }
+                }
+            }
         }
     }
 }
