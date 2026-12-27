@@ -21,6 +21,7 @@ import com.kbhatiya999.jarvis.domain.HeavyMoment
 fun HelpScreen(vm: JarvisViewModel) {
     val context = LocalContext.current
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var showTech by rememberSaveable { mutableStateOf(false) }
     val scenario = HelpGuide.SCENARIOS.firstOrNull { it.id == open }
     val rev = HeavyMomentStore.revision
     val trusted = remember(context, rev) { HeavyMomentStore.trustedPerson(context) }
@@ -62,6 +63,18 @@ fun HelpScreen(vm: JarvisViewModel) {
             // 40/5.1 the words on the screens, in plain words
             Group("Words on the screens") {
                 HelpGuide.WORDS.forEachIndexed { i, w -> PrefRow(w.term, w.meaning, last = i == HelpGuide.WORDS.lastIndex) }
+            }
+            // 145/40.132 Technical rows moved here from Settings (nothing removed; no "Advanced").
+            Group {
+                PrefRow(
+                    "For whoever is fixing this",
+                    if (showTech) "Tap to hide" else "Search, repair, data, keys, models, logs, tools",
+                    onClick = { showTech = !showTech },
+                    last = true,
+                )
+            }
+            if (showTech) {
+                TechnicalSettingsRows(vm, origin = "help")
             }
         } else {
             Playbook(
