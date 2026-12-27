@@ -14,7 +14,6 @@ import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.domain.HeavyMoment
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -86,7 +85,7 @@ class QuietHoursReminderRoutingTest {
     }
 
     @Test fun faintAlarmsDoesNotGateTypedDatesWithQuietHoursApprovals() {
-        val src = File(AppSources.main, "FaintAlarms.kt").readText()
+        val src = AppSources.file("FaintAlarms.kt").readText()
         assertFalse(
             "QuietHoursApprovals" in src,
             "FaintAlarms holds only the person's typed dates and must not be gated as unknown-author",

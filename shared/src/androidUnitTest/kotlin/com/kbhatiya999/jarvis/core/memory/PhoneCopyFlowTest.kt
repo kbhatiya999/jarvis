@@ -25,7 +25,7 @@ import kotlin.test.assertTrue
 
 /** Core phone-copy persistence across refreshes, settlement, offline queue delivery, and walled edit-lane citation. */
 class PhoneCopyFlowTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val jarvis = Jarvis.fresh(FakePlatform())
     private val platform get() = jarvis.platform as FakePlatform
     private val t0 get() = platform.now
 
@@ -153,7 +153,7 @@ class PhoneCopyFlowTest {
         m.settings.apply {
             connectionMode = ConnectionMode.PASSWORD
             neo4jUrl = "neo4j+s://test.databases.neo4j.io"; neo4jUser = "neo4j"; neo4jPassword = "pw"
-            graphReady = true; offloadFirst = true; clearWaiting(); quietUntil = 0L
+            graphReady = true; offloadFirst = true; clearWaiting(); quietUntil = 0L; geminiQuotaUntil = 0L
             ModelCatalog.listed().forEach { clearModelStats(it.ref) }
         }
         jarvis.saveApiKey("gemini-test-key")

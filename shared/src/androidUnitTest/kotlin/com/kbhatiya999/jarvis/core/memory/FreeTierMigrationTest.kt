@@ -26,7 +26,7 @@ import kotlin.test.assertTrue
 
 /** Core free-tier token budgeting, 429 per-minute rest, and provider failover (wall ON). */
 class FreeTierMigrationTest {
-    private val jarvis = Jarvis.setUp(FakePlatform())
+    private val jarvis = Jarvis.fresh(FakePlatform())
     private val clock get() = jarvis.platform as FakePlatform
 
     private class Call(val model: ModelRef, val answer: String)
@@ -109,15 +109,18 @@ class FreeTierMigrationTest {
         )
         val m = memory(first)
         m.settings.geminiQuotaUntil = Long.MAX_VALUE / 2
-        val answer = m.ask("what do I know about Sam?", Source.TEXT)
-        assertIs<Answer.Replied>(answer, answer.toString())
-        assertEquals(2, first.models.size)
-        assertTrue(first.models.all { it.provider == Provider.GROQ } && first.models[0] != first.models[1])
-        val rest = m.settings.modelStats(first.models[0]).restUntil - clock.now
-        assertTrue(rest in 1..40_000, "rests what Groq named: $rest")
-        assertEquals(0L, m.settings.keyRestUntil(Provider.GROQ, m.settings.activeKey(Provider.GROQ)!!.id, clock.now))
-        assertEquals(8_000, m.freeTiers.ledger.limits(m.freeTiers.activeAccount(Provider.GROQ), first.models[0]).tpm)
-        m.settings.geminiQuotaUntil = 0L
+        try {
+            val answer = m.ask("what do I know about Sam?", Source.TEXT)
+            assertIs<Answer.Replied>(answer, answer.toString())
+            assertEquals(2, first.models.size)
+            assertTrue(first.models.all { it.provider == Provider.GROQ } && first.models[0] != first.models[1])
+            val rest = m.settings.modelStats(first.models[0]).restUntil - clock.now
+            assertTrue(rest in 1..40_000, "rests what Groq named: $rest")
+            assertEquals(0L, m.settings.keyRestUntil(Provider.GROQ, m.settings.activeKey(Provider.GROQ)!!.id, clock.now))
+            assertEquals(8_000, m.freeTiers.ledger.limits(m.freeTiers.activeAccount(Provider.GROQ), first.models[0]).tpm)
+        } finally {
+            m.settings.geminiQuotaUntil = 0L
+        }
     }
 
     @Test fun `20-7-1 a busy Gemini falls to Groq and rests seconds`() = runBlocking<Unit> {
