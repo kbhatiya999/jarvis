@@ -27,6 +27,8 @@ class WakeListener(
     private val chunks = LinkedBlockingQueue<ByteArray>(200)
     private val mic: (ByteArray) -> Unit = { chunks.offer(it) }
     @Volatile private var running = false
+    /** True while the wake listener thread is alive and listening for its name. */
+    val alive: Boolean get() = running
     private var thread: Thread? = null
 
     fun start() {
@@ -44,12 +46,15 @@ class WakeListener(
     }
 
     private fun run() {
-        val model = try {
+        val model: Model
+        val recognizer: Recognizer
+        try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
-            Model(Models.dir(context).absolutePath)
+            model = Model(Models.dir(context).absolutePath)
         } catch (e: Throwable) {
             JarvisLog.w(TAG, "Cannot load the speech model", e)
             running = false
+            PhoneAbilitiesController.noteModelLoadFailed(context, "could not open the file")
             return
         }
         // Word confidences in final results: the bare name must be heard clearly before it interrupts Jarvis.
@@ -58,13 +63,23 @@ class WakeListener(
             running = false
             return
         }
-        val recognizer = Recognizer(model, MicHub.RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+        recognizer = try {
+            Recognizer(model, MicHub.RATE.toFloat(), GRAMMAR).apply { setWords(true) }
+        } catch (e: Throwable) {
+            JarvisLog.w(TAG, "Cannot start speech recognizer", e)
+            model.close()
+            running = false
+            PhoneAbilitiesController.noteModelLoadFailed(context, "could not start the listener")
+            return
+        }
         if (!running || AndroidPlatform.paymentOn(context)) {
             recognizer.close()
             model.close()
             running = false
             return
         }
+        PhoneAbilitiesController.clearModelLoadFailure(context)
+        PhoneAbilitiesController.bump()
         MicHub.add(mic, echoCancel = false)
         val preRoll = ArrayDeque<ByteArray>()
         var preRollBytes = 0
@@ -112,9 +127,11 @@ class WakeListener(
                 }
             }
         } finally {
+            running = false
             MicHub.remove(mic)
             recognizer.close()
             model.close()
+            PhoneAbilitiesController.bump()
         }
     }
 

@@ -121,15 +121,9 @@ object LockedVoiceTrialRunner {
      */
     fun start(context: Context, delayMs: Long): StartResult {
         val app = context.applicationContext
-        if (AndroidPlatform.paymentOn(app)) {
-            return StartResult(false, "Stop listening while paying is on. Exit it first.")
-        }
-        val micGranted = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        if (!micGranted) {
-            return StartResult(false, "Allow the microphone first so the trial can listen.")
-        }
-        if (!WakeListener.Models.ready(app)) {
-            return StartResult(false, "Download the speech model above first.")
+        val trialAbility = PhoneAbilitiesController.evaluate(app).lockedTrial
+        if (!trialAbility.works) {
+            return StartResult(false, trialAbility.why)
         }
 
         // Cancel any previously armed trial alarm before arming the new one.
@@ -686,8 +680,10 @@ class LockedVoiceTrialService : Service() {
                 LibVosk.setLogLevel(LogLevel.WARNINGS)
                 model = Model(WakeListener.Models.dir(this).absolutePath)
                 recognizer = Recognizer(model, MicHub.RATE.toFloat(), LockedVoiceTrial.GRAMMAR_JSON)
+                PhoneAbilitiesController.clearModelLoadFailure(this)
             } catch (e: Throwable) {
                 JarvisLog.w(TAG, "Cannot load Vosk model for trial", e)
+                PhoneAbilitiesController.noteModelLoadFailed(this, "could not open the file")
                 outcome = LockedVoiceTrial.Outcome.MIC_REFUSED
                 note = "speech model failed to load"
                 alertTitle = "Trial could not run"

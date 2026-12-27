@@ -29,6 +29,19 @@ object MicHub {
     private val listeners = CopyOnWriteArrayList<Listener>()
     private var thread: Thread? = null
 
+    /** True while [AudioRecord] is open and actively reading audio. */
+    @Volatile
+    var recording: Boolean = false
+        private set
+
+    /** Hook notified on recording state changes (wired by [ActiveModeService]). */
+    @Volatile
+    var onRecordingChanged: ((Boolean) -> Unit)? = null
+
+    /** Hook notified if the microphone could not be opened while someone was listening. */
+    @Volatile
+    var onOpenFailed: (() -> Unit)? = null
+
     /** [echoCancel]: this listener needs Jarvis's own voice taken out (a conversation). */
     @Synchronized
     fun add(listener: (ByteArray) -> Unit, echoCancel: Boolean) {
@@ -85,9 +98,21 @@ object MicHub {
                     rec?.let { close(it) }
                     rec = open(want)
                     if (rec == null) {
-                        synchronized(this) { thread = null; listeners.clear() }
+                        recording = false
+                        onRecordingChanged?.invoke(false)
+                        val hadListeners = synchronized(this) {
+                            thread = null
+                            val any = listeners.isNotEmpty()
+                            listeners.clear()
+                            any
+                        }
+                        if (hadListeners && AndroidPlatform.denied(Capability.MIC) == null) {
+                            onOpenFailed?.invoke()
+                        }
                         return
                     }
+                    recording = true
+                    onRecordingChanged?.invoke(true)
                     echoCancel = want
                     buf = ByteArray(if (want) SESSION_CHUNK else IDLE_CHUNK)
                 }
@@ -99,6 +124,8 @@ object MicHub {
                 }
             }
         } finally {
+            recording = false
+            onRecordingChanged?.invoke(false)
             synchronized(this) {
                 if (thread === Thread.currentThread()) {
                     if (AndroidPlatform.denied(Capability.MIC) != null) listeners.clear()

@@ -64,6 +64,7 @@ internal fun rememberActiveSwitch(vm: JarvisViewModel): ActiveSwitch {
         if (ActiveModeService.running) ActiveModeService.refreshWake(context)
         else ActiveModeService.start(context)
         enabled = true
+        PhoneAbilitiesController.onModeEnabled(context)
     }
 
     return ActiveSwitch(
@@ -80,6 +81,7 @@ internal fun rememberActiveSwitch(vm: JarvisViewModel): ActiveSwitch {
                 ActiveModeService.stop(context)
                 enabled = false
                 hyper = false
+                PhoneAbilitiesController.onExplicitStop(context)
             }
         },
         setHyper = { on ->
@@ -91,6 +93,7 @@ internal fun rememberActiveSwitch(vm: JarvisViewModel): ActiveSwitch {
                 settings.hyper = false
                 hyper = false
                 ActiveModeService.refreshWake(context)
+                PhoneAbilitiesController.bump()
             }
         },
     )

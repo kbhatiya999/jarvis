@@ -52,9 +52,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
+import com.kbhatiya999.jarvis.ActiveModeService
 import com.kbhatiya999.jarvis.GeminiTalkController
 import com.kbhatiya999.jarvis.GeminiTalkStore
 import com.kbhatiya999.jarvis.JarvisViewModel
+import com.kbhatiya999.jarvis.PhoneAbilitiesController
 import com.kbhatiya999.jarvis.PhoneFaint
 import com.kbhatiya999.jarvis.core.ConversationFeed
 import com.kbhatiya999.jarvis.core.ConversationState
@@ -65,6 +67,7 @@ import com.kbhatiya999.jarvis.domain.Faint
 import com.kbhatiya999.jarvis.domain.GeminiTalk
 import com.kbhatiya999.jarvis.domain.KeptPlan
 import com.kbhatiya999.jarvis.domain.NeedsYou
+import com.kbhatiya999.jarvis.domain.PhoneAbilities
 import com.kbhatiya999.jarvis.domain.ReminderAsk
 import com.kbhatiya999.jarvis.granted
 import com.kbhatiya999.jarvis.live
@@ -74,6 +77,7 @@ import com.kbhatiya999.jarvis.openBatterySettings
 import com.kbhatiya999.jarvis.openNotificationAccess
 import com.kbhatiya999.jarvis.openNotificationSettings
 import com.kbhatiya999.jarvis.rememberPermissionStatus
+import com.kbhatiya999.jarvis.rememberPhoneAbilities
 import com.kbhatiya999.jarvis.setupGateMissing
 
 /**
@@ -425,8 +429,19 @@ fun CoachHomePane(
         }
     }
 
-    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { gateRefresh() }
+    val micLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { ok ->
+        gateRefresh()
+        PhoneAbilitiesController.bump()
+        if (ok && vm.settings.activeEnabled && !payment && !ActiveModeService.running) {
+            ActiveModeService.start(context)
+            PhoneAbilitiesController.onModeEnabled(context)
+        }
+    }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
+        gateRefresh()
+        PhoneAbilitiesController.bump()
+    }
+    val abilities = rememberPhoneAbilities(vm)
     fun fixNeed(need: SetupGate.Need) {
         when (need) {
             SetupGate.Need.MICROPHONE -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -483,6 +498,72 @@ fun CoachHomePane(
         verticalArrangement = Arrangement.Bottom,
         horizontalAlignment = Alignment.Start,
     ) {
+        // 145/40.136 (V1): Honest hearing line on Home when it cannot hear; nothing extra when all is well.
+        val hearNotice = PhoneAbilitiesController.lastNotice
+        if (!suppressNeedsYou && abilities.showHomeHearBanner) {
+            val hear = abilities.hearName
+            val downloading = abilities.snapshot.speechModel as? PhoneAbilities.SpeechModelState.Downloading
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        if (downloading != null) "Getting my hearing \u00b7 ${downloading.percent}%" else PhoneAbilities.SAY_CANT_HEAR_PREFIX,
+                        style = LivingType.body.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (hear.state == PhoneAbilities.AbilityState.BROKE) look.red else look.amber,
+                    )
+                    Text(hear.why, style = LivingType.small, color = look.text)
+                    val label = hear.fixLabel
+                    if (label != null) {
+                        LivingButtons {
+                            LivingButton(label, primary = true) {
+                                when (hear.fix) {
+                                    PhoneAbilities.FixKind.ALLOW_MIC -> micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    PhoneAbilities.FixKind.ALLOW_NOTIFICATIONS -> {
+                                        if (Build.VERSION.SDK_INT >= 33 && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) {
+                                            notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                        } else {
+                                            openNotificationSettings(context)
+                                        }
+                                    }
+                                    PhoneAbilities.FixKind.DOWNLOAD_MODEL,
+                                    PhoneAbilities.FixKind.RETRY_MODEL -> PhoneAbilitiesController.startDownload(context, manual = true)
+                                    PhoneAbilities.FixKind.START_LISTENING -> {
+                                        if (!granted(context, Manifest.permission.RECORD_AUDIO)) {
+                                            micLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        } else {
+                                            ActiveModeService.start(context)
+                                            PhoneAbilitiesController.onModeEnabled(context)
+                                        }
+                                    }
+                                    PhoneAbilities.FixKind.TURN_ON_LISTENING -> {
+                                        vm.settings.activeEnabled = true
+                                        ActiveModeService.start(context)
+                                        PhoneAbilitiesController.onModeEnabled(context)
+                                    }
+                                    PhoneAbilities.FixKind.TURN_OFF_PAYMENT ->
+                                        com.kbhatiya999.jarvis.PaymentSwitch.exit(context, restore = true)
+                                    PhoneAbilities.FixKind.RAISE_VOLUME -> PhoneAbilitiesController.raiseMediaVolume(context)
+                                    PhoneAbilities.FixKind.OPEN_VOICE_SETTINGS -> vm.open("talking", null)
+                                    else -> Unit
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        } else if (!suppressNeedsYou && abilities.snapshot.mediaVolumeZero && !hearNotice.isNullOrBlank()) {
+            LivingCard(modifier = Modifier.widthIn(max = 520.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(hearNotice, style = LivingType.small, color = look.text)
+                    Text("Media volume is 0, so I showed this instead of speaking.", style = LivingType.small, color = look.muted)
+                    LivingButtons {
+                        LivingButton("Turn up volume", primary = true) { PhoneAbilitiesController.raiseMediaVolume(context) }
+                        LivingButton("Dismiss") { PhoneAbilitiesController.dismissNotice() }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+        }
         // W72 agreed: Standalone confirmation card sits at the top, never sharing a card with "Can't tell".
         val activeConfirm = confirmNotice
         if (!suppressNeedsYou && activeConfirm != null && activeConfirm !is GeminiTalkController.ConfirmResult.NeedsTime) {

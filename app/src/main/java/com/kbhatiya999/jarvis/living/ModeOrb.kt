@@ -131,9 +131,11 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
                     LivingButton("Till 7 am") { hush(Memory.QuietFor.TOMORROW) }
                 }
                 Text("Listening", style = LivingType.body, color = look.text)
+                val abilities = com.kbhatiya999.jarvis.rememberPhoneAbilities(vm)
+                val shownMode = if (abilities.hearName.works) active.mode else ListenMode.OFF
                 LivingButtons {
                     listOf(ListenMode.OFF to "Off", ListenMode.ACTIVE to "Active", ListenMode.HYPER to "Always listening").forEach { (m, label) ->
-                        LivingButton(label, primary = active.mode == m) { active.choose(m); open = false }
+                        LivingButton(label, primary = shownMode == m) { active.choose(m); open = false }
                     }
                 }
                 LivingButtons {
@@ -143,8 +145,9 @@ internal fun ModeOrb(vm: JarvisViewModel, orbit: OrbitState, wide: Boolean, onPa
             }
         }
 
-        val tint = if (quiet) look.amber else if (active.mode == ListenMode.OFF) look.muted else look.text
-        val label = if (quiet) "Quiet" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always\nlistening" }
+        val abilitiesNow = com.kbhatiya999.jarvis.rememberPhoneAbilities(vm)
+        val tint = if (quiet) look.amber else if (!abilitiesNow.hearName.works) look.muted else look.text
+        val label = if (quiet) "Quiet" else if (!abilitiesNow.hearName.works && active.mode != ListenMode.OFF) "Not\nlistening" else when (active.mode) { ListenMode.OFF -> "Off"; ListenMode.ACTIVE -> "Active"; ListenMode.HYPER -> "Always\nlistening" }
         Box(
             Modifier.align(Alignment.BottomStart).padding(start = baseX - MODE_ORB / 2).navigationBarsPadding()
                 .padding(bottom = ORB_LIFT + 5.dp) // centred on the main orb's height

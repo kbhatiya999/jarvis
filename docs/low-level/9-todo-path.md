@@ -9,7 +9,7 @@ Each is something a person notices. Done means merged, `tilt:build` passed and t
 
 | Step | Do | Done when |
 |---|---|---|
-| V1 | One abilities list; "Listening" only when it can hear; speech model fetched with spoken progress (ADR-046) | With the model missing it says aloud it cannot hear yet and why; after the download it says it can; a killed listener is announced |
+| V1 | One abilities list; "Listening" only when it can hear; speech model fetched with spoken progress (ADR-046) | Code built (`145/40.136`, not built/tested/checked on a phone in this run): with the model missing it says aloud it cannot hear yet and why; on unmetered Wi-Fi it downloads once and says it can hear only once recording starts; a killed listener or failed load is announced once per cause |
 | V2 | Trials T1 and T1b on the owner's phone (ADR-044) | Outcomes written down at once, after an hour and after two hours locked |
 | V3 | One gate and one way out (ADR-045), with Stop and Quiet | Quiet, a call and Do Not Disturb hold it; a private line is asked about first |
 | V4 | Action catalogue and offline commands (ADR-043) | In flight mode, hands-free: "done", "undo", "what's on today", "note this", "remind me" |

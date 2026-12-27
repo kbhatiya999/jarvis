@@ -171,6 +171,7 @@ class ActiveModeService : Service() {
     }
     private val recheckWake: Runnable = Runnable { refreshWake() }
     private var destroyed = false
+    @Volatile private var stoppedExplicitly = false
     private var shownText: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -189,15 +190,32 @@ class ActiveModeService : Service() {
             // 27/1.3: the owner's choice stays on (it used to be cleared here, so one refused background start switched active mode off for good);
             // the next visible moment (the app, Jarvis Talk, the asleep notification's tap) starts it again.
             noteStartFailed(this)
+            PhoneAbilitiesController.onListenerDied(
+                context = applicationContext,
+                causeKey = "service_start_failed",
+                message = "I couldn't start listening. Tap to try again.",
+            )
             stopSelf()
             return
         }
         state(this).edit().remove(KEY_START_FAILED).apply() // 27/1.3: it runs now
         if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
+            stoppedExplicitly = true
             stopSelf()
             return
         }
         instance = this
+        MicHub.onRecordingChanged = { rec -> PhoneAbilitiesController.onMicRecordingChanged(applicationContext, rec) }
+        MicHub.onOpenFailed = {
+            if (!AndroidPlatform.paymentOn(applicationContext) && settings.activeEnabled) {
+                PhoneAbilitiesController.onListenerDied(
+                    context = applicationContext,
+                    causeKey = "mic_open_failed",
+                    message = "I can't hear you. The microphone could not start.",
+                )
+            }
+        }
+        PhoneAbilitiesController.bump()
         screenOffSince = null
         jarvis.onMessageArrived = { messageArrived() }
         jarvis.memory.onPrepareGeminiLaunch = { releaseAudioForHandoff() }
@@ -240,7 +258,8 @@ class ActiveModeService : Service() {
         }
         val mode = jarvis.active.wakeMode
         val hyper = jarvis.active.hyper
-        val ready = (hyper || mode != ActiveMode.WAKE_OFF) && WakeListener.Models.ready(this)
+        val modelUsable = WakeListener.Models.ready(this) && PhoneAbilitiesController.savedLoadFailure(this) == null
+        val ready = (hyper || mode != ActiveMode.WAKE_OFF) && modelUsable
         val always = ready && jarvis.active.listensAlways
         wakePaused = if (always) pauseReason() else null
         // Night starts and ends on the clock: look again in a while.
@@ -273,6 +292,7 @@ class ActiveModeService : Service() {
             JarvisLog.i(TAG, "phrase listener: $state")
         }
         if (session == null) update(idleText())
+        PhoneAbilitiesController.bump()
     }
 
     /** 10/5.2: in hyper mode keep the CPU awake while the phrase listener runs, so it hears the name with the screen off. Re-taken at every look (about every 5 minutes) so it can never be stuck on. */
@@ -289,8 +309,8 @@ class ActiveModeService : Service() {
     private var hyperLock: android.os.PowerManager.WakeLock? = null
 
     private fun idleText() = when {
-        jarvis.active.hyper && wake != null -> "Hyper: say \"Jarvis\" any time"
-        wake != null -> "Say \"Jarvis\""
+        jarvis.active.hyper && wake?.alive == true -> "Hyper: say \"Jarvis\" any time"
+        wake?.alive == true -> "Say \"Jarvis\""
         wakePaused != null -> "Resting ($wakePaused): say \"Hey Google, open Jarvis Talk\""
         else -> "Say \"Hey Google, open Jarvis Talk\" to talk"
     }
@@ -462,18 +482,24 @@ class ActiveModeService : Service() {
         if (AndroidPlatform.paymentOn(this)) { // 107/1.1 Payment mode: nothing listens
             holdWake(false)
             if (intent?.action == ACTION_STOP || intent?.action == ACTION_STOP_AFTER_TALK) {
+                stoppedExplicitly = true
                 settings.activeEnabled = false
+                PhoneAbilitiesController.onExplicitStop(applicationContext)
             }
             stopSelf()
             return START_NOT_STICKY
         }
         when (intent?.action) {
             ACTION_STOP -> {
+                stoppedExplicitly = true
                 settings.activeEnabled = false
+                PhoneAbilitiesController.onExplicitStop(applicationContext)
                 stopSelf()
             }
             ACTION_STOP_AFTER_TALK -> if (session != null) stopWhenTalkEnds = true else {
+                stoppedExplicitly = true
                 settings.activeEnabled = false
+                PhoneAbilitiesController.onExplicitStop(applicationContext)
                 stopSelf()
             }
             ACTION_TEST -> appOpened("Jarvis test", force = true)
@@ -489,10 +515,12 @@ class ActiveModeService : Service() {
     }
 
     override fun onDestroy() {
+        val wasActiveInstance = instance === this
+        val wasExplicit = stoppedExplicitly
         destroyed = true
         main.removeCallbacks(recheckWake)
         main.removeCallbacks(routineWait)
-        if (instance === this) try { unregisterReceiver(power); unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
+        if (wasActiveInstance) try { unregisterReceiver(power); unregisterReceiver(screen) } catch (e: IllegalArgumentException) { }
         wake?.stop()
         wake = null
         holdWake(false)
@@ -500,11 +528,22 @@ class ActiveModeService : Service() {
         end(sound = false, reason = "service stopped")
         if (streaming) jarvis.relay.releaseStream()
         streaming = false
-        if (instance === this) {
+        if (wasActiveInstance) {
             instance = null
+            MicHub.onRecordingChanged = null
+            MicHub.onOpenFailed = null
             screenOffSince = null
             jarvis.onMessageArrived = null
             jarvis.memory.onPrepareGeminiLaunch = null
+            if (!wasExplicit && settings.activeEnabled && !AndroidPlatform.paymentOn(this)) {
+                PhoneAbilitiesController.onListenerDied(
+                    context = applicationContext,
+                    causeKey = "service_destroyed",
+                    message = "I stopped listening. Tap to start again.",
+                )
+            } else {
+                PhoneAbilitiesController.bump()
+            }
         }
         super.onDestroy()
     }
@@ -978,7 +1017,9 @@ class ActiveModeService : Service() {
         }
         if (stopWhenTalkEnds) {
             stopWhenTalkEnds = false
+            stoppedExplicitly = true
             settings.activeEnabled = false
+            PhoneAbilitiesController.onExplicitStop(applicationContext)
             stopSelf()
         }
     }
@@ -1122,6 +1163,18 @@ class ActiveModeService : Service() {
 
         val running get() = instance != null
 
+        /** True while the offline "Jarvis" listener thread is alive. */
+        val wakeAlive: Boolean get() = instance?.wake?.alive == true
+
+        /** True while a live talk session is actively capturing mic audio. */
+        val sessionMicActive: Boolean get() = instance?.let { it.session != null && it.micOn } == true
+
+        /** Reason the wake listener is resting to save battery, or null. */
+        val wakePausedReason: String? get() = instance?.wakePaused
+
+        /** True only when [MicHub] is actively recording for either wake listening or a live talk. */
+        fun isListenerRecording(): Boolean = MicHub.recording && (wakeAlive || sessionMicActive)
+
         /** A conversation is going now (Jarvis is awake): the Wake button shows it. Read on the main thread, like the rest of the service's state. */
         val awake: Boolean get() = instance?.session != null
 
@@ -1251,12 +1304,15 @@ class ActiveModeService : Service() {
         private const val REQ_ASLEEP = 51
 
         fun stop(context: Context) {
+            instance?.stoppedExplicitly = true
+            PhoneAbilitiesController.onExplicitStop(context)
             context.stopService(Intent(context, ActiveModeService::class.java))
         }
 
         /** 145/40.128 Stops the wake-word listener, clears pending wake checks, releases the wake lock, and stops the service immediately. */
         fun stopForPayment(context: Context) {
             instance?.let { svc ->
+                svc.stoppedExplicitly = true
                 svc.wake?.stop()
                 val clear = {
                     svc.main.removeCallbacks(svc.recheckWake)

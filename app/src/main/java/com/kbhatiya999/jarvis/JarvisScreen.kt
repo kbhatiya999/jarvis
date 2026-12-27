@@ -34,6 +34,7 @@ import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
 import com.kbhatiya999.jarvis.domain.LockedVoiceTrial
+import com.kbhatiya999.jarvis.domain.PhoneAbilities
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /** 12/3.1 The limits that are on, in a few words ("no limits" when none is): for the Settings summary. */
@@ -191,6 +192,9 @@ fun TalkingScreen(vm: JarvisViewModel) {
     vm.jarvis.app.choices.live()
     // 72/1.3 Observe live accessibility state instead of reading once on resume.
     val watcherOn = rememberA11yOn()
+    // 145/40.136 (V1): single abilities list drives mode text, speech model row, and trial readiness.
+    val abilities = rememberPhoneAbilities(vm)
+    val trialAbility = abilities.lockedTrial
     // 145/40.134 Trial T1 state & history (phone-only, reactive on revision bump).
     val trialRev = LockedVoiceTrialRunner.revision
     val armedAtMs = remember(context, trialRev) { LockedVoiceTrialRunner.armedPlannedAtMs(context) }
@@ -201,6 +205,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
     val trialMicLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val delay = pendingTrialDelay
         pendingTrialDelay = null
+        PhoneAbilitiesController.bump()
         if (granted && delay != null) {
             val res = LockedVoiceTrialRunner.start(context, delay)
             trialNote = res.message
@@ -209,8 +214,32 @@ fun TalkingScreen(vm: JarvisViewModel) {
             trialNote = "Allow the microphone first so the trial can listen."
         }
     }
+    val trialNotifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { _ ->
+        PhoneAbilitiesController.bump()
+    }
+    fun fixTrial() {
+        when (trialAbility.fix) {
+            PhoneAbilities.FixKind.ALLOW_MIC -> trialMicLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            PhoneAbilities.FixKind.ALLOW_NOTIFICATIONS -> {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && !granted(context, Manifest.permission.POST_NOTIFICATIONS)) {
+                    trialNotifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                } else {
+                    openNotificationSettings(context)
+                }
+            }
+            PhoneAbilities.FixKind.DOWNLOAD_MODEL,
+            PhoneAbilities.FixKind.RETRY_MODEL -> PhoneAbilitiesController.startDownload(context, manual = true)
+            PhoneAbilities.FixKind.TURN_OFF_PAYMENT -> PaymentSwitch.exit(context, restore = true)
+            PhoneAbilities.FixKind.RAISE_VOLUME -> PhoneAbilitiesController.raiseMediaVolume(context)
+            else -> Unit
+        }
+    }
     fun startTrial(delayMs: Long) {
         trialOpen = true
+        if (!trialAbility.works) {
+            trialNote = trialAbility.why
+            return
+        }
         val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (micGranted) {
             val res = LockedVoiceTrialRunner.start(context, delayMs)
@@ -240,11 +269,39 @@ fun TalkingScreen(vm: JarvisViewModel) {
             PrefRow("Start talks from the background", if (watcherOn) "Jarvis accessibility is allowed" else "Needs Jarvis accessibility permission", onClick = { openAccessibilitySettings(context) }) {
                 Chip(if (watcherOn) "Allowed" else "Allow", if (watcherOn) ChipKind.Ok else ChipKind.Warn)
             }
-            PrefRow("Speech model", if (vm.wakeModelReady) "Downloaded (40 MB, once)" else "Needed for the word “Jarvis”", last = true) {
-                if (vm.wakeDownload != null) Text("${(vm.wakeDownload!! * 100).toInt()}%", color = look.go)
-                else if (vm.wakeModelReady) Chip("Ready", ChipKind.Ok) else AppButton("Download", ButtonKind.Primary) { vm.downloadModel() }
+            val modelState = abilities.snapshot.speechModel
+            val modelSummary = when (modelState) {
+                is PhoneAbilities.SpeechModelState.Ready -> "On this phone (about 40 MB). Ready."
+                is PhoneAbilities.SpeechModelState.Downloading -> "Getting my hearing (${modelState.percent}%)"
+                is PhoneAbilities.SpeechModelState.LoadFailed -> "Failed to load: ${modelState.reason}"
+                is PhoneAbilities.SpeechModelState.DownloadFailed -> "Download failed: ${modelState.reason}"
+                is PhoneAbilities.SpeechModelState.Missing -> when (abilities.snapshot.network) {
+                    PhoneAbilities.NetworkKind.WIFI -> "Missing (about 40 MB). Gets it on Wi-Fi."
+                    PhoneAbilities.NetworkKind.MOBILE -> "Missing (about 40 MB). On mobile data — tap to download."
+                    PhoneAbilities.NetworkKind.METERED_WIFI -> "Missing (about 40 MB). Metered Wi-Fi — tap to download."
+                    PhoneAbilities.NetworkKind.NONE -> "Missing (about 40 MB). Connect to download."
+                }
             }
-            vm.wakeError?.let { GroupNote(it, look.red) }
+            PrefRow("Speech model", modelSummary, last = true) {
+                when (modelState) {
+                    is PhoneAbilities.SpeechModelState.Downloading -> Text("${modelState.percent}%", color = look.go)
+                    is PhoneAbilities.SpeechModelState.Ready -> Chip("Ready", ChipKind.Ok)
+                    is PhoneAbilities.SpeechModelState.LoadFailed -> AppButton("Download again", ButtonKind.Primary) {
+                        PhoneAbilitiesController.startDownload(context, manual = true)
+                    }
+                    is PhoneAbilities.SpeechModelState.DownloadFailed -> AppButton("Try again", ButtonKind.Primary) {
+                        PhoneAbilitiesController.startDownload(context, manual = true)
+                    }
+                    is PhoneAbilities.SpeechModelState.Missing -> AppButton("Download", ButtonKind.Primary) {
+                        PhoneAbilitiesController.startDownload(context, manual = true)
+                    }
+                }
+            }
+            if (modelState is PhoneAbilities.SpeechModelState.LoadFailed) {
+                GroupNote("The speech file on this phone failed to load (${modelState.reason}).", look.red)
+            } else if (modelState is PhoneAbilities.SpeechModelState.DownloadFailed) {
+                GroupNote("Could not download the speech file: ${modelState.reason}", look.red)
+            }
         }
 
         // 145/40.134 Trial T1: speak first and listen offline on a locked phone.
@@ -253,6 +310,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
                 LockedVoiceTrial.ROW_TITLE,
                 when {
                     armedAtMs > 0L -> "Scheduled for ${LockedVoiceTrialRunner.formatClockTime(armedAtMs)}"
+                    !trialAbility.works -> trialAbility.why
                     trialRuns.isNotEmpty() -> "Last run: ${trialRuns.first().outcome.label}"
                     else -> "Offline chime, question, and yes / no / later"
                 },
@@ -260,6 +318,7 @@ fun TalkingScreen(vm: JarvisViewModel) {
                 last = true,
             ) {
                 if (armedAtMs > 0L) Chip("Armed", ChipKind.Ok)
+                else if (!trialAbility.works) Chip("Not ready", ChipKind.Warn)
             }
         }
         if (trialOpen || armedAtMs > 0L) {
@@ -286,14 +345,26 @@ fun TalkingScreen(vm: JarvisViewModel) {
                         fontSize = 13.sp,
                         color = look.muted,
                     )
+                    if (!trialAbility.works) {
+                        Text(
+                            trialAbility.why,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = if (trialAbility.state == PhoneAbilities.AbilityState.BROKE) look.red else look.amber,
+                        )
+                        val fixLabel = trialAbility.fixLabel
+                        if (fixLabel != null) {
+                            AppButton(fixLabel, ButtonKind.Primary, compact = true) { fixTrial() }
+                        }
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        AppButton(LockedVoiceTrial.START_TWO_MIN_LABEL, ButtonKind.Primary, compact = true) {
+                        AppButton(LockedVoiceTrial.START_TWO_MIN_LABEL, ButtonKind.Primary, enabled = trialAbility.works, compact = true) {
                             startTrial(LockedVoiceTrial.TWO_MIN_MS)
                         }
-                        AppButton(LockedVoiceTrial.START_ONE_HOUR_LABEL, ButtonKind.Secondary, compact = true) {
+                        AppButton(LockedVoiceTrial.START_ONE_HOUR_LABEL, ButtonKind.Secondary, enabled = trialAbility.works, compact = true) {
                             startTrial(LockedVoiceTrial.ONE_HOUR_MS)
                         }
                         AppButton(LockedVoiceTrial.CANCEL_LABEL, ButtonKind.Text, compact = true) {

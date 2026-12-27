@@ -23,7 +23,7 @@ No architecture question here is still open. What is left is building. Read from
 | A2, A8, A15, A16 | One rulebook, partly (ADR-047) | Skill rules still live in queries |
 | A11 | Gemini optional, the app writes (ADR-048) | Filing still waits for Gemini for much of it |
 | A1, A3, A4, A9 | Phone store first behind a domain port (ADR-049) | Online database is still the store |
-| New: A17 | One abilities list (ADR-046) | "Listening" shows whenever the mode is not off; a failed speech model load leaves it claiming to listen |
+| New: A17 | One abilities list (ADR-046) | Built in `145/40.136` (not yet compiled/checked on a phone in this run): `domain/PhoneAbilities.kt` + `app/PhoneAbilitiesAndroid.kt` drive `ListeningWord`, `CoachHomePane`, Voice settings mode text/model row, trial card, and `ModeOrb`; auto-download on unmetered Wi-Fi, spoken status via `SystemVoice`, vibrate+text at volume 0, and once-per-cause listener-death alerts. |
 
 ## Open flaws
 
