@@ -154,8 +154,8 @@ class GeminiHandOff(
 
     /** 36/3.1 A spoken request, a talk or a notification only queues: a notification whose tap opens the Gemini tab, the one place that hands the queue over. */
     override fun offerTab(waiting: Int): String = when (offer(waiting)) {
-        Offer.POSTED -> "Queued. A notification will open Hand over."
-        Offer.ON_THE_CARD, Offer.NOTIFICATIONS_OFF -> "Queued. It waits in Hand over."
+        Offer.POSTED -> "Queued. A notification will open Send to Gemini."
+        Offer.ON_THE_CARD, Offer.NOTIFICATIONS_OFF -> "Queued. It waits in Send to Gemini."
     }
 
     /** "Ask Gemini" with nothing to copy: a new Gemini chat (the browser as the default Google user, or the app), or a notification that opens it when the app is not in front. */
@@ -258,9 +258,9 @@ class GeminiHandOff(
             NotificationCompat.Builder(context, targetChannel)
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(if (waiting > 0) "$waiting waiting for Gemini" else "Waiting for Gemini")
-                .setContentText("Tap to open Hand over and hand it over.")
+                .setContentText("Tap to open Send to Gemini and review it.")
                 .setContentIntent(tap)
-                .addAction(0, "Open Hand over", tap)
+                .addAction(0, "Send to Gemini", tap)
                 .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
                 .setAutoCancel(true)
                 .build(),
@@ -286,7 +286,7 @@ class GeminiHandOff(
             .setContentTitle(title)
             .setContentText(text)
             .setContentIntent(tap)
-            .addAction(0, "Open Hand over", tap)
+            .addAction(0, "Send to Gemini", tap)
             .apply { if (inQuiet) { setPriority(NotificationCompat.PRIORITY_LOW); setSound(null); setVibrate(null) } }
             .setAutoCancel(true)
         LockScreenNotifications.apply(

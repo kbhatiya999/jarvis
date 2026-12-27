@@ -129,10 +129,21 @@ fun CoachPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modifi
         LivingHeader("Coach", subtitle) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (vm.asking) LivingButton("Stop") { vm.stopAsking() }
-                if (statusNeedsKeys) LivingButton(com.kbhatiya999.jarvis.domain.NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
                 LivingButton("Back") { if (vm.showChats) vm.showChats = false else host.back() }
                 if (!vm.showChats) LivingButton("Chats") { vm.showChats = true }
                 LivingButton("New") { vm.newChat() }
+            }
+        }
+        if (statusNeedsKeys) {
+            LivingButtons {
+                LivingButton(com.kbhatiya999.jarvis.domain.NeedsYou.ACTION_TYPE_REMINDER, primary = true, tone = LivingTone.GO) {
+                    Redraw.requestTypeReminder()
+                    host.open(LivingRoute.Home)
+                }
+                SmallQuietAction(com.kbhatiya999.jarvis.domain.NeedsYou.ACTION_MORE) { vm.open("accounts", vm.screen) }
+                SmallQuietAction(com.kbhatiya999.jarvis.domain.HeavyMoment.HELP_NOW_LABEL) {
+                    com.kbhatiya999.jarvis.HeavyMomentStore.openHelpNow()
+                }
             }
         }
 

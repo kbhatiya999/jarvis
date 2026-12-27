@@ -379,7 +379,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 return
             }
             if (jarvis.apiKey.value.isNullOrBlank()) {
-                status = "Add a Gemini key to talk."
+                status = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                 statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
                 editingKey = true
                 return
@@ -580,10 +580,10 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
         val memory = jarvis.memory
         if (!memory.enabled) {
             if (jarvis.apiKey.value.isNullOrBlank()) {
-                val msg = "AI is off right now. Add a Gemini key in API keys to talk."
+                val msg = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                 jarvis.chats.add(tid, Message.DECISION, msg)
                 lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
-                status = "Add a Gemini key to talk."
+                status = msg
                 statusKind = com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY
                 return TextOutcome.Failed(msg)
             }
@@ -598,7 +598,7 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
             when (answer) {
                 is Answer.UseVoice -> {
                     if (jarvis.apiKey.value.isNullOrBlank()) {
-                        val msg = "AI is off right now. Add a Gemini key in API keys to talk."
+                        val msg = com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
                         jarvis.chats.add(tid, Message.DECISION, msg)
                         lastTypedError = TypedError(tid, msg, com.kbhatiya999.jarvis.domain.KeyErrorKind.KEY)
                         return@askAsync
@@ -612,7 +612,11 @@ class JarvisViewModel(app: Application) : AndroidViewModel(app) {
                 is Answer.Failed -> {
                     val errKind = answer.kind
                     val text = errKind?.let {
-                        com.kbhatiya999.jarvis.domain.KeyError.format(it, answer.provider ?: "Gemini", answer.message)
+                        if (com.kbhatiya999.jarvis.domain.KeyError.needsKeyScreen(it)) {
+                            com.kbhatiya999.jarvis.domain.NeedsYou.TALK_STOPPED_FULL
+                        } else {
+                            com.kbhatiya999.jarvis.domain.KeyError.format(it, answer.provider ?: "Gemini", answer.message)
+                        }
                     } ?: com.kbhatiya999.jarvis.domain.KeyError.stripTech(answer.message)
                     jarvis.chats.add(tid, Message.DECISION, text)
                     if (errKind != null) {

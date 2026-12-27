@@ -92,6 +92,7 @@ internal fun RedrawBar(
     LaunchedEffect(focusSig) {
         if (focusSig > 0) {
             runCatching { focusRequester.requestFocus() }
+            Redraw.focusBoxSignal = 0
         }
     }
     LaunchedEffect(words) { onDraftChanged(words) }
