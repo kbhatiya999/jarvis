@@ -31,7 +31,7 @@ object ItemMatch {
     const val MAX_CHOICES = 3
     const val DEFAULT_EXPIRE_MS = 2 * 60_000L
     const val NONE_OF_THESE = "None of these"
-    const val KEEP_THESE_WORDS = "Keep these words"
+    const val KEEP_THESE_WORDS = "No, send what I typed"
 
     /**
      * 145/40.131 Pure matching rule for plain typed requests ("stop the dentist reminder", "delete that").

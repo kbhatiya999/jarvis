@@ -15,6 +15,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,9 +36,10 @@ import com.kbhatiya999.jarvis.core.memory.Neo4jLoginDraft
 import com.kbhatiya999.jarvis.living.LocalLook
 
 /**
- * Memory: the Neo4j database Jarvis remembers in. The screen shows what a person needs now and nothing else: how the connection stands with the one action that state asks for, and the
- * count of what waits to be filed (36/2.3). What is rarely needed (check the connection, sign in again, another database, a password login,
- * export, convert an earlier memory, Aura's console, the setup steps) is in the three dots.
+ * 145/40.133 Memory: plain top shows only whether memory works, the password-copy line and button,
+ * change memory password, download all my memory, your data & privacy, and a Fix line only when something
+ * is broken. Database address, user/database ids, check connection, verify MCP, sign-in rows, Aura console,
+ * and setup steps sit behind one collapsed "For whoever is fixing this" (stays open on Back). Nothing removed.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -51,11 +53,13 @@ fun MemoryScreen(vm: JarvisViewModel) {
     var resultOk by remember { mutableStateOf<Boolean?>(null) }
     var busy by remember { mutableStateOf(false) }
     var changePasswordOpen by remember { mutableStateOf(false) }
+    var showTech by rememberSaveable { mutableStateOf(false) }
     val state = settings.memoryState
     val hasConfig = settings.hasSavedMemoryConfig
     val oauth = settings.connectionMode == ConnectionMode.OAUTH
     val hasPasswordLogin = !oauth && settings.neo4jConfigured
     val copyStatus = passwordCopyStatusLine(context)
+    val needsFix = state != MemoryState.READY || settings.graphLayout in listOf("EMPTY", "OLD", "OTHER")
     LaunchedEffect(vm.openChangePasswordOnMemory) {
         if (vm.openChangePasswordOnMemory) {
             vm.openChangePasswordOnMemory = false
@@ -71,88 +75,80 @@ fun MemoryScreen(vm: JarvisViewModel) {
             result = error?.let { "Failed: $it" } ?: "Connected."
         }
     }
+    fun signIn() {
+        busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
+        setup.startSignIn { page, error ->
+            busy = false
+            if (page != null) {
+                result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
+            } else {
+                resultOk = false
+                result = "Failed: $error"
+            }
+        }
+    }
     fun login() = vm.open("memory-login", "memory")
 
     Page("Memory", onBack = { vm.closeScreen() }) {
-        // Primary database state and Quick Reconnect fast-path for returning users
-        Block(if (hasConfig && state == MemoryState.NO_LOGIN) "Quick Reconnect" else "Connection", tone = if (hasConfig && state == MemoryState.NO_LOGIN) CardTone.Highlight else CardTone.Plain) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        // 145/40.133 Plain status block: whether memory works, password-copy line/button, and a Fix line only when broken.
+        Block("Memory", tone = if (hasConfig && state == MemoryState.NO_LOGIN) CardTone.Highlight else CardTone.Plain) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(Modifier.weight(1f)) {
                     Text(
                         when (state) {
-                            MemoryState.NO_LOGIN -> if (!oauth) (if (hasConfig) "Saved database · add its password to reconnect" else "No database login yet") else if (hasConfig) "Saved endpoint · Sign in to reconnect" else "Not signed in to Neo4j Aura"
-                            MemoryState.NOT_SET_UP -> if (oauth) "Signed in, not set up for Jarvis yet" else "Database login saved, not set up for Jarvis yet"
-                            MemoryState.UNTESTED -> if (oauth) "Signed in, not checked yet" else "Database login saved, not checked yet"
-                            MemoryState.READY -> if (oauth) "Signed in, in Jarvis's layout, ready to use" else "Connected with the database password, ready to use"
+                            MemoryState.READY -> "Memory is working"
+                            MemoryState.NO_LOGIN -> when {
+                                !hasConfig -> "Memory is not set up yet"
+                                !oauth -> "Memory needs its password"
+                                else -> "Memory needs you to sign back in"
+                            }
+                            MemoryState.NOT_SET_UP -> "Memory is not set up yet"
+                            MemoryState.UNTESTED -> "Memory is not checked yet"
                         },
-                        color = if (state == MemoryState.READY) look.go else if (hasConfig && state == MemoryState.NO_LOGIN) look.amber else look.muted,
+                        color = if (state == MemoryState.READY) look.go else if (hasConfig && state == MemoryState.NO_LOGIN) look.amber else look.text,
                         fontSize = 14.sp,
-                        fontWeight = if (hasConfig) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (hasConfig || state == MemoryState.READY) FontWeight.SemiBold else FontWeight.Normal,
                     )
                 }
-                Chip(if (state == MemoryState.READY) "Ready" else if (state == MemoryState.NO_LOGIN) (if (!oauth) "Add password" else if (hasConfig) "Reconnect" else "Sign in") else "Check", if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn)
+                Chip(
+                    when (state) {
+                        MemoryState.READY -> "Working"
+                        MemoryState.NO_LOGIN -> if (!oauth) "Add password" else if (hasConfig) "Reconnect" else "Sign in"
+                        MemoryState.NOT_SET_UP -> "Set up"
+                        MemoryState.UNTESTED -> "Check"
+                    },
+                    if (state == MemoryState.READY) ChipKind.Ok else ChipKind.Warn,
+                )
             }
-            if (oauth && settings.mcpUrl.isNotBlank()) {
-                CopyBlock("MCP server URL", settings.mcpUrl)
-            } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
-                CopyBlock("Database address", settings.neo4jUrl)
-                Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
-                if (hasPasswordLogin) {
-                    Note(copyStatus)
-                    AppButton(AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, compact = true) { login() }
-                }
+            if (hasPasswordLogin) {
+                Note(copyStatus)
+                AppButton(AuraCredentials.PASSWORD_COPY_BUTTON, ButtonKind.Secondary, compact = true) { login() }
             }
-            if (state == MemoryState.NO_LOGIN) {
-                if (oauth && settings.mcpUrl.isNotBlank()) {
-                    val googleEmail = settings.webEmail()
-                    Note(
-                        if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
-                        else "Set your Google email in Google accounts to pre-fill Continue with Google.",
-                    )
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppButton(if (busy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !busy, compact = true) {
-                            busy = true; resultOk = null; result = "Opening Aura's sign-in…"; SignInStatus.message = null; SignInStatus.origin = "memory"
-                            setup.startSignIn { page, error ->
-                                busy = false
-                                if (page != null) {
-                                    result = GeminiHandOff.launchAuraSignIn(context, settings.webEmail(), page)
-                                } else {
-                                    resultOk = false
-                                    result = "Failed: $error"
-                                }
-                            }
-                        }
-                        AppButton("Verify MCP", ButtonKind.Secondary, enabled = !busy, compact = true) {
-                            busy = true; resultOk = null; result = "Verifying MCP…"
-                            setup.verifyMcp(settings.mcpUrl) { ok, error ->
-                                busy = false
-                                resultOk = ok != null
-                                result = ok ?: "Failed: ${error ?: "could not verify MCP."}"
-                            }
-                        }
-                        AppButton("Google account", ButtonKind.Open, enabled = !busy, compact = true) { vm.open("google-account", "memory") }
-                        AppButton("Edit MCP & login", ButtonKind.Open, enabled = !busy, compact = true) { login() }
+            if (needsFix) {
+                if (state == MemoryState.NO_LOGIN) {
+                    if (oauth && settings.mcpUrl.isNotBlank()) {
+                        AppButton(if (busy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !busy, compact = true) { signIn() }
+                    } else {
+                        AppButton(if (oauth) "Set up / Sign in" else "Add the database password", ButtonKind.Done) { login() }
                     }
                 } else {
-                    AppButton(if (oauth) "Set up / Sign in" else "Add the database password", ButtonKind.Done) { login() }
-                }
-            } else {
-                when (settings.graphLayout) {
-                    "EMPTY" -> {
-                        Hint("The database is empty. Setting it up adds Jarvis's labels, indexes and your profile; none of your data.")
-                        AppButton(if (busy) "Setting up…" else "Set up the database", ButtonKind.Done, enabled = !busy) {
-                            busy = true; resultOk = null; result = "Setting up…"; setup.setUpGraph { result = it; resultOk = !it.startsWith("Setup stopped") && !it.startsWith("Failed"); busy = false }
+                    when (settings.graphLayout) {
+                        "EMPTY" -> {
+                            Hint("The database is empty. Setting it up adds Jarvis's layout and your profile; none of your data.")
+                            AppButton(if (busy) "Setting up…" else "Set up memory", ButtonKind.Done, enabled = !busy) {
+                                busy = true; resultOk = null; result = "Setting up…"; setup.setUpGraph { result = it; resultOk = !it.startsWith("Setup stopped") && !it.startsWith("Failed"); busy = false }
+                            }
                         }
+                        "OLD" -> {
+                            Hint("This database holds your earlier Jarvis memory, in the old layout. Nothing was changed or deleted.")
+                            AppButton("Use another database", ButtonKind.Secondary) { login() }
+                        }
+                        "OTHER" -> {
+                            Hint("This database holds other data. Jarvis needs an empty one of its own, and will not write to this one.")
+                            AppButton("Use another database", ButtonKind.Secondary) { login() }
+                        }
+                        else -> if (state == MemoryState.UNTESTED) AppButton(if (busy) "Checking…" else "Check connection", enabled = !busy) { check() }
                     }
-                    "OLD" -> {
-                        Hint("This database holds your earlier Jarvis memory, in the old layout. Nothing was changed or deleted.")
-                        AppButton("Use another database", ButtonKind.Secondary) { login() }
-                    }
-                    "OTHER" -> {
-                        Hint("This database holds other data. Jarvis needs an empty one of its own, and will not write to this one.")
-                        AppButton("Use another database", ButtonKind.Secondary) { login() }
-                    }
-                    else -> if (state == MemoryState.UNTESTED) AppButton(if (busy) "Checking…" else "Check connection", enabled = !busy) { check() }
                 }
             }
             (SignInStatus.message ?: result)?.let { msg ->
@@ -171,10 +167,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
             if (raw + inbox > 0) Hint("$raw things you said and $inbox notes with no home are waiting to be filed.")
         }
 
-        if (!hasConfig) {
-            FirstTimeSetupGuide(startOpen = true) { vm.open("setup", "memory") }
-        }
-
         // Password actions appear only for a saved database-password login, kept apart from downloading memory.
         if (hasPasswordLogin) {
             Group("Your password") {
@@ -188,20 +180,6 @@ fun MemoryScreen(vm: JarvisViewModel) {
             if (changePasswordOpen) {
                 ChangePasswordBlock(vm, copyStatus = copyStatus, onOpenLogin = { login() })
             }
-        }
-
-        // Database tools surfaced directly instead of hidden in an overflow menu
-        Group("Database tools") {
-            if (state != MemoryState.NO_LOGIN) {
-                PrefRow("Check connection", if (busy) "Checking…" else "Verify Aura reachability and schema state", onClick = { if (!busy) check() })
-            }
-            PrefRow(
-                if (state == MemoryState.NO_LOGIN) "Set up or edit MCP & login" else "View, copy, edit MCP & sign-in",
-                if (settings.connectionMode == ConnectionMode.OAUTH) "Inspect, copy, edit, or verify your MCP address and Aura sign-in" else "Edit database login or switch to Aura OAuth",
-                onClick = { login() },
-            )
-            PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
-            PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
         }
 
         // Kept apart from the password so neither is mistaken for the other.
@@ -222,8 +200,60 @@ fun MemoryScreen(vm: JarvisViewModel) {
                 last = true,
             )
         }
-        if (hasConfig) {
-            FirstTimeSetupGuide(startOpen = false) { vm.open("setup", "memory") }
+
+        // 145/40.133 Technical connection details, checks, MCP/sign-in rows, Aura console, and setup steps live collapsed here (stays open on Back).
+        Group {
+            PrefRow(
+                "For whoever is fixing this",
+                if (showTech) "Tap to hide" else "Database address, sign-in, check, setup steps",
+                onClick = { showTech = !showTech },
+                last = true,
+            )
+        }
+        if (showTech) {
+            if ((oauth && settings.mcpUrl.isNotBlank()) || (!oauth && settings.neo4jUrl.isNotBlank())) {
+                Block("Connection details") {
+                    if (oauth && settings.mcpUrl.isNotBlank()) {
+                        CopyBlock("MCP server URL", settings.mcpUrl)
+                        if (state == MemoryState.NO_LOGIN) {
+                            val googleEmail = settings.webEmail()
+                            Note(
+                                if (googleEmail != null) "Uses Google account: $googleEmail (Continue with Google)"
+                                else "Set your Google email in Google accounts to pre-fill Continue with Google.",
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                AppButton(if (busy) "Opening…" else "Sign in / Reconnect", ButtonKind.Primary, enabled = !busy, compact = true) { signIn() }
+                                AppButton("Verify MCP", ButtonKind.Secondary, enabled = !busy, compact = true) {
+                                    busy = true; resultOk = null; result = "Verifying MCP…"
+                                    setup.verifyMcp(settings.mcpUrl) { ok, error ->
+                                        busy = false
+                                        resultOk = ok != null
+                                        result = ok ?: "Failed: ${error ?: "could not verify MCP."}"
+                                    }
+                                }
+                                AppButton("Google account", ButtonKind.Open, enabled = !busy, compact = true) { vm.open("google-account", "memory") }
+                                AppButton("Edit MCP & login", ButtonKind.Open, enabled = !busy, compact = true) { login() }
+                            }
+                        }
+                    } else if (!oauth && settings.neo4jUrl.isNotBlank()) {
+                        CopyBlock("Database address", settings.neo4jUrl)
+                        Note("User: ${settings.neo4jUser} · Database: ${settings.neo4jDatabase}")
+                    }
+                }
+            }
+            Group("Database tools") {
+                if (state != MemoryState.NO_LOGIN) {
+                    PrefRow("Check connection", if (busy) "Checking…" else "Verify Aura reachability and schema state", onClick = { if (!busy) check() })
+                }
+                PrefRow(
+                    if (state == MemoryState.NO_LOGIN) "Set up or edit MCP & login" else "View, copy, edit MCP & sign-in",
+                    if (settings.connectionMode == ConnectionMode.OAUTH) "Inspect, copy, edit, or verify your MCP address and Aura sign-in" else "Edit database login or switch to Aura OAuth",
+                    onClick = { login() },
+                )
+                PrefRow("Open Neo4j Aura", "Open console.neo4j.io in your browser", onClick = { openPage(context, AURA_CONSOLE_URL) })
+                PrefRow("Setup steps, with screenshots", "Guided walkthrough for Neo4j Aura and Jarvis", onClick = { vm.open("setup", "memory") }, last = true)
+            }
+            FirstTimeSetupGuide(startOpen = !hasConfig) { vm.open("setup", "memory") }
         }
     }
 }

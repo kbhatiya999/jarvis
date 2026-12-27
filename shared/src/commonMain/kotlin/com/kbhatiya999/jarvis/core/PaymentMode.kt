@@ -1,20 +1,20 @@
 package com.kbhatiya999.jarvis.core
 
-/** 107/1.1, 145/40.128 The rules and shared plain wording for stopping listening while paying (timer, and what may come back when it ends). */
+/** 107/1.1, 145/40.128, 145/40.133 The rules and shared plain wording for stopping listening while paying (timer, and what may come back when it ends). */
 object PaymentMode {
     const val TITLE = "Stop listening while I pay"
     const val TITLE_ON = "Stopped while paying"
     const val START_AGAIN = "Start again"
-    const val STOPPED_SHORT = "Stopped. Not listening or reading the screen."
-    const val STOPPED_LINE = "Stopped. Not listening or reading the screen. Saved-plan reminders wait; other reminders show after you start again."
-    const val STOPPED_LINE_FIRST_PIECE = "Stopped. Not listening or reading the screen. Saved-plan reminders wait; other reminders show after you start again. Leave-now alerts vibrate silently, and note dates still ring."
-    const val ENTER_BODY = "Not listening, not posting messages, and not reading the screen. Saved-plan reminders wait until you start again. Back on in:"
-    const val ENTER_BODY_FIRST_PIECE = "Not listening, not posting messages, and not reading the screen. Saved-plan reminders wait until you start again. Leave-now alerts vibrate silently, and note dates still ring. Back on in:"
+    const val STOPPED_SHORT = "Your reminders will not ring until you tap Start again."
+    const val STOPPED_LINE = "Your reminders will not ring until you tap Start again (they show up after). Not listening or reading the screen."
+    const val STOPPED_LINE_FIRST_PIECE = "Most reminders will not ring until you tap Start again; leave-now alerts vibrate only and note dates still ring. Not listening or reading the screen."
+    const val ENTER_BODY = "Your reminders will not ring until you tap Start again (they show up after). Not listening, not posting, and not reading the screen. Back on in:"
+    const val ENTER_BODY_FIRST_PIECE = "Most reminders will not ring until you tap Start again; leave-now alerts vibrate only and note dates still ring. Not listening, not posting, and not reading the screen. Back on in:"
 
     fun stoppedLine(firstPieceOn: Boolean): String = if (firstPieceOn) STOPPED_LINE_FIRST_PIECE else STOPPED_LINE
     fun enterBody(firstPieceOn: Boolean): String = if (firstPieceOn) ENTER_BODY_FIRST_PIECE else ENTER_BODY
 
-    /** The timer choices offered on entering, in minutes. No timer is the default. */
+    /** The timer choices offered on entering, in minutes. 15 minutes is the main choice. */
     val timerChoices = listOf(15, 30)
 
     /** When the timer ends, for [minutes] from [nowMs]; 0 (no timer) for 0 or less. */
