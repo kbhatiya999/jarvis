@@ -47,6 +47,7 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
     var open by remember { mutableStateOf(false) }
     var typing by remember { mutableStateOf(false) }
     var typed by remember { mutableStateOf("") }
+    var removing by remember { mutableStateOf<String?>(null) }
     fun use(email: String) { settings.addGoogleEmail(email, makeDefault = true) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         if (result.resultCode != Activity.RESULT_OK) return@rememberLauncherForActivityResult
@@ -73,7 +74,11 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
                 AppButton(if (current == null) "Set ▾" else "Change ▾", ButtonKind.Open, compact = true) { open = true }
                 DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
                     emails.forEach { email ->
-                        DropdownMenuItem(text = { Text(if (email == current) "✓ $email" else email) }, onClick = { open = false; use(email) })
+                        DropdownMenuItem(
+                            text = { Text(if (email == current) "✓ $email" else email) },
+                            trailingIcon = { AppButton("Remove", ButtonKind.Danger, compact = true) { open = false; removing = email } },
+                            onClick = { open = false; use(email) },
+                        )
                     }
                     DropdownMenuItem(text = { Text("Add a Google account") }, onClick = {
                         open = false
@@ -88,6 +93,16 @@ fun HandoverAccountBar(vm: JarvisViewModel, topInset: Boolean) {
             }
         }
         HorizontalDivider(color = look.line, thickness = 0.7.dp)
+    }
+
+    removing?.let { email ->
+        AlertDialog(
+            onDismissRequest = { removing = null },
+            title = { Text("Remove from Jarvis?") },
+            text = { Text("$email is forgotten by Jarvis only; the Google account is untouched. Any saved key stays, without an email.") },
+            confirmButton = { AppButton("Remove", ButtonKind.Danger, compact = true) { settings.removeGoogleEmail(email); removing = null } },
+            dismissButton = { AppButton("Cancel", ButtonKind.Open, compact = true) { removing = null } },
+        )
     }
 
     if (typing) {

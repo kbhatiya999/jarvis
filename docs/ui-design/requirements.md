@@ -637,4 +637,4 @@ capture, search and going anywhere.
   - It cannot be dismissed or snoozed and disappears once signed in. No trial, no countdown, no lock-out, no notifications, and nothing over other apps.
   - Setup choices no longer present staying local as permanent (`"Skip Gemini: use only this phone"` → `"Skip Gemini for now"`), and the duplicate dismissible `"Memory is signed out."` home card is removed.
 
-- **Hand-over account, every screen (owner, 2026-12-27; 145/40.142):** a one-line row at the top reads "Hand-over: <email>" or "Hand-over account: not set", with a content-sized Change / Set dropdown: the saved accounts, "Add a Google account", "Type an email".
+- **Hand-over account, every screen (owner, 2026-12-27; 145/40.142):** a one-line row at the top reads "Hand-over: <email>" or "Hand-over account: not set", with a content-sized Change / Set dropdown: the saved accounts, "Add a Google account", "Type an email". Each saved account has Remove, which asks first and only makes Jarvis forget it (keys are kept).
