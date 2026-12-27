@@ -64,3 +64,6 @@ tools/persona_studio/rounds/
 
 # third-party binaries fetched for the on-device voice (111/1.31): never committed
 third_party/
+
+# the human proxy's private notes about the owner: never in the public repo
+.proxy/

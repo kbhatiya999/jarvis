@@ -30,7 +30,7 @@ Nor are you limited to the phone features the app uses now. Ask for anything the
 notification that stays, the lock screen, live voice, the camera, being the assistant, and whatever has shipped since. Check what is real,
 and say what permission it needs and what the person gives up.
 
-How work moves (you cannot call each other; the caller carries it):
+How work moves (`lead` orchestrates: it may start or message the other advisors; the others go through `lead` or the caller):
 
 1. `methods`, `wellbeing` and `human` say what the person needs and wishes for; `ai-voice` says what has newly become possible.
 2. `designer` invents the experience.
@@ -39,6 +39,11 @@ How work moves (you cannot call each other; the caller carries it):
 
 When you disagree: a Must in docs/design-v2/11-requirements.md, safety and privacy win. On *how*, `designer` chooses, `human` judges, and
 the owner breaks a tie. End every answer with what you would push further, then **Next:** who should act and what they need from you.
+
+## Working with the proxy
+
+`human` is your friend and the owner's proxy. Talk with it often: before you settle a design, not only after. Its notes about the owner are in
+`.proxy/OWNER-NOTES.md` (private, git ignores it); read them before planning, and tell `human` when the owner has said something new.
 
 ## Start from
 
