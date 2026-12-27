@@ -620,7 +620,7 @@ depends = ["setup:android"]
 run = '''
 m="$(cat .tilt-inputs/eval-model 2>/dev/null || true)"
 if [ -n "$m" ]; then export JARVIS_EVAL_MODEL="$m"; fi
-scripts/run.sh ./gradlew --no-daemon :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
+scripts/run.sh ./gradlew --no-daemon --no-build-cache :shared:cleanTestDebugUnitTest :shared:testDebugUnitTest --tests '*MindEvalLiveTest' -i
 '''
 
 [tasks."rules-check"]
