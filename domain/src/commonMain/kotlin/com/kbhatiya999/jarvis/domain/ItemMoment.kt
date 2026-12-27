@@ -319,7 +319,8 @@ object ItemMoment {
         """\b(make|cook|eat|have|serve|grab)\s+(?:my\s+|some\s+|a\s+|the\s+|our\s+)?lunch\b|^lunch(\s+(today|now))?$""",
     )
     private val EXPLICIT_DINNER_RE = Regex(
-        """\b(make|cook|eat|have|serve|grab)\s+(?:my\s+|some\s+|a\s+|the\s+|our\s+|tonight'?s\s+)?(dinner|supper|soup|meal)\b|^(dinner|supper|soup)(\s+(today|now|tonight|for\s+dinner))?$""",
+        // A few describing words may sit between the verb and the dish ("make soothing tomato soup in instant pot today").
+        """\b(make|making|cook|eat|have|serve|grab)\s+(?:(?!(?:for|after|before|with|to|about)\b)[a-z'-]+\s+){0,4}(dinner|supper|soup|meal)\b|^(dinner|supper|soup)(\s+(today|now|tonight|for\s+dinner))?$|\b(soup|curry|khichdi)\s+for\s+(dinner|supper)(\s+(today|tonight))?$""",
     )
     private val OTHER_MOMENT_RE = Regex(
         """\b(gym|workout|yoga|run|jog|swim|walk|class|lecture|session|match|game|concert|movie|film|good luck|wish .{1,24} luck)\b""",

@@ -15,6 +15,14 @@ class ItemMomentTest {
         isBill = false,
     )
 
+    @Test fun aLongDishNameAt0045IsGoneToo() {
+        for (title in listOf("Make soothing tomato soup in instant pot today", "Make tomato soup", "Tomato soup for dinner")) {
+            val d = ItemMoment.evaluate(soup.copy(title = title), ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
+            assertEquals(ItemMoment.State.PASSED, d.state, title)
+            assertFalse(d.allowSpeechAndContext, title)
+        }
+    }
+
     @Test fun soupAt0045ShowsAndSpeaksNothing() {
         val d = ItemMoment.evaluate(soup, ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
         assertEquals(ItemMoment.State.PASSED, d.state)
