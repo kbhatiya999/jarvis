@@ -18,6 +18,8 @@ enum class VoiceKind {
     PROACTIVE_TALK,
     /** A timed reminder alarm. */
     TIMED_REMINDER,
+    /** 145/40.137 Coach-spoken timed reminder turn (even when locked, offline listen). */
+    COACH_REMINDER,
     /** A reply or follow-up the person asked for (not proactive). */
     AGENT_REPLY,
     /** An app-opened prompt when pending messages are waiting. */
@@ -65,6 +67,11 @@ data class VoiceContext(
     val locked: Boolean = false,
     val headphones: Boolean = false,
     val dialerOpen: Boolean = false,
+    val coachSpeaksFirst: Boolean = false,
+    val micPermission: Boolean = true,
+    val speechModelReady: Boolean = true,
+    val mediaVolumeZero: Boolean = false,
+    val coachServiceRunning: Boolean = true,
 )
 
 sealed interface VoiceDecision {
@@ -105,6 +112,7 @@ object VoicePolicy {
         ::ruleTapped,
         ::ruleA11yHeadsUp,
         ::ruleChime,
+        ::ruleCoachReminder,
         ::ruleAskFirst,
         ::rulePrivate,
         ::ruleNeedActive,
@@ -149,6 +157,24 @@ object VoicePolicy {
             !ctx.chimesEnabled -> VoiceDecision.Silent("chimes are off")
             ctx.quietUntilActive -> VoiceDecision.Silent("you asked for quiet")
             else -> VoiceDecision.Allow("chime allowed")
+        }
+    }
+
+    private fun ruleCoachReminder(req: VoiceRequest, ctx: VoiceContext): VoiceDecision? {
+        if (req.kind != VoiceKind.COACH_REMINDER) return null
+        return when {
+            !ctx.coachSpeaksFirst -> VoiceDecision.Notify("coach speaks first is off")
+            ctx.quietUntilActive -> VoiceDecision.Notify("you asked for quiet")
+            !ctx.aloudAtAll -> VoiceDecision.Notify("Speak aloud is set to Notifications only")
+            ctx.ringing -> VoiceDecision.Notify("the phone is ringing")
+            ctx.inCall -> VoiceDecision.Notify("on a call")
+            ctx.dnd -> VoiceDecision.Notify("Do Not Disturb is on")
+            ctx.quietHoursNow -> VoiceDecision.Notify("quiet hours")
+            !ctx.micPermission -> VoiceDecision.Notify("microphone permission is off")
+            !ctx.speechModelReady -> VoiceDecision.Notify("speech model not ready")
+            ctx.mediaVolumeZero -> VoiceDecision.Notify("media volume is 0")
+            !ctx.coachServiceRunning -> VoiceDecision.Notify("coach service is not running")
+            else -> VoiceDecision.Allow("coach may speak")
         }
     }
 

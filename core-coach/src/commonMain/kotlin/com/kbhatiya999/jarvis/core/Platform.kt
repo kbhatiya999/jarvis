@@ -37,6 +37,9 @@ interface Platform {
     fun notifyTypedReminder(id: String, text: String, sensitive: Boolean = false) =
         notifyReminder("Reminder", text, sensitive)
 
+    /** 145/40.137 True when the spoken coach turn already owns the notice for this reminder (avoids ringing twice). */
+    fun coachHandlesReminder(id: String): Boolean = false
+
     /** A fresh audio device for one voice session. */
     /** Audio for one session. [speakOnly]: no mic, and mix with (duck) other audio, e.g. an iPhone check-in from the background. */
     fun createAudio(speakOnly: Boolean): AudioIO

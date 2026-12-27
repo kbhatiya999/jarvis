@@ -32,7 +32,13 @@ object AgentAndroid {
         val app = context.applicationContext
         agent.clock = PhoneClock
         agent.scheduler = AlarmScheduler(app)
-        agent.output = Output { outcome -> ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome)) }
+        agent.output = Output { outcome ->
+            if (outcome.source == TimedReminders.SOURCE) {
+                CoachVoiceRunner.tryHandleDueReminder(app, outcome)
+            } else {
+                ActiveModeService.speak(outcome) || (outcome.proactive && startTalkFromBackground(app, outcome))
+            }
+        }
         agent.timedReminders.onMissed = { r ->
             val sensitive = LockScreenNotifications.isItemSensitive(app, r.aboutId, r.text)
             MissedReminders.show(app, TimedReminders.timerId(r.id), r.text, r.at, isPrivate = sensitive, itemId = r.aboutId)
@@ -149,6 +155,10 @@ class AlarmScheduler(private val context: Context) : Scheduler {
             JarvisLog.w("Agent", "exact alarms not allowed: $id may fire a few minutes late")
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
         }
+        // 145/40.137 Keep the coach standby service ready when a reminder is scheduled while the app is open.
+        if (id.startsWith(TimedReminders.timerId("")) && MainActivity.inForeground) {
+            CoachVoiceRunner.ensureStandby(context)
+        }
     }
 
     override fun cancel(id: String) = alarms.cancel(intent(id))
@@ -189,6 +199,11 @@ class AgentAlarmReceiver : BroadcastReceiver() {
             LockedVoiceTrialRunner.onAlarm(context, id)
             return
         }
+        // 145/40.137 Slice 1: single allowed later voice retry for an unanswered reminder.
+        if (id.startsWith(CoachVoiceRunner.RETRY_ALARM_PREFIX)) {
+            CoachVoiceRunner.onRetryAlarm(context, id)
+            return
+        }
         // 145/40.130 Optional one-time silent next-morning bill follow-up (checks payment/quiet/heavy pause itself).
         if (id.startsWith(BillFollowUps.PREFIX_TIMED) || id.startsWith(BillFollowUps.PREFIX_COACH)) {
             BillFollowUps.fire(context, id)
@@ -225,5 +240,10 @@ class AgentRearmReceiver : BroadcastReceiver() {
         val agent = AndroidPlatform.jarvis(context).agent
         if (wasArmed) agent.rearm()
         BillFollowUps.rearm(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            CoachVoiceRunner.onBootOrReplace(context, trialReason)
+        } else {
+            CoachVoiceRunner.rearmRetries(context)
+        }
     }
 }

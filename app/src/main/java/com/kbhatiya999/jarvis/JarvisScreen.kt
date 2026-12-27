@@ -33,6 +33,7 @@ import com.kbhatiya999.jarvis.core.memory.AskWindows
 import com.kbhatiya999.jarvis.core.app.AppChoices
 import com.kbhatiya999.jarvis.core.memory.Tuning
 import com.kbhatiya999.jarvis.core.memory.Weekly
+import com.kbhatiya999.jarvis.domain.CoachTurn
 import com.kbhatiya999.jarvis.domain.LockedVoiceTrial
 import com.kbhatiya999.jarvis.domain.PhoneAbilities
 import com.kbhatiya999.jarvis.living.LocalLook
@@ -195,6 +196,9 @@ fun TalkingScreen(vm: JarvisViewModel) {
     // 145/40.136 (V1): single abilities list drives mode text, speech model row, and trial readiness.
     val abilities = rememberPhoneAbilities(vm)
     val trialAbility = abilities.lockedTrial
+    // 145/40.137 Slice 1: single "Coach speaks first" switch on Voice settings (ON by default).
+    val coachRev = CoachVoiceRunner.revision
+    val coachOn = remember(context, coachRev) { CoachVoiceRunner.isEnabled(context) }
     // 145/40.134 Trial T1 state & history (phone-only, reactive on revision bump).
     val trialRev = LockedVoiceTrialRunner.revision
     val armedAtMs = remember(context, trialRev) { LockedVoiceTrialRunner.armedPlannedAtMs(context) }
@@ -253,6 +257,13 @@ fun TalkingScreen(vm: JarvisViewModel) {
     Page("Voice", onBack = { vm.closeScreen() }) {
         Group("Listening mode") {
             SettingRow("active-mode", vm)
+            PrefSwitch(
+                title = CoachTurn.SWITCH_TITLE,
+                state = if (coachOn) CoachTurn.SWITCH_CAPTION_ON else CoachTurn.SWITCH_CAPTION_OFF,
+                checked = coachOn,
+            ) { on ->
+                CoachVoiceRunner.setEnabled(context, on)
+            }
             // 27/4.3 Its own page: a live checklist, the Google Home steps and the last wake attempts.
             val routineReady = SelfCheck.routineChecks(context).all { it.ok == true }
             PrefRow("Google Home wake", if (routineReady) "Set up on this phone: say “${com.kbhatiya999.jarvis.core.RoutineTrigger.spoken()}”, even locked" else "Needs a fix on this phone; also the routine in Google Home", onClick = { vm.open("routine", "talking") }, last = true) {

@@ -979,6 +979,8 @@ class LockedVoiceTrialService : Service() {
 
         fun activeInstance(): LockedVoiceTrialService? = synchronized(lock) { instanceRef?.get() }
 
+        val isExchangeRunning: Boolean get() = activeInstance()?.runningExchange?.get() == true
+
         fun cancelRunning(context: Context) {
             val svc = activeInstance()
             if (svc != null) {

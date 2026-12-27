@@ -178,6 +178,12 @@
             android:exported="false"
             android:foregroundServiceType="microphone" />
 
+        <!-- 145/40.137 Slice 1: microphone foreground service for locked-phone hands-free reminder coach. -->
+        <service
+            android:name=".CoachVoiceService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+
         <receiver
             android:name=".LockedVoiceTrialCancelReceiver"
             android:exported="false" />
