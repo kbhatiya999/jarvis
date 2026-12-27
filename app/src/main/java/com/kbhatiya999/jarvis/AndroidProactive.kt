@@ -245,8 +245,8 @@ class AndroidProactive(private val context: Context) : ProactiveHost {
             body: String,
         ) {
             if (AndroidPlatform.denied(Capability.NOTIFY, context) != null) return // 115/1.1 blocked by active mode
-        // 145/40.116 Pause proactive persona/coaching notices for 24 h after a heavy moment.
-        if (HeavyMomentStore.isCoachingPaused(context)) return
+            // 145/40.116 Pause proactive persona/coaching notices for 24 h after a heavy moment.
+            if (HeavyMomentStore.isCoachingPaused(context)) return
             AndroidProactive(context).notify(
                 NOTE_TALK,
                 title,
