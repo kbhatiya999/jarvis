@@ -1,7 +1,7 @@
 # Voice coach: decisions and to-dos
 
-**Status: draft of 2026-12-27, with the first expert review applied.** Nothing here is built. The experts and the human proxy check it
-again, and the owner then says go. Read from code, not tried on a phone. "Built" means merged and `tilt:build` passed. Free tiers only,
+**Status: agreed 2026-12-27** by methods, wellbeing, design, voice, lead and the human proxy (the proxy from a
+description only). Nothing here is built. The owner says go. Read from code, not tried on a phone. "Built" means merged and `tilt:build` passed. Free tiers only,
 Android only, `shared/` stays iOS-compatible.
 
 ## The idea
@@ -154,7 +154,7 @@ Ships with V3, not after it.
 
 - **Changes:** detectors in `core-coach` return candidates to the gate; the weekly review resumes.
 - **Done when:** an appointment without a lead time offers "Buzz me before this?" on screen (10 or 30 minutes); the weekly call comes
-  only on a day the person chose and says what it wants ("10 minutes to see what is stuck. Stop any time."); a set lead time gives one knock; a passed hard deadline offers done, new date or drop; the weekly call opens at the
+  only on a day the person chose (until one is chosen, Review asks which day) and says what it wants ("10 minutes to see what is stuck. Stop any time."); a set lead time gives one knock; a passed hard deadline offers done, new date or drop; the weekly call opens at the
   first unfinished step, a skipped step is not marked done, and the review stays shown as due.
 - **Owner yes:** yes, ADR.
 
