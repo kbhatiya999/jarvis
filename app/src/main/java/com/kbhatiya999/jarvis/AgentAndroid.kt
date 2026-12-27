@@ -155,9 +155,14 @@ class AlarmScheduler(private val context: Context) : Scheduler {
             JarvisLog.w("Agent", "exact alarms not allowed: $id may fire a few minutes late")
             alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, pi)
         }
-        // 145/40.137 Keep the coach standby service ready when a reminder is scheduled while the app is open.
-        if (id.startsWith(TimedReminders.timerId("")) && MainActivity.inForeground) {
-            CoachVoiceRunner.ensureStandby(context)
+        // 145/40.137 Reset voice try count whenever a reminder is scheduled for a new time (including notification "Later"),
+        // and keep the coach standby service ready when the app is open.
+        if (id.startsWith(TimedReminders.timerId(""))) {
+            val rid = id.removePrefix(TimedReminders.timerId(""))
+            CoachVoiceRunner.resetTriesIfTimeChanged(context, rid, atMillis)
+            if (MainActivity.inForeground) {
+                CoachVoiceRunner.ensureStandby(context)
+            }
         }
     }
 

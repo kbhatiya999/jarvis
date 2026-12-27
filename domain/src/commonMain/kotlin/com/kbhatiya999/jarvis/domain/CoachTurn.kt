@@ -40,6 +40,7 @@ object CoachTurn {
     const val KEEP_OPEN_REPLY = "Okay, I will keep it open."
     const val DROPPED_REPLY = "Dropped for good."
     const val DONE_REPLY = "Marked done."
+    const val COULD_NOT_DONE_REPLY = "I could not mark that done. I will keep it open."
     const val UNDONE_REPLY = "Undone. It is back how it was."
     const val NOTHING_TO_UNDO_REPLY = "There is nothing to undo."
     const val COACH_OFF_REPLY =
@@ -207,34 +208,37 @@ object CoachTurn {
 
     private fun cleanPhrase(rawText: String?): String {
         if (rawText.isNullOrBlank()) return ""
-        return rawText
-            .lowercase()
-            .replace("[unk]", " ")
+        val lower = rawText.lowercase()
+        // Reject utterances containing unknown words so background talk with "yes"/"done" is never accepted.
+        if (lower.contains("[unk]")) return ""
+        return lower
             .replace(NON_WORD_RE, " ")
             .trim()
             .replace(MULTI_SPACE_RE, " ")
     }
 
+    data class TryRecord(val count: Int, val atMs: Long)
+
     private const val MAX_STORED_ENTRIES = 60
     private const val ENTRY_SEP = '\n'
     private const val FIELD_SEP = '\t'
 
-    fun encodeTries(map: Map<String, Int>): String =
+    fun encodeTries(map: Map<String, TryRecord>): String =
         map.entries
             .take(MAX_STORED_ENTRIES)
-            .joinToString(ENTRY_SEP.toString()) { (id, count) ->
-                "${id.replace(FIELD_SEP, ' ').replace(ENTRY_SEP, ' ')}$FIELD_SEP$count"
+            .joinToString(ENTRY_SEP.toString()) { (id, rec) ->
+                "${id.replace(FIELD_SEP, ' ').replace(ENTRY_SEP, ' ')}$FIELD_SEP${rec.count}$FIELD_SEP${rec.atMs}"
             }
 
-    fun decodeTries(raw: String?): MutableMap<String, Int> {
-        val out = linkedMapOf<String, Int>()
+    fun decodeTries(raw: String?): MutableMap<String, TryRecord> {
+        val out = linkedMapOf<String, TryRecord>()
         if (raw.isNullOrBlank()) return out
         raw.split(ENTRY_SEP).forEach { line ->
-            val sep = line.indexOf(FIELD_SEP)
-            if (sep <= 0 || sep >= line.lastIndex) return@forEach
-            val id = line.substring(0, sep)
-            val count = line.substring(sep + 1).toIntOrNull() ?: return@forEach
-            if (count > 0) out[id] = count
+            val parts = line.split(FIELD_SEP)
+            if (parts.size < 2 || parts[0].isEmpty()) return@forEach
+            val count = parts[1].toIntOrNull() ?: return@forEach
+            val atMs = parts.getOrNull(2)?.toLongOrNull() ?: 0L
+            if (count > 0) out[parts[0]] = TryRecord(count, atMs)
         }
         return out
     }

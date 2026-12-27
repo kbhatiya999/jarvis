@@ -1225,6 +1225,15 @@ class ActiveModeService : Service() {
             s.refreshWake()
         }
 
+        /** 145/40.137 Takes the listener hold only if no other caller already holds it; returns true iff acquired. Main thread. */
+        fun acquireListenerHold(): Boolean {
+            val s = instance ?: return false
+            if (s.heldForSpeech || s.heldForLaunch) return false
+            s.heldForSpeech = true
+            s.refreshWake()
+            return true
+        }
+
         /** 42/1.3 Releases mic capture and wake listener right before auto-launching Gemini, then closes session & abandons audio focus after the brief goodbye plays (or fallback timeout). Main thread. */
         fun releaseAudioForHandoff() {
             val s = instance ?: return

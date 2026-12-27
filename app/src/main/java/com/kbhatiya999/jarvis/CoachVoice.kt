@@ -36,7 +36,12 @@ import com.kbhatiya999.jarvis.core.VoicePolicy
 import com.kbhatiya999.jarvis.core.VoiceRequest
 import com.kbhatiya999.jarvis.core.agent.Outcome
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.core.memory.DirectKnob
+import com.kbhatiya999.jarvis.core.memory.local.ChangeKind
 import com.kbhatiya999.jarvis.domain.CoachTurn
+import com.kbhatiya999.jarvis.living.LivingData
+import com.kbhatiya999.jarvis.living.LivingPhoneData
+import com.kbhatiya999.jarvis.living.Outcome as LivingOutcome
 import org.json.JSONObject
 import org.vosk.LibVosk
 import org.vosk.LogLevel
@@ -86,6 +91,10 @@ object CoachVoiceRunner {
     data class LastChange(
         val before: TimedReminders.Reminder,
         val changedAtMs: Long,
+        val linkedItemId: String? = null,
+        val linkedPriorStatus: String = "active",
+        val linkedIsRoutine: Boolean = false,
+        val linkedOutcome: LivingOutcome? = null,
     )
 
     private fun prefs(context: Context) =
@@ -159,6 +168,13 @@ object CoachVoiceRunner {
 
     internal fun shouldStayInStandby(context: Context): Boolean = shouldRunStandby(context)
 
+    internal fun isAnotherTalkActive(): Boolean =
+        VoiceChatService.running ||
+            ActiveModeService.awake ||
+            OneJarvis.chat != null ||
+            LockedVoiceTrialService.isExchangeRunning ||
+            Speaker.active
+
     private fun shouldRunStandby(context: Context): Boolean {
         val app = context.applicationContext
         if (!isEnabled(app)) return false
@@ -166,8 +182,7 @@ object CoachVoiceRunner {
         val mic = ContextCompat.checkSelfPermission(app, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         if (!mic) return false
         val modelReady = WakeListener.Models.ready(app) && PhoneAbilitiesController.savedLoadFailure(app) == null
-        if (!modelReady) return false
-        return hasPendingRemindersOrRetries(app)
+        return modelReady
     }
 
     private fun hasPendingRemindersOrRetries(context: Context): Boolean {
@@ -219,9 +234,13 @@ object CoachVoiceRunner {
             ?.takeIf { it.isNotEmpty() }
             ?: return false
         val sensitive = outcome.sensitive || LockScreenNotifications.isItemSensitive(app, outcome.aboutId, outcome.fallbackText)
+        val reminderAtMs = runCatching {
+            AndroidPlatform.jarvis(app).agent.timedReminders.items.value.firstOrNull { it.id == reminderId }?.at ?: 0L
+        }.getOrDefault(0L)
         return tryStartTurn(
             app = app,
             reminderId = reminderId,
+            reminderAtMs = reminderAtMs,
             text = outcome.fallbackText,
             aboutId = outcome.aboutId,
             sensitive = sensitive,
@@ -246,6 +265,7 @@ object CoachVoiceRunner {
         tryStartTurn(
             app = app,
             reminderId = reminder.id,
+            reminderAtMs = reminder.at,
             text = reminder.text,
             aboutId = reminder.aboutId,
             sensitive = sensitive,
@@ -256,19 +276,20 @@ object CoachVoiceRunner {
     private fun tryStartTurn(
         app: Context,
         reminderId: String,
+        reminderAtMs: Long,
         text: String,
         aboutId: String?,
         sensitive: Boolean,
         isRetry: Boolean,
     ): Boolean {
-        val triesDone = getTries(app, reminderId)
+        val triesDone = getTries(app, reminderId, reminderAtMs)
         JarvisLog.i(TAG, "due id=$reminderId sensitive=$sensitive retry=$isRetry tries=$triesDone")
 
         if (!CoachTurn.nextTryAllowed(triesDone)) {
             JarvisLog.i(TAG, "fallback id=$reminderId reason=already voiced twice")
             return false
         }
-        if (VoiceChatService.running || ActiveModeService.awake || LockedVoiceTrialService.isExchangeRunning) {
+        if (isAnotherTalkActive()) {
             JarvisLog.i(TAG, "fallback id=$reminderId reason=another talk is open")
             if (isRetry) postSilentFallback(app, reminderId, text, aboutId, sensitive)
             return false
@@ -305,7 +326,7 @@ object CoachVoiceRunner {
             if (isRetry) postSilentFallback(app, reminderId, text, aboutId, sensitive)
             return false
         }
-        setTries(app, reminderId, triesDone + 1)
+        setTries(app, reminderId, triesDone + 1, reminderAtMs)
         return true
     }
 
@@ -405,10 +426,57 @@ object CoachVoiceRunner {
     internal fun applyDone(context: Context, reminderId: String, actionName: String = "done"): ApplyOutcome {
         val app = context.applicationContext
         return runOnMainBlocking {
-            val reminders = AndroidPlatform.jarvis(app).agent.timedReminders
+            val jarvis = AndroidPlatform.jarvis(app)
+            val reminders = jarvis.agent.timedReminders
             val before = reminders.items.value.firstOrNull { it.id == reminderId }
                 ?: return@runOnMainBlocking ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
-            lastChange = LastChange(before, System.currentTimeMillis())
+            val realAboutId = before.aboutId?.takeIf { it.isNotBlank() && it !in TimedReminders.SHARED_SNOOZE_IDS }
+            val nowMs = System.currentTimeMillis()
+            if (realAboutId != null) {
+                val memory = jarvis.memory
+                val ws = memory.currentWorkingSet()
+                val entry = memory.livingCatalogue().firstOrNull { it.id == realAboutId }
+                val isRoutine = (entry != null && "Routine" in entry.kinds) ||
+                    ws?.routines.orEmpty().any { it.id == realAboutId } ||
+                    ws?.ruleRoutines.orEmpty().any { it.id == realAboutId }
+                val known = isRoutine ||
+                    entry != null ||
+                    ws?.appointments.orEmpty().any { it.id == realAboutId } ||
+                    ws?.deadlines.orEmpty().any { it.id == realAboutId } ||
+                    memory.horizon.value.appointments.any { it.id == realAboutId }
+                if (!known) {
+                    JarvisLog.w(TAG, "done failed id=$reminderId: linked item $realAboutId not found")
+                    return@runOnMainBlocking ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
+                }
+                val priorStatus = if (entry?.status == "waiting") "waiting" else "active"
+                val living = (LivingData.actions as? LivingPhoneData) ?: LivingPhoneData(jarvis)
+                val outcome = runCatching { living.done(realAboutId) }.getOrElse {
+                    JarvisLog.w(TAG, "done failed id=$reminderId for linked item $realAboutId", it)
+                    return@runOnMainBlocking ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
+                }
+                if (outcome != LivingOutcome.APPLIED && outcome != LivingOutcome.SAVED_WILL_SYNC) {
+                    JarvisLog.w(TAG, "done not applied id=$reminderId outcome=${outcome.name}")
+                    return@runOnMainBlocking ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
+                }
+                lastChange = LastChange(
+                    before = before,
+                    changedAtMs = nowMs,
+                    linkedItemId = realAboutId,
+                    linkedPriorStatus = priorStatus,
+                    linkedIsRoutine = isRoutine,
+                    linkedOutcome = outcome,
+                )
+                cancelRetry(app, reminderId)
+                reminders.dismiss(reminderId)
+                TypedReminderActions.cancelNotice(app, reminderId)
+                JarvisLog.i(TAG, "applied id=$reminderId action=$actionName linked=true outcome=${outcome.name}")
+                return@runOnMainBlocking ApplyOutcome(
+                    applied = true,
+                    reply = if (actionName == "drop_for_good") CoachTurn.DROPPED_REPLY else CoachTurn.DONE_REPLY,
+                    allowUndoWindow = true,
+                )
+            }
+            lastChange = LastChange(before, nowMs)
             cancelRetry(app, reminderId)
             val ok = reminders.dismiss(reminderId)
             TypedReminderActions.cancelNotice(app, reminderId)
@@ -417,9 +485,9 @@ object CoachVoiceRunner {
                 ApplyOutcome(true, if (actionName == "drop_for_good") CoachTurn.DROPPED_REPLY else CoachTurn.DONE_REPLY, allowUndoWindow = true)
             } else {
                 lastChange = null
-                ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
+                ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
             }
-        } ?: ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
+        } ?: ApplyOutcome(false, CoachTurn.COULD_NOT_DONE_REPLY)
     }
 
     internal fun applyLater(context: Context, reminderId: String, spec: CoachTurn.LaterSpec): ApplyOutcome {
@@ -482,10 +550,27 @@ object CoachVoiceRunner {
             return ApplyOutcome(false, CoachTurn.NOTHING_TO_UNDO_REPLY)
         }
         return runOnMainBlocking {
-            val reminders = AndroidPlatform.jarvis(app).agent.timedReminders
-            reminders.restoreSnapshot(change.before)
+            val jarvis = AndroidPlatform.jarvis(app)
+            val linkedId = change.linkedItemId
+            if (linkedId != null) {
+                (LivingData.actions as? LivingPhoneData)?.clearDoneTodayLocal(linkedId)
+                val memory = jarvis.memory
+                memory.changes.all()
+                    .filter { it.target.id == linkedId && it.kind == ChangeKind.DONE && it.at >= change.changedAtMs }
+                    .forEach { memory.undoChange(it.id) }
+                if (!change.linkedIsRoutine && change.linkedOutcome == LivingOutcome.APPLIED) {
+                    memory.livingApplyDirect(
+                        id = linkedId,
+                        spec = DirectKnob.Spec(status = change.linkedPriorStatus, summary = "undo done"),
+                        op = null,
+                        markDone = false,
+                        cancelTimer = false,
+                    )
+                }
+            }
+            jarvis.agent.timedReminders.restoreSnapshot(change.before)
             lastChange = null
-            JarvisLog.i(TAG, "applied id=${change.before.id} action=undo")
+            JarvisLog.i(TAG, "applied id=${change.before.id} action=undo linked=${linkedId != null}")
             ApplyOutcome(true, CoachTurn.UNDONE_REPLY)
         } ?: ApplyOutcome(false, CoachTurn.NOTHING_TO_UNDO_REPLY)
     }
@@ -536,17 +621,35 @@ object CoachVoiceRunner {
 
     // ------------------------------------------------------------------ persisted tries & single retry alarm
 
-    private fun getTries(context: Context, reminderId: String): Int = synchronized(lock) {
-        CoachTurn.decodeTries(prefs(context).getString(KEY_TRIES, null))[reminderId] ?: 0
+    private fun getTries(context: Context, reminderId: String, reminderAtMs: Long = 0L): Int = synchronized(lock) {
+        val rec = CoachTurn.decodeTries(prefs(context).getString(KEY_TRIES, null))[reminderId] ?: return@synchronized 0
+        if (reminderAtMs > 0L && rec.atMs > 0L && rec.atMs != reminderAtMs) 0 else rec.count
     }
 
-    private fun setTries(context: Context, reminderId: String, count: Int) {
+    private fun setTries(context: Context, reminderId: String, count: Int, atMs: Long) {
         val app = context.applicationContext
         synchronized(lock) {
             val map = CoachTurn.decodeTries(prefs(app).getString(KEY_TRIES, null))
             map.remove(reminderId)
-            val updated = linkedMapOf(reminderId to count).apply { putAll(map) }
+            val updated = linkedMapOf(reminderId to CoachTurn.TryRecord(count, atMs)).apply { putAll(map) }
             prefs(app).edit().putString(KEY_TRIES, CoachTurn.encodeTries(updated)).apply()
+        }
+    }
+
+    /** Resets the try count and cancels any pending retry when a reminder's scheduled time changes (e.g. notification "Later"). */
+    internal fun resetTriesIfTimeChanged(context: Context, reminderId: String, newAtMs: Long) {
+        val app = context.applicationContext
+        val changed = synchronized(lock) {
+            val map = CoachTurn.decodeTries(prefs(app).getString(KEY_TRIES, null))
+            val rec = map[reminderId] ?: return@synchronized false
+            if (rec.atMs == newAtMs) return@synchronized false
+            map.remove(reminderId)
+            prefs(app).edit().putString(KEY_TRIES, CoachTurn.encodeTries(map)).apply()
+            true
+        }
+        if (changed) {
+            cancelRetry(app, reminderId)
+            JarvisLog.i(TAG, "reset tries id=$reminderId (time changed)")
         }
     }
 
@@ -870,6 +973,7 @@ class CoachVoiceService : Service() {
         var focusAcquired = false
         var model: Model? = null
         var spokeAny = false
+        var notifiedFallback = false
         var leaveOpenSilent = false
         var privacyDeclined = false
         var scheduleRetry = false
@@ -877,23 +981,32 @@ class CoachVoiceService : Service() {
         var coachTurnedOff = false
 
         try {
-            if (cancelled) return
+            if (cancelled) {
+                leaveOpenSilent = true
+                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                return
+            }
 
             val initialDecision = CoachVoiceRunner.evaluateGate(this, sensitive, text)
             if (!initialDecision.allowed) {
+                notifiedFallback = true
                 CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, initialDecision.reason, isRetry)
                 return
             }
 
-            if (VoiceChatService.running || ActiveModeService.awake || LockedVoiceTrialService.isExchangeRunning) {
+            if (CoachVoiceRunner.isAnotherTalkActive()) {
+                notifiedFallback = true
                 CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "another talk is open", isRetry)
                 return
             }
 
-            heldActiveListener = true
-            holdActiveListenerOnMain(true)
+            heldActiveListener = acquireActiveListenerHoldOnMain()
             MicHub.waitUntilIdle(1_500L)
-            if (cancelled) return
+            if (cancelled) {
+                leaveOpenSilent = true
+                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                return
+            }
 
             try {
                 LibVosk.setLogLevel(LogLevel.WARNINGS)
@@ -902,6 +1015,7 @@ class CoachVoiceService : Service() {
             } catch (e: Throwable) {
                 JarvisLog.w(TAG, "Cannot load Vosk model for coach", e)
                 PhoneAbilitiesController.noteModelLoadFailed(this, "could not open the file")
+                notifiedFallback = true
                 CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "speech model failed to load", isRetry)
                 return
             }
@@ -910,7 +1024,9 @@ class CoachVoiceService : Service() {
             focusAcquired = AudioFocus.acquire(this, focusToken) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
 
             val liveGate: () -> Boolean = {
-                !cancelled && CoachVoiceRunner.evaluateGate(this, sensitive, text).allowed
+                !cancelled &&
+                    !CoachVoiceRunner.isAnotherTalkActive() &&
+                    CoachVoiceRunner.evaluateGate(this, sensitive, text).allowed
             }
 
             // 1. Privacy check first for any sensitive reminder (never read private text before "yes").
@@ -919,7 +1035,11 @@ class CoachVoiceService : Service() {
                 for (attempt in 1..CoachTurn.MAX_ATTEMPTS) {
                     if (!liveGate()) {
                         if (!spokeAny) {
+                            notifiedFallback = true
                             CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "gate closed before speaking", isRetry)
+                        } else {
+                            leaveOpenSilent = true
+                            scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                         }
                         return
                     }
@@ -930,7 +1050,11 @@ class CoachVoiceService : Service() {
                     val ok = speakLine(q, "coachp", liveGate)
                     if (!ok) {
                         if (!spokeAny) {
+                            notifiedFallback = true
                             CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "speech failed", isRetry)
+                        } else {
+                            leaveOpenSilent = true
+                            scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                         }
                         return
                     }
@@ -942,10 +1066,20 @@ class CoachVoiceService : Service() {
                     }
                     when (raw) {
                         is RawListen.Refused -> {
-                            CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
+                            if (!spokeAny) {
+                                notifiedFallback = true
+                                CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
+                            } else {
+                                leaveOpenSilent = true
+                                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                            }
                             return
                         }
-                        is RawListen.Cancelled, is RawListen.Held -> return
+                        is RawListen.Cancelled, is RawListen.Held -> {
+                            leaveOpenSilent = true
+                            scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                            return
+                        }
                         is RawListen.Heard -> {
                             val ans = CoachTurn.parsePrivacyAnswer(raw.text)
                             if (ans != null) {
@@ -996,7 +1130,11 @@ class CoachVoiceService : Service() {
             while (attempt <= CoachTurn.MAX_ATTEMPTS) {
                 if (!liveGate()) {
                     if (!spokeAny) {
+                        notifiedFallback = true
                         CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "gate closed before speaking", isRetry)
+                    } else {
+                        leaveOpenSilent = true
+                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                     }
                     return
                 }
@@ -1007,7 +1145,11 @@ class CoachVoiceService : Service() {
                 val ok = speakLine(q, "coachq", liveGate)
                 if (!ok) {
                     if (!spokeAny) {
+                        notifiedFallback = true
                         CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "speech failed", isRetry)
+                    } else {
+                        leaveOpenSilent = true
+                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                     }
                     return
                 }
@@ -1019,10 +1161,20 @@ class CoachVoiceService : Service() {
                 }
                 when (raw) {
                     is RawListen.Refused -> {
-                        CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
+                        if (!spokeAny) {
+                            notifiedFallback = true
+                            CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, raw.reason, isRetry)
+                        } else {
+                            leaveOpenSilent = true
+                            scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                        }
                         return
                     }
-                    is RawListen.Cancelled, is RawListen.Held -> return
+                    is RawListen.Cancelled, is RawListen.Held -> {
+                        leaveOpenSilent = true
+                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
+                        return
+                    }
                     is RawListen.Heard -> {
                         val ans = CoachTurn.parseMainAnswer(raw.text)
                         if (ans != null) {
@@ -1083,6 +1235,7 @@ class CoachVoiceService : Service() {
                     applyResult = handleDropFollowUp(am, model, reminderId, liveGate)
                     if (applyResult == null) {
                         leaveOpenSilent = true
+                        scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
                         return
                     }
                 }
@@ -1104,7 +1257,7 @@ class CoachVoiceService : Service() {
             if (applyResult.reply == CoachTurn.COACH_OFF_REPLY) {
                 coachTurnedOff = true
                 leaveOpenSilent = true
-            } else if (applyResult.reply == CoachTurn.KEEP_OPEN_REPLY || applyResult.reply == CoachTurn.QUIET_REPLY) {
+            } else if (applyResult.reply == CoachTurn.KEEP_OPEN_REPLY || applyResult.reply == CoachTurn.QUIET_REPLY || applyResult.reply == CoachTurn.COULD_NOT_DONE_REPLY) {
                 leaveOpenSilent = true
             }
             appliedAction = applyResult.applied && !coachTurnedOff && !leaveOpenSilent
@@ -1147,7 +1300,11 @@ class CoachVoiceService : Service() {
         } catch (e: Throwable) {
             JarvisLog.w(TAG, "coach turn failed unexpectedly", e)
             if (!spokeAny) {
+                notifiedFallback = true
                 CoachVoiceRunner.fallbackToNotification(this, reminderId, text, aboutId, sensitive, "unexpected error", isRetry)
+            } else {
+                leaveOpenSilent = true
+                scheduleRetry = CoachTurn.nextTryAllowed(attemptNumber)
             }
         } finally {
             runCatching { model?.close() }
@@ -1155,13 +1312,12 @@ class CoachVoiceService : Service() {
             if (heldActiveListener) {
                 main.post { ActiveModeService.holdListener(false) }
             }
-            if (!cancelled && !appliedAction) {
-                if (scheduleRetry && !coachTurnedOff) {
+            // Guarantee every unanswered exit posts a quiet open notice and keeps the item (never silent in Payment mode).
+            if (!appliedAction && !notifiedFallback && !AndroidPlatform.paymentOn(this)) {
+                if (scheduleRetry && !coachTurnedOff && !privacyDeclined) {
                     CoachVoiceRunner.scheduleSingleRetry(this, reminderId)
                 }
-                if (leaveOpenSilent || privacyDeclined) {
-                    CoachVoiceRunner.postSilentFallback(this, reminderId, text, aboutId, sensitive)
-                }
+                CoachVoiceRunner.postSilentFallback(this, reminderId, text, aboutId, sensitive)
             }
             CoachVoiceRunner.releaseNoticeClaim(reminderId)
             runCatching { wakeLock?.let { if (it.isHeld) it.release() } }
@@ -1208,7 +1364,8 @@ class CoachVoiceService : Service() {
                         CoachTurn.DropAnswer.KEEP_OPEN ->
                             return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
                         CoachTurn.DropAnswer.UNDO ->
-                            return CoachVoiceRunner.applyUndo(this)
+                            // Cancel dropping the current reminder without reverting an earlier one.
+                            return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.KEEP_OPEN_REPLY)
                         CoachTurn.DropAnswer.QUIET -> {
                             JarvisLog.i(TAG, "applied id=$reminderId action=quiet")
                             return CoachVoiceRunner.ApplyOutcome(false, CoachTurn.QUIET_REPLY)
@@ -1349,18 +1506,18 @@ class CoachVoiceService : Service() {
         }
     }
 
-    private fun holdActiveListenerOnMain(hold: Boolean): Boolean {
+    private fun acquireActiveListenerHoldOnMain(): Boolean {
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            ActiveModeService.holdListener(hold)
-            return true
+            return ActiveModeService.acquireListenerHold()
         }
         val latch = CountDownLatch(1)
+        var acquired = false
         main.post {
-            ActiveModeService.holdListener(hold)
+            acquired = ActiveModeService.acquireListenerHold()
             latch.countDown()
         }
         return try {
-            latch.await(500L, TimeUnit.MILLISECONDS)
+            latch.await(500L, TimeUnit.MILLISECONDS) && acquired
         } catch (_: InterruptedException) {
             false
         }

@@ -166,9 +166,12 @@ object VoicePolicy {
             !ctx.coachSpeaksFirst -> VoiceDecision.Notify("coach speaks first is off")
             ctx.quietUntilActive -> VoiceDecision.Notify("you asked for quiet")
             !ctx.aloudAtAll -> VoiceDecision.Notify("Speak aloud is set to Notifications only")
+            req.isPrivate && ctx.privateAloud == ActiveMode.PRIVATE_NEVER ->
+                VoiceDecision.Notify("private reminders are never spoken aloud")
             ctx.ringing -> VoiceDecision.Notify("the phone is ringing")
             ctx.inCall -> VoiceDecision.Notify("on a call")
             ctx.dnd -> VoiceDecision.Notify("Do Not Disturb is on")
+            ctx.notOnRing -> VoiceDecision.Notify("the phone is on silent or vibrate")
             ctx.quietHoursNow -> VoiceDecision.Notify("quiet hours")
             !ctx.micPermission -> VoiceDecision.Notify("microphone permission is off")
             !ctx.speechModelReady -> VoiceDecision.Notify("speech model not ready")

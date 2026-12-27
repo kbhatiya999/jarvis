@@ -1725,6 +1725,11 @@ class LivingPhoneData(private val jarvis: Jarvis) : LivingReads, LivingActions {
         doneTodayLocal[id] = atMs
     }
 
+    /** 145/40.137 Clears a local done-today entry when a voice coach "undo" reverts a linked item. */
+    fun clearDoneTodayLocal(id: String) = synchronized(lock) {
+        doneTodayLocal.remove(id.trim())
+    }
+
     private fun activeDoneTodayIds(startOfDayMs: Long): Set<String> = synchronized(lock) {
         doneTodayLocal.entries.removeAll { it.value < startOfDayMs }
         doneTodayLocal.keys.toSet()
