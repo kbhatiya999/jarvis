@@ -27,18 +27,29 @@ guide; a builder who needs another file says so before editing it. `CoachVoice.k
 
 ## Wave 1: nothing lost, nothing stale
 
-### 148/1.1 The coach talk never drops a sentence (planned)
+### 148/1.1 The coach talk never drops a sentence (built, not yet run)
 
-- **Why:** offline, only fixed phrases are understood; anything else is thrown away.
-- **Done when:** while the coach asks about a reminder, say any sentence. With and without internet, even when the model does nothing with it, it
-  is in To sort until you decide (the reminder itself shows it from 2.1). If only a recording could be kept, it says so, not "kept as text". With the offline
-  speech model missing it says it cannot hear. "I can't breathe" and "someone at home is hurting me" go to help, not
-  to a list.
-- **Files:** new words-kept port in `:domain` and phone store in `shared/`, `CoachVoice.kt`, `domain/.../CoachTurn.kt`,
-  `domain/.../DistressCheck.kt`.
-- **Depends:** nothing. **Builder:** Claude agent.
-- **Risk:** the offline recogniser is limited to a word list. Try a second recogniser without the list first; a kept recording (private, on the
-  phone) is the fallback.
+Built 2026-12-28. Not compiled, tested or tried on a phone yet.
+
+- **Why:** offline, only fixed phrases were understood; anything else was thrown away.
+- **Port and store:** `domain/KeptWords.kt` (`KeptWord`, `KeptWordsPort`, what counts as a sentence), `shared/.../memory/local/KeptWordsStore.kt`
+  (`kept-words.json`; a damaged file is copied to `kept-words.damaged` first), `app/.../KeptWordsBox.kt` (lock, recordings in
+  `filesDir/kept-words/`, not backed up). `AndroidPlatform.filesOnly` gives file access off the main thread.
+- **Live talk (`CoachVoice.kt`):** the turn is saved on every transcript delta; taken out again for a bare answer, noise, exactly the instruction
+  a tool carried out, or words that open help.
+- **Offline talk:** `listenWithGrammar` runs a second recogniser without the word list over the same audio as it arrives, so a command is not
+  slowed by a second pass. After a match it waits for about 1.5 s of quiet, 6 s at most. It checks danger before returning, then keeps words (one recording a
+  turn) and says so. A held, cancelled or refused listen keeps a real
+  sentence silently. A missing speech model is spoken; `VoicePolicy` now lets the coach speak
+  with no model and no key, and standby no longer needs either.
+- **To sort:** `LivingPhoneData.inboxRows` lists kept words; `HorizonsPane.kt` shows Play, Add to inbox, Bin it (asks first), Skip; a recording
+  stays after Add to inbox; `LivingShell.kt` redraws. ADR-054 covers keeping the audio.
+- **Danger words:** `DistressCheck.kindOf` gives self-harm, medical or abuse; `HeavyMoment`, `HeavyMomentStore` and `HeavyMomentScreen` word
+  each one. Medical and abuse show the emergency number first and do not pause coaching; abuse is never spoken aloud.
+- **Tests:** `KeptWordsTest`, `KeptWordsStoreTest`, `HeavyMomentTest`.
+- **Not covered:** a live talk keeps no audio, so speech the service never transcribes (connection lost mid-sentence) is lost. The unrestricted
+  reading's quality, and two recognisers at once, are untried on the phone. The reminder itself does not show the words until 2.1. Words added to
+  the inbox appear in To sort again only once the inbox has them.
 
 ### 148/1.2 Last night's dinner stays gone (built; tests not run here)
 

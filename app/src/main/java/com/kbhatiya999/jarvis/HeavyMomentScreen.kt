@@ -70,7 +70,7 @@ fun HeavyMomentScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Text(
-                text = HeavyMoment.MESSAGE,
+                text = HeavyMoment.message(HeavyMomentStore.kind, lines.emergencyNumber),
                 style = MaterialTheme.typography.headlineMedium.copy(
                     fontSize = 28.sp,
                     lineHeight = 36.sp,
@@ -82,7 +82,18 @@ fun HeavyMomentScreen(
 
             val helpLabel = HeavyMoment.callHelpLabel(lines)
             val helpNumber = lines.helpNumber
-            if (lines.isKnown && helpLabel != null && helpNumber != null) {
+            if (HeavyMoment.isUrgent(HeavyMomentStore.kind)) {
+                Button(
+                    onClick = { HeavyMomentStore.dial(context, lines.emergencyNumber) },
+                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = scheme.primary,
+                        contentColor = scheme.onPrimary,
+                    ),
+                ) {
+                    Text(HeavyMoment.callEmergencyLabel(lines.emergencyNumber), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+            } else if (lines.isKnown && helpLabel != null && helpNumber != null) {
                 Button(
                     onClick = { HeavyMomentStore.dial(context, helpNumber) },
                     modifier = Modifier.fillMaxWidth().height(56.dp),

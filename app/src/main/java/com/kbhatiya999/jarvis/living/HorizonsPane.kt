@@ -25,7 +25,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import com.kbhatiya999.jarvis.KeptWordsBox
+import com.kbhatiya999.jarvis.domain.KeptWords
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -197,6 +200,11 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
             host.note(LivingV2.actions.clarify(item.id, item.title, how))
             done = done + item.id; step = TrayStep.ASK; a = ""; b = ""
         }
+        // 148/1.1 a sentence kept from a coach talk: it is on this phone only, so it is not sent for context or a summary
+        if (item.id.startsWith(KeptWords.ID_PREFIX)) {
+            KeptWordCard(item, left.size, host, onSkip = { done = done + item.id; skipped++ }, onDecided = { done = done + item.id })
+            return@Column
+        }
         Text("${items.size - left.size + 1} of ${items.size}", style = LivingType.small, color = look.muted)
         LivingCard { Text(item.title, style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp)); item.detail?.let { Text(it, style = LivingType.small, color = look.muted) } }
         TrayContextBlock(item)
@@ -320,6 +328,45 @@ fun InTrayPane(vm: JarvisViewModel, host: LivingHost, modifier: Modifier = Modif
                 }
             }
         }
+    }
+}
+
+/** 148/1.1 One kept sentence: play it, add it to the inbox to sort there, or bin it. Until then it stays. */
+@Composable
+private fun KeptWordCard(item: TrayItem, left: Int, host: LivingHost, onSkip: () -> Unit, onDecided: () -> Unit) {
+    val look = LocalLook.current
+    val context = LocalContext.current
+    val word = remember(item.id, KeptWordsBox.revision) { KeptWordsBox.get(context, item.id) }
+    var confirmBin by remember(item.id) { mutableStateOf(false) }
+    Text("$left to sort", style = LivingType.small, color = look.muted)
+    LivingCard {
+        Text(item.title, style = LivingType.title, color = look.text, modifier = Modifier.padding(vertical = 10.dp))
+        item.detail?.let { Text(it, style = LivingType.small, color = look.muted) }
+        if (word?.recording != null && word.text.isNotBlank()) Text("The words may be misheard. Play it to check.", style = LivingType.small, color = look.muted)
+    }
+    if (confirmBin) {
+        Text(if (word?.recording != null) "Bin it and its recording?" else "Bin it?", style = LivingType.title, color = look.text)
+        LivingButtons {
+            LivingButton("Yes, bin it", primary = true, tone = LivingTone.DESTRUCTIVE) { KeptWordsBox.remove(context, item.id); onDecided() }
+            LivingButton("Keep it") { confirmBin = false }
+        }
+        return
+    }
+    LivingButtons {
+        if (word?.recording != null) LivingButton("Play") { KeptWordsBox.play(context, item.id) }
+        val text = word?.text.orEmpty()
+        if (text.isNotBlank() && word?.sent != true) {
+            LivingButton("Add to inbox", primary = true, tone = LivingTone.GO) {
+                val outcome = host.actions.capture(text)
+                host.note(outcome)
+                if (outcome != Outcome.NOT_SAVED) {
+                    if (word?.recording == null) KeptWordsBox.remove(context, item.id) else KeptWordsBox.markSent(context, item.id)
+                    onDecided()
+                }
+            }
+        }
+        LivingButton("Bin it", tone = LivingTone.DESTRUCTIVE) { confirmBin = true }
+        LivingButton("Skip") { onSkip() }
     }
 }
 

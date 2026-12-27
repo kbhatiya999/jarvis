@@ -76,6 +76,49 @@ class HeavyMomentTest {
         }
     }
 
+    @Test fun medicalEmergencyAndAbuseGoToHelp() {
+        val heavy = listOf(
+            "I can't breathe",
+            "I can’t breathe",
+            "he is having trouble breathing",
+            "I think I'm having a heart attack",
+            "someone at home is hurting me",
+            "my husband hits me",
+            "I am not safe at home",
+        )
+        for (line in heavy) {
+            assertTrue(DistressCheck.isHeavy(line), "Expected heavy match for: $line")
+        }
+        val safe = listOf(
+            "my back is hurting me",
+            "he beats me at chess",
+            "she keeps hitting me up about lunch",
+            "I can't believe it",
+            "we had a stroke of luck, I have a stroke of an idea",
+            "she asked why and it beats me",
+            "it really hits me",
+            "he asked me and honestly it beats me",
+            "they said the news would hit me hard",
+        )
+        for (line in safe) {
+            assertFalse(DistressCheck.isHeavy(line), "Did not expect heavy match for: $line")
+        }
+    }
+
+    @Test fun eachKindGetsItsOwnHelp() {
+        assertEquals(HelpKind.MEDICAL, DistressCheck.kindOf("I can't breathe"))
+        assertEquals(HelpKind.ABUSE, DistressCheck.kindOf("someone at home is hurting me"))
+        assertEquals(HelpKind.SELF_HARM, DistressCheck.kindOf("I want to end it all"))
+        assertNull(DistressCheck.kindOf("buy milk"))
+        assertEquals("This sounds urgent. Call 112 now.", HeavyMoment.message(HelpKind.MEDICAL, "112"))
+        assertEquals("Call 911", HeavyMoment.callEmergencyLabel("911"))
+        assertEquals(HeavyMoment.ABUSE_SPOKEN_LINE, HeavyMoment.spokenMessage(HelpKind.ABUSE, "112"))
+        assertEquals("This sounds urgent. Call 112 now.", HeavyMoment.spokenMessage(HelpKind.MEDICAL, "112"))
+        assertFalse(HeavyMoment.pausesCoaching(HelpKind.MEDICAL))
+        assertFalse(HeavyMoment.pausesCoaching(HelpKind.ABUSE))
+        assertTrue(HeavyMoment.pausesCoaching(HelpKind.SELF_HARM))
+    }
+
     @Test fun countryPriorityIsNetworkThenSimThenLocale() {
         assertEquals("IN", HeavyMoment.chooseCountryCode("in", "us", "gb"))
         assertEquals("US", HeavyMoment.chooseCountryCode("", "us", "gb"))

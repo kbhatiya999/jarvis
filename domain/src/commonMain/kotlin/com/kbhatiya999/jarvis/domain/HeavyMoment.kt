@@ -40,6 +40,29 @@ object HeavyMoment {
         "THIS IS A HEAVY SUBJECT: ask only that one question and stop. If they say yes, call consult_mind with their words (kind note) and then talk about it with what it says, gently. " +
             "If they say no, not today or later, say a few kind words, pass it to consult_mind, then call end_conversation with reason not_now. Do not start the subject unless they say yes."
 
+    // 148/1.1 medical and abuse: the emergency number comes first, with no crisis-line wording and no coaching pause.
+    const val URGENT_NOTIFICATION_TITLE = "This sounds urgent"
+
+    fun isUrgent(kind: HelpKind?): Boolean = kind == HelpKind.MEDICAL || kind == HelpKind.ABUSE
+
+    const val ABUSE_SPOKEN_LINE = "I've put something on your screen."
+
+    /** What may be said aloud: for abuse nothing that gives the screen away, since the other person may hear it. */
+    fun spokenMessage(kind: HelpKind?, emergency: String): String =
+        if (kind == HelpKind.ABUSE) ABUSE_SPOKEN_LINE else message(kind, emergency)
+
+    /** The line shown first; [emergency] is the local emergency number. */
+    fun message(kind: HelpKind?, emergency: String): String = when (kind) {
+        HelpKind.MEDICAL -> "This sounds urgent. Call $emergency now."
+        HelpKind.ABUSE -> "Your safety comes first. If you are in danger, call $emergency."
+        HelpKind.SELF_HARM, null -> MESSAGE
+    }
+
+    fun callEmergencyLabel(emergency: String): String = "Call $emergency"
+
+    /** Only words about self-harm, on a screen the words opened, rest coaching for a day. */
+    fun pausesCoaching(kind: HelpKind?): Boolean = !isUrgent(kind)
+
     const val PAUSE_MS = 24L * 60L * 60L * 1000L
 
     data class SupportLines(

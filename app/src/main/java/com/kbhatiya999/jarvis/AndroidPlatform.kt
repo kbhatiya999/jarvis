@@ -247,6 +247,9 @@ class AndroidPlatform private constructor(private val context: Context) : Platfo
         private const val CHANNEL = "messages"
         private const val URL = Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING
 
+        /** 148/1.1 Only for reading and writing private files, from any thread: it does not set Jarvis up. */
+        fun filesOnly(context: Context): Platform = AndroidPlatform(context.applicationContext)
+
         /** The shared Jarvis for this process; safe to call from anywhere on the main thread. */
         fun jarvis(context: Context): Jarvis {
             AppLog.init(context)
