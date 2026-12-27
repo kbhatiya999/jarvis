@@ -1,185 +1,186 @@
-# Voice coach: decisions and to-dos
+# Voice coach: speaks first, hands-free
 
-> **Overruled by the owner, 2026-12-27. Do not build from this page yet.** Jarvis must speak first and converse hands-free with the
-> phone locked on a table: no tap, no Talk button. If something needs the app, it asks for an unlock and then does it. The "talks only
-> after a tap" answer (by proxy) and everything built on it below is to be redone.
-> Private things may be said aloud too; when in doubt it first asks whether it can speak freely.
+**Status: agreed 2026-12-27** by lead, methods, wellbeing, design, voice and the human proxy (from a description only). Replaces the earlier tap-to-talk plan on this page. Nothing here is built. Read from code,
+not tried on a phone. "Built" means merged and `tilt:build` passed. Free tiers only, open source, Android only (`shared/` stays
+iOS-compatible).
 
-**Status: agreed 2026-12-27** by methods, wellbeing, design, voice, lead and the human proxy (the proxy from a
-description only). Nothing here is built. The owner says go. Read from code, not tried on a phone. "Built" means merged and `tilt:build` passed. Free tiers only,
-Android only, `shared/` stays iOS-compatible.
+## The requirement (Decided, the owner, 2026-12-27)
 
-## The idea
+- The coach speaks first and converses, with the phone locked on a table and untouched, through an ordinary busy day. No Talk button.
+- It asks whether things were done, reminds, tells the plans, asks questions and confirms everything.
+- It covers the coaching moments already named: before an event, during its window, at a change of the day, after it, morning and
+  evening, and rescue.
+- If the app is needed, it asks for an unlock and then does the thing itself.
+- Anything may be said aloud, private things too. When in doubt it first asks whether it can speak freely.
 
-Jarvis coaches as a short conversation about one thing: why now, one question, a few answers, then a change you can undo.
-A notification, the orb, Review and voice all open that same conversation.
-
-## The knock question
-
-**Decided by proxy, the owner can overrule:** Jarvis may knock with one buzz and text. It talks only after a tap.
-This partly reverses [86/2.2](../handover/86-coach-rebuild.md), which removed unasked pitches, so it needs the ADR below and the
-owner's yes before any knock is built. Requirement W8 also applies: only after a yes, few, quiet hours, easing off when ignored.
+A coach that only speaks after a tap does not meet this.
 
 ### ADR draft (not yet in DECISIONS.md)
 
-> **Coaching may knock again.** 86/2.2 removed unasked coaching pitches. A coaching kind may post one quiet buzz with text, only after
-> an explicit yes to knocking for that kind. Jarvis never speaks until the person taps. At most 2 coaching knocks a day. Two "Not now"
-> or ignored knocks pause that kind until the person turns it back on. Pausing never hides a due review, a missed deadline or a stalled
-> project. Own reminders, hard deadlines, bills and the weekly call are not counted and never paused. The old ad-style pacing is not
-> revived.
+> **Jarvis speaks first.** On the owner's word, 86/2.1 (unprompted talk becomes a notification), 86/2.2 (old pushes removed) and
+> 110/1.3 are reversed for the coach. After one spoken-aloud yes at setup, it may open a conversation on a locked phone and listen for
+> the answer. Quiet, sleep, calls and Do Not Disturb still hold coaching. Your own reminders still ring. Every change is read back and
+> confirmed. Private matters are not held back but are asked about first when in doubt.
+
+## How one exchange goes
+
+A soft two-note sound and one line in the phone's own voice. The mic opens and you can talk over it. Live voice starts only after you
+answer. One thing, one question. Any change is read back and waits for a yes. You can say "later", "repeat", "undo", "stop" or
+"quiet until five". A second soft tone says the mic has closed.
+
+| Rule | What it does |
+|---|---|
+| Consent | one yes at setup, said after hearing what it does, what the provider may keep and use (free tier), and that live voice reaches it before the danger-word check. |
+| Doubtful and private | "Something personal. Okay to say it here?" No answer means hold. With headphones it does not ask. |
+| Silence | never a yes or a done. After two tries it stops asking about that item until the next round, with no remark about the silence. |
+| Ignored | if it keeps being ignored it opens less often, and says so. Must-dos (your reminders, hard deadlines, bills) are still said. Due review, missed deadlines and stalled projects stay shown. |
+| Voices in the room | a yes overheard from the TV or a child never deletes, sends or pays: those need the unlock. |
+| Catching up | after an outage, a restart or a missed round, it says what you missed. |
+| Timing | it waits for a gap in conversation. |
+| Needs the app | "Unlock for this", then it does it. Delete, send and pay always need an unlock, because anyone could answer (experts' default). |
+| Stop and Quiet | work at once, offline, with no why. 'Quiet' with no time holds coaching until you turn it on again; your own reminders still ring. |
+| Danger words | plain speech, no persona, the trusted person and the owner's emergency line, never an invented number. No coaching for 24 h (W6). |
+| Tone | no tallies, no "you should". Feelings, health and mentions of people never become tasks or repeat prompts. |
 
 ## Domain (`:domain`, still depends on nothing)
 
-| Piece | What it decides |
+| Piece | Decides |
 |---|---|
-| `CoachingSession` | kind, subject, why now, one question, typed answers, proposed change, ending. States: knocked, talking, folded, finished. |
-| Folding | swiping away, going quiet or "Not now" writes nothing. Reopening resumes the same question. |
-| Knock gate (one only) | explicit consent per kind, daily budget, quiet hours, Do Not Disturb, calls, driving, Payment mode. Takes over `SpeakPolicy`'s gate and reuses `NudgePolicy` and `QuietHoursRule`. |
-| Subject rule | actions, and projects with no next action. Never feelings, health, people, guesses or captures. Own reminders are not coaching and still ring. |
-| No guilt | no failure counts, streaks or "how did it go". Other ages and counts are allowed (G7, G10). |
-| Outcomes | done; smaller physical next action; return date (deferrable again); hand off (who, what, since when); someday; drop. |
-| Changes | a yes goes through `TypedChangeValidator`; receipt and Undo. A spoken yes counts only while the change is shown. Flexible actions never become time slots; nothing is dropped without the person choosing. |
-| Stop | works at once (button offline, also by voice in a live talk), with no why. Stop ends the talk. Quiet also stops all coaching knocks until turned on again. |
-| Heavy words | `DistressCheck` and `HeavyMoment`: drop persona, speak plainly, one tap to a trusted person and an emergency line the owner supplied (never an invented number), no coaching for 24 h. Own reminders still ring. |
-| Data warning | accepted once and recorded before the first live talk. |
-| Why this? | every session can say why it was opened. |
+| `CoachingSession` | the moment, subject (by item id), why now, one question, the answer, the proposed change, the ending. |
+| Speak gate (one only) | consent, sleep, calls, Do Not Disturb, Quiet, Payment mode, ignored-so-less. Takes over `SpeakPolicy`; reuses `NudgePolicy` and `QuietHoursRule`. |
+| Rounds | a few set rounds plus things as they fall due. A round is not a calendar entry (G9). |
+| Confirmation | read back, then yes; goes through `TypedChangeValidator`; undo. Captures are kept at once, then read back; no yes needed, nothing decided (G1, G22). |
+| Privacy | free, hesitate, or hold, from `PrivacyPolicy` and who may be listening. |
+| Outcomes | trash; reference; someday; return date; do now; physical next action (plus outcome if bigger); hand off (who, what, since when); done; drop. |
+| Safety | `DistressCheck` and `HeavyMoment` outrank everything. |
 
-A knock-started session has one question and at most 3 turns. A review or clarify you start has no turn limit.
-
-**Ports:** `Knock`, `Say`, `Converse`, `PhoneFacts` (can notify, vibrate, sound, hear, connect). Models, keys, quota and prompt
-wording stay in adapters. A live tool call only proposes; the domain waits for a shown yes. Detectors that read the store stay in
-`core-coach` and return domain candidates.
-
-**Kinds:** Rescue and Pre-event (only with a lead time you set). Post-event only for a passed hard deadline. Bookend is shown, not
-talked. The kinds are not modes or settings.
+**Ports:** `Wake` (when to open), `Say`, `Hear` (short offline answers), `Converse` (live talk), `PhoneFacts` (headphones, call,
+sound, connection, locked), `Unlock` (ask, then carry out the waiting change), `Heartbeat` (notice that listening died). Writes use the
+existing command ports: no second store path. Android services, models, keys, quota and prompt wording stay in adapters. Models only
+word things and propose.
 
 ## Keep
 
-- Deadline alarms and own reminders.
-- Weekly review and clarify (Musts G3, G19, G20): you start or book them and they resume. The weekly call knocks once on your day.
-- Morning: today's commitments are shown, not talked (G18, H1).
-- A time you set: buzz and text.
-- Day Plan "Talk it through", until the session replaces it.
-- Active, rant and journal modes, tiles and Talk buttons: not part of this round.
+Deadline alarms and own reminders. Every GTD and PARA action on screen. The orb and subtitles. The Talk button and tiles stay but are
+never required. Modes are not part of this round.
 
-## Remove (each needs the owner's yes; see V9)
+## Remove or replace (each needs the owner's yes)
 
-Unasked pitches and spoken openings, `AttentionPacer`, band-end, `lookAroundNow`, the In-window and Transition kinds, "how did it go",
-the unprompted morning talk, the app-opened prompt, persona flavour in openings, coaching pacing settings, coaching rules written inside
-prompt strings, the coaching full-screen or overlay, the Review "Coach by voice" button, the `test_attention` intent extra.
+The ask-first rule for coaching, the screen-on condition for background talk, the "private becomes a silent notification" rule
+(replaced by asking aloud), `AttentionPacer`, coaching rules inside prompt strings, `lookAroundNow`, the Review "Coach by voice"
+button, the exported `test_attention` extra.
 
-## Found broken or risky
+## Why today's app cannot do it
 
-- **Silent notification volume.** On a phone, notification volume was 0 while ring and alarm were up. A normal reminder is then silent
-  and the app says nothing (V1).
-- **"Coach by voice" in Review looks broken.** The talk is marked unprompted (`VoiceEditUseCase.kt:412-456`), which the ask-first rule
-  refuses (`VoicePolicy.kt:100`, `:156`). A tap should always answer "Voice is busy or quiet", after counting the pitch as shown (V2).
-  Read from code; not tried.
-- A notification's Talk passes only the words (`AndroidProactive.kt:108`), so the coaching instruction seems to be lost (V6).
-- An exported activity accepts `test_attention`, so another app can force a pitch (`MainActivity.kt:199`).
-- Live voice audio reaches the provider before the distress check, which reads the transcript (`ActiveModeService.kt:710`).
-- `HeavyMomentStore.kt:435` makes its own TextToSpeech, although `SystemVoice` is meant to be the only owner.
-- Voice can match the wrong item by title ([voice actions](../voice-coach/actions.md)). A session must carry the item id.
-- Not measured: what one coaching talk costs on the free tier (V3 records it).
+Paths under `app/src/main/java/com/kbhatiya999/jarvis/` unless said.
+
+- Unasked talk becomes a notification (`ActiveModeService.kt:1173`, `VoicePolicy.kt:100,156` in `shared/`).
+- A background talk needs the screen on (`AgentAndroid.kt:95-96`).
+- Screen-off listening holds the processor awake only in Hyper mode (`ActiveModeService.kt:260,278-286`).
+- Android may refuse to start the mic from the background (`ActiveModeService.kt:183-196,1212`).
+- "Coach by voice" in Review looks broken for the same ask-first reason (`VoiceEditUseCase.kt:412-456`).
+- At notification volume 0, seen on a phone, a reminder is silent and the app says nothing.
 
 ## To-dos, in order
 
-"Owner yes" is on top of the go-ahead for the whole plan.
+"Owner yes" is on top of the go-ahead for the plan. T2 to T4 are needed before daily use.
 
-### First slice: usable on the phone
+#### T1. Speak and hear on a locked phone
 
-#### V1. Warn when reminders are silent
+- **Changes:** a trial only: an exact alarm, the mic service kept running, the phone's voice, offline yes/no/later (new and experimental;
+  today's offline listener knows only "Jarvis"); the processor is held awake during each exchange.
+- **Done when:** you lock the phone and leave it; two minutes later it chimes, asks "Can you talk?", hears your yes and repeats it,
+  without a touch. Also tried: you answer "no" once and ignore it once. Unplugged, screen off, on the speaker, and again in flight mode. Nothing leaves the
+  phone. "After an hour" means untouched throughout. Tried on your phone, at once and again after an hour. Misses and battery use are written down.
+- **Owner yes:** yes, it crosses the ask-first rule.
 
-- **Changes:** `app/` checks notification volume and the channel; one line with a button to sound settings.
-- **Done when:** with notification volume at 0 the app says reminders will be silent; the line goes when volume is up.
+#### T2. Never silently dead
+
+- **Changes:** open-once after restart, a coach volume you choose, a morning hello, a lock-screen line "Listening. Next round 1:00",
+  and a separate alarm if listening stops.
+- **Done when:** stopping the app's listening makes the phone say or ring that the coach is off; zero volume is warned about; after a
+  restart or update it rings and tells you to open it once, then says what was missed.
 - **Owner yes:** no.
 
-#### V2. Coach one item with buttons, offline
+#### T3. Safety and the gate
 
-- **Changes:** `:domain` `CoachingSession` (Rescue) and its tests; an `app/` card opened from Review, replacing "Coach by voice".
-- **Done when:**
-  - In Review, tapping Coach on an item shows "Done, shrink it, move it, let it go?" with "Not now". It works in flight mode.
-  - Every follow-up can be answered by tapping. Shrink offers a typed box for the smaller step; saying it comes with V3.
-    Move offers two or three dates and Pick. Let it go opens Someday, Hand off and Drop. The keyboard opens only if chosen.
-  - Move sets a return date, never a time slot. A project is offered a next action.
-  - A choice shows a receipt with Undo. "Not now" changes nothing.
-- **Owner yes:** yes, the old button goes.
+- **Changes:** speak gate, Stop, Quiet, privacy question, danger words, one setup yes, in `:domain`.
+- **Done when:** during a call or Do Not Disturb it stays silent; "quiet until five" works in flight mode; a private matter is asked
+  about first; a test danger phrase gets the plain safety answer.
+- **Owner yes:** yes, ADR. The owner supplies the trusted person and emergency line.
 
-#### V3. Talk it through
+#### T4. One real question, confirmed
 
-- **Changes:** `Converse` and `Say` ports. The live voice adapter gets the session's item id and facts, and sends only that item's
-  facts. The voice is labelled as AI. A one-time warning before the first talk says that voice, transcript and item facts go to
-  Google, which may use free-tier data, and that live voice reaches the provider before the distress check.
-- **Done when:**
-  - From the V2 card, "Talk it through" has Jarvis name that item and ask one question. Nothing changes until a yes, and a spoken yes
-    counts only while the change is shown.
-  - Both sides show as large subtitles and the answer buttons stay visible.
-  - With sound off the card says "Sound is off. Read along" with a button to sound settings. The app never raises the volume.
-  - Offline, out of quota, warning declined or connection lost: the same question and buttons stay, and one line says why.
-  - Swiping away or going quiet folds without writing; reopening resumes the same question.
-  - The tokens of one talk are recorded from a phone trial.
+- **Changes:** `CoachingSession` for "did you?", with read-back, yes and undo.
+- **Done when:** hands-free, it asks about a real item, reads the change back, changes it only on yes, and "undo" restores it. No
+  answer leaves it waiting.
 - **Owner yes:** no.
 
-#### V4. Stop and heavy words
+#### T5. Live conversation
 
-Ships with V3, not after it.
-
-- **Changes:** session rules in `:domain`; safety speech through `SystemVoice` on a path no quiet or persona setting blocks.
-- **Done when:**
-  - The Stop button ends it at once, also offline; saying "stop" ends a live talk. Quiet stops all coaching knocks until turned on again, and says so.
-    It never silences your own reminders, hard deadlines or bills.
-  - Swiping away or going quiet writes nothing, and reopening resumes the same question.
-  - A test phrase of danger gets plain words, one tap to the trusted person and the owner's emergency line, and no coaching for 24 h.
-    Own reminders still ring.
-- **Owner yes:** no. The owner supplies the trusted person and the line.
-
-### Then
-
-#### V5. One knock gate
-
-- **Changes:** the gate moves into `:domain` behind `Knock` and `PhoneFacts`. Knocks are off until an explicit yes to knocking for that
-  kind; using or tapping a kind is not a yes; it can be turned off at any time.
-- **Done when:** tests show that without a yes there is no knock, quiet hours and Do Not Disturb hold it, and own reminders still ring.
-  Nothing changes on screen yet.
+- **Changes:** `Converse` adapter opened only after an answer, with that item's facts and id. The voice is labelled as AI.
+- **Done when:** you can interrupt and talk naturally. With no internet or free allowance it says so and carries on with short answers.
+  The tokens of one talk are recorded.
 - **Owner yes:** no.
 
-#### V6. Knock, then tap to talk
+#### T6. The day: rounds and moments
 
-- **Changes:** the notification adapter opens the same session by id.
-- **Done when:**
-  - A chosen test item buzzes once with text and stays quiet. The knock has "Not now" and a button naming what it opens ("Open: <item>"), and is never full screen.
-  - A locked screen shows no item words; the button says "Open coach".
-  - A Rescue knock comes only for a task the person picked or agreed to revisit, and never says how long it has waited.
-  - Two "Not now" or ignored knocks pause that kind until the person turns it back on. Home shows one line saying which kind is
-    paused, with "Turn on again".
-  - Pausing never hides a due review, a missed deadline or a stalled project.
-- **Owner yes:** yes, ADR.
-
-#### V7. Pre-event, passed deadline, weekly call
-
-- **Changes:** detectors in `core-coach` return candidates to the gate; the weekly review resumes.
-- **Done when:** an appointment without a lead time offers "Buzz me before this?" on screen (10 or 30 minutes); the weekly call comes
-  only on a day the person chose (until one is chosen, Review asks which day) and says what it wants ("10 minutes to see what is stuck. Stop any time."); a set lead time gives one knock; a passed hard deadline offers done, new date or drop; the weekly call opens at the
-  first unfinished step, a skipped step is not marked done, and the review stays shown as due.
-- **Owner yes:** yes, ADR.
-
-#### V8. One door from everywhere
-
-- **Changes:** orb, voice and Day Plan open the same session; coaching rules leave the prompt strings.
-- **Done when:** the same item asked from orb, voice, Review and notification gives the same question and answers.
+- **Changes:** a morning run-through of the day's plans, before event, during, change of day, after, evening, capture and "what now?".
+- **Done when:** the imagined day below runs on the phone with invented items.
 - **Owner yes:** no.
 
-#### V9. Remove the old paths
+#### T7. Unlock, then it does it
 
-- **Changes:** everything under Remove, in small changes, with their docs, tests and handover pages.
-- **Done when:** each removal was asked in everyday words, saying what would be lost; each listed thing is gone, the build passes and nothing under Keep changed.
+- **Changes:** `Unlock` port and the waiting change.
+- **Done when:** it says "unlock for this", and after unlocking does it with no further tap. If you don't unlock, the change stays waiting, nothing is done, and the next round
+  mentions it.
+- **Owner yes:** no.
+
+#### T8. Waiting, sorting, stuck
+
+- **Changes:** one item and one verdict at a time, verdict drafted in advance.
+- **Done when:** three items are sorted by voice; a project is given a first step; "later" leaves it where it was.
+- **Owner yes:** no.
+
+#### T9. Weekly review by voice
+
+- **Changes:** every G20 step, in ten-minute sittings.
+- **Done when:** stopped half way, it resumes at the same step another day; a skipped step is not marked done.
+- **Owner yes:** no.
+
+#### T10. Retire the old paths
+
+- **Changes:** everything under Remove, in small steps with docs, tests and handover pages.
+- **Done when:** each removal was asked in everyday words; the build passes; nothing under Keep changed.
 - **Owner yes:** **yes, per item.**
 
-## Later round, not in this plan
+## Trying it in the head
 
-Talked Clarify (G3 to G6) and talked Weekly Review (G20). Today's screens remain the way.
+No week-long dry run. The human proxy lives these in its head; the owner does a quick test on the real phone (T1).
+
+**A day.** 07:30 two fixed things. 08:40 "Leave in ten. Got the form?" "No." "I'll ask once more in five minutes." 10:00 in a call: silent.
+11:15 "Did the form go? Mark it done?" 13:00 "Something personal. Okay here?" Silence: it waits. 15:30 "Not now": back at five. 17:00 a
+message to send: "Unlock and I'll do it." 18:45 "I can't do this": plain words, "Call your person, or just quiet?" 21:30 "Park one
+thing, or done for today?" 23:00 quiet.
+
+**A week.** Monday: fixed things, and a blurted thought read back. Tuesday: three sorted, one needs an outcome, "later", it stays.
+Wednesday: "Can I speak freely?" "No": it waits. Later, "Has the reply come?" "No": the chase is noted. Thursday: a stalled project gets
+a first step. Friday: no answer all day, it retries, nothing is marked. Saturday: review in two sittings. Sunday: resumes at waiting-for,
+then tomorrow.
+
+## What cannot be promised
+
+- Speaking after a restart until the app is opened once.
+- Surviving the phone maker's battery saver, or a flat, muted or switched-off phone, which also cannot warn you.
+- Being heard or hearing from another room, in noise or during calls.
+- Live conversation without internet or free allowance. The free daily limit is not published.
+- Battery life: always listening is the costliest part and is not measured.
+- Accurate offline yes/no: experimental.
+
+**Quick experiment available now, not the design:** Hyper mode plus a Google Home automation that sends a "Hey Jarvis" notification.
+It skips the quiet, Do Not Disturb and privacy checks, so use invented items only.
 
 ## Open
 
-- Owner: overrule or accept the knock answer above.
-- Cost of one live talk on the free tier.
+- Whether Jarvis must be the phone's default assistant, which would give up the Gemini button. T1 finds out.
+- Battery, free-tier use and missed-answer rate, from T1 and T5.
