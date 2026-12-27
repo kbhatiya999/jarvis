@@ -432,3 +432,22 @@ not re-asked about what is new here. Nothing here is built. Code, tests and feat
 - **Boundaries:** Day ends at 3 am (`DEFAULT_DAY_END_HOUR = 3`) or when `Now.bedEndedDayIso` is set; pending alarms ahead of `now` (or firing within 15 min on time) before 3 am still ring. Meals end with their mealtime (and always after midnight). No `"Morning."` greeting before 5 am (`"Late one."` 00:00–02:59, `"Late night."` 03:00–04:59).
 - **Safety:** Money, bills, forms, renewals, legal obligations, firm dates, appointments, and medicine/health items are never let go by guesswork (reusing `Containment`'s internal word rules and `BillFollowUp.isBillWords`); unsure soft-dated items leave the card quietly after their day ends and stay listed on **To do** without `"Overdue"`.
 - **Not yet built (slices 3 & 4):** Persisted capture-time moment marks, act-specific card buttons (`Made it / Another day / Not making it`), `"going to bed"` persistence writing `bedEndedDayIso`, and weekly look-back offers.
+
+## ADR-053 · One place records what happened: a book of turns above the old stores (2026-12-28; `145/40.147`; by the owner's proxy, on the owner's "resolve them")
+
+**Question:** should one book of turns replace the reminder, routine and appointment stores, or sit above them?
+
+**Decision: above first, then absorb.**
+- A turn is one chance to do something: what it was, when, what was asked and what happened.
+- The book is the only writer of what happened and the only thing that decides whether to ask. No answer is "unknown", never "missed".
+- The existing alarm code stays underneath and keeps ringing as now. Nothing rings twice or is both rung and asked.
+- Habits and appointments feed turns into the book. An old store is retired only when nothing depends on it, and only with the owner's yes.
+- Doing something unasked or at another time counts. History is kept from the start; asking about past weeks is built later.
+- Old items move a few at a time, each with a yes; ignored items stay where they are and keep working.
+- A repeating goal whose days are not fixed counts as any N days of the week until the person says otherwise.
+
+**Why:** what you notice is not where lists live but whether two places can disagree. Above first is easy to undo while the old stores are untouched.
+
+**Before:** nothing records an outcome per day (ADR-050 repeats, weekly goal counts and urgency, "sometime this week") except through this book. ADR-052 and keeping the person's words do not wait for it.
+
+**Not built.**

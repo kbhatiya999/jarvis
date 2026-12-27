@@ -12,7 +12,7 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 
 ## Decided 2026-12-27 (ADR-043 to ADR-049, nothing built)
 
-No architecture question here is still open. What is left is building. Read from code on 2026-12-27:
+No architecture question here is still open (the last one, the book of turns, is ADR-053, 2026-12-28). What is left is building. Read from code on 2026-12-27:
 
 | Flaws | Decision | Still wrong in code |
 |---|---|---|
