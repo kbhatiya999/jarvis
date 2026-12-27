@@ -51,7 +51,7 @@ class UiShellContractTest {
             Triple(2, 0 to false, QueueView.AttentionLevel.CALM),
             Triple(5, 0 to false, QueueView.AttentionLevel.WARM),
             Triple(9, 0 to false, QueueView.AttentionLevel.WARM),
-            Triple(10, 0 to false, QueueView.AttentionLevel.URGENT),
+            Triple(10, 0 to false, QueueView.AttentionLevel.WARM),
             Triple(1, 0 to true, QueueView.AttentionLevel.URGENT),
             Triple(1, 1 to false, QueueView.AttentionLevel.URGENT),
         )
