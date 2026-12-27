@@ -193,7 +193,7 @@ object Containment {
             }
         }.lowercase()
 
-        if (MEDICINE_RE.containsMatchIn(hay)) return "medicine"
+        if (isMedicineOrHealth(hay)) return "medicine"
         if (DEPOSIT_RE.containsMatchIn(hay)) return "paid deposit"
         if (MONEY_OWED_RE.containsMatchIn(hay)) return "money owed"
         if (HOUSE_VISIT_RE.containsMatchIn(hay)) return "someone coming"
@@ -212,6 +212,19 @@ object Containment {
 
         return null
     }
+
+    internal fun isMedicineOrHealth(lowerText: String): Boolean =
+        MEDICINE_RE.containsMatchIn(lowerText)
+
+    internal fun isMoneyOrLegal(lowerText: String): Boolean =
+        DEPOSIT_RE.containsMatchIn(lowerText) ||
+            MONEY_OWED_RE.containsMatchIn(lowerText) ||
+            BILL_RE.containsMatchIn(lowerText) ||
+            COST_OR_UNKNOWN_RE.containsMatchIn(lowerText)
+
+    internal fun isFormOrExpiry(lowerText: String): Boolean =
+        EXPIRES_RE.containsMatchIn(lowerText) ||
+            FORM_RE.containsMatchIn(lowerText)
 
     private val MEDICINE_RE = Regex(
         """\b(medicine|medication|meds|pill|pills|prescription|tablet|tablets|insulin|inhaler|antibiotic|antibiotics|pharmacy|chemist|dose|refill|doctor|dentist|clinic|hospital)\b""",

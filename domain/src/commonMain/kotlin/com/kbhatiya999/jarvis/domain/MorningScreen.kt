@@ -58,14 +58,14 @@ object MorningScreen {
             if (input.toSend > 0) add(Door(DoorKind.HAND_OVER, NeedsYou.notSavedToGeminiLabel(input.toSend)))
         }
 
-        val greet = when { input.hour < 12 -> "Morning."; input.hour < 17 -> "Afternoon."; else -> "Evening." }
+        val greet = ItemMoment.greeting(input.hour)
         val today = input.timed.size + input.todos.count { it.overdue || it.dueToday }
         val say = when {
             today == 0 && card.kind == NextStep.Kind.ADD && all.isEmpty() && input.upcoming.isNotEmpty() -> {
                 val next = input.upcoming.first()
                 "$greet Next up: ${next.title} (${next.time})."
             }
-            today == 0 && card.kind == NextStep.Kind.ADD && all.isEmpty() -> "$greet Nothing is waiting on you."
+            today == 0 && card.kind == NextStep.Kind.ADD && all.isEmpty() -> "$greet Nothing needs you now."
             today == 0 -> "$greet Nothing is set for today."
             today == 1 && input.timed.size == 1 -> "$greet ${input.timed.first().title} is at ${input.timed.first().at}."
             else -> {

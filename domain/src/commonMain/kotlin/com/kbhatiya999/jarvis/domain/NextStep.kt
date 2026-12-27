@@ -29,7 +29,7 @@ object NextStep {
             }
             return Pick(Kind.TODO, it.title, why, it.id)
         }
-        return Pick(Kind.ADD, "Add something", "Nothing is waiting on you")
+        return Pick(Kind.ADD, "Add something", "Nothing needs you now")
     }
 
     /** "I'm swamped today": the other to-dos with no date move; anything dated stays. */

@@ -1,0 +1,191 @@
+package com.kbhatiya999.jarvis.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+/** 145/40.145 Unit tests for [ItemMoment] and [MorningScreen] greeting/night rules. */
+class ItemMomentTest {
+    private val soup = ItemMoment.Item(
+        title = "Make soup today",
+        itemDateIso = "2026-12-27",
+        itemHour = 19,
+        isFirm = false,
+        isBill = false,
+    )
+
+    @Test fun soupAt0045ShowsAndSpeaksNothing() {
+        val d = ItemMoment.evaluate(soup, ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
+        assertEquals(ItemMoment.State.PASSED, d.state)
+        assertFalse(d.showOnCard)
+        assertFalse(d.showOnTodoList)
+        assertFalse(d.showOnReminderCard)
+        assertFalse(d.countInGreeting)
+        assertFalse(d.allowSpeechAndContext)
+        assertFalse(d.allowOverdueLabel)
+
+        // With the passed soup filtered out (as screens do), the screen greets late night honestly.
+        val screen = MorningScreen.of(
+            MorningScreen.Input(
+                hour = 0,
+                fix = null,
+                questions = 0,
+                timed = emptyList(),
+                todos = listOfNotNull(
+                    if (d.showOnCard) NextStep.Todo("s1", soup.title, d.allowOverdueLabel, d.isDueToday) else null,
+                ),
+                waitingLate = emptyList(),
+                toSend = 0,
+            ),
+        )
+        assertEquals("Late one. Nothing needs you now.", screen.say)
+        assertEquals(NextStep.Kind.ADD, screen.card.kind)
+    }
+
+    @Test fun soupSameEveningIsLiveAndNextMorningIsPassed() {
+        val evening = ItemMoment.evaluate(soup, ItemMoment.Now(dateIso = "2026-12-27", hour = 19, minute = 15))
+        assertEquals(ItemMoment.State.LIVE, evening.state)
+        assertTrue(evening.showOnCard)
+        assertTrue(evening.showOnReminderCard)
+        assertTrue(evening.isDueToday)
+        assertFalse(evening.allowOverdueLabel)
+
+        val morning = ItemMoment.evaluate(soup, ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0))
+        assertEquals(ItemMoment.State.PASSED, morning.state)
+        assertFalse(morning.showOnCard)
+        assertFalse(morning.allowSpeechAndContext)
+    }
+
+    @Test fun firmBillAndUnmarkedMoneyAndMedicineStillShow() {
+        val firmBill = ItemMoment.Item(
+            title = "Quarterly tax filing",
+            itemDateIso = "2026-12-26",
+            isFirm = true,
+        )
+        val atNight = ItemMoment.evaluate(firmBill, ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
+        assertEquals(ItemMoment.State.OWED, atNight.state)
+        assertTrue(atNight.showOnCard)
+        assertTrue(atNight.showOnReminderCard)
+        assertTrue(atNight.countInGreeting)
+        assertTrue(atNight.allowSpeechAndContext)
+        assertTrue(atNight.allowOverdueLabel)
+
+        val screen = MorningScreen.of(
+            MorningScreen.Input(
+                hour = 0,
+                fix = null,
+                questions = 0,
+                timed = emptyList(),
+                todos = listOf(NextStep.Todo("b1", firmBill.title, atNight.allowOverdueLabel, atNight.isDueToday, movable = false)),
+                waitingLate = emptyList(),
+                toSend = 0,
+            ),
+        )
+        assertFalse(screen.say.contains("Nothing needs you now"))
+        assertEquals(NextStep.Kind.TODO, screen.card.kind)
+        assertEquals("Overdue", screen.card.why)
+
+        val softBill = ItemMoment.Item(
+            title = "Pay electricity bill",
+            itemDateIso = "2026-12-26",
+            isFirm = false,
+            isBill = false,
+        )
+        val softBillDec = ItemMoment.evaluate(softBill, ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0))
+        assertEquals(ItemMoment.State.OWED, softBillDec.state)
+        assertTrue(softBillDec.showOnCard)
+        assertTrue(softBillDec.allowSpeechAndContext)
+
+        val medicineWithDinner = ItemMoment.Item(
+            title = "Take medicine after dinner",
+            itemDateIso = "2026-12-27",
+            itemHour = 20,
+            isFirm = false,
+        )
+        val medNight = ItemMoment.evaluate(medicineWithDinner, ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
+        assertEquals(ItemMoment.State.LIVE, medNight.state)
+        assertTrue(medNight.showOnCard)
+        assertTrue(medNight.showOnReminderCard)
+        assertTrue(medNight.allowSpeechAndContext)
+
+        val medMorning = ItemMoment.evaluate(medicineWithDinner, ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0))
+        assertEquals(ItemMoment.State.OWED, medMorning.state)
+        assertTrue(medMorning.showOnCard)
+        assertTrue(medMorning.showOnReminderCard)
+        assertTrue(medMorning.allowSpeechAndContext)
+    }
+
+    @Test fun threeAmBoundaryAndBedEndAndPendingAlarm() {
+        val chosen = ItemMoment.Item(
+            title = "Sort photos",
+            itemDateIso = "2026-12-27",
+            isFirm = false,
+        )
+        val before3 = ItemMoment.evaluate(chosen, ItemMoment.Now(dateIso = "2026-12-28", hour = 2, minute = 59))
+        assertEquals(ItemMoment.State.LIVE, before3.state)
+        assertTrue(before3.showOnCard)
+        assertTrue(before3.isDueToday)
+        assertFalse(before3.allowOverdueLabel)
+
+        val at3 = ItemMoment.evaluate(chosen, ItemMoment.Now(dateIso = "2026-12-28", hour = 3, minute = 0))
+        assertEquals(ItemMoment.State.QUIET, at3.state)
+        assertFalse(at3.showOnCard)
+        assertFalse(at3.showOnReminderCard)
+        assertFalse(at3.countInGreeting)
+        assertFalse(at3.allowSpeechAndContext)
+        assertFalse(at3.allowOverdueLabel)
+        assertTrue(at3.showOnTodoList)
+
+        val afterBed = ItemMoment.evaluate(
+            chosen,
+            ItemMoment.Now(dateIso = "2026-12-27", hour = 23, minute = 30, bedEndedDayIso = "2026-12-27"),
+        )
+        assertEquals(ItemMoment.State.QUIET, afterBed.state)
+        assertFalse(afterBed.showOnCard)
+        assertTrue(afterBed.showOnTodoList)
+
+        val lateAlarm = ItemMoment.Item(
+            title = "Turn off oven",
+            itemDateIso = "2026-12-28",
+            itemHour = 1,
+            isFuturePendingAlarm = true,
+        )
+        val alarmDec = ItemMoment.evaluate(
+            lateAlarm,
+            ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45, bedEndedDayIso = "2026-12-27"),
+        )
+        assertEquals(ItemMoment.State.LIVE, alarmDec.state)
+        assertTrue(alarmDec.allowSpeechAndContext)
+    }
+
+    @Test fun greetingNeverSaysMorningAtNightAndMomentGuardsHold() {
+        assertEquals("Late one.", ItemMoment.greeting(0))
+        assertEquals("Late one.", ItemMoment.greeting(2))
+        assertEquals("Late night.", ItemMoment.greeting(3))
+        assertEquals("Late night.", ItemMoment.greeting(4))
+        assertEquals("Morning.", ItemMoment.greeting(5))
+        assertEquals("Afternoon.", ItemMoment.greeting(12))
+        assertEquals("Evening.", ItemMoment.greeting(17))
+
+        val buySoup = ItemMoment.Item(title = "Buy soup ingredients", itemDateIso = "2026-12-27")
+        val buyAt0045 = ItemMoment.evaluate(buySoup, ItemMoment.Now(dateIso = "2026-12-28", hour = 0, minute = 45))
+        assertEquals(ItemMoment.State.LIVE, buyAt0045.state)
+        val buyAt0900 = ItemMoment.evaluate(buySoup, ItemMoment.Now(dateIso = "2026-12-28", hour = 9, minute = 0))
+        assertEquals(ItemMoment.State.QUIET, buyAt0900.state)
+        assertTrue(buyAt0900.showOnTodoList)
+
+        val recipe = ItemMoment.Item(title = "Soup recipe", itemDateIso = null)
+        assertEquals(ItemMoment.State.LIVE, ItemMoment.evaluate(recipe, ItemMoment.Now(dateIso = "2026-12-28", hour = 9)).state)
+
+        val gym = ItemMoment.Item(title = "Gym session", itemDateIso = "2026-12-27", itemHour = 18)
+        assertEquals(ItemMoment.State.PASSED, ItemMoment.evaluate(gym, ItemMoment.Now(dateIso = "2026-12-28", hour = 9)).state)
+    }
+
+    @Test fun previousDayIsoHandlesMonthYearAndLeapBoundaries() {
+        assertEquals("2026-12-31", ItemMoment.previousDayIso("2027-01-01"))
+        assertEquals("2024-02-29", ItemMoment.previousDayIso("2024-03-01"))
+        assertEquals("2026-02-28", ItemMoment.previousDayIso("2026-03-01"))
+        assertEquals("2026-04-30", ItemMoment.previousDayIso("2026-05-01"))
+    }
+}
