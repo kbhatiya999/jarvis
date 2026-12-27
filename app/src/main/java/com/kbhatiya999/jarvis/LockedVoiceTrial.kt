@@ -129,7 +129,7 @@ object LockedVoiceTrialRunner {
             return StartResult(false, "Allow the microphone first so the trial can listen.")
         }
         if (!WakeListener.Models.ready(app)) {
-            return StartResult(false, "Download the speech model below first.")
+            return StartResult(false, "Download the speech model above first.")
         }
 
         // Cancel any previously armed trial alarm before arming the new one.
