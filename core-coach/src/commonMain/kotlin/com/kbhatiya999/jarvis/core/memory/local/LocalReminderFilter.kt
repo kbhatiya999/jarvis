@@ -64,6 +64,9 @@ object LocalReminderFilter {
             ContainmentGate.checkById(r.aboutId, catById, nowMs, r.text).show
         }
         .filter { r ->
+            ItemMomentGate.checkReminder(r, catById, clock, nowMs, treatOnTimeAsLive = true).showOnCard
+        }
+        .filter { r ->
             val aboutId = r.aboutId
             (aboutId == null || aboutId !in existingIds) &&
                 ReminderIdentity.words(r.text) !in existingWords

@@ -1,0 +1,138 @@
+package com.kbhatiya999.jarvis.core.memory.local
+
+import com.kbhatiya999.jarvis.core.agent.AgentClock
+import com.kbhatiya999.jarvis.core.agent.TimedReminders
+import com.kbhatiya999.jarvis.domain.ItemMoment
+
+/**
+ * 145/40.145 Single KMP adapter over [ItemMoment.evaluate] (docs/design-v2/29-when-a-moment-passes.md, slices 1 & 2).
+ *
+ * Keeps date/hour extraction in one place across screens, reminder cards, alarms, retries, and coach context.
+ * Stored data is never rewritten: every check runs on read.
+ */
+object ItemMomentGate {
+    /** Grace window so a reminder set before 3 am firing on time (or a few minutes late) still rings. */
+    const val ON_TIME_GRACE_MS = 15 * 60_000L
+
+    /** Linked catalogue metadata passed into [TimedReminders] without coupling [TimedReminders] to [CatalogueEntry]. */
+    data class Meta(
+        val title: String = "",
+        val isFirm: Boolean = false,
+        val isBill: Boolean = false,
+        val isAppointment: Boolean = false,
+    )
+
+    fun metaOf(entry: CatalogueEntry?): Meta? = entry?.let {
+        Meta(
+            title = it.title,
+            isFirm = it.dueKind?.trim()?.lowercase() == "hard",
+            isBill = it.isBill,
+            isAppointment = "Appointment" in it.kinds,
+        )
+    }
+
+    fun nowOf(clock: AgentClock, nowMs: Long, bedEndedDayIso: String? = null): ItemMoment.Now =
+        ItemMoment.Now(
+            dateIso = clock.localDate(nowMs),
+            hour = clock.hour(nowMs),
+            bedEndedDayIso = bedEndedDayIso,
+        )
+
+    fun check(
+        title: String,
+        dueMs: Long?,
+        clock: AgentClock,
+        nowMs: Long,
+        isFirm: Boolean = false,
+        isBill: Boolean = false,
+        isFuturePendingAlarm: Boolean = false,
+        isAppointment: Boolean = false,
+        textHint: String = "",
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision = ItemMoment.evaluate(
+        item = ItemMoment.Item(
+            title = title,
+            itemDateIso = dueMs?.let(clock::localDate),
+            itemHour = dueMs?.let(clock::hour),
+            isFirm = isFirm,
+            isBill = isBill,
+            isFuturePendingAlarm = isFuturePendingAlarm,
+            isAppointment = isAppointment,
+            textHint = textHint,
+        ),
+        now = nowOf(clock, nowMs, bedEndedDayIso),
+    )
+
+    fun checkEntry(
+        entry: CatalogueEntry,
+        clock: AgentClock,
+        nowMs: Long,
+        overrideDueMs: Long? = null,
+        textHint: String = "",
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision = check(
+        title = entry.title,
+        dueMs = overrideDueMs ?: entry.dueMs,
+        clock = clock,
+        nowMs = nowMs,
+        isFirm = entry.dueKind?.trim()?.lowercase() == "hard",
+        isBill = entry.isBill,
+        isAppointment = "Appointment" in entry.kinds,
+        textHint = textHint,
+        bedEndedDayIso = bedEndedDayIso,
+    )
+
+    fun checkDeadline(
+        deadline: WorkingSet.Deadline,
+        entry: CatalogueEntry?,
+        clock: AgentClock,
+        nowMs: Long,
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision = check(
+        title = deadline.title,
+        dueMs = deadline.dueMs,
+        clock = clock,
+        nowMs = nowMs,
+        isFirm = deadline.hard || deadline.dueKind?.trim()?.lowercase() == "hard" || entry?.dueKind?.trim()?.lowercase() == "hard",
+        isBill = entry?.isBill == true,
+        isAppointment = entry != null && "Appointment" in entry.kinds,
+        textHint = entry?.title.orEmpty(),
+        bedEndedDayIso = bedEndedDayIso,
+    )
+
+    fun checkReminder(
+        reminder: TimedReminders.Reminder,
+        meta: Meta?,
+        clock: AgentClock,
+        nowMs: Long,
+        treatOnTimeAsLive: Boolean = false,
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision {
+        val isPendingFuture = reminder.status == TimedReminders.Status.PENDING &&
+            (reminder.at > nowMs || (treatOnTimeAsLive && reminder.at >= nowMs - ON_TIME_GRACE_MS))
+        return check(
+            title = reminder.text,
+            dueMs = reminder.at,
+            clock = clock,
+            nowMs = nowMs,
+            isFirm = meta?.isFirm == true,
+            isBill = reminder.billFollowUp || meta?.isBill == true,
+            isFuturePendingAlarm = isPendingFuture,
+            isAppointment = meta?.isAppointment == true,
+            textHint = meta?.title.orEmpty(),
+            bedEndedDayIso = bedEndedDayIso,
+        )
+    }
+
+    fun checkReminder(
+        reminder: TimedReminders.Reminder,
+        catById: Map<String, CatalogueEntry>,
+        clock: AgentClock,
+        nowMs: Long,
+        treatOnTimeAsLive: Boolean = false,
+        bedEndedDayIso: String? = null,
+    ): ItemMoment.Decision {
+        val entry = reminder.aboutId?.takeIf { it.isNotBlank() }?.let(catById::get)
+        return checkReminder(reminder, metaOf(entry), clock, nowMs, treatOnTimeAsLive, bedEndedDayIso)
+    }
+}

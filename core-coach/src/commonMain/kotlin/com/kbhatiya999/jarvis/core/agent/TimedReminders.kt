@@ -48,6 +48,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
     /** 145/40.57 Optional ring-time containment gate (D-127): fail-open when null. */
     var gate: ((aboutId: String?, text: String, nowMs: Long) -> com.kbhatiya999.jarvis.domain.Containment.Decision)? = null
 
+    /** 145/40.145 Optional linked-item metadata lookup for [com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate]. */
+    var momentMeta: ((aboutId: String) -> com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.Meta?)? = null
+
     /** 144/1.1 A reminder came due while the phone was off or held: the platform says so. */
     var onMissed: ((Reminder) -> Unit)? = null
 
@@ -407,22 +410,29 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         return toApply.size
     }
 
-    /** 145/40.124 Typed reminders (`aboutId == null`) with status [Status.SAID] or [Status.MISSED], newest first, split at 7 days. */
+    /** 145/40.124 Typed reminders (`aboutId == null`) with status [Status.SAID] or [Status.MISSED], newest first, split at 7 days, excluding passed/quiet moments. */
     fun unansweredTyped(nowMs: Long = agent.now): Unanswered {
-        val all = items.value.filter(::isUnansweredTyped)
+        val all = items.value.filter { isUnansweredTyped(it) && allowsReminderCard(it, nowMs) }
             .sortedWith(compareByDescending<Reminder> { it.at }.thenBy { it.id })
         val cutoff = nowMs - SEVEN_DAYS_MS
         val (recent, older) = all.partition { it.at >= cutoff }
         return Unanswered(recent = recent, older = older)
     }
 
-    /** 145/40.130 All unanswered reminders (typed and linked to a saved plan/item) with status [Status.SAID] or [Status.MISSED], newest first, split at 7 days. */
+    /** 145/40.130 All unanswered reminders (typed and linked to a saved plan/item) with status [Status.SAID] or [Status.MISSED], newest first, split at 7 days, excluding passed/quiet moments. */
     fun unanswered(nowMs: Long = agent.now): Unanswered {
-        val all = items.value.filter(::isUnanswered)
+        val all = items.value.filter { isUnanswered(it) && allowsReminderCard(it, nowMs) }
             .sortedWith(compareByDescending<Reminder> { it.at }.thenBy { it.id })
         val cutoff = nowMs - SEVEN_DAYS_MS
         val (recent, older) = all.partition { it.at >= cutoff }
         return Unanswered(recent = recent, older = older)
+    }
+
+    private fun allowsReminderCard(r: Reminder, nowMs: Long): Boolean {
+        val meta = r.aboutId?.takeIf { it.isNotBlank() }?.let { momentMeta?.invoke(it) }
+        return com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
+            .checkReminder(r, meta, agent.clock, nowMs)
+            .showOnReminderCard
     }
 
     private fun isUnansweredTyped(r: Reminder): Boolean =
@@ -475,6 +485,13 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         val id = (trigger as Trigger.Timer).id.removePrefix(PREFIX)
         val r = items.value.firstOrNull { it.id == id } ?: return Outcome.Silent("reminder $id no longer exists")
         if (r.status != Status.PENDING) return Outcome.Silent("reminder $id is ${r.status.name.lowercase()}")
+        val meta = r.aboutId?.takeIf { it.isNotBlank() }?.let { momentMeta?.invoke(it) }
+        val momentDecision = com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
+            .checkReminder(r, meta, agent.clock, agent.now, treatOnTimeAsLive = true)
+        if (!momentDecision.allowSpeechAndContext) {
+            // 145/40.145 Never speak or rewrite a stored reminder whose moment has passed.
+            return Outcome.Silent("reminder $id ${momentDecision.reason}")
+        }
         val decision = gate?.invoke(r.aboutId, r.text, agent.now)
         if (decision != null && !decision.show) {
             val wakeAt = (decision.state as? com.kbhatiya999.jarvis.domain.Containment.State.Held)?.untilMs

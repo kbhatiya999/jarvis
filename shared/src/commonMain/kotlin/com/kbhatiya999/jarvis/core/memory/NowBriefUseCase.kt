@@ -4,6 +4,7 @@ import com.kbhatiya999.jarvis.core.Watchable
 import com.kbhatiya999.jarvis.core.agent.AgentClock
 import com.kbhatiya999.jarvis.core.agent.TimedReminders
 import com.kbhatiya999.jarvis.core.memory.local.CatalogueEntry
+import com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate
 import com.kbhatiya999.jarvis.core.memory.local.ContainmentGate
 import com.kbhatiya999.jarvis.core.memory.local.LocalReminderFilter
 import com.kbhatiya999.jarvis.core.memory.local.PhoneChangeLog
@@ -121,14 +122,19 @@ internal class NowBriefUseCase(
                 ok(it.visibility) && it.id !in hidden && it.horizon != "future" &&
                     (it.waitingOn != "paused" || legacyExc) &&
                     !NowPicker.isStaleUndatedNudge(it, t) &&
-                    ContainmentGate.checkById(it.id, allById, t, it.title).show
+                    ContainmentGate.checkById(it.id, allById, t, it.title).show &&
+                    ItemMomentGate.checkDeadline(it, ce, c, t).allowSpeechAndContext
             }
             .sortedWith(compareByDescending<WorkingSet.Deadline> { it.slipping(t) }.thenByDescending { it.horizon == "today" }.thenByDescending { it.urgency(t) }.thenBy { it.dueMs ?: Long.MAX_VALUE })
         val primary = state.primary?.takeIf { it.id !in hidden && ok(it.visibility) }
         val pickId = primary?.id ?: open.firstOrNull()?.id
         val pickTitle = primary?.title ?: open.firstOrNull()?.title
         val pickDue = primary?.dueMs ?: open.firstOrNull()?.dueMs
-        val overdue = open.filter { it.id != pickId && (it.dueMs?.let { d -> d < t } == true || it.slipping(t)) }
+        val overdue = open.filter {
+            val ce = allById[it.id]
+            it.id != pickId &&
+                ItemMomentGate.checkDeadline(it, ce, c, t).allowOverdueLabel
+        }
         val cutoffs = open.filter { it.hard && it.id != pickId && it.dueMs?.let { d -> d >= t && dayStart != null && d < dayStart + 86_400_000L } == true }.take(3)
 
         val lines = ArrayList<String>()

@@ -164,6 +164,10 @@ class Memory internal constructor(
             val catById = livingCatalogue().associateBy { it.id }
             com.kbhatiya999.jarvis.core.memory.local.ContainmentGate.checkById(aboutId, catById, nowMs, text)
         }
+        jarvis.agent.timedReminders.momentMeta = { aboutId ->
+            val entry = livingCatalogue().firstOrNull { it.id == aboutId }
+            com.kbhatiya999.jarvis.core.memory.local.ItemMomentGate.metaOf(entry)
+        }
         onWorkingSet = { planNextWake() }
     }
 
