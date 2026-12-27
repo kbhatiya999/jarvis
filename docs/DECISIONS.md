@@ -349,3 +349,64 @@ Replaces copy-down pause on direct children in `Overlay.kt`, `ReorgRequest.kt`, 
 
 - **Decision (owner, 2026-12-27):** Jarvis may speak first and listen for a short offline answer on a locked phone, starting with Trial T1 (`LockedVoiceTrial`, **Settings → Voice → "Trial: speak first when locked"**). Reverses `86/2.1` (ask-first rule) for this capability.
 - **Guardrails:** Payment mode, phone/VoIP calls, and Do Not Disturb still hold it and record why. Silence is never yes. No audio or heard words beyond `yes`, `no`, or `later` are logged or stored.
+
+---
+
+ADR-043 to ADR-049 settle the open architecture questions. The owner asked the agents to decide them (2026-12-27); "agents" below means
+lead with reviewer, AI expert and the `human` proxy. Earlier methods and wellbeing reviews of docs/design-v2/25 and 26 stand; they were
+not re-asked about what is new here. Nothing here is built. Code, tests and features are removed only with the owner's yes.
+
+## ADR-043 · Voice is how the app is operated and coached (2026-12-27)
+
+- **Requirement (owner):** the app is voice operated and voice coached. The coach speaks first, hands-free, on a locked phone. Screens are the fallback.
+- **One action catalogue in `:domain`.** Voice, the screen, typing, notifications and Gemini are adapters onto the same use cases. A Must is not done until it can be done by voice. No screen holds a rule.
+- **Online:** one live-model call picks the door and action (docs/design-v2/5-voice.md, decided 2026-12-23). **Offline or out of free allowance:** yes, no, later, done, undo, repeat, stop, quiet, "what's on today", "remind me ...", "note this ..." work on the phone. Anything else is kept, said aloud as not done, and its result told later, with retry or drop by voice.
+- **Delete, send and pay need an unlock,** because anyone in the room can answer. This replaces "destructive needs a tap" for the locked phone.
+- **One home screen** (what is now, what was heard, what is broken) is the target. Other screens get nothing new and each is offered for removal. The typing box stays as a quiet fallback.
+- **Unverified:** offline free dictation (accents, names, noise). Score invented phrases on a phone before promising it.
+
+## ADR-044 · How it speaks first: a microphone service kept alive (2026-12-27)
+
+- A microphone foreground service is started while the app is visible and kept running; an exact alarm wakes it. Android does not let it be created from the background.
+- To be commanded at any time it also listens for "Jarvis" with the mic open. The price is battery, the mic dot and false wakes. Trial T1b measures it: two hours locked, then "Jarvis, note this".
+- Ports: `Wake`, `Command` (fixed words), `Dictation`, `Say`, `Converse` (live model), `PhoneFacts`, `Unlock`, `Heartbeat`. Engines are replaceable: the offline recogniser already in the app and Android speech first; Android's on-device recogniser is an optional extra, never required.
+- **Not the default assistant.** It would take the person's Gemini button. Trial it only if T1 shows the mic refused or silenced, and ask the owner before taking the role.
+- After a restart or update one tap is needed. It rings and says so.
+
+## ADR-045 · One gate, one shape of decision, modes as capabilities (2026-12-27; flaws A6, A10, A12, A14)
+
+- One pure `:domain` gate takes (what wants out, phone facts, choices, history) and returns voice, ring, notify or hold, with its reason. `Say` and chimes accept only that result. It absorbs `VoicePolicy`, `SpeakPolicy`, the quiet-hours and nudge rules, the trial's own hold check and direct speech calls.
+- Safety wording outranks every hold. A private thing on a loudspeaker is asked about first; on headphones it is not. Own reminders ring during quiet, calls aside, and afterwards it says what it held back.
+- Every decision is this shape: callers ask a typed policy and get a reason; they never read flags. No rule engine.
+- Modes take away capabilities (mic, speak, notify, read screen, background network, model call, write). Features reach each only through its port. Quiet becomes a real mode; today it takes away nothing. The payment pause stays as a safety behaviour reached by saying "stop", not a mode to learn.
+- Every spoken line goes to the one conversation feed.
+- Speak-aloud default for this coach: anywhere, private asked first. This supersedes the Leaning defaults in D-108.
+
+## ADR-046 · One honest list of what this phone can do now (2026-12-27)
+
+- A pure `:domain` function turns a facts snapshot into abilities: works, needs one fix, can't on this phone, or broke; each with why, the fix and what is off without it. One Android adapter builds the snapshot.
+- Every claim of state reads it: setup, the home line, spoken warnings and the speak gate. "Listening" shows only when the listener is alive and can hear, not because a setting says so.
+- It does not live in the memory setup guide, a screen or the setup-recipe registry. `Preflight.Snapshot` is the nearest start.
+- Setup is spoken. On Wi-Fi the speech model downloads and it says "Getting my hearing", then "I can hear you now"; on mobile data it asks aloud, one tap. Android permissions: say which and why, one tap, carry on. A screen notice alone never counts; at zero volume it buzzes and shows the message.
+
+## ADR-047 · One rulebook, partly (2026-12-27; flaws A2, A8, A15, A16; docs/design-v2/25-one-rulebook.md)
+
+- Yes/no rules, numbers, word lists and the action catalogue are written once in `:domain`; prompts, voice tools and skill text are built from them. Judgement stays prose. Database queries stay hand-written, held to shared cases.
+- Everything proposed in the flaw register as domain is domain: vocabulary, now-ranking, anchor math, readiness, review triage, when to speak, privacy, coaching rules.
+- **No project number.** The coach says something only when things are slipping, once. This drops "at most 8" (part of D-066). Removing it from code and skill text needs the owner's yes.
+- D-061 is Decided: persona never changes the coach's pick. From D-066 the domain rules stand (capture apart from clarify, no mandatory area).
+
+## ADR-048 · The app writes for itself; Gemini is optional (2026-12-27; flaws A11)
+
+- **Reverses the direction "phone queues, Gemini decides".** Every Must is done by the app itself through typed, checked, undoable changes after a read-back and yes. A capture is kept at once. The storage wall stays as the guard and widens action by action.
+- Copying words or pasting a skill into Gemini is never needed for anything. The Gemini path is offered for removal.
+- Gemini should stop writing to memory directly. Until the owner approves removing that, the app says aloud what Gemini changed, all of it, with undo. It never changes or deletes on its own.
+- Inbox means one thing: captured and not yet decided. It is not a queue for another model.
+- One session port; free keys only; privacy rules for other providers are unchanged.
+
+## ADR-049 · The phone is the home of the memory (2026-12-27; flaws A1, A3, A4, A9)
+
+- The store behind the domain's storage port that everything reads and writes first is on the phone. The online database becomes an optional sync and copy adapter, so no login or password is needed to use the app.
+- Why: offline "done", "undo" and "what's on today", and no website account for the person.
+- Keep the online database until a move is proven with nothing lost. Removing it needs the owner's yes.
+- **Unverified:** the size of the move, and how the off-phone copy is made for free. No switch without that copy: losing what was told breaks a Must.

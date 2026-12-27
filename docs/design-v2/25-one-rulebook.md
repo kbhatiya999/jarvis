@@ -1,6 +1,6 @@
 # 25 · One rulebook for the app and Gemini (all-agent review, 2026-12-25)
 
-**Status: Leaning "partly", planned; the owner has not decided it. Step 0 (safeguards) is built; nothing else in the plan is.**
+**Status: Decided "partly" (2026-12-27, agents on the owner's instruction, [ADR-047](../DECISIONS.md)). Steps 0, 1, 2 and 4 are built; 3 and 5 are not.**
 
 The question: should each skill rule be written once in the app's core code, with Gemini's skill text and the app's checks built from it?
 
@@ -38,7 +38,10 @@ to open; never lose a timed reminder that way; one odd item at a time; never cha
 - A tiny skill that fetches rules on each chat, and a free hosted checking server, are both untried.
 - What Gemini says in a chat stays outside the app's control in every option.
 
-## For the owner
+## Answered 2026-12-27
+
+Gemini should stop writing directly, and until that is removed every change it makes is spoken with undo ([ADR-048](../DECISIONS.md)).
+The number 8 goes ([ADR-047](../DECISIONS.md)). Step 5b is no longer needed for the app to file things. The questions as they were:
 
 - May Gemini stop writing to memory directly, if step 4 works?
 - Is the limit of 8 active projects advice you can change (methods and lead: yes)?
@@ -116,4 +119,4 @@ before code.
 
 ### In parallel
 
-Steps 1, 2 and 4 can run together (different files). Then 3, then 5a. The decision stays **Leaning** until the owner says otherwise.
+Steps 1, 2 and 4 can run together (different files). Then 3, then 5a. The decision is recorded in ADR-047.

@@ -1,5 +1,7 @@
 # 10 · Why there are so many checks before Jarvis speaks
 
+**Decided 2026-12-27:** [ADR-045](../DECISIONS.md). The page below is the record of the discussion.
+
 Back to [the overview](README.md). Written 2026-12-22 for discussion. agy mapped 35 places that decide whether Jarvis may sound, speak or
 notify; the points below marked "checked" were confirmed in the code. None of this was tried on the phone.
 

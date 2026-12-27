@@ -1,5 +1,7 @@
 # 13 · App-wide switches, such as Payment mode
 
+**Decided 2026-12-27:** [ADR-045](../DECISIONS.md). The page below is the record of the discussion.
+
 Back to [the overview](README.md). Written 2026-12-22 for discussion. agy mapped it; the points marked "checked" were confirmed in code.
 
 ## Today

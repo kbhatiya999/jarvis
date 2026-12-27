@@ -3,6 +3,27 @@
 Back to [the overview](README.md). Written 2026-12-22. The changes found so far, in the order proposed. Nothing here is started unless it
 says so. Checked by build only; nothing is removed without your yes. Flaw numbers are in [the register](8-architecture-flaws.md).
 
+## Next, decided 2026-12-27 (ADR-043 to ADR-049)
+
+Each is something a person notices. Done means merged, `tilt:build` passed and the check seen. Nothing started.
+
+| Step | Do | Done when |
+|---|---|---|
+| V1 | One abilities list; "Listening" only when it can hear; speech model fetched with spoken progress (ADR-046) | With the model missing it says aloud it cannot hear yet and why; after the download it says it can; a killed listener is announced |
+| V2 | Trials T1 and T1b on the owner's phone (ADR-044) | Outcomes written down at once, after an hour and after two hours locked |
+| V3 | One gate and one way out (ADR-045), with Stop and Quiet | Quiet, a call and Do Not Disturb hold it; a private line is asked about first |
+| V4 | Action catalogue and offline commands (ADR-043) | In flight mode, hands-free: "done", "undo", "what's on today", "note this", "remind me" |
+| V5 | The coach's real question with read-back, yes and undo ([design T4](../design-v2/26-voice-coach.md)) | A real item changes only on yes |
+| V6 | The app writes every everyday change itself; Gemini's changes are spoken with undo (ADR-048) | Add, move, finish and drop by voice with no Gemini |
+| V7 | Phone store first, with an off-phone copy (ADR-049) | Everything above works with no database login, and a copy restores on a clean phone |
+
+**Removals to ask the owner, one by one, in everyday words:** listening mode choices; the separate payment mode; the Gemini copy and skill
+paste path; Gemini writing to memory directly; browse screens beyond the one home screen; the floating fan and "Show all"; persona media in
+the everyday path; the 8-project number; the online database once V7 is proven; dead flag branches; the old speak policies after V3.
+
+The "role of the inbox" is decided: captured and not yet decided, nothing else (ADR-048). The tables below keep the earlier record; where
+they say "discussion", ADR-045 to ADR-049 have answered it. Their removals still need a yes.
+
 ## Status on 2026-12-23
 
 Everything below builds, its tests pass and the shared code compiles for iOS. **Nothing was installed or tried on a phone.**

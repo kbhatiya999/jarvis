@@ -1,5 +1,7 @@
 # 11 · Decisions have no shape: "Run everything on this phone" and the rest
 
+**Decided 2026-12-27:** [ADR-045](../DECISIONS.md). The page below is the record of the discussion.
+
 Back to [the overview](README.md). Written 2026-12-22 for discussion. agy mapped it; the facts below were checked in the code, not tried
 on the phone. The speaking half is [page 10](10-speaking-gates.md).
 

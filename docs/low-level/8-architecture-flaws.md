@@ -10,6 +10,21 @@ it: no rules, no definitions, no setting the app cannot work without. It holds y
 Checked the same day: schema and seed are applied from code (`MemorySchema.apply`, "Set up the database"). Deleting it still loses the
 data itself, including ask windows, daily anchors, principles and per-area privacy choices.
 
+## Decided 2026-12-27 (ADR-043 to ADR-049, nothing built)
+
+No architecture question here is still open. What is left is building. Read from code on 2026-12-27:
+
+| Flaws | Decision | Still wrong in code |
+|---|---|---|
+| A6 | One gate, one way out ([ADR-045](../DECISIONS.md)) | `VoicePolicy`, `SpeakPolicy`, the T1 hold check and direct speech sit side by side |
+| A10 | Ask a typed policy, get a reason (ADR-045) | `inboxWall` is still a settable flag that is always true |
+| A12 | Modes take away capabilities (ADR-045) | Quiet takes away nothing; most payment checks still read the flag |
+| A14 | One feed (ADR-045) | The trial and other direct speech skip it |
+| A2, A8, A15, A16 | One rulebook, partly (ADR-047) | Skill rules still live in queries |
+| A11 | Gemini optional, the app writes (ADR-048) | Filing still waits for Gemini for much of it |
+| A1, A3, A4, A9 | Phone store first behind a domain port (ADR-049) | Online database is still the store |
+| New: A17 | One abilities list (ADR-046) | "Listening" shows whenever the mode is not off; a failed speech model load leaves it claiming to listen |
+
 ## Open flaws
 
 | # | Flaw | Evidence | Why it hurts | Status |
@@ -36,14 +51,14 @@ data itself, including ask windows, daily anchors, principles and per-area priva
 | Part | Standing |
 |---|---|
 | The skills: PARA, GTD, what may be written and how | **Agreed** (owner: "after all that is also the domain"). Packaging and sending them to Gemini is an adapter |
-| Graph vocabulary (`Contract`), now-ranking and anchor math, readiness checks, review triage, when Jarvis may speak, privacy rules, coaching rules inside prompts | Proposed |
+| Graph vocabulary (`Contract`), now-ranking and anchor math, readiness checks, review triage, when Jarvis may speak, privacy rules, coaching rules inside prompts | **Decided** 2026-12-27 (ADR-047) |
 
 ## What is already right
 
 `Methodology` and `AttentionDetector` import no HTTP, database or vendor code. `NowPicker` imports none directly, but it takes `WorkingSet`,
 which imports `GraphStore` and JSON. Ports exist (`Platform`, `KeyValueStore`, `Scheduler`, `ProactiveHost`, `HandOffHost`).
 
-## A direction to discuss (not agreed)
+## The direction (agreed 2026-12-27, ADR-047 to ADR-049)
 
 ```text
   app (Compose, Android)   neo4j   gemini   freellm        adapters
@@ -57,13 +72,14 @@ which imports `GraphStore` and JSON. Ports exist (`Platform`, `KeyValueStore`, `
 `ReadyChecks.Source` and `Contract`, with a mapper beside the store. Only then move it into a `domain` module with no dependencies, so the
 compiler keeps the boundary. Moving it first would drag JSON and the store along.
 
-## Questions open with you
+## Questions, now decided
 
 1. Should each skill rule be written once, in domain code (not in the database), with the Gemini skill text and the app's checks both generated from it?
    - **Advice, 2026-12-25** (two read-only architecture reviews): only partly. Write numbers and word lists once and feed them into the text;
      decide yes/no rules once in `:domain`; keep judgement and database queries hand-written. Gemini writes straight to memory, so text is
-     advice and the app can only check afterwards. First step: settle A15 (its app side is done for stalled projects). Not decided.
-   - All agents reviewed it the same day: [the combined proposal](../design-v2/25-one-rulebook.md). Open.
+     advice and the app can only check afterwards. First step: settle A15 (its app side is done for stalled projects). Not decided then.
+   - All agents reviewed it the same day: [the combined proposal](../design-v2/25-one-rulebook.md).
+   - **Decided 2026-12-27:** partly ([ADR-047](../DECISIONS.md)).
 
 ## Reviews
 

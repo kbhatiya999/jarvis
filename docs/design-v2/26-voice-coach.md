@@ -15,12 +15,25 @@ iOS-compatible).
 
 A coach that only speaks after a tap does not meet this.
 
-### ADR draft (not yet in DECISIONS.md)
+### ADR draft (in DECISIONS.md as ADR-042 for the trial, and ADR-043 to ADR-046)
 
 > **Jarvis speaks first.** On the owner's word, 86/2.1 (unprompted talk becomes a notification), 86/2.2 (old pushes removed) and
 > 110/1.3 are reversed for the coach. After one spoken-aloud yes at setup, it may open a conversation on a locked phone and listen for
 > the answer. Quiet, sleep, calls and Do Not Disturb still hold coaching. Your own reminders still ring. Every change is read back and
 > confirmed. Private matters are not held back but are asked about first when in doubt.
+
+## Decided 2026-12-27: voice operated, not only voice coached
+
+[ADR-043 to ADR-049](../DECISIONS.md) win where this page differs.
+
+- Everything everyday is done by speaking; screens are the fallback. Offline: yes, no, later, done, undo, repeat, stop, quiet, "what's on
+  today", "remind me ...", "note this ...".
+- What the phone cannot do is said aloud with the reason and one fix, from one list (ADR-046). "Listening" only when it can hear.
+- Ports are those of ADR-044: `Hear` below is split into `Command` and `Dictation`.
+- Not the default assistant unless T1 fails, and then only after asking.
+- **T1b:** two hours locked and untouched, then "Jarvis, note this". Write down battery use and false wakes.
+- **T0, before T2:** the honest abilities list and spoken setup.
+- The Talk button stays as a fallback only, never the normal way in.
 
 ## How one exchange goes
 
@@ -180,7 +193,8 @@ then tomorrow.
 **Quick experiment available now, not the design:** Hyper mode plus a Google Home automation that sends a "Hey Jarvis" notification.
 It skips the quiet, Do Not Disturb and privacy checks, so use invented items only.
 
-## Open
+## Still to be measured (not design questions)
 
-- Whether Jarvis must be the phone's default assistant, which would give up the Gemini button. T1 finds out.
+- Whether the keep-alive service holds. If not, trial the default assistant (ADR-044).
+- How well offline dictation hears.
 - Battery, free-tier use and missed-answer rate, from T1 and T5.
