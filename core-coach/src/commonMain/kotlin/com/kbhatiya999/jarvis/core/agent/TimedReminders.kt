@@ -137,12 +137,9 @@ class TimedReminders constructor(private val agent: Agent, private val store: Ke
         cancelledBills.forEach { onBillFollowUpChanged?.invoke(it) }
     }
 
-    /** Quick Win Patch: Cancels stale pending, said, and missed timers for [aboutId] scheduled before a shifted future [minAtMs]. */
+    /** Quick Win Patch: Cancels stale pending OS alarms for [aboutId] scheduled before a shifted future [minAtMs]. */
     fun cancelBefore(aboutId: String, minAtMs: Long): Int {
-        val stale = items.value.filter {
-            it.aboutId == aboutId && it.at < minAtMs &&
-                (it.status == Status.PENDING || it.status == Status.SAID || it.status == Status.MISSED)
-        }
+        val stale = pending().filter { it.aboutId == aboutId && it.at < minAtMs }
         if (stale.isEmpty()) return 0
         val staleIds = stale.map { it.id }.toSet()
         stale.forEach { agent.cancel(timerId(it.id)) }

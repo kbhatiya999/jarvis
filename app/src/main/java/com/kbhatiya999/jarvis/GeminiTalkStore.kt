@@ -1422,13 +1422,19 @@ object GeminiTalkController {
                     }
                 } else {
                     // "No reminder", already reminded, or awaiting confirm: only update the date, never arm or re-ring.
-                    BillFollowUps.cancelCoach(app, item.id)
+                    // Keep any promised morning bill note intact if the reminder already rang.
+                    val keepBill = item.preNudgeSent && item.billFollowUp && !item.billFollowUpSent
+                    if (!keepBill) BillFollowUps.cancelCoach(app, item.id)
                     GeminiTalkStore.updateCoachItem(app, item.id) { c ->
-                        c.copy(
-                            dueMs = newDue,
-                            billFollowUpAtMs = null,
-                            billLastRangAtMs = null,
-                        )
+                        if (keepBill) {
+                            c.copy(dueMs = newDue)
+                        } else {
+                            c.copy(
+                                dueMs = newDue,
+                                billFollowUpAtMs = null,
+                                billLastRangAtMs = null,
+                            )
+                        }
                     }
                 }
             }
@@ -2222,9 +2228,9 @@ object GeminiTalkController {
             nowMs = now,
         )
         GeminiCoachAlarms.cancel(app, itemId)
-        BillFollowUps.cancelCoach(app, itemId)
         GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         if (hadScheduled) {
+            BillFollowUps.cancelCoach(app, itemId)
             val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
             val proposed = if (dueMs > now) {
                 GeminiTalk.singleReminderTimeMs(dueMs, now, adjustOutOfQuiet = adjustQuiet)
@@ -2254,14 +2260,24 @@ object GeminiTalkController {
                 )
             }
         } else {
+            val keepBill = existing.preNudgeSent && existing.billFollowUp && !existing.billFollowUpSent
+            if (!keepBill) BillFollowUps.cancelCoach(app, itemId)
             GeminiTalkStore.updateCoachItem(app, itemId) { item ->
-                item.copy(
-                    dueMs = dueMs,
-                    postAskAtMs = null,
-                    remindersAnnounced = false,
-                    billFollowUpAtMs = null,
-                    billLastRangAtMs = null,
-                )
+                if (keepBill) {
+                    item.copy(
+                        dueMs = dueMs,
+                        postAskAtMs = null,
+                        remindersAnnounced = false,
+                    )
+                } else {
+                    item.copy(
+                        dueMs = dueMs,
+                        postAskAtMs = null,
+                        remindersAnnounced = false,
+                        billFollowUpAtMs = null,
+                        billLastRangAtMs = null,
+                    )
+                }
             }
         }
     }
