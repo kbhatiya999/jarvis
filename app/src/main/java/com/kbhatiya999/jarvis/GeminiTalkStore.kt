@@ -69,6 +69,7 @@ object GeminiTalkStore {
     private const val KEY_SAVE_NOTICE_SETUP_ATTEMPT = "save_notice_setup_attempt"
     private const val KEY_PLAN_UNDOS = "plan_undos"
     private const val MAX_NON_DELETE_UNDOS = 20
+    private const val DELETED_UNDO_TTL_MS = 24L * 60L * 60L * 1000L
 
     private val lock = Any()
 
@@ -553,25 +554,66 @@ object GeminiTalkStore {
 
     // ---- 145/40.127: Persisted list of Undo snapshots for kept-plan Delete / Stop / Done
 
+    private fun prunePlanUndos(
+        items: List<GeminiTalkController.PlanActionSnapshot>,
+        nowMs: Long,
+    ): List<GeminiTalkController.PlanActionSnapshot> {
+        val deletes = items.filter {
+            it.kind == GeminiTalkController.PlanActionKind.DELETED &&
+                nowMs - it.actionAtMs < DELETED_UNDO_TTL_MS
+        }
+        val others = items.filter { it.kind != GeminiTalkController.PlanActionKind.DELETED }
+            .sortedByDescending { it.actionAtMs }
+            .take(MAX_NON_DELETE_UNDOS)
+        return (deletes + others).sortedByDescending { it.actionAtMs }
+    }
+
     fun planUndos(context: Context): List<GeminiTalkController.PlanActionSnapshot> = synchronized(lock) {
-        decodePlanUndos(prefs(context).getString(KEY_PLAN_UNDOS, "").orEmpty())
+        val p = prefs(context)
+        val decoded = decodePlanUndos(p.getString(KEY_PLAN_UNDOS, "").orEmpty())
+        val pruned = prunePlanUndos(decoded, System.currentTimeMillis())
+        if (pruned.size != decoded.size) {
+            p.edit().putString(KEY_PLAN_UNDOS, encodePlanUndos(pruned)).apply()
+        }
+        pruned
     }
 
     fun addPlanUndo(context: Context, snapshot: GeminiTalkController.PlanActionSnapshot) {
+        val now = System.currentTimeMillis()
         synchronized(lock) {
             val p = prefs(context)
+            // Drop any earlier non-delete (Stop/Done) entries for this itemId before recording a new action.
             val current = decodePlanUndos(p.getString(KEY_PLAN_UNDOS, "").orEmpty())
-                .filterNot { it.id == snapshot.id }
-            val combined = listOf(snapshot) + current
-            // Keep EVERY DELETED snapshot until the user taps Undo or Got it; cap only non-delete entries.
-            val deletes = combined.filter { it.kind == GeminiTalkController.PlanActionKind.DELETED }
-            val others = combined.filter { it.kind != GeminiTalkController.PlanActionKind.DELETED }
-                .sortedByDescending { it.actionAtMs }
-                .take(MAX_NON_DELETE_UNDOS)
-            val kept = (deletes + others).sortedByDescending { it.actionAtMs }
+                .filterNot {
+                    it.id == snapshot.id ||
+                        (it.itemId == snapshot.itemId && it.kind != GeminiTalkController.PlanActionKind.DELETED)
+                }
+            val kept = prunePlanUndos(listOf(snapshot) + current, now)
             p.edit().putString(KEY_PLAN_UNDOS, encodePlanUndos(kept)).apply()
         }
         bump()
+    }
+
+    /** 145/40.127 Drops every earlier Stop/Done Undo entry for [itemId] (leaves DELETED entries alone). */
+    fun clearNonDeletePlanUndos(context: Context, itemId: String) {
+        val now = System.currentTimeMillis()
+        val changed = synchronized(lock) {
+            val p = prefs(context)
+            val current = decodePlanUndos(p.getString(KEY_PLAN_UNDOS, "").orEmpty())
+            val next = prunePlanUndos(
+                current.filterNot {
+                    it.itemId == itemId && it.kind != GeminiTalkController.PlanActionKind.DELETED
+                },
+                now,
+            )
+            if (next.size == current.size) {
+                false
+            } else {
+                p.edit().putString(KEY_PLAN_UNDOS, encodePlanUndos(next)).apply()
+                true
+            }
+        }
+        if (changed) bump()
     }
 
     fun removePlanUndo(context: Context, undoId: String) {
@@ -1656,6 +1698,9 @@ object GeminiTalkController {
             }
         }
         GeminiTalkStore.upsertCoachItem(app, coachItem)
+        if (reminderMode == ReminderMode.SET || reminderMode == ReminderMode.NONE || planChanged || levelChangedWhilePending) {
+            GeminiTalkStore.clearNonDeletePlanUndos(app, saved.id)
+        }
         val armError: String? = when (reminderMode) {
             ReminderMode.SET -> {
                 val targetPre = coachItem.preNudgeAtMs
@@ -1752,6 +1797,7 @@ object GeminiTalkController {
             null
         }) ?: return "Could not find that reminder."
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         return GeminiCoachAlarms.arm(app, updated)
     }
 
@@ -1796,6 +1842,7 @@ object GeminiTalkController {
         val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
         val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 preNudgeSent = true,
@@ -1826,6 +1873,7 @@ object GeminiTalkController {
         val now = System.currentTimeMillis()
         val laterAt = VoiceSnapshot.nextQuietEndMs(app, now + KeptPlan.LATER_MS)
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         val updated = GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 preNudgeAtMs = laterAt,
@@ -1870,6 +1918,7 @@ object GeminiTalkController {
         val prevCoach = GeminiTalkStore.coachItems(app).firstOrNull { it.id == itemId }
         val prevFaint = PhoneFaint.list(app).firstOrNull { it.id == itemId }
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 remindersUndone = true,
@@ -1929,6 +1978,7 @@ object GeminiTalkController {
                 )
             )
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.removeCoachItem(app, itemId)
         PhoneFaint.delete(app, itemId)
         droppedAsks.forEach { ask ->
@@ -1967,6 +2017,18 @@ object GeminiTalkController {
         val prevCoach = snapshot.coachItem
         var timePassed = false
         var armError: String? = null
+
+        if (snapshot.kind != PlanActionKind.DELETED) {
+            val exists = if (snapshot.faintItem != null) {
+                PhoneFaint.list(app).any { it.id == snapshot.itemId && it.state != Faint.State.NOT_DOING }
+            } else {
+                GeminiTalkStore.coachItems(app).any { it.id == snapshot.itemId }
+            }
+            if (!exists) {
+                GeminiTalkStore.removePlanUndo(app, snapshot.id)
+                return UndoPlanResult(restored = false)
+            }
+        }
 
         if (snapshot.kind == PlanActionKind.DELETED && faint != null) {
             PhoneFaint.restorePlan(app, faint)
@@ -2057,6 +2119,7 @@ object GeminiTalkController {
                 answeredAtMs = null,
             )
         } ?: return
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiCoachAlarms.arm(app, updated)
     }
 
@@ -2065,6 +2128,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(needsConfirm = false, remindersAnnounced = false, answer = "no_remind", answeredAtMs = now)
         }
@@ -2087,6 +2151,7 @@ object GeminiTalkController {
             nowMs = now,
         )
         GeminiCoachAlarms.cancel(app, itemId)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         if (hadScheduled) {
             val adjustQuiet: (Long) -> Long = { ms -> VoiceSnapshot.nextQuietEndMs(app, ms) }
             val proposed = if (dueMs > now) {
@@ -2130,6 +2195,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(
                 remindersUndone = true,
@@ -2145,6 +2211,7 @@ object GeminiTalkController {
     fun onKeptBroughtBack(context: Context, itemId: String) {
         val app = context.applicationContext
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) {
             it.copy(
                 remindersUndone = false,
@@ -2165,6 +2232,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 remindersUndone = true,
@@ -2193,6 +2261,7 @@ object GeminiTalkController {
         val app = context.applicationContext
         val now = System.currentTimeMillis()
         GeminiCoachAlarms.cancel(app, itemId, cancelNotification = true)
+        GeminiTalkStore.clearNonDeletePlanUndos(app, itemId)
         GeminiTalkStore.updateCoachItem(app, itemId) { item ->
             item.copy(
                 preNudgeSent = true,
