@@ -234,9 +234,111 @@ internal fun KeysTab(vm: JarvisViewModel) {
     val settings = vm.jarvis.app.models.live()
     var pick by rememberSaveable { mutableStateOf(Provider.GEMINI.name) }
     val sel = Provider.entries.firstOrNull { it.name == pick } ?: Provider.GEMINI
-    KeyPanel(vm, sel) {
+    val tabs: @Composable () -> Unit = {
         ProviderTabs(sel, all = false, hasKey = { settings.key(it) != null }, dot = { keyDot(settings, it, look) }, greyedOut = { settings.providerGreyedOut(it) }) { pick = (it ?: Provider.GEMINI).name }
     }
+    if (sel == Provider.GEMINI) {
+        GeminiAccountsKeyPanel(vm, tabs)
+    } else {
+        KeyPanel(vm, sel, tabs)
+    }
+}
+
+/** 145/40.140 Everything else that used to sit on the Gemini tab, shown below the accounts table once expanded. */
+@Composable
+internal fun GeminiOtherDetails(vm: JarvisViewModel) {
+    val look = LocalLook.current
+    val settings = vm.jarvis.app.models.live()
+    val choices = vm.jarvis.app.choices.live()
+    val p = Provider.GEMINI
+    val active = settings.activeKey(p)
+    val entries = settings.keyEntries(p)
+    val health = active?.let { settings.keyHealth(p, it.id) }
+    val activeSecret = settings.key(p)
+    val hasKey = active != null && activeSecret != null
+    val activeEmail = active?.page?.email
+    val activeWho = activeEmail ?: "Email not set"
+    val newKeyLabel = if (activeEmail != null) "New key for $activeEmail" else "New key (email not set)"
+    var editing by remember(p) { mutableStateOf<String?>(null) }
+    var testing by remember(p) { mutableStateOf<String?>(null) }
+    var menu by remember(p) { mutableStateOf(false) }
+    var confirmRemove by remember(p) { mutableStateOf(false) }
+
+    Block("Active key details") {
+        if (hasKey && active != null) {
+            val activeLabel = active.label
+            val last4 = activeSecret?.takeLast(4).orEmpty()
+            Text("“$activeLabel” · …$last4", color = look.muted, fontSize = 13.sp, fontFamily = FontFamily.Monospace)
+            val healthOk = health?.ok == true
+            Text(healthLine(p, health), color = if (health == null) look.muted else if (healthOk) look.go else look.red, fontSize = 14.sp)
+            testing?.let { Text(it, color = look.muted, fontSize = 13.sp) }
+            val pings = settings.pingResults(p, active.id)
+            if (pings.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    pings.forEach { r ->
+                        val ok = r.ok
+                        val model = r.model
+                        val line = if (ok) "✓ $model: answered" else "✗ $model: ${com.kbhatiya999.jarvis.core.memory.KeyPing.plainReason(r)}"
+                        Text(line, color = if (ok) look.go else look.amber, fontSize = 13.sp)
+                    }
+                }
+            }
+            vm.voiceUnavailableReason?.let { Text("Voice: $it", color = look.amber, fontSize = 13.sp) }
+            GoogleUserPicker(vm, choices, settings, active.id)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AppButton(if (testing == null) "Test key" else "Testing…", ButtonKind.Primary, enabled = testing == null) {
+                    testing = "Starting…"; settings.testKeyAsync(p, active.id, false, { if (it.isNotEmpty()) testing = it }) { testing = null }
+                }
+                Box {
+                    AppButton("More ▾", ButtonKind.Secondary) { menu = true }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text(newKeyLabel) }, onClick = { menu = false; editing = "replace" })
+                        DropdownMenuItem(text = { Text(if (settings.canAddKey(p)) "Add a key from another account" else "Add another key (all $MAX_KEYS are used)") }, enabled = settings.canAddKey(p), onClick = { menu = false; editing = "add" })
+                        if (entries.size > 1) {
+                            entries.filter { it.id != active.id }.forEach { o -> DropdownMenuItem(text = { Text("Same account as “${o.label}”") }, onClick = { menu = false; settings.setKeySameAs(p, active.id, o.id) }) }
+                            if (settings.keySameAs(p, active.id) != null) DropdownMenuItem(text = { Text("Not the same account as another key") }, onClick = { menu = false; settings.setKeySameAs(p, active.id, null) })
+                        }
+                        if (entries.size > 1 || p.optional) DropdownMenuItem(text = { Text("Remove key for $activeWho", color = look.red) }, onClick = { menu = false; confirmRemove = true })
+                    }
+                }
+            }
+        } else {
+            Text("Jarvis needs a Gemini key.", color = look.muted, fontSize = 14.sp)
+        }
+        if (hasKey && entries.size < MAX_KEYS) Hint("Up to $MAX_KEYS keys, one per account: Jarvis uses the one with most room. Two keys from the same account share its limits and add nothing (More ▾ says so).")
+        if (editing == null) KeyPageButton(p, settings, label = if (hasKey) "Manage your Gemini API keys" else "Create an API key")
+        StudioProjectsButton(settings)
+    }
+    if (editing != null) KeyForm(vm, p, adding = editing == "add", hasKey = hasKey, count = entries.size, replaceTitle = newKeyLabel) { editing = null }
+
+    if (entries.size > 1) {
+        Group("Keys saved (${entries.size} of $MAX_KEYS)") {
+            entries.forEachIndexed { i, k ->
+                val inUse = k.id == active?.id
+                val rest = settings.keyRestUntil(p, k.id)
+                val last4 = settings.keyValue(p, k.id)?.let { "…${it.takeLast(4)}" } ?: "No key"
+                val same = entries.firstOrNull { it.id != k.id && settings.keyGroup(p, it.id) == settings.keyGroup(p, k.id) }?.let { " · same account as “${it.label}”: one allowance" } ?: ""
+                val display = k.page.email ?: "Email not set"
+                PrefRow(
+                    display, (if (rest > 0) "$last4 · out of limit until ${vm.jarvis.agent.clock.describe(rest)}" else last4) + same,
+                    onClick = if (inUse) null else ({ settings.wakeKey(p, k.id); settings.useKey(p, k.id); vm.onKeyChanged(p) }), last = i == entries.lastIndex,
+                ) {
+                    if (inUse) Chip("In use", ChipKind.Ok) else if (rest > 0) Chip("Resting", ChipKind.Warn) else Text("Use", color = look.go, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+
+    if (confirmRemove && active != null) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmRemove = false },
+        containerColor = look.sheet,
+        titleContentColor = look.text,
+        textContentColor = look.text,
+        title = { Text("Remove key for $activeWho?") },
+        text = { Text("The key is deleted from this phone. The provider keeps it until you delete it there.") },
+        confirmButton = { AppButton("Remove", ButtonKind.Danger) { settings.removeKey(p, active.id); vm.onKeyChanged(p); confirmRemove = false } },
+        dismissButton = { AppButton("Cancel", ButtonKind.Text) { confirmRemove = false } },
+    )
 }
 
 /** The colour of the dot on a provider's tab: how its key is doing as far as is known, or none when there is no key or it was never tested. */
@@ -366,7 +468,7 @@ private fun KeyPanel(vm: JarvisViewModel, p: Provider, tabs: @Composable () -> U
 
 /** Add, replace or add another key: the steps on the provider's site (numbered), the button that opens it, then the key to paste, and Save. */
 @Composable
-private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: Boolean, count: Int, onDone: () -> Unit) {
+private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: Boolean, count: Int, replaceTitle: String? = null, onDone: () -> Unit) {
     val settings = vm.jarvis.app.models.live()
     val context = androidx.compose.ui.platform.LocalContext.current
     var typed by remember(p) { mutableStateOf("") }
@@ -375,7 +477,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
     run {
         KeyPlaybook(
             p, key = "key-form-${p.name}-$adding", saveLabel = "Save key", canSave = typed.isNotBlank(),
-            title = if (adding) "Add another ${p.label} key" else if (hasKey) "Replace the ${p.label} key" else "Add a ${p.label} key", onCancel = onDone,
+            title = if (adding) "Add another ${p.label} key" else if (hasKey) (replaceTitle ?: "Replace the ${p.label} key") else "Add a ${p.label} key", onCancel = onDone,
             onSave = {
                 val active = settings.activeKey(p)
                 if (adding) settings.addKey(p, name.ifBlank { "${p.label} key ${count + 1}" }, typed.trim()) else if (active != null) settings.setKeySecret(p, active.id, typed.trim()) else settings.addKey(p, "${p.label} key", typed.trim())
@@ -401,7 +503,7 @@ private fun KeyForm(vm: JarvisViewModel, p: Provider, adding: Boolean, hasKey: B
 }
 
 
-private fun clipboardText(context: android.content.Context): String? =
+internal fun clipboardText(context: android.content.Context): String? =
     context.getSystemService(android.content.ClipboardManager::class.java)?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()?.trim()?.takeIf { it.isNotEmpty() }
 
 /** What one model did in the key test, as the chip on its row. */
