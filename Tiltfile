@@ -81,15 +81,16 @@ pipeline('verify', 'dev', ['01-skill-verify', '02-lint', '03-test', '04-ios-kmp-
 pipeline('android-dev', 'dev', ['03-test', '05-android-build', '06-phone-connect', '07-phone-install'])
 pipeline('android-emu', 'dev', ['03-test', '05-android-build', '06-emu-boot', '07-emu-install'])
 pipeline('android-release', 'release', ['01-release-check', '02-lint', '03-test', '04-ios-kmp-compile', '05-android-build', '09-android-publish'], token='android-release')
+pipeline('android-release-unchecked', 'release', ['01-release-check', '05-android-build', '09-android-publish-unchecked'], token='android-release')
 pipeline('ios-release', 'release', ['01-release-check', '03-test', '04-ios-kmp-compile', '05-ios-ipa', '09-ios-publish'], token='ios-release')
 
 # ---- shared pipeline steps (multi-label: run once, green across linked pipelines)
 task_step('01-skill-verify', 'skill:verify', ['verify'])
-task_step('01-release-check', 'release:check', ['android-release', 'ios-release'])
+task_step('01-release-check', 'release:check', ['android-release', 'android-release-unchecked', 'ios-release'])
 task_step('02-lint', 'lint', ['verify', 'android-release'], deps=['app/src', 'shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
 task_step('03-test', 'test', ['verify', 'android-dev', 'android-emu', 'android-release', 'ios-release'], deps=['shared/src', 'freellm/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
 task_step('04-ios-kmp-compile', 'ios:kmp', ['verify', 'android-release', 'ios-release'], deps=['shared/src', 'domain/src', 'core-persona/src', 'core-memory/src', 'core-coach/src', 'adapter-neo4j/src', 'core-voice/src'])
-task_step('05-android-build', 'build', ['verify', 'android-dev', 'android-emu', 'android-release'])
+task_step('05-android-build', 'build', ['verify', 'android-dev', 'android-emu', 'android-release', 'android-release-unchecked'])
 
 # ---- platform-specific build, device & gated publish steps
 task_step('05-ios-ipa', 'ios:build', ['ios-release'])
@@ -105,6 +106,11 @@ task_step('08-emu-logs', 'emu:logs', ['android-emu'])
 task_step(
     '09-android-publish', 'release:publish-android', ['android-release'],
     resource_deps=['01-release-check', '02-lint', '03-test', '04-ios-kmp-compile', '05-android-build'],
+)
+# skips lint, tests and the iOS check; release-check and the private-media guard still run
+task_step(
+    '09-android-publish-unchecked', 'release:publish-android', ['android-release-unchecked'],
+    resource_deps=['01-release-check', '05-android-build'],
 )
 task_step(
     '09-ios-publish', 'release:publish-ios', ['ios-release'],

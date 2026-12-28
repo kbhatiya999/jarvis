@@ -91,6 +91,20 @@ scripts/tilt-input.sh log-level "${usage_log_level:-}"
 scripts/tilt-run.sh 00-run-android-release
 '''
 
+[tasks."tilt:release-unchecked"]
+description = "Android release WITHOUT lint, tests or iOS check (only on the owner's word): check -> signed APK -> GitHub publish"
+usage = '''
+arg "[version]" help="x.y.z; defaults to the next patch"
+flag "--log-level <level>" help="What the app logs by default: error, warn, info (default) or debug."
+flag "--yes" help="Skip interactive confirmation prompt"
+'''
+run = '''
+scripts/tilt-confirm.sh prompt android-release "publish Android release without checks" "${usage_yes:-false}"
+scripts/tilt-input.sh version "${usage_version:-}"
+scripts/tilt-input.sh log-level "${usage_log_level:-}"
+scripts/tilt-run.sh 00-run-android-release-unchecked
+'''
+
 [tasks."tilt:ios-release"]
 description = "iOS release pipeline (gated / on hold per AGENTS.md): check -> tests -> iOS KMP -> IPA -> GitHub publish"
 usage = '''
